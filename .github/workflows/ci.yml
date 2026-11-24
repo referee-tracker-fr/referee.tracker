@@ -35,6 +35,12 @@ jobs:
           fuite=$(git ls-files -z | grep -zv '\.md$' | xargs -0 grep -nE 'sk-ant-[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{40,}' || true)
           if [ -n "$fuite" ]; then echo "::error::Secret détecté :"; echo "$fuite"; exit 1; fi
 
+      - name: Pages légales complètes (aucun « À COMPLÉTER »)
+        run: |
+          set -e
+          reste=$(grep -ln "À COMPLÉTER" *.html || true)
+          if [ -n "$reste" ]; then echo "::error::Informations à compléter avant la mise en ligne :"; echo "$reste"; exit 1; fi
+
       - name: Syntaxe JavaScript
         run: |
           set -e

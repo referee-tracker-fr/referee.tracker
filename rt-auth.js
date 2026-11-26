@@ -1316,6 +1316,13 @@ function renderProfile() {
         <label class="rt-check"><input type="checkbox" id="pfCommWa"> Nouveautés et offres par WhatsApp <span class="rt-help" id="pfCommTel"></span></label>
         <button type="button" class="rt-btn" id="pfCommSave">Enregistrer</button> <span class="rt-help" id="pfCommMsg"></span>
       </details>
+      <!-- b180 (audit 46) — refus de la mesure d'usage, appliqué par la base sur tous les appareils -->
+      <details class="rt-details" id="pfMesureD">
+        <summary>Mesure d'usage</summary>
+        <p class="rt-help">Pour améliorer l'app, Referee Tracker compte le temps passé et les onglets ouverts (jamais ce que tu saisis). Ces chiffres ne sont partagés avec personne. Tu peux refuser : l'historique déjà compté est alors effacé. Seuls restent le jour de ta dernière connexion et les erreurs techniques de l'app.</p>
+        <label class="rt-check"><input type="checkbox" id="pfMesure"> J'accepte la mesure d'usage</label>
+        <span class="rt-help" id="pfMesureMsg"></span>
+      </details>
       <details class="rt-details" id="pfMfaD">
         <summary>Double authentification (facultative)</summary>
         <div id="pfMfa"></div>
@@ -1354,6 +1361,15 @@ function renderProfile() {
         catch (e) { m.textContent = e.message === "TELEPHONE" ? "Numéro invalide (ex. 06 12 34 56 78)." : e.message; }
       });
       if (/[?&]desabonner=1\b/.test(location.search)) { dc.open = true; setTimeout(() => dc.scrollIntoView({ block: "center" }), 300); }
+    } }
+  { const dm = document.getElementById("pfMesureD"), cb = document.getElementById("pfMesure"), mm = document.getElementById("pfMesureMsg");
+    if (dm && cb) {
+      dm.addEventListener("toggle", async () => { if (!dm.open) return; cb.disabled = true;
+        try { const r = await SB.write("POST", "rpc/rt_mesure_refusee", {}); cb.checked = r !== true; cb.disabled = false; } catch (e) { mm.textContent = "Réglage indisponible pour le moment."; } });
+      cb.addEventListener("change", async () => { cb.disabled = true; mm.textContent = "Enregistrement…";
+        try { await SB.write("POST", "rpc/rt_mesure", { p_refus: !cb.checked }); mm.textContent = cb.checked ? "Mesure acceptée ✓" : "Mesure refusée, historique effacé ✓"; }
+        catch (e) { cb.checked = !cb.checked; mm.textContent = "Échec, réessaie plus tard."; }
+        cb.disabled = false; });
     } }
   document.getElementById("pfExport").addEventListener("click", async () => {
     const b = document.getElementById("pfExport"); b.disabled = true;

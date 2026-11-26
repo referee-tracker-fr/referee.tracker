@@ -6169,3 +6169,5 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-abo-bandeau .rt-btn { padding: 8px 14px; }
 .rt-abo-etat { margin: 4px 0 14px; font-weight: 600; line-height: 1.5; }
 #pfAbo select { width: 100%; max-width: 100%; }
+.rt-abo-conf { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.rt-abo-conf ul { margin: 6px 0 12px; padding-left: 18px; }

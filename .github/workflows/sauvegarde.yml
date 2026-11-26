@@ -1,0 +1,27 @@
+# Sauvegarde complète et chiffrée de la base, chaque dimanche (audit 13). Voir scripts/sauvegarde.sh et docs/SAUVEGARDE.md.
+name: Sauvegarde hebdomadaire
+on:
+  schedule:
+    - cron: "30 2 * * 0"   # dimanche 3 h 30 (Paris, heure d'hiver)
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: sauvegarde
+jobs:
+  sauvegarde:
+    if: github.repository == 'referee-tracker-fr/referee.tracker' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sauvegarde chiffrée vers Cloudflare R2
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "Secrets pas encore posés : sauvegarde sautée."; exit 0; fi
+          bash scripts/sauvegarde.sh

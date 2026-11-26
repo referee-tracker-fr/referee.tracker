@@ -2358,19 +2358,30 @@
       '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["lecture_seule", "lecture seule"]]
         .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
       "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>" +
-      // Livre des recettes de la micro-entreprise (factures payées et remboursements Stripe), par année civile
-      '<p class="mut tiny">Livre des recettes (CSV pour Excel) : ' + [new Date().getFullYear(), new Date().getFullYear() - 1].map((a) => '<button class="btn sm" type="button" data-recettes="' + a + '">' + a + "</button>").join(" ") + ' <span id="recMsg"></span></p>' +
+      // Livre des recettes de la micro-entreprise : mois et trimestre écoulés (déclaration URSSAF), années civiles (audit 41).
+      // Les mois et trimestres clos sont aussi archivés, figés, par la fonction « paiement » (espace « comptabilite »).
+      '<p class="mut tiny">Livre des recettes (CSV pour Excel) : ' + periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + p.nom + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg"></span></p>' +
       '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th></tr></thead><tbody>' +
       L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +
         (a.formule_suivante ? '<br><span class="mut tiny">puis ' + esc(NOMS[a.formule_suivante]) + "</span>" : "") + "</td><td>" + esc(lib(a)) + (a.resilie_le ? '<br><span class="mut tiny">résilié le ' + esc(jr(a.resilie_le)) + "</span>" : "") +
         "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td></tr>").join("") + "</tbody></table></div></div>";
+  };
+  // Mois écoulé, trimestre écoulé, année en cours et précédente (dates « AAAA-MM-JJ », fin incluse).
+  const periodesRecettes = (d = new Date()) => {
+    const p2 = (n) => String(n).padStart(2, "0"), fin = (a, m) => a + "-" + p2(m) + "-" + p2(new Date(a, m, 0).getDate());
+    let a = d.getFullYear(), m = d.getMonth(); if (m === 0) { m = 12; a--; }
+    const q = Math.floor(d.getMonth() / 3), t = q || 4, at = q ? d.getFullYear() : d.getFullYear() - 1;   // trimestre écoulé
+    const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    return [{ nom: a + "-" + p2(m), libelle: MOIS[m - 1] + " " + a, du: a + "-" + p2(m) + "-01", au: fin(a, m) },
+      { nom: at + "-T" + t, libelle: (t === 1 ? "1er" : t + "e") + " trimestre " + at, du: at + "-" + p2(t * 3 - 2) + "-01", au: fin(at, t * 3) },
+      ...[d.getFullYear(), d.getFullYear() - 1].map((y) => ({ nom: String(y), libelle: String(y), du: y + "-01-01", au: y + "-12-31" }))];
   };
   // b176 — téléchargement du livre des recettes (fonction « paiement », admin seulement)
   document.addEventListener("click", async (e) => {
     const b = e.target.closest && e.target.closest("[data-recettes]"); if (!b) return;
     const a = b.dataset.recettes, m = document.getElementById("recMsg"); b.disabled = true; if (m) m.textContent = "Préparation…";
     try {
-      const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du: a + "-01-01", au: a + "-12-31" }) });
+      const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du: b.dataset.du, au: b.dataset.au }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error === "PAIEMENT_FERME" ? "Stripe n'est pas encore branché" : (j.error || "Erreur " + r.status));
       const lien = document.createElement("a"); lien.href = URL.createObjectURL(new Blob([j.csv], { type: "text/csv;charset=utf-8" })); lien.download = "livre-des-recettes-" + a + ".csv"; lien.click();

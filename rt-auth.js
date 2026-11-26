@@ -2318,6 +2318,9 @@ const MFA_U = {
   aal() { try { const s = SB.session; const b = s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(b + "===".slice((b.length + 3) % 4))).aal || "aal1"; } catch (e) { return "aal1"; } },
   /* b78c : le code « Admin Referee Tracker » protège seulement la console admin ; l'app arbitre ne regarde que ses propres codes. */
   async facteurs() { const u = await this.api("user"); return (u.factors || []).filter(f => f.factor_type === "totp" && !/^admin/i.test(f.friendly_name || "")); },
+  /* b178 (audit 27) — à l'entrée de l'app, TOUS les codes comptent, y compris celui de l'admin : un compte protégé par un code
+     ne s'ouvre plus avec le seul mot de passe (avant : le compte d'arbitre de l'admin s'ouvrait sans code). */
+  async tousFacteurs() { const u = await this.api("user"); return (u.factors || []).filter(f => f.factor_type === "totp"); },
   async verifier(idFacteur, code) {
     const ch = await this.api("factors/" + idFacteur + "/challenge", "POST", {});
     const s = await this.api("factors/" + idFacteur + "/verify", "POST", { challenge_id: ch.id, code });
@@ -2328,7 +2331,7 @@ const MFA_U = {
   async porte() {
     if (this.aal() === "aal2") return true;
     let ok = [];
-    try { ok = (await Promise.race([this.facteurs(), new Promise((_, ko) => setTimeout(() => ko(new Error("délai")), 6000))])).filter(f => f.status === "verified"); }
+    try { ok = (await Promise.race([this.tousFacteurs(), new Promise((_, ko) => setTimeout(() => ko(new Error("délai")), 6000))])).filter(f => f.status === "verified"); }
     catch (e) { return true; }   // réseau lent : on démarre ; le serveur reste protégé
     if (!ok.length) return true;
     return new Promise(res => this.demander(ok[0].id, res));

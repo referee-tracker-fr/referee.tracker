@@ -2358,11 +2358,27 @@
       '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["lecture_seule", "lecture seule"]]
         .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
       "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>" +
+      // Livre des recettes de la micro-entreprise (factures payées et remboursements Stripe), par année civile
+      '<p class="mut tiny">Livre des recettes (CSV pour Excel) : ' + [new Date().getFullYear(), new Date().getFullYear() - 1].map((a) => '<button class="btn sm" type="button" data-recettes="' + a + '">' + a + "</button>").join(" ") + ' <span id="recMsg"></span></p>' +
       '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th></tr></thead><tbody>' +
       L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +
         (a.formule_suivante ? '<br><span class="mut tiny">puis ' + esc(NOMS[a.formule_suivante]) + "</span>" : "") + "</td><td>" + esc(lib(a)) + (a.resilie_le ? '<br><span class="mut tiny">résilié le ' + esc(jr(a.resilie_le)) + "</span>" : "") +
         "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td></tr>").join("") + "</tbody></table></div></div>";
   };
+  // b176 — téléchargement du livre des recettes (fonction « paiement », admin seulement)
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest && e.target.closest("[data-recettes]"); if (!b) return;
+    const a = b.dataset.recettes, m = document.getElementById("recMsg"); b.disabled = true; if (m) m.textContent = "Préparation…";
+    try {
+      const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du: a + "-01-01", au: a + "-12-31" }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error === "PAIEMENT_FERME" ? "Stripe n'est pas encore branché" : (j.error || "Erreur " + r.status));
+      const lien = document.createElement("a"); lien.href = URL.createObjectURL(new Blob([j.csv], { type: "text/csv;charset=utf-8" })); lien.download = "livre-des-recettes-" + a + ".csv"; lien.click();
+      setTimeout(() => URL.revokeObjectURL(lien.href), 5000);
+      if (m) m.textContent = j.lignes + " ligne(s), total " + Number(j.total).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+    } catch (err) { if (m) m.textContent = err.message; }
+    b.disabled = false;
+  });
   const dmarcCarteHtml = (D) => { const N = (v) => Number(v) || 0, jr = (d) => String(d || "").split("-").reverse().join("/"), SUITE = { reject: "refusé", quarantine: "mis en spam", none: "laissé passer" };
     const tete = '<div class="card an-c"><div class="an-h"><h3>Mails envoyés au nom de referee-tracker.fr</h3>' + (D ? '<span class="mut tiny">' + fmt(D.le) + "</span>" : "") + "</div>";
     if (!D) return tete + '<p class="mut">Aucun rapport lu pour l\'instant : premier résumé au prochain passage du moteur principal (toutes les 6 heures).</p></div>';

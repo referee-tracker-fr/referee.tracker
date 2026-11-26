@@ -116,29 +116,33 @@
     const s = A.formule_souhaitee || {}, choixF = A.formule_suivante || A.formule || (s.formule === "ess" ? "essentiel" : s.formule) || "pro";
     const fondateur = pub && pub.fondateur_ouvert && A.formule !== "fondateur" && !abonneEnCours();
     const changer = abonneEnCours();
+    const formulaire = `
+        <div class="rt-field"><label for="pfAboF">Formule</label><select id="pfAboF">
+          ${["essentiel", "pro", "elite", "clips"].filter((k) => !changer || k !== "clips").map((k) => `<option value="${k}"${k === choixF ? " selected" : ""}>${NOMS[k]}</option>`).join("")}
+          ${fondateur ? `<option value="fondateur"${choixF === "fondateur" ? " selected" : ""}>Fondateur</option>` : ""}
+        </select></div>
+        <div class="rt-field" id="pfAboPer"${changer ? " hidden" : ""}><label class="rt-check"><input type="radio" name="pfAboPer" value="mois"${(A.periode || s.periode) !== "saison" ? " checked" : ""}> Au mois <span id="pfAboPm"></span></label>
+          <label class="rt-check"><input type="radio" name="pfAboPer" value="saison"${(A.periode || s.periode) === "saison" ? " checked" : ""}> À la saison <span id="pfAboPs"></span></label>
+          <p class="rt-help">Au mois : de septembre à juin, sans engagement, reprise chaque septembre (tu es prévenu en août). À la saison : en une fois, jusqu'au 31 août, sans renouvellement.</p></div>
+        ${fondateur ? `<p class="rt-help" id="pfAboFond" hidden>Fondateur : ${eur(PRIX.fondateur)} en une fois, toutes les fonctions jusqu'au 31 août 2028. Encore ${pub.fondateur_restantes} places.</p>` : ""}
+        <label class="rt-check" id="pfAboClipsL"><input type="checkbox" id="pfAboClips"${(A.formule_suivante ? A.clips_suivant : A.option_clips || s.clips) ? " checked" : ""}> Ajouter REF CLIPS</label>
+        <p class="rt-abo-total" id="pfAboTotal"></p>
+        <label class="rt-check" id="pfAboRenonL"><input type="checkbox" id="pfAboRenon"> Je demande l'accès immédiat et je renonce à mon droit de rétractation de 14 jours</label>
+        <div class="rt-abo-actions"><button type="button" class="rt-btn" id="pfAboPayer">${changer ? "Valider le changement" : "Payer"}</button></div>`;
     z.innerHTML = `<p class="rt-abo-etat">${esc(resume())}</p>
-      ${A.au_mois_en_cours ? `<p><button type="button" class="rt-btn-ghost" id="pfAboResil">Résilier votre contrat</button></p>
-        <div id="pfAboConf" class="rt-abo-conf" hidden>
-          <p><strong>Avant de confirmer :</strong></p>
-          <ul class="rt-help"><li>aucun nouveau prélèvement ne sera fait ;</li>
+      ${A.au_mois_en_cours || A.client_stripe ? `<div class="rt-abo-actions">
+        ${A.au_mois_en_cours ? `<button type="button" class="rt-btn-ghost" id="pfAboResil">Résilier votre contrat</button>` : ""}
+        ${A.client_stripe ? `<button type="button" class="rt-btn-ghost" id="pfAboPortail">Mes factures et ma carte</button>` : ""}</div>` : ""}
+      ${A.au_mois_en_cours ? `<div id="pfAboConf" class="rt-abo-conf" hidden>
+          <p class="rt-abo-conf-titre">Avant de confirmer la résiliation :</p>
+          <ul><li>aucun nouveau prélèvement ne sera fait ;</li>
             <li>tu gardes ta formule jusqu'au ${esc(date(A.payee_jusqu_au))}, la fin de la période déjà payée ;</li>
             <li>ensuite ton compte passe en lecture seule : tes matchs, tes paiements et tes exports restent visibles ;</li>
-            <li>tu reçois un mail de confirmation de la résiliation.</li></ul>
-          <button type="button" class="rt-btn-danger" id="pfAboOui">Confirmer la résiliation</button> <button type="button" class="rt-btn-ghost" id="pfAboNon">Annuler</button></div>` : ""}
-      ${A.formule === "fondateur" && !lectureSeule() ? "" : `
-      <div class="rt-field"><label for="pfAboF">${changer ? "Changer de formule" : "Formule"}</label><select id="pfAboF">
-        ${["essentiel", "pro", "elite", "clips"].filter((k) => !changer || k !== "clips").map((k) => `<option value="${k}"${k === choixF ? " selected" : ""}>${NOMS[k]}</option>`).join("")}
-        ${fondateur ? `<option value="fondateur"${choixF === "fondateur" ? " selected" : ""}>Fondateur</option>` : ""}
-      </select></div>
-      <div class="rt-field" id="pfAboPer"${changer ? " hidden" : ""}><label class="rt-check"><input type="radio" name="pfAboPer" value="mois"${(A.periode || s.periode) !== "saison" ? " checked" : ""}> Au mois <span id="pfAboPm"></span></label>
-        <label class="rt-check"><input type="radio" name="pfAboPer" value="saison"${(A.periode || s.periode) === "saison" ? " checked" : ""}> À la saison <span id="pfAboPs"></span></label>
-        <p class="rt-help">Au mois : de septembre à juin, sans engagement, reprise automatique chaque septembre (tu es prévenu en août). À la saison : en une fois, jusqu'au 31 août, sans renouvellement.</p></div>
-      ${fondateur ? `<p class="rt-help" id="pfAboFond" hidden>Fondateur : ${eur(PRIX.fondateur)} en une fois, toutes les fonctions jusqu'au 31 août 2028. Encore ${pub.fondateur_restantes} places.</p>` : ""}
-      <label class="rt-check" id="pfAboClipsL"><input type="checkbox" id="pfAboClips"${(A.formule_suivante ? A.clips_suivant : A.option_clips || s.clips) ? " checked" : ""}> Ajouter REF CLIPS</label>
-      <p class="rt-help" id="pfAboTotal"></p>
-      <label class="rt-check" id="pfAboRenonL"><input type="checkbox" id="pfAboRenon"> Je demande l'accès immédiat et je renonce à mon droit de rétractation de 14 jours</label>
-      <button type="button" class="rt-btn" id="pfAboPayer">${changer ? "Changer de formule" : "Payer"}</button>`}
-      ${A.client_stripe ? `<p><button type="button" class="rt-btn-ghost" id="pfAboPortail">Mes factures et ma carte</button></p>` : ""}
+            <li>tu reçois un mail de confirmation.</li></ul>
+          <div class="rt-abo-actions"><button type="button" class="rt-btn-danger" id="pfAboOui">Confirmer la résiliation</button><button type="button" class="rt-btn-ghost" id="pfAboNon">Annuler</button></div></div>` : ""}
+      ${A.formule === "fondateur" && !lectureSeule() ? ""
+        : changer ? `<details class="rt-abo-changer"><summary>Changer de formule</summary>${formulaire}</details>`
+        : `<p class="rt-abo-conf-titre">Choisir une formule</p>${formulaire}`}
       <p class="rt-help" id="pfAboMsg"></p>`;
     const $ = (id) => document.getElementById(id), msg = (t) => { $("pfAboMsg").textContent = t; };
     const total = () => {

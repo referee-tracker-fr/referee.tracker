@@ -6167,7 +6167,15 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .tab.rt-tab-verrou, .tab-more-item.rt-tab-verrou { opacity: .55; }
 .rt-abo-bandeau { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--gold-soft); color: var(--text); border: 1px solid var(--gold); font-size: 14px; line-height: 1.5; }
 .rt-abo-bandeau .rt-btn { padding: 8px 14px; }
-.rt-abo-etat { margin: 4px 0 14px; font-weight: 600; line-height: 1.5; }
+.rt-abo-etat { margin: 4px 0 12px; font-size: 14px; font-weight: 500; line-height: 1.55; }
+.rt-abo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.rt-abo-actions > button { width: auto; flex: 0 1 auto; padding: 10px 16px; font-size: 14px; min-height: 44px; }
+.rt-abo-conf-titre { margin: 4px 0 8px; font-size: 14px; font-weight: 700; }
+.rt-abo-conf ul { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.rt-abo-total { margin: 6px 0 10px; font-size: 13.5px; line-height: 1.5; }
+.rt-abo-changer { margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 14px; }
+.rt-abo-changer > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.rt-abo-changer[open] > summary { margin-bottom: 10px; }
 #pfAbo select { width: 100%; max-width: 100%; }
 .rt-abo-conf { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); }
 .rt-abo-conf ul { margin: 6px 0 12px; padding-left: 18px; }

@@ -622,7 +622,8 @@
   // =====================================================================
   // b86 — NOUVELLES SECTIONS (espace Application / espace Arbitres)
   // =====================================================================
-  const tuileB = (v, l, cl, sub) => '<div class="tile ' + (cl || "") + '"><b>' + esc(v) + "</b><span>" + l + "</span>" + (sub ? "<small>" + sub + "</small>" : "") + "</div>";
+  // b182 (campagne pirate) : libellé et sous-titre échappés aussi (le prénom choisi par un arbitre y passe : « X en retard »)
+  const tuileB = (v, l, cl, sub) => '<div class="tile ' + esc(cl || "") + '"><b>' + esc(v) + "</b><span>" + esc(l) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>";
   const hm = (m) => { m = Math.round(Number(m) || 0); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") : m + " min"; };
   const ficheDe = (uid) => (uid ? ouvrirFiche(uid) : null);
 

@@ -5995,8 +5995,8 @@ function loadQcmStats() {
     .catch(err => { state._qcmStatsEnCours = false; console.warn("Stats QCM indisponibles :", err && err.message); });
 }
 
-/* b186 — banque fédérale retirée (droit d'auteur). Mettre ici le chemin de la future banque Referee Tracker. */
-const QCM_BANQUE_URL = "";
+/* b186 — banque fédérale retirée (droit d'auteur). b188 — banque rédigée par Referee Tracker (règlement 2026). Vide = écran « peau neuve ». */
+const QCM_BANQUE_URL = "./data/questions-rt.json";
 function loadQcmBank() {
   if (!QCM_BANQUE_URL) return;   // pas de requête : aucune erreur 404 en console
   if (state.qcmBank || state._qcmBankEnCours) return;
@@ -6055,9 +6055,11 @@ function qcmThemesAjouter_(details) {
 /* Thèmes les moins réussis : historique local (taux d'échec, ≥ 2 questions vues) complété par les faiblesses serveur. */
 function qcmPointsFaibles_() {
   const loc = qcmThemesLire_(), s = state.qcmStats;
+  // b188 — un thème absent de la banque (ancien nom d'article, avant le règlement 2026) est ignoré, jamais proposé.
+  const connus = state.qcmBank ? new Set(state.qcmBank.map(qcmTheme_)) : null, garde = t => !connus || connus.has(t);
   const score = {};
-  Object.keys(loc).forEach(t => { const e = loc[t]; if (e.n >= 2 && e.ko > 0) score[t] = { theme: t, taux: e.ko / e.n, ko: e.ko, n: e.n }; });
-  ((s && s.faiblesses_top) || []).forEach(f => { if (!f || !f.theme) return; const t = String(f.theme); if (score[t] || (loc[t] && loc[t].n >= 2)) return; score[t] = { theme: t, taux: Math.min(1, 0.4 + 0.1 * (Number(f.n) || 0)), ko: Number(f.n) || 0, n: 0 }; });
+  Object.keys(loc).forEach(t => { const e = loc[t]; if (e && e.n >= 2 && e.ko > 0 && garde(t)) score[t] = { theme: t, taux: e.ko / e.n, ko: e.ko, n: e.n }; });
+  ((s && s.faiblesses_top) || []).forEach(f => { if (!f || !f.theme) return; const t = String(f.theme); if (!garde(t) || score[t] || (loc[t] && loc[t].n >= 2)) return; score[t] = { theme: t, taux: Math.min(1, 0.4 + 0.1 * (Number(f.n) || 0)), ko: Number(f.n) || 0, n: 0 }; });
   return Object.values(score).sort((a, b) => b.taux - a.taux || b.ko - a.ko).slice(0, 3);
 }
 function qcmArticle_(theme) { const m = /^Art\.\s*(\d+[A-Za-z]?)/i.exec(theme || ""); return m ? "Art. " + m[1] : ""; }
@@ -6157,7 +6159,7 @@ function renderQcm() {
   const s = state.qcmStats;
   const pret = !!state.qcmBank;
   root.innerHTML = `
-    <h2 class="section-title">QCM arbitrage</h2>
+    <h2 class="section-title">QCM arbitrage${QCM_BANQUE_URL ? infoI_("D'où viennent les questions ?", "Questions rédigées par Referee Tracker à partir du règlement officiel 2026. Seul le texte officiel fait foi.") : ""}</h2>
     ${!QCM_BANQUE_URL ? `<div class="qz-plan qz-plan--vide"><p><strong>La banque de questions fait peau neuve.</strong> Une nouvelle banque, rédigée par Referee Tracker, arrive bientôt. Tes résultats passés restent visibles ci-dessous.</p></div>` : `
     <div class="qz-modes">
       <div class="qz-mode">

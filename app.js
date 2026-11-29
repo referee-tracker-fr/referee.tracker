@@ -9866,60 +9866,85 @@ function attachLicCarte_(root) {
   });
 }
 
-/* Clé e-Marque V2 : jamais dans le code ni le cache. Lue sur demande, affichée 30 s. */
+/* b187 — clé e-Marque V2 gardée sur l'appareil seulement (par compte, effacée à la déconnexion comme les autres données
+   locales, b163). Le moteur n'en garde que l'empreinte (emarque.set) ; l'app ne lit plus jamais la clé sur le serveur. */
+const emqCle_ = () => { const s = typeof rtSubDuJeton_ === "function" ? rtSubDuJeton_() : ""; return s ? "rt-emq:" + s : ""; };
+function emqLocal_(v) {
+  const c = emqCle_();
+  try {
+    if (v === undefined) return c ? localStorage.getItem(c) || "" : "";
+    if (!c) return "";
+    if (v) localStorage.setItem(c, v); else localStorage.removeItem(c);
+  } catch (e) { return ""; }
+  return v;
+}
+const emqNorm_ = k => String(k || "").replace(/\s+/g, "").toUpperCase();   // même règle que le moteur
+const emqMasque_ = k => k ? k.slice(0, 2) + "•".repeat(Math.max(k.length - 4, 4)) + k.slice(-2) : "";
 function renderEmarque_() {
-  const m = state.emarque;
+  const m = state.emarque, k = emqLocal_();
   if (m === undefined && !state._emqEnCours) { state._emqEnCours = true; chargerEmarque_().finally(() => { state._emqEnCours = false; }); }   // b67 : une seule requête en vol
-  const etat = !m ? `<span class="card-sub">Chargement…</span>`
+  const etat = k ? `<code class="emq-cle" id="emqCle">${escapeHtml(state._emqVoir ? k : emqMasque_(k))}</code>`
+    : !m ? `<span class="card-sub">Chargement…</span>`
+    : m.defini ? `<span class="card-sub">Ta clé est enregistrée sur un autre appareil ou doit être ressaisie.</span>`
     : m.erreur ? `<span class="card-sub">${escapeHtml(m.erreur)}</span>`
-    : m.defini ? `<code class="emq-cle" id="emqCle">${escapeHtml(m.clair || m.masque)}</code>`
     : `<span class="card-sub">Aucune clé enregistrée.</span>`;
   return `<div class="emq">
-    <div class="emq-head"><div><span class="emq-ic" aria-hidden="true">🔑</span><strong>Ma clé e-Marque V2</strong><span class="card-sub">Ta clé personnelle pour signer les feuilles de match. Elle n'est visible que par toi.</span></div>
+    <div class="emq-head"><div><span class="emq-ic" aria-hidden="true">🔑</span><strong>Ma clé e-Marque V2</strong><span class="card-sub">Ta clé personnelle pour signer les feuilles de match. Elle reste sur cet appareil : Referee Tracker n'en garde qu'une empreinte, impossible à relire. Elle est effacée quand tu te déconnectes.</span></div>
       <div class="elic-doc-act">
-        ${m && m.defini ? `<button type="button" class="small-btn secondary" id="emqVoir">${m.clair ? "Masquer" : "Afficher"}</button><button type="button" class="small-btn" id="emqCopier">Copier</button>` : ""}
-        <button type="button" class="small-btn secondary" id="emqModif">${m && m.defini ? "Modifier" : "Enregistrer ma clé"}</button>
+        ${k ? `<button type="button" class="small-btn secondary" id="emqVoir">${state._emqVoir ? "Masquer" : "Afficher"}</button><button type="button" class="small-btn" id="emqCopier">Copier</button>` : ""}
+        <button type="button" class="small-btn secondary" id="emqModif">${k ? "Modifier" : m && m.defini ? "Ressaisir ma clé" : "Enregistrer ma clé"}</button>
       </div></div>
     <div class="emq-val">${etat}</div>
-    <form id="emqForm" class="emq-form" hidden><input id="emqInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ta clé e-Marque" /><button type="submit" class="small-btn">Enregistrer</button>${m && m.defini ? `<button type="button" class="small-btn secondary alerte-danger" id="emqDel">Supprimer</button>` : ""}</form>
+    <form id="emqForm" class="emq-form" hidden><input id="emqInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ta clé e-Marque" /><button type="submit" class="small-btn">Enregistrer</button>${k || (m && m.defini) ? `<button type="button" class="small-btn secondary alerte-danger" id="emqDel">Supprimer</button>` : ""}</form>
 
   </div>`;
 }
-async function chargerEmarque_(reveler) {
+async function chargerEmarque_() {
+  const local = emqLocal_();
   try {
-    const res = await jsonp("emarque.get", reveler ? { reveler: "1" } : {});
+    // shortcut: transition b187 — un moteur pas encore à jour renvoie encore la clé en clair ; on la range sur l'appareil.
+    // À retirer (ne plus envoyer reveler) quand tous les moteurs ne gardent que l'empreinte.
+    const res = await jsonp("emarque.get", local ? {} : { reveler: "1" });
     if (!res || res.success === false) throw new Error((res && res.error) || "Erreur");
     if (!res.data) throw new Error("Apps Script b19 pas encore déployé");
-    state.emarque = { defini: res.data.defini, masque: res.data.masque, clair: reveler ? res.data.cle : "" };
-    if (reveler) state._emqSession = res.data.cle;   // b35 : mémorisée en mémoire jusqu'à la fermeture (jamais sur disque)
+    const cle = emqNorm_(res.data.cle);
+    if (!local && /^[A-Z0-9]{6,40}$/.test(cle) && emqLocal_(cle)) setStatus("Ta clé e-Marque est maintenant gardée sur ton appareil", "ok");
+    state.emarque = { defini: !!res.data.defini };
   } catch (err) { state.emarque = { erreur: err.message }; }
   if (state.activeTab === "elicence") rerenderPerso_();
 }
 function attachEmarque_(root) {
   const q = id => root.querySelector("#" + id);
-  if (q("emqVoir")) q("emqVoir").addEventListener("click", () => { if (state.emarque.clair) { state.emarque.clair = ""; rerenderPerso_(); } else if (state._emqSession) { state.emarque.clair = state._emqSession; rerenderPerso_(); } else chargerEmarque_(true); });
+  if (q("emqVoir")) q("emqVoir").addEventListener("click", () => { state._emqVoir = !state._emqVoir; rerenderPerso_(); });
   if (q("emqCopier")) q("emqCopier").addEventListener("click", async () => {
     try {
-      let k = state.emarque.clair;
-      if (!k) k = state._emqSession;
-      if (!k) { const r = await jsonp("emarque.get", { reveler: "1" }); k = r && r.data && r.data.cle; state._emqSession = k; }
-      if (!k) throw new Error("clé indisponible");
+      const k = emqLocal_();
+      if (!k) throw new Error("aucune clé sur cet appareil");
       await navigator.clipboard.writeText(k);
       setStatus("Clé copiée", "ok");
     } catch (err) { setStatus("Copie impossible : " + err.message, "error"); }
   });
   if (q("emqModif")) q("emqModif").addEventListener("click", () => { const f = q("emqForm"); f.hidden = !f.hidden; if (!f.hidden) q("emqInput").focus(); });
-  const env = async corps => {
+  // Le moteur garde l'empreinte (contrôle) ; la clé elle-même n'est rangée que sur l'appareil.
+  const env = async (corps, ok) => {
+    state._emqVoir = false;
     try {
       const res = await jsonp("emarque.set", corps);
       if (!res || res.success === false) throw new Error((res && res.error) || "Erreur");
       if (!res.data) throw new Error("Apps Script b19 pas encore déployé");
-      state.emarque = { defini: res.data.defini, masque: res.data.masque, clair: "" };
-      setStatus(corps.effacer ? "Clé supprimée" : "Clé enregistrée", "ok"); rerenderPerso_();
-    } catch (err) { setStatus("Erreur : " + err.message, "error"); }
+      state.emarque = { defini: !!res.data.defini };
+      setStatus(ok, "ok");
+    } catch (err) { setStatus(ok + " sur cet appareil (serveur injoignable : " + err.message + ")", "error"); }
+    rerenderPerso_();
   };
-  if (q("emqForm")) q("emqForm").addEventListener("submit", e => { e.preventDefault(); const v = q("emqInput").value.trim(); q("emqInput").value = ""; if (v) env({ cle: v }); });
-  if (q("emqDel")) q("emqDel").addEventListener("click", () => { if (confirm("Supprimer la clé e-Marque enregistrée ?")) env({ effacer: "1" }); });
+  if (q("emqForm")) q("emqForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const v = emqNorm_(q("emqInput").value); q("emqInput").value = "";
+    if (!/^[A-Z0-9]{6,40}$/.test(v)) { setStatus("Clé invalide (lettres et chiffres uniquement, 6 à 40)", "error"); return; }
+    if (!emqLocal_(v)) { setStatus("Impossible de garder la clé sur cet appareil (navigation privée ?)", "error"); return; }
+    env({ cle: v }, "Clé enregistrée");
+  });
+  if (q("emqDel")) q("emqDel").addEventListener("click", () => { if (confirm("Supprimer la clé e-Marque ?")) { emqLocal_(""); env({ effacer: "1" }, "Clé supprimée"); } });
 }
 
 /* b19 — zone de dépôt réutilisable (glisser-déposer + clic). */

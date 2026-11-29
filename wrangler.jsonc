@@ -10,5 +10,7 @@
     "html_handling": "none",
     "not_found_handling": "none",
     "run_worker_first": true
-  }
+  },
+  // Copies d'essai des branches (PR) : Cloudflare lance « wrangler preview », qui exige ce bloc (vide = mêmes réglages que la production).
+  "previews": {}
 }

@@ -1311,7 +1311,7 @@ function renderProfile() {
       </details>
       <details class="rt-details" id="pfCommD">
         <summary>Communications (nouveautés, offres)</summary>
-        <p class="rt-help">Les informations de service (nouvelle version, maintenance, ton compte) te sont toujours envoyées. Pour les nouveautés et offres (au plus 2 par mois), décoche ce que tu ne veux plus recevoir.</p>
+        <p class="rt-help">Les informations de service (nouvelle version, maintenance, ton compte) te sont toujours envoyées. Les nouveautés et offres (au plus 2 par mois) ne te sont envoyées que si tu les coches ; décoche pour arrêter.</p>
         <label class="rt-check"><input type="checkbox" id="pfCommOffres"> Nouveautés et offres par e-mail</label>
         <label class="rt-check"><input type="checkbox" id="pfCommWa"> Nouveautés et offres par WhatsApp <span class="rt-help" id="pfCommTel"></span></label>
         <button type="button" class="rt-btn" id="pfCommSave">Enregistrer</button> <span class="rt-help" id="pfCommMsg"></span>
@@ -1874,6 +1874,7 @@ function pushResyncInstaller_() {
 /* b58 — CGU + politique de confidentialité acceptées avant tout usage (preuve en base, RLS). */
 const RT_CGU_VERSION = "2026-11-20";   // b128 : + case « outil indépendant, non officiel » → acceptation redemandée à tous
 // ancien : "2026-11-08"   // b78d : politique v4 (prospection avec opposition, plus de relevé bancaire)
+// b185 : politique v11 (offres sur consentement). Version non montée : l'acceptation n'est pas redemandée à tous (à décider par Clément).
 // ancien :   // b70 : CGU v3 + politique v3 → ré-acceptation demandée à tous
 /* b78d — appel à l'Edge « compte » utilisable hors de Mon profil (écran d'acceptation). */
 async function rtCompteApi_(corps) {
@@ -1911,17 +1912,17 @@ const CONSENT = {
       </div>
       <label class="rt-cg-card"><input type="checkbox" id="rtConsentOff"><span class="rt-cg-box" aria-hidden="true"></span><span class="rt-cg-txt"><b>Un outil indépendant</b><small>Referee Tracker n'est pas un site officiel de la FFBB, ni d'une ligue ou d'un comité. Les montants, notes et dates affichés sont des estimations : seuls tes documents officiels font foi. L'éditeur décline toute responsabilité en cas d'erreur ou d'oubli de l'application. J'ai compris : ce n'est pas un outil officiel et je reste seul responsable de mes démarches.</small></span></label>
       <label class="rt-cg-card"><input type="checkbox" id="rtConsentChk"><span class="rt-cg-box" aria-hidden="true"></span><span class="rt-cg-txt"><b>J'accepte les conditions</b><small>J'ai lu et j'accepte les conditions d'utilisation et la politique de confidentialité (mes données et celles des personnes citées sur mes convocations).</small></span></label>
-      <label class="rt-cg-opt"><input type="checkbox" id="rtConsentRefus"><span class="rt-cg-sw" aria-hidden="true"></span><span class="rt-cg-txt"><b>Ne pas recevoir les nouveautés et offres</b><small>Nouveautés et offres de Referee Tracker : au plus 2 par mois, par e-mail et WhatsApp. Tu peux aussi t'y opposer plus tard dans Mon profil → Communications ou par le lien de chaque message.</small></span></label>
+      <label class="rt-cg-opt"><input type="checkbox" id="rtConsentOffres"><span class="rt-cg-sw" aria-hidden="true"></span><span class="rt-cg-txt"><b>Recevoir les nouveautés et offres</b><small>Facultatif. Nouveautés et offres de Referee Tracker : au plus 2 par mois, par e-mail et WhatsApp. Tu peux changer d'avis à tout moment dans Mon profil → Communications ou par le lien de chaque message.</small></span></label>
       <p class="rt-consent-msg" id="rtConsentMsg"></p>
       <div class="rt-consent-actions rt-cg-actions">
         <button type="button" class="rt-btn" id="rtConsentOk" disabled>Accepter et continuer</button>
         <button type="button" class="rt-cg-refus" id="rtConsentNo">Refuser et me déconnecter</button>
       </div></div>`;
     document.body.appendChild(d);
-    const chk = document.getElementById("rtConsentChk"), ok = document.getElementById("rtConsentOk"), refus = document.getElementById("rtConsentRefus");
-    /* b78d : un arbitre qui s'est déjà opposé garde son choix (case pré-cochée « je ne souhaite pas »). */
+    const chk = document.getElementById("rtConsentChk"), ok = document.getElementById("rtConsentOk"), offres = document.getElementById("rtConsentOffres");
+    /* b185 : offres sur consentement (case vide) ; seul un accord déjà donné (case cochée à l'inscription sur le site) est repris. */
     let commAvant = null;
-    rtCompteApi_({ action: "communications.lire" }).then(j => { commAvant = j.communications || {}; if (commAvant.date && commAvant.offres === false) refus.checked = true; }).catch(() => {});
+    rtCompteApi_({ action: "communications.lire" }).then(j => { commAvant = j.communications || {}; if (commAvant.offres === true) offres.checked = true; }).catch(() => {});
     const off = document.getElementById("rtConsentOff"), maj = () => { ok.disabled = !(chk.checked && off.checked); };
     chk.addEventListener("change", maj); off.addEventListener("change", maj);
     document.getElementById("rtConsentNo").addEventListener("click", () => logout());
@@ -1930,7 +1931,7 @@ const CONSENT = {
       try {
         const sub = rtSubDuJeton_();
         await SB.write("POST", "consentements?on_conflict=user_id,version", { user_id: sub, version: RT_CGU_VERSION }).catch(err => { if (!/409|duplicate/i.test(err.message || "")) throw err; });
-        try { await rtCompteApi_({ action: "communications", offres: !refus.checked, whatsapp: !refus.checked }); } catch (e) {}   // b78d : choix enregistré (date + source), jamais bloquant
+        try { await rtCompteApi_({ action: "communications", offres: offres.checked, whatsapp: offres.checked }); } catch (e) {}   // b78d : choix enregistré (date + source), jamais bloquant
         this._ok = true;
         try { localStorage.setItem("rt-cgu:" + sub, RT_CGU_VERSION); } catch (e) {}
         d.remove();

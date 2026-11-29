@@ -1098,7 +1098,7 @@ var Couts = { prix: [], entretien: [] };   // carburant & entretien par période
 function esc(v) {
   return String(v == null ? "" : v)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");   // b182 : apostrophe aussi (attributs entre ' ')
 }
 
 function buildProfilePanel() {

@@ -36,7 +36,7 @@ let state = {
   exportSeason: "",   // filtres propres à l'onglet Export
   exportMonth: "",
   qcmStats: null,      // MODIFICATION 19/09/2026 — suivi progression QCM
-  qcmBank: null,        // banque de questions (data/questions.json)
+  qcmBank: null,        // banque de questions (QCM_BANQUE_URL ; vide = banque retirée)
   qcmSession: null,      // série QCM en cours (20 questions, 10 min)
   formations: null,       // MODIFICATION 19/09/2026 — déplacements formation non rémunérés
   niveaux: null,           // MODIFICATION 18/09/2026 — historique niveau d'arbitrage (onglet Progression)
@@ -5995,11 +5995,14 @@ function loadQcmStats() {
     .catch(err => { state._qcmStatsEnCours = false; console.warn("Stats QCM indisponibles :", err && err.message); });
 }
 
+/* b186 — banque fédérale retirée (droit d'auteur). Mettre ici le chemin de la future banque Referee Tracker. */
+const QCM_BANQUE_URL = "";
 function loadQcmBank() {
+  if (!QCM_BANQUE_URL) return;   // pas de requête : aucune erreur 404 en console
   if (state.qcmBank || state._qcmBankEnCours) return;
   if (state._qcmBankErreur && Date.now() - state._qcmBankErreur < 60000) return;   // pas de boucle de 404
   state._qcmBankEnCours = true;
-  fetch("./data/questions.json")
+  fetch(QCM_BANQUE_URL)
     .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(d => {
       // b44 (A30) — une question sans réponses ou sans correction est exclue du tirage.
@@ -6154,7 +6157,8 @@ function renderQcm() {
   const s = state.qcmStats;
   const pret = !!state.qcmBank;
   root.innerHTML = `
-    <h2 class="section-title">QCM arbitrage${infoI_("D'où viennent les questions ?", "Banques de questions officielles de formation des arbitres (2022 et 2025), reprises telles quelles. Projet indépendant.")}</h2>
+    <h2 class="section-title">QCM arbitrage</h2>
+    ${!QCM_BANQUE_URL ? `<div class="qz-plan qz-plan--vide"><p><strong>La banque de questions fait peau neuve.</strong> Une nouvelle banque, rédigée par Referee Tracker, arrive bientôt. Tes résultats passés restent visibles ci-dessous.</p></div>` : `
     <div class="qz-modes">
       <div class="qz-mode">
         <h3>Entraînement</h3>
@@ -6167,7 +6171,7 @@ function renderQcm() {
         <p>20 questions, 10 minutes. Aucune correction avant la fin, toutes les questions sont obligatoires. Résultat enregistré et utilisé dans Progression.</p>
         <button class="small-btn" id="btnQcmExam"${pret ? "" : " disabled"}>${pret ? "Lancer l'exam" : state._qcmBankErreur ? "Indisponible" : "Chargement…"}</button>
       </div>
-    </div>
+    </div>`}
 
     ${s && s.nb ? `
     <h2 class="section-title">Résultats</h2>
@@ -6256,7 +6260,7 @@ function renderQcmPlan_(pret) {
       </div>
       <div class="qz-plan-act">
         <button type="button" class="small-btn" id="btnQcmFaibles"${pret && dispo ? "" : " disabled"}>Lancer une série sur mes points faibles</button>
-        <span class="qz-plan-sub">${pret ? (dispo ? `${Math.min(20, dispo)} question${Math.min(20, dispo) > 1 ? "s" : ""} ciblée${Math.min(20, dispo) > 1 ? "s" : ""}${dispo < 20 ? ", complétées au hasard" : ""}` : "Aucune question de la banque sur ces thèmes") : "Banque de questions en cours de chargement"}</span>
+        <span class="qz-plan-sub">${pret ? (dispo ? `${Math.min(20, dispo)} question${Math.min(20, dispo) > 1 ? "s" : ""} ciblée${Math.min(20, dispo) > 1 ? "s" : ""}${dispo < 20 ? ", complétées au hasard" : ""}` : "Aucune question de la banque sur ces thèmes") : QCM_BANQUE_URL ? "Banque de questions en cours de chargement" : "Disponible avec la nouvelle banque de questions"}</span>
       </div>
     </div>`;
 }

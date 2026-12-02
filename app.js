@@ -13,6 +13,8 @@ const BENEVOLE = "Bénévole";
 
 /* Bloc 9 (25/09/2026) — Perf & fiabilité */
 const APP_VERSION = window.RT_VERSION || "2026-10-12-b36";
+/* b189 — marque affichée (nom, nom des fichiers…) : lue dans rt-marque.js. Secours si ce fichier ne s'est pas chargé. */
+const MARQUE = window.RT_MARQUE || { nom: "Referee Tracker", nomMajuscules: "REFEREE TRACKER", fichier: "referee-tracker" };
 const RT_NET = { retries: 0, echecs: 0, keepWarm: 0, dernierPing: null };
 const RT_ACTIONS_LECTURE = ["ping", "matchs", "stats", "config", "classements", "qcmStats", "formations", "niveaux", "evaluations", "contacts", "procedures", "hotels", "enjeux", "elicence", "rapports"];
 
@@ -120,7 +122,7 @@ document.addEventListener("DOMContentLoaded", () => {
   bindUi();
   buildSeasonSelect();
   rtStartKeepWarm_();
-  console.log("%cReferee Tracker " + APP_VERSION, "font-weight:bold");
+  console.log("%c" + MARQUE.nom + " " + APP_VERSION, "font-weight:bold");
   // loadData() est déclenché par rt-auth.js une fois l'utilisateur authentifié.
   setTimeout(verifierAffichageInitial, 1500);
   setTimeout(verifierAffichageInitial, 5000);
@@ -1661,7 +1663,7 @@ const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout
 document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
-  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : "ton adresse Referee Tracker (dans Mon profil)";
+  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de la FFBB (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
     <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
@@ -1983,7 +1985,7 @@ function accSilence_(actifs) {
   const j = Math.floor((auj - dernier) / 86400000);
   if (j < 30) return "";
   return `<div class="acc-alerte-silence" role="status"><strong>Aucune convocation depuis ${j} jours</strong>
-    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse Referee Tracker (règle de transfert de ta boîte mail).</span></div>`;
+    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse ${MARQUE.nom} (règle de transfert de ta boîte mail).</span></div>`;
 }
 
 /* b88 — checklist de début de saison (15 juillet → 31 octobre), cochée sur l'appareil, masquable. */
@@ -1994,7 +1996,7 @@ const CHECKLIST_SAISON_ = [
   ["tenue", "Tenue complète et en bon état (chemises, pantalon, veste)", "equipement"],
   ["profil", "Adresse de départ, véhicule et carburant vérifiés", "profil"],
   ["baremes", "Indemnité kilométrique de la saison vérifiée", "profil"],
-  ["transfert", "Convocations bien transférées vers Referee Tracker", "auto"],
+  ["transfert", "Convocations bien transférées vers " + MARQUE.nom, "auto"],
   ["regles", "Règles de la saison révisées (QCM)", "qcm"]
 ];
 function checklistEtat_() { try { return JSON.parse(localStorage.getItem("rt-checklist-" + getCurrentSeason()) || "{}") || {}; } catch (e) { return {}; } }
@@ -2115,7 +2117,7 @@ function accImport_(z, actifs) {
   if (!_importEtat_) _importEtat_ = SB.write("POST", "rpc/rt_import_etat", {});
   Promise.all([_importEtat_, SB.get("profils?select=adresse_reception&limit=1").catch(() => [])]).then(([j, pr]) => {
     const n = Number(j && j.declares) || 0; if (!n) return;
-    const adr = (pr && pr[0] && pr[0].adresse_reception) || "ton adresse Referee Tracker";
+    const adr = (pr && pr[0] && pr[0].adresse_reception) || "ton adresse " + MARQUE.nom;
     z.innerHTML = `<div class="acc-alerte-silence" role="status"><strong>${n > 1 ? "Tes " + n + " convocations jointes à l'inscription ne sont pas arrivées" : "Ta convocation jointe à l'inscription n'est pas arrivée"}</strong>
       <span>Un souci technique (corrigé depuis) ${n > 1 ? "les a bloquées" : "l'a bloquée"}. Transfère-${n > 1 ? "les" : "la"} simplement à <strong>${escapeHtml(adr)}</strong> : ${n > 1 ? "les matchs apparaissent" : "le match apparaît"} ici en quelques minutes.</span>
       <button type="button" class="small-btn secondary" id="accImportOk" style="margin-top:8px">C'est fait</button></div>`;
@@ -2130,7 +2132,7 @@ async function rtImportHistorique_() {
   if (estTel_()) { toast("L'import de tes anciennes convocations se fait depuis un ordinateur."); return; }   // b100 — PC seulement
   if (document.getElementById("rtImpH")) return;
   const cfgApp = window.rtPubApp ? await window.rtPubApp() : {};
-  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse Referee Tracker."); return; }
+  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse " + MARQUE.nom + "."); return; }
   const maxPdf = Math.max(1, Number(cfgApp.import_max) || 400);
   const d = document.createElement("div"); d.id = "rtImpH"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
   d.innerHTML = `<div class="rt-consent-box">
@@ -2206,9 +2208,9 @@ function accHistorique_(z) {
       let adr = "";
       try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (e) {}
       box.innerHTML = adr
-        ? `<p class="card-sub" style="margin:8px 0 4px">Ton adresse Referee Tracker :</p><p style="margin:0 0 6px"><code style="user-select:all;word-break:break-all">${escapeHtml(adr)}</code> <button type="button" class="small-btn secondary" data-histo-copier>Copier</button></p>
+        ? `<p class="card-sub" style="margin:8px 0 4px">Ton adresse ${MARQUE.nom} :</p><p style="margin:0 0 6px"><code style="user-select:all;word-break:break-all">${escapeHtml(adr)}</code> <button type="button" class="small-btn secondary" data-histo-copier>Copier</button></p>
            <p class="card-sub" style="margin:0">Dans ta boîte mail, ouvre une ancienne convocation → <strong>Transférer</strong> → colle cette adresse → Envoyer. Tu peux en transférer plusieurs d'un coup (sélectionne-les puis « Transférer »). Chaque match apparaît ici en quelques minutes.</p>`
-        : `<p class="card-sub" style="margin:8px 0 0">Ton adresse Referee Tracker est dans Mon profil. Transfère-y tes anciennes convocations : chaque match apparaît ici en quelques minutes.</p>`;
+        : `<p class="card-sub" style="margin:8px 0 0">Ton adresse ${MARQUE.nom} est dans Mon profil. Transfère-y tes anciennes convocations : chaque match apparaît ici en quelques minutes.</p>`;
       box.hidden = false;
       const c = box.querySelector("[data-histo-copier]");
       if (c) c.addEventListener("click", () => { try { navigator.clipboard.writeText(adr).then(() => { c.textContent = "Copiée ✓"; }); } catch (e) { window.prompt("Copie cette adresse :", adr); } });
@@ -7366,7 +7368,7 @@ function downloadExportCsv() {
   const a = document.createElement("a");
   a.href = url;
   try { window.rtUsage && rtUsage.action("export_csv"); } catch (e) {}
-  a.download = `referee-tracker-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"))}.csv`;
+  a.download = `${MARQUE.fichier}-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"))}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -7405,7 +7407,7 @@ function generateExportPdf() {
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text("REFEREE TRACKER", 12, 12);
+  doc.text(MARQUE.nomMajuscules, 12, 12);
   doc.setTextColor(gold[0], gold[1], gold[2]);
   doc.setFontSize(10);
   doc.text(pdfSafe(`Arbitrage FFBB — ${exportPeriodLabel()}`), 12, 19);
@@ -7498,7 +7500,7 @@ function generateExportPdf() {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7.5);
       doc.setTextColor(grey[0], grey[1], grey[2]);
-      doc.text("Referee Tracker — net réel = indemnité versée moins coût carburant réel",
+      doc.text(MARQUE.nom + " — net réel = indemnité versée moins coût carburant réel",
         data.settings.margin.left, doc.internal.pageSize.getHeight() - 8);
       doc.text(`Page ${page}`, pageW - 12, doc.internal.pageSize.getHeight() - 8, { align: "right" });
     }
@@ -7509,7 +7511,7 @@ function generateExportPdf() {
   catch (e) { console.warn("Carte PDF ignorée :", e && e.message); }
 
   const suffix = state.exportMonth || (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"));
-  doc.save(`referee-tracker-${suffix}.pdf`);
+  doc.save(`${MARQUE.fichier}-${suffix}.pdf`);
   setStatus(`PDF généré — ${rows.length} mission(s)`, "ok");
 }
 
@@ -10075,7 +10077,7 @@ function modelePdf_(m) {
   const ligne = (lab, x2) => { d.setFontSize(10); d.text(pdfSafe(lab), L, y); d.line(L + d.getTextWidth(pdfSafe(lab)) + 2, y + 0.5, x2 || R, y + 0.5); y += 8; };
   const cadre = (titre, h) => { d.setFontSize(10); d.text(pdfSafe(titre), L, y); y += 2; d.rect(L, y, R - L, h); y += h + 6; };
   d.setFontSize(16); d.text(pdfSafe(m.titre), L, y); y += 5;
-  d.setFontSize(9); d.setTextColor(110); d.text(pdfSafe("Modele vierge - Referee Tracker"), L, y); d.setTextColor(0); y += 9;
+  d.setFontSize(9); d.setTextColor(110); d.text(pdfSafe("Modele vierge - " + MARQUE.nom), L, y); d.setTextColor(0); y += 9;
   ligne("Rencontre :"); ligne("Date :   ______ / ______ / __________      Salle :", R); ligne("Arbitres :");
   y += 2;
   if (m.role) {

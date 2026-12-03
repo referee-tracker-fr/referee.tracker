@@ -1523,7 +1523,30 @@
     "short-session": { A: "Third Team", B: "Signals" }, "haut-warmup": { A: "Third Team", B: "Signals" }, "pantalon-warmup": { A: "Third Team", B: "Make the Call" },
     "veste-run-shell": { A: "Third Team", B: "Signals" }, "serviette-courtside": { A: "Wave", B: "Signals" }, "chaussettes-court": { A: "RT essentiel", B: "RT / Third Team" } };
   const bqDesign = (l) => (l.design ? l.design + " « " + ((BQ_DESIGNS[l.id] || {})[l.design] || "?") + " »" : "");
-  const bqLigneTxt = (l) => l.qte + " × " + (l.nom || l.id) + [bqDesign(l), (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"), l.taille].filter(Boolean).map((x) => " · " + x).join("");
+  const bqCoupe = (l) => (l.coupe === "F" ? "femme" : l.coupe === "H" ? "homme" : "");
+  const bqLigneTxt = (l) => l.qte + " × " + (l.nom || l.id) + [bqDesign(l), (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
+  // Références fournisseur (vérifiées le 03/12, ETUDES-2026-12-02/verification-fournisseurs.md) : le bon de commande dit quoi acheter et où.
+  // F = modèle femme ; coul = nom du coloris chez le fournisseur.
+  const BQ_REFS = {
+    "hoodie-arch": { f: "TopTex (Kariban)", H: "K476", F: "K473", coul: { navy: "Navy", noir: "Black", gris: "Oxford Grey" } },
+    "crewneck-varsity": { f: "TopTex (Kariban)", H: "K4025", coul: { navy: "Navy", noir: "Black", gris: "Oxford Grey (gris à confirmer)" } },
+    "tee-whistle": { f: "TopTex (Native Spirit)", H: "NS332", F: "NS313", coul: { noir: "Black", ivoire: "Ivory" } },
+    "jogger-travel": { f: "SOL'S", H: "03810 Jumbo", coul: { navy: "French navy", noir: "Black", gris: "Grey melange" } },
+    "tee-everyday": { f: "TopTex (Kariban)", H: "K3032ORG", F: "K3052ORG", coul: { navy: "Navy", noir: "Black", blanc: "White" } },
+    "polo-arrival": { f: "TopTex (Kariban)", H: "K254", F: "K255", coul: { navy: "Navy", blanc: "White" } },
+    "tee-long-sleeve": { f: "TopTex (Proact)", H: "PA443", F: "PA444", coul: { navy: "Sporty Navy", blanc: "White" } },
+    "tee-session": { f: "TopTex (Proact)", H: "PA438", F: "PA439", coul: { navy: "Sporty Navy", blanc: "White" } },
+    "debardeur-session": { f: "TopTex (Proact)", H: "PA4050", F: "PA4051", coul: { navy: "Navy / White", noir: "Black / White" } },
+    "short-session": { f: "TopTex (Proact)", H: "PA1050", F: "PA1051", coul: { navy: "Navy", noir: "Black" } },
+    "haut-warmup": { f: "Result", H: "R033X", coul: { noir: "Black" } },
+    "pantalon-warmup": { f: "TopTex (Proact)", H: "PA1008", F: "PA1009", coul: { noir: "Black" } },
+    "veste-run-shell": { f: "TopTex (Kariban)", H: "K616", coul: { noir: "Black" } },
+    "sac-matchday": { f: "TopTex (Kimood)", H: "KI0617", coul: { noir: "Black" } }, "sac-a-dos": { f: "TopTex (Kimood)", H: "KI0102", coul: { noir: "Black" } },
+    "casquette-rt": { f: "TopTex (K-up)", H: "KP912", coul: { navy: "Navy", noir: "Black" } }, "serviette-courtside": { f: "TopTex (Proact)", H: "PA574", coul: { noir: "Black" } },
+    "chaussettes-court": { f: "TopTex (Proact)", H: "PA036", coul: { navy: "Navy", noir: "Black", blanc: "White" } }, "gourde-rt": { f: "TopTex (Kimood)", H: "KI3120", coul: { noir: "Black" } },
+    "gourde-inox": { f: "VK Gravure", H: "Gourde inox 510 ml", coul: { inox: "Inox" } } };
+  const bqRef = (l) => { const r = BQ_REFS[l.id]; if (!r) return { f: "Sifflets (revendeur)", ref: l.nom || l.id, coul: l.couleur || "" };
+    return { f: r.f, ref: (l.coupe === "F" && r.F) || r.H, coul: (r.coul || {})[l.couleur] || l.couleur || "" }; };
   let bqFiltre = "encours";
   rendus.boutique = async function (force) {
     const el = $("sec-boutique");
@@ -1550,11 +1573,34 @@
     const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) : x.statut === bqFiltre);
     const avancer = async (x) => {
       const s = BQ_SUIVANT[x.statut]; if (!s) return;
-      let suivi;
-      if (s[0] === "expediee") { suivi = await saisir("Expédier la commande", "N° de suivi (Mondial Relay / Colissimo), laissé vide si tu ne l'as pas :", "ex. MR123456789", (v) => (v && !/^[A-Za-z0-9 ._/-]{3,60}$/.test(v) ? "3 à 60 lettres, chiffres, espaces ou - . _ /" : null), "Expédier"); if (suivi === null) return; }
+      let exp = null;
+      if (s[0] === "expediee") { exp = await bqExpedier(x); if (!exp) return; }
       else if (!(await confirmer("Changer le statut", "Passer la commande de " + esc(x.nom || x.email || x.session) + " au statut « " + BQ_STATUTS[s[0]][0] + " » ?", "Oui"))) return;
-      try { await admin("boutique.statut", Object.assign({ session: x.session, statut: s[0] }, suivi !== undefined ? { suivi } : {})); toast("Statut mis à jour ✓", "ok"); rendus.boutique(true); } catch (e) { toast(e.message, "err"); }
+      try {
+        const r = await admin("boutique.statut", Object.assign({ session: x.session, statut: s[0] }, exp || {}));
+        toast(s[0] !== "expediee" ? "Statut mis à jour ✓" : !exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "envoye" ? "Expédiée ✓ · mail « en route » envoyé au client"
+          : r.mail_expedition === "deja" ? "Expédiée ✓ · mail déjà envoyé" : "Expédiée ✓ · mail au client NON parti : préviens-le à la main", r.mail_expedition === "echec" ? "err" : "ok");
+        rendus.boutique(true);
+      } catch (e) { toast(e.message, "err"); }
     };
+    // Expédition : transporteur + n° de suivi ; avec un n° de suivi, le client reçoit « Ta commande est en route » (une seule fois).
+    const bqExpedier = (x) => new Promise((res) => {
+      dialogue("Expédier la commande", "<p>" + esc(x.nom || x.email || "") + " · " + esc(x.livraison === "relais" ? "point relais" + (x.point_relais ? " (" + x.point_relais + ")" : "") : "à domicile") + "</p>" +
+        '<label>Transporteur<br><select id="bqTr"><option value="mondialrelay">Mondial Relay</option><option value="colissimo">Colissimo</option></select></label>' +
+        '<label style="display:block;margin-top:10px">N° de suivi<br><input id="bqSv" placeholder="ex. MR123456789" autocomplete="off" style="width:100%"></label>' +
+        '<p class="mut tiny">Avec un n° de suivi, le client reçoit le mail « Ta commande est en route » avec le lien du transporteur. Sans n° : statut changé, aucun mail.</p>' +
+        '<p id="bqSvErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="bqSvNon">Annuler</button><button class="btn pri" id="bqSvOui">Expédier</button></div>', (bo) => {
+          bo.querySelector("#bqTr").value = x.livraison === "domicile" ? "colissimo" : "mondialrelay";
+          bo.querySelector("#bqSv").focus();
+          bo.querySelector("#bqSvNon").onclick = () => { fermerDlg(); res(null); };
+          bo.querySelector("#bqSvOui").onclick = () => {
+            const sv = bo.querySelector("#bqSv").value.trim();
+            if (sv && !/^[A-Za-z0-9 ._/-]{3,60}$/.test(sv)) { bo.querySelector("#bqSvErr").textContent = "3 à 60 lettres, chiffres, espaces ou - . _ /"; return; }
+            fermerDlg(); res({ suivi: sv, transporteur: bo.querySelector("#bqTr").value });
+          };
+          dlgAnnuler = () => res(null);
+        });
+    });
     tableCourante = tableau(el.querySelector("#bqT"), [
       { t: "Date", k: "cree_le", r: (x) => esc(fmt(x.cree_le)) },
       { t: "Client", k: "nom", r: (x) => "<strong>" + esc(x.nom || "—") + '</strong><br><span class="mut tiny">' + esc(x.email || "") + "</span>" },
@@ -1584,15 +1630,18 @@
     const bonLignes = () => {
       const agg = new Map();
       recues.forEach((x) => (x.lignes || []).forEach((l) => {
-        const k = [l.id, l.design || "", l.couleur || "", l.taille || ""].join("|"), e = agg.get(k) || { id: l.id, nom: l.nom || l.id, design: l.design || "", couleur: l.couleur || "", taille: l.taille || "", qte: 0, cmds: [] };
+        const r = bqRef(l), k = [r.f, r.ref, l.couleur || "", l.taille || "", l.id, l.design || ""].join("|");
+        const e = agg.get(k) || { id: l.id, nom: l.nom || l.id, design: l.design || "", couleur: l.couleur || "", taille: l.taille || "", coupe: l.coupe || "", f: r.f, ref: r.ref, coulF: r.coul, qte: 0, cmds: [] };
         e.qte += l.qte; e.cmds.push(x.nom || x.email || x.session); agg.set(k, e);
       }));
-      return [...agg.values()].sort((a, b) => (a.nom + a.design + a.couleur + a.taille).localeCompare(b.nom + b.design + b.couleur + b.taille, "fr"));
+      return [...agg.values()].sort((a, b) => (a.f + a.ref + a.coulF + a.taille).localeCompare(b.f + b.ref + b.coulF + b.taille, "fr"));
     };
+    // Une ligne par pièce vierge à acheter (fournisseur, référence, coloris fournisseur, taille) + le marquage à poser.
     const exporterBon = () => {
       const L = bonLignes();
       if (!L.length) return toast("Aucune commande « Reçue » à regrouper", "err");
-      csv([["Article", "Design", "Coloris", "Taille", "Quantité", "Pour les commandes de"]].concat(L.map((e) => [e.nom, bqDesign(e), e.couleur, e.taille, e.qte, [...new Set(e.cmds)].join(" / ")])),
+      csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)", "Pour les commandes de"]]
+        .concat(L.map((e) => [e.f, e.ref, e.coulF, e.taille, e.qte, e.nom, bqCoupe(e), bqDesign(e), [...new Set(e.cmds)].join(" / ")])),
         "bon-commande-third-team-" + new Date().toISOString().slice(0, 10) + ".csv");
       return true;
     };

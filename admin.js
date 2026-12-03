@@ -82,6 +82,19 @@
       return j;
     } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
   }
+  // b195 — catalogue de la boutique : géré par la fonction « boutique » (elle contrôle chaque fiche et facture d'après elles).
+  // Une fiche refusée renvoie la liste des erreurs à afficher (e.erreurs).
+  async function boutiqueFn(action, extra) {
+    enCours++; $("chargement").classList.remove("hidden");
+    try {
+      const t = await jeton();
+      const r = await fetch(SB_URL + "/functions/v1/boutique", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, extra || {})) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
+      if (!r.ok || j.ok === false) { const e = new Error(j.error === "FICHE" ? (j.erreurs || []).join(" ") : j.error || "Erreur " + r.status); e.erreurs = j.erreurs || null; throw e; }
+      return j;
+    } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
+  }
 
   // ---------- double authentification ----------
   let facteur = null;
@@ -191,7 +204,7 @@
 
   // ---------- navigation ----------
   const SECTIONS = { accueil: "Accueil", services: "Services & quotas", pilotage: "Pilotage", kpiapp: "Indicateurs application", dashboard: "Tableau de bord", usage: "Connexions & usage", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Configuration", tickets: "Tickets", sante: "Santé technique", moteurs: "Moteurs", journal: "Journal d'audit",
-    kpiarb: "Indicateurs arbitres", arbitres: "Arbitres", inscriptions: "Inscriptions", stats: "Statistiques arbitres", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Statistiques techniques", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", boutique: "Boutique Third Team" };   // b86 : 2 espaces · b195 : boutique
+    kpiarb: "Indicateurs arbitres", arbitres: "Arbitres", inscriptions: "Inscriptions", stats: "Statistiques arbitres", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Statistiques techniques", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", boutique: "Boutique Third Team", catalogue: "Catalogue de la boutique" };   // b86 : 2 espaces · b195 : boutique et catalogue
   // b97 — tout dans la barre de gauche (plus de sous-onglets) ; anciennes sections encore joignables par leur adresse.
   const ESPACE_DE = { analyses: "app", accueil: "app", services: "app", assistant: "app", cockpit: "app", appstats: "app", usage: "app", tech: "app", sante: "app", moteurs: "app", config: "app", journal: "app", pilotage: "app", dashboard: "app", kpiapp: "app" };
   const PAGES = Object.keys(SECTIONS).map((k) => ({ id: (ESPACE_DE[k] || "arb") + "-" + k, secs: [k] }));
@@ -1522,7 +1535,11 @@
     "polo-arrival": { A: "Third Team", B: "Signature RT" }, "tee-session": { A: "Read the Play", B: "Third Team / Signals" }, "debardeur-session": { A: "Make the Call", B: "Third Team / Signals" },
     "short-session": { A: "Third Team", B: "Signals" }, "haut-warmup": { A: "Third Team", B: "Signals" }, "pantalon-warmup": { A: "Third Team", B: "Make the Call" },
     "veste-run-shell": { A: "Third Team", B: "Signals" }, "serviette-courtside": { A: "Wave", B: "Signals" }, "chaussettes-court": { A: "RT essentiel", B: "RT / Third Team" } };
-  const bqDesign = (l) => (l.design ? l.design + " « " + ((BQ_DESIGNS[l.id] || {})[l.design] || "?") + " »" : "");
+  // Fiches du catalogue en base (rubrique Catalogue) : elles priment sur les tables écrites ici, gardées en secours.
+  let FICHES = {};
+  const ficheBq = (id) => FICHES[id] || null;
+  const nomDesignBq = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? d.nom : (BQ_DESIGNS[l.id] || {})[l.design] || "?"; };
+  const bqDesign = (l) => (l.design ? l.design + " « " + nomDesignBq(l) + " »" : "");
   const bqCoupe = (l) => (l.coupe === "F" ? "femme" : l.coupe === "H" ? "homme" : "");
   const bqLigneTxt = (l) => l.qte + " × " + (l.nom || l.id) + [bqDesign(l), (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
   // Références fournisseur (vérifiées le 03/12, ETUDES-2026-12-02/verification-fournisseurs.md) : le bon de commande dit quoi acheter et où.
@@ -1545,12 +1562,24 @@
     "casquette-rt": { f: "TopTex (K-up)", H: "KP912", coul: { navy: "Navy", noir: "Black" } }, "serviette-courtside": { f: "TopTex (Proact)", H: "PA574", coul: { noir: "Black" } },
     "chaussettes-court": { f: "TopTex (Proact)", H: "PA036", coul: { navy: "Navy", noir: "Black", blanc: "White" } }, "gourde-rt": { f: "TopTex (Kimood)", H: "KI3120", coul: { noir: "Black" } },
     "gourde-inox": { f: "VK Gravure", H: "Gourde inox 510 ml", coul: { inox: "Inox" } } };
-  const bqRef = (l) => { const r = BQ_REFS[l.id]; if (!r) return { f: "Sifflets (revendeur)", ref: l.nom || l.id, coul: l.couleur || "" };
+  const bqRef = (l) => {
+    const f = ficheBq(l.id);
+    if (f && f.fournisseur && (f.fournisseur.nom || f.fournisseur.ref)) {
+      const c = (f.couleurs || []).find((x) => x.k === l.couleur);
+      return { f: f.fournisseur.nom || "?", ref: (l.coupe === "F" && f.femme && f.femme.ref) || f.fournisseur.ref || f.nom[0], coul: (c && (c.fournisseur || c.fr)) || l.couleur || "" };
+    }
+    const r = BQ_REFS[l.id]; if (!r) return { f: "Sifflets (revendeur)", ref: l.nom || l.id, coul: l.couleur || "" };
     return { f: r.f, ref: (l.coupe === "F" && r.F) || r.H, coul: (r.coul || {})[l.couleur] || l.couleur || "" }; };
+  async function chargerCatalogue(force) {
+    if (force || !cache.catalogue) { cache.catalogue = await boutiqueFn("catalogue.liste"); }
+    FICHES = {}; (cache.catalogue.produits || []).forEach((p) => { FICHES[p.id] = p.fiche; });
+    return cache.catalogue;
+  }
   let bqFiltre = "encours";
   rendus.boutique = async function (force) {
     const el = $("sec-boutique");
     if (force || !cache.boutique) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.boutique = await admin("boutique.liste"); }
+    try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites ici */ }
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
     const recues = C.filter((x) => x.statut === "payee"), prep = C.filter((x) => x.statut === "fournisseur" || x.statut === "marquage");
     const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
@@ -1701,6 +1730,236 @@
       tuileB(bleu.n + " sifflet(s)", "Novembre bleu 2027 → " + eurC(bleu.n * 100), bleu.n ? "green" : "gray", bleu.averif ? bleu.averif + " sur commande remboursée en partie : à vérifier" : "") + "</div>" +
       '<p class="mut tiny">Le rose n\'est pas commandable en ligne (« sur demande ») : ajoute à la main les sifflets roses vendus hors site au compte d\'octobre. Montant et preuve du don publiés les 5/11 et 5/12/2027.</p>';
   };
+
+  // =====================================================================
+  // BOUTIQUE › CATALOGUE (b195) : Clément crée et modifie les produits (prix, vente, textes, tailles, coloris, designs, photos).
+  // Chaque fiche est contrôlée puis enregistrée par la fonction « boutique » ; le site et le serveur lisent les mêmes fiches.
+  // =====================================================================
+  const RAYONS_CAT = { ext: "Hors terrain", sport: "Entraînement", acc: "Sacs & accessoires", equip: "Sifflets & équipement" };
+  const VENTES = { 0: ["Pas en vente (« Bientôt »)", "gray"], 1: ["1re vague", "green"], 2: ["2e vague", "blue"] };
+  const LECTURES_CAT = { poitrine: "demi-poitrine (doublée en tour)", taille: "demi-taille (doublée)", bassin: "demi-bassin (doublé)", longueur: "longueur", cote: "longueur côté",
+    manche: "manche", entrejambe: "entrejambe", tige: "hauteur de tige", pied: "talon à pointe", autre: "autre mesure" };
+  const urlImg = (s) => (/^\//.test(s) && /referee-tracker\.fr$/.test(location.hostname) ? "https://www.referee-tracker.fr" + s : s);
+  const lienSite = (id) => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/.claude/e2e/boutique.html" : "https://www.referee-tracker.fr/boutique/") + "?article=" + encodeURIComponent(id);
+  const FICHE_VIDE = () => ({ id: "", ordre: 500, cat: "ext", drop: 0, visible: true, prix: 2500, nom: ["", ""], type: ["", ""], accroche: ["", ""], points: [[], []], compo: ["", ""], soin: ["", ""], coupe: null,
+    tailles: ["S", "M", "L", "XL", "XXL"], couleurs: [{ k: "noir", fr: "Noir", en: "Black", hex: "#111111", fournisseur: "" }], surDemande: [], designs: [], femme: null, mesures: null, images: {},
+    fournisseur: { nom: "", ref: "" }, fabrique: true, equip: null });
+  const premiereImage = (f) => { for (const c of f.couleurs || []) { const g = (f.images || {})[c.k]; if (g) { const l = g[Object.keys(g)[0]]; if (l && l[0]) return l[0][0]; } } return ""; };
+  let CAT = null;   // fiche en cours de modification : { f, nouveau, pour }
+  rendus.catalogue = async function (force, sub) {
+    const el = $("sec-catalogue");
+    if (force || !cache.catalogue) el.innerHTML = '<p class="mut">Chargement…</p>';
+    const d = await chargerCatalogue(force);
+    const quoi = (sub || [])[0];
+    if (!quoi) { CAT = null; return listeCatalogue(el, d); }
+    if (!CAT || CAT.pour !== quoi) {
+      if (quoi === "nouveau") CAT = { f: FICHE_VIDE(), nouveau: true, pour: quoi };
+      else if (quoi.startsWith("copie-") && FICHES[quoi.slice(6)]) {
+        const f = JSON.parse(JSON.stringify(FICHES[quoi.slice(6)])); f.id = ""; f.nom = [f.nom[0] + " (copie)", (f.nom[1] || f.nom[0]) + " (copy)"]; f.visible = false;
+        CAT = { f, nouveau: true, pour: quoi };
+      } else if (FICHES[quoi]) CAT = { f: JSON.parse(JSON.stringify(FICHES[quoi])), nouveau: false, pour: quoi };
+      else { toast("Produit introuvable", "err"); location.hash = "#catalogue"; return; }
+    }
+    editeurFiche(el);
+  };
+  function listeCatalogue(el, d) {
+    const P = d.produits || [];
+    el.innerHTML = '<p class="mut tiny">Les produits de la boutique Third Team. Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. La 2e vague n\'est en vente que quand tu l\'ouvres dans le réglage de la boutique.</p>' +
+      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' +
+      (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (27 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
+    if (!P.length) return;
+    tableCourante = tableau(el.querySelector("#catT"), [
+      { t: "", r: (p) => { const im = premiereImage(p.fiche); return im ? '<img src="' + esc(urlImg(im)) + '" alt="" width="52" height="52" class="cat-mini">' : ""; } },
+      { t: "Produit", k: (p) => p.fiche.nom[0], r: (p) => "<strong>" + esc(p.fiche.nom[0]) + '</strong><br><span class="mut tiny">' + esc((p.fiche.type || [""])[0]) + " · " + esc(p.id) + "</span>" },
+      { t: "Rayon", k: (p) => p.fiche.cat, r: (p) => esc(RAYONS_CAT[p.fiche.cat] || p.fiche.cat) },
+      { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => esc(eurC(p.fiche.prix)) },
+      { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
+      { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
+      { t: "Modifié", k: "maj_le", r: (p) => esc(fmt(p.maj_le)) },
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="mod">Modifier</button> <button class="btn sm" data-act="copie">Dupliquer</button>' },
+    ], P, { recherche: rechercheCourante, tri: "Ordre", sens: 1, action: (act, p) => { location.hash = act === "mod" ? "#catalogue/" + p.id : "#catalogue/copie-" + p.id; } });
+  }
+  // Réduit une photo avant l'envoi : 1 400 px au plus, JPEG, fond blanc (les vitrines du site fondent le blanc).
+  function reduirePhoto(fichier) {
+    return new Promise((ok, ko) => {
+      const img = new Image(), u = URL.createObjectURL(fichier);
+      img.onload = () => {
+        const r = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        c.toBlob((b) => (b ? ok(b) : ko(new Error("Photo illisible"))), "image/jpeg", 0.86);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); ko(new Error("« " + fichier.name + " » n'est pas une image lisible.")); };
+      img.src = u;
+    });
+  }
+  async function envoyerPhoto(fichier, produit) {
+    const b = await reduirePhoto(fichier);
+    const r = await boutiqueFn("catalogue.photo", { produit, type: "image/jpeg", taille: b.size });
+    const p = await fetch(r.url_envoi, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "false", "cache-control": "max-age=31536000" }, body: b });
+    if (!p.ok) throw new Error("Le stockage a refusé la photo (" + p.status + ").");
+    return r.url_publique;
+  }
+  // Écrit une valeur dans la fiche d'après un chemin « a.b.0.c » (créé au besoin).
+  function poserChemin(o, chemin, val) {
+    const p = chemin.split("."); let x = o;
+    for (let i = 0; i < p.length - 1; i++) { const k = p[i]; if (x[k] == null || typeof x[k] !== "object") x[k] = /^\d+$/.test(p[i + 1]) ? [] : {}; x = x[k]; }
+    x[p[p.length - 1]] = val;
+  }
+  const decouper = (s, sep) => String(s || "").split(sep).map((x) => x.trim()).filter(Boolean);
+  function editeurFiche(el) {
+    const f = CAT.f, nouveau = CAT.nouveau;
+    f.points = f.points || [[], []]; f.couleurs = f.couleurs || []; f.designs = f.designs || []; f.images = f.images || {}; f.surDemande = f.surDemande || []; f.fournisseur = f.fournisseur || { nom: "", ref: "" };
+    const v = (x) => esc(x == null ? "" : x);
+    const champ = (c, lib, val, o) => { o = o || {};
+      return '<label class="cat-l">' + esc(lib) + (o.zone ? '<textarea data-c="' + c + '" rows="' + (o.rows || 3) + '" maxlength="' + (o.max || 300) + '">' + v(val) + "</textarea>"
+        : '<input data-c="' + c + '"' + (o.type ? ' type="' + o.type + '"' : "") + (o.attr || "") + ' maxlength="' + (o.max || 60) + '" value="' + v(val) + '">') + (o.aide ? '<span class="mut tiny">' + esc(o.aide) + "</span>" : "") + "</label>"; };
+    const duo = (c, lib, val, o) => '<div class="cat-duo">' + champ(c + ".0", lib + " (français)", (val || [])[0], o) + champ(c + ".1", lib + " (anglais)", (val || [])[1], Object.assign({}, o, { aide: "" })) + "</div>";
+    const grille = (pref, m, tailles) => {
+      if (!tailles || !tailles.length) return '<p class="mut tiny">Pas de tailles : pas de guide.</p>';
+      m = m || { cols: [], l: [] };
+      let h = '<div class="tbl"><table class="cat-grille"><thead><tr><th>Taille</th>' + m.cols.map((c, j) => '<th><input data-c="' + pref + ".cols." + j + '.0" value="' + v(c[0]) + '" placeholder="Nom (français)" maxlength="30"><input data-c="' + pref + ".cols." + j + '.1" value="' + v(c[1]) + '" placeholder="Nom (anglais)" maxlength="30"><select data-c="' + pref + ".cols." + j + '.2">' +
+        Object.entries(LECTURES_CAT).map(([k, t]) => '<option value="' + k + '"' + (c[2] === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + '</select><button type="button" class="btn sm" data-grille="moins" data-p="' + pref + '" data-j="' + j + '">× colonne</button></th>').join("") +
+        '<th><button type="button" class="btn sm" data-grille="plus" data-p="' + pref + '">+ colonne</button></th></tr></thead><tbody>';
+      tailles.forEach((t, i) => { h += "<tr><th>" + esc(t) + "</th>" + m.cols.map((c, j) => '<td><input type="number" step="0.25" min="0" max="399" class="cat-nb" data-c="' + pref + ".l." + i + "." + j + '" value="' + v(((m.l || [])[i] || [])[j]) + '"></td>').join("") + "<td></td></tr>"; });
+      return h + '</tbody></table></div><p class="mut tiny">Mesures du vêtement posé à plat, en cm, relevées sur la fiche du fournisseur. Une demi-largeur est doublée sur le site pour donner le tour.</p>';
+    };
+    const groupes = f.designs.length ? f.designs.map((d) => d.k) : ["_"];
+    let photos = "";
+    f.couleurs.forEach((c) => groupes.forEach((g) => {
+      const l = ((f.images || {})[c.k] || {})[g] || [], att = ' data-pk="' + v(c.k) + '" data-pg="' + v(g) + '"';
+      photos += '<div class="cat-ph"><h4>' + esc(c.fr || c.k) + (g !== "_" ? " · design " + esc(g) + " « " + esc((f.designs.find((d) => d.k === g) || {}).nom || "") + " »" : "") + '</h4><div class="cat-ph-l">' +
+        l.map((im, i) => '<div class="cat-ph-i"><img src="' + esc(urlImg(im[0])) + '" alt="" width="120" height="120"><input data-c="images.' + c.k + "." + g + "." + i + '.1" value="' + v(im[1]) + '" placeholder="Vue : Face, Dos…" maxlength="40"><input data-c="images.' + c.k + "." + g + "." + i + '.2" value="' + v(im[2]) + '" placeholder="View: Front, Back…" maxlength="40">' +
+          '<div class="row"><button type="button" class="btn sm" data-ph="haut"' + att + ' data-pi="' + i + '" title="Avancer">↑</button><button type="button" class="btn sm" data-ph="bas"' + att + ' data-pi="' + i + '" title="Reculer">↓</button><button type="button" class="btn sm danger" data-ph="suppr"' + att + ' data-pi="' + i + '" title="Retirer">×</button></div></div>').join("") +
+        '<label class="btn sm cat-ajout">+ Photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-ajout="1"' + att + "></label></div></div>";
+    }));
+    const eq = f.cat === "equip";
+    el.innerHTML = '<div class="row cat-barre"><a class="btn" href="#catalogue">← Catalogue</a><h2 class="cat-titre">' + esc(nouveau ? "Nouveau produit" : f.nom[0]) + "</h2>" +
+      (!nouveau && f.visible !== false ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(lienSite(f.id)) + '">Voir sur la boutique ↗</a>' : "") + '<button class="btn pri" data-sauver="1">Enregistrer</button></div>' +
+      '<div id="catErr" class="cat-err" hidden></div>' +
+      '<div class="card"><div class="card-head"><h3>Produit et vente</h3></div><div class="cat-g">' +
+        champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
+        '<label class="cat-l">Rayon<select data-c="cat" data-refaire="1">' + Object.entries(RAYONS_CAT).map(([k, t]) => '<option value="' + k + '"' + (f.cat === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>" +
+        '<label class="cat-l">Vente<select data-c="drop">' + Object.entries(VENTES).map(([k, t]) => '<option value="' + k + '"' + (String(f.drop) === k ? " selected" : "") + ">" + esc(t[0]) + "</option>").join("") + '</select><span class="mut tiny">La 2e vague n\'est vendue que quand elle est ouverte dans le réglage de la boutique.</span></label>' +
+        champ("prix", "Prix TTC (€)", (f.prix / 100).toFixed(2), { type: "number", attr: ' step="0.10" min="1" max="1000"', max: 10 }) +
+        champ("ordre", "Ordre d'affichage", f.ordre, { type: "number", attr: ' step="10" min="0" max="9999"', max: 6, aide: "Plus petit = plus haut dans la boutique." }) +
+        '<label class="cat-l cat-case"><input type="checkbox" data-c="visible"' + (f.visible !== false ? " checked" : "") + "> Afficher dans la boutique</label></div>" +
+        duo("nom", "Nom", f.nom, { max: 60 }) + duo("type", "Désignation (ex. Sweat à capuche)", f.type, { max: 60 }) + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Textes de la fiche</h3></div>' +
+        duo("accroche", "Accroche", f.accroche, { zone: true, rows: 4, max: 700 }) +
+        '<div class="cat-duo">' + champ("points.0", "Points clés (français), un par ligne", (f.points[0] || []).join("\n"), { zone: true, rows: 4, max: 1200 }) + champ("points.1", "Points clés (anglais), un par ligne", (f.points[1] || []).join("\n"), { zone: true, rows: 4, max: 1200 }) + "</div>" +
+        (eq ? "" : duo("compo", "Composition (obligatoire pour vendre)", f.compo, { zone: true, rows: 2, max: 300 }) + duo("soin", "Entretien", f.soin, { zone: true, rows: 2, max: 300 }) +
+          duo("coupe", "Coupe (si pas de modèle femme, ex. Coupe unisexe)", f.coupe || ["", ""], { max: 140 })) + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Tailles et guide des tailles</h3></div>' +
+        champ("tailles", "Tailles, séparées par des virgules (vide = taille unique)", (f.tailles || []).join(", "), { max: 160, attr: ' data-refaire="1"' }) + grille("mesures", f.mesures, f.tailles) + "</div>" +
+      (eq ? "" : '<div class="card"><div class="card-head"><h3>Modèle femme</h3></div><label class="cat-l cat-case"><input type="checkbox" data-femme="1"' + (f.femme ? " checked" : "") + "> Ce produit existe aussi en modèle femme chez le fournisseur</label>" +
+        (f.femme ? champ("femme.tailles", "Tailles du modèle femme", (f.femme.tailles || []).join(", "), { max: 160, attr: ' data-refaire="1"' }) + champ("femme.ref", "Référence femme chez le fournisseur", f.femme.ref, { max: 40 }) +
+          duo("femme.compo", "Composition du modèle femme (si différente)", f.femme.compo || ["", ""], { max: 300 }) + grille("femme.mesures", f.femme.mesures, f.femme.tailles) : "") + "</div>") +
+      '<div class="card"><div class="card-head"><h3>Coloris</h3><span class="sub">le premier est celui affiché par défaut</span></div><div class="tbl"><table class="cat-t"><thead><tr><th>Code</th><th>Nom (français)</th><th>Nom (anglais)</th><th>Teinte</th><th>Nom chez le fournisseur</th><th>Sur demande</th><th></th></tr></thead><tbody>' +
+        f.couleurs.map((c, i) => '<tr><td><input data-c="couleurs.' + i + '.k" value="' + v(c.k) + '" maxlength="20" class="cat-code" data-refaire="1"></td><td><input data-c="couleurs.' + i + '.fr" value="' + v(c.fr) + '" maxlength="30" data-refaire="1"></td><td><input data-c="couleurs.' + i + '.en" value="' + v(c.en) + '" maxlength="30"></td><td><input type="color" data-c="couleurs.' + i + '.hex" value="' + v(/^#[0-9A-Fa-f]{6}$/.test(c.hex || "") ? c.hex : "#888888") + '"></td><td><input data-c="couleurs.' + i + '.fournisseur" value="' + v(c.fournisseur) + '" maxlength="40"></td><td><input type="checkbox" data-sd="' + i + '"' + (f.surDemande.includes(c.k) ? " checked" : "") + '></td><td><button type="button" class="btn sm danger" data-moins="couleurs" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="couleurs">+ Coloris</button><p class="mut tiny">Code : lettres minuscules sans espace (ex. navy, rouge). « Sur demande » : visible mais pas commandable en ligne.</p></div>' +
+      '<div class="card"><div class="card-head"><h3>Designs (marquages au choix)</h3><span class="sub">aucun design = une seule série de photos par coloris</span></div><div class="tbl"><table class="cat-t"><thead><tr><th>Code</th><th>Nom</th><th>Devant / dos (français)</th><th>Devant / dos (anglais)</th><th></th></tr></thead><tbody>' +
+        f.designs.map((d, i) => '<tr><td><input data-c="designs.' + i + '.k" value="' + v(d.k) + '" maxlength="4" class="cat-code" data-refaire="1"></td><td><input data-c="designs.' + i + '.nom" value="' + v(d.nom) + '" maxlength="40" data-refaire="1"></td><td><input data-c="designs.' + i + '.desc.0" value="' + v((d.desc || [])[0]) + '" maxlength="200"></td><td><input data-c="designs.' + i + '.desc.1" value="' + v((d.desc || [])[1]) + '" maxlength="200"></td><td><button type="button" class="btn sm danger" data-moins="designs" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="designs">+ Design</button></div>' +
+      '<div class="card"><div class="card-head"><h3>Photos</h3><span class="sub">la 1re photo s\'affiche sur la carte ; nomme « Dos » la vue de dos pour l\'effet au survol</span></div>' +
+        (nouveau && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? '<p class="mut">Remplis d\'abord l\'identifiant du produit, puis ajoute les photos.</p>' : "") + photos +
+        '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
+      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
+      (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
+        duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
+        '<div class="tbl"><table class="cat-t"><thead><tr><th>Caractéristique (fr)</th><th>Valeur (fr)</th><th>Caractéristique (en)</th><th>Valeur (en)</th><th></th></tr></thead><tbody>' +
+        ((f.equip || {}).car || []).map((r, i) => "<tr>" + [0, 1, 2, 3].map((j) => '<td><input data-c="equip.car.' + i + "." + j + '" value="' + v(r[j]) + '" maxlength="' + (j % 2 ? 120 : 40) + '"></td>').join("") + '<td><button type="button" class="btn sm danger" data-moins="car" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="car">+ Caractéristique</button></div>' : "") +
+      '<div class="row cat-barre"><button class="btn pri" data-sauver="1">Enregistrer</button><a class="btn" href="#catalogue">Annuler</a>' + (nouveau ? "" : '<button class="btn danger" data-supprimer="1">Supprimer ce produit</button>') + "</div>";
+    // --- lecture du formulaire dans la fiche (avant chaque changement de structure et avant l'enregistrement)
+    function lire() {
+      const avantC = f.couleurs.map((c) => c.k), avantD = f.designs.map((d) => d.k);
+      el.querySelectorAll("[data-c]").forEach((x) => {
+        const c = x.dataset.c; let val = x.type === "checkbox" ? x.checked : x.value;
+        if (c === "prix") val = Math.round(parseFloat(String(val).replace(",", ".")) * 100) || 0;
+        else if (c === "ordre" || c === "drop") val = parseInt(val, 10) || 0;
+        else if (c === "tailles" || c === "femme.tailles") val = decouper(val, /[,;]+/);
+        else if (c === "points.0" || c === "points.1") val = decouper(val, /\n+/);
+        else if (c === "equip.marques") val = decouper(val, /,+/);
+        else if (/\.l\.\d+\.\d+$/.test(c)) val = val === "" ? null : Number(String(val).replace(",", "."));
+        else if (c === "couleurs." + c.split(".")[1] + ".k") val = String(val).trim().toLowerCase();
+        else if (/^designs\.\d+\.k$/.test(c)) val = String(val).trim().toUpperCase();
+        poserChemin(f, c, val);
+      });
+      f.tailles = f.tailles && f.tailles.length ? f.tailles : null;
+      // coloris ou design renommé : ses photos le suivent
+      f.couleurs.forEach((c, i) => { if (avantC[i] && avantC[i] !== c.k && f.images[avantC[i]] && !f.images[c.k]) { f.images[c.k] = f.images[avantC[i]]; delete f.images[avantC[i]]; } });
+      f.designs.forEach((d, i) => { if (avantD[i] && avantD[i] !== d.k) Object.values(f.images).forEach((g) => { if (g[avantD[i]] && !g[d.k]) { g[d.k] = g[avantD[i]]; delete g[avantD[i]]; } }); });
+      f.surDemande = [...el.querySelectorAll("[data-sd]")].filter((x) => x.checked).map((x) => (f.couleurs[Number(x.dataset.sd)] || {}).k).filter(Boolean);
+      if (f.coupe && !f.coupe[0] && !f.coupe[1]) f.coupe = null;
+      if (f.femme && f.femme.compo && !f.femme.compo[0]) f.femme.compo = null;
+      if (f.equip && f.equip.note && !f.equip.note[0]) f.equip.note = null;
+      const ajuster = (m, n) => { if (!m || !m.cols || !m.cols.length) return null; m.l = Array.from({ length: n }, (_, i) => m.cols.map((_c, j) => ((m.l || [])[i] || [])[j] ?? null)); return m; };
+      f.mesures = f.tailles ? ajuster(f.mesures, f.tailles.length) : null;
+      if (f.femme) f.femme.mesures = f.femme.tailles && f.femme.tailles.length ? ajuster(f.femme.mesures, f.femme.tailles.length) : null;
+    }
+    const refaire = () => { const y = window.scrollY; lire(); editeurFiche(el); window.scrollTo(0, y); };
+    el.querySelectorAll("[data-refaire]").forEach((x) => x.addEventListener("change", () => {
+      if (x.dataset.c === "cat") { lire(); if (f.cat === "equip") { f.equip = f.equip || { marques: [], delai: ["", ""], note: null, car: [] }; f.fabrique = false; f.femme = null; } else { f.equip = null; f.fabrique = true; } const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y); return; }
+      refaire();
+    }));
+    const femme = el.querySelector("[data-femme]");
+    if (femme) femme.addEventListener("change", () => { lire(); f.femme = femme.checked ? { tailles: (f.tailles || []).slice(), ref: "", compo: null, mesures: null } : null; const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y); });
+    el.querySelectorAll("[data-plus]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const t = b.dataset.plus;
+      if (t === "couleurs") f.couleurs.push({ k: "coloris" + (f.couleurs.length + 1), fr: "", en: "", hex: "#888888", fournisseur: "" });
+      if (t === "designs") f.designs.push({ k: String.fromCharCode(65 + f.designs.length), nom: "", desc: ["", ""] });
+      if (t === "car") (f.equip.car = f.equip.car || []).push(["", "", "", ""]);
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-moins]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const t = b.dataset.moins, i = Number(b.dataset.i);
+      if (t === "couleurs") { const k = f.couleurs[i].k; f.couleurs.splice(i, 1); delete f.images[k]; f.surDemande = f.surDemande.filter((x) => x !== k); }
+      if (t === "designs") { const k = f.designs[i].k; f.designs.splice(i, 1); Object.values(f.images).forEach((g) => delete g[k]);
+        if (!f.designs.length) Object.keys(f.images).forEach((c) => { const g = f.images[c], prem = Object.keys(g)[0]; f.images[c] = prem ? { _: g[prem] } : {}; }); }
+      if (t === "car") f.equip.car.splice(i, 1);
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-grille]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const p = b.dataset.p, m = p === "mesures" ? (f.mesures = f.mesures || { cols: [], l: [] }) : (f.femme.mesures = f.femme.mesures || { cols: [], l: [] });
+      if (b.dataset.grille === "plus") { m.cols.push(m.cols.length ? ["", "", "longueur"] : ["Demi-poitrine", "Half chest", "poitrine"]); (m.l || []).forEach((r) => r.push(null)); }
+      else { const j = Number(b.dataset.j); m.cols.splice(j, 1); (m.l || []).forEach((r) => r.splice(j, 1)); }
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-ph]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const l = ((f.images[b.dataset.pk] || {})[b.dataset.pg]) || [], i = Number(b.dataset.pi);
+      if (b.dataset.ph === "suppr") l.splice(i, 1);
+      if (b.dataset.ph === "haut" && i > 0) [l[i - 1], l[i]] = [l[i], l[i - 1]];
+      if (b.dataset.ph === "bas" && i < l.length - 1) [l[i + 1], l[i]] = [l[i], l[i + 1]];
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-ajout]").forEach((inp) => inp.addEventListener("change", async () => {
+      lire();
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "")) { toast("Remplis d'abord l'identifiant du produit (ex. tee-arbitre).", "err"); inp.value = ""; return; }
+      const k = inp.dataset.pk, g = inp.dataset.pg, fichiers = [...inp.files]; let n = 0;
+      for (const fi of fichiers) {
+        try { toast("Envoi de la photo " + (n + 1) + " sur " + fichiers.length + "…", ""); const url = await envoyerPhoto(fi, f.id);
+          ((f.images[k] = f.images[k] || {})[g] = f.images[k][g] || []).push([url, n === 0 && !(f.images[k][g].length) ? "Face" : "", ""]); n++; }
+        catch (e) { toast(e.message, "err"); }
+      }
+      if (n) toast(n + " photo(s) ajoutée(s) : pense à enregistrer la fiche.", "ok");
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    const erreurs = (l) => { const z = el.querySelector("#catErr"); z.innerHTML = "<b>À corriger avant d'enregistrer :</b><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; z.hidden = false; z.scrollIntoView({ block: "center" }); };
+    el.querySelectorAll("[data-sauver]").forEach((b) => b.addEventListener("click", async () => {
+      lire();
+      try {
+        const r = await boutiqueFn("catalogue.set", { fiche: f, nouveau });
+        toast((nouveau ? "Produit créé" : "Fiche enregistrée") + " ✓ · en ligne sur la boutique dans la minute", "ok");
+        cache.catalogue = null; CAT = null; location.hash = "#catalogue"; if (!nouveau && r.fiche) FICHES[r.fiche.id] = r.fiche;
+      } catch (e) { if (e.erreurs) erreurs(e.erreurs); else toast(e.message, "err"); }
+    }));
+    const sup = el.querySelector("[data-supprimer]");
+    if (sup) sup.addEventListener("click", async () => {
+      if (!(await confirmer("Supprimer « " + f.nom[0] + " »", "Le produit disparaît de la boutique et du catalogue. Les commandes déjà passées ne changent pas. Pour le retirer seulement de la vente, décoche plutôt « Afficher dans la boutique ».", "Supprimer", true))) return;
+      try { await boutiqueFn("catalogue.supprimer", { id: f.id }); toast("Produit supprimé", "ok"); cache.catalogue = null; CAT = null; location.hash = "#catalogue"; } catch (e) { toast(e.message, "err"); }
+    });
+  }
 
   // =====================================================================
   // 4. CONFIGURATION

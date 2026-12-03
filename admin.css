@@ -948,3 +948,41 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
   .top h1 { font-size: 18px; }
   .search { order: 3; flex: 1 1 100%; width: auto; }
 }
+
+/* b195 — Boutique › Catalogue : éditeur de fiche produit */
+.cat-mini { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.cat-barre { margin: 0 0 14px; }
+.cat-barre .cat-titre { flex: 1; font-size: 17px; margin: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-err { background: var(--red-soft); color: var(--danger); border-radius: var(--r-md); padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+.cat-err ul { margin: 6px 0 0 18px; padding: 0; }
+.cat-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; margin-bottom: 10px; }
+.cat-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 10px; }
+.cat-l { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
+.cat-g .cat-l, .cat-duo .cat-l { margin-bottom: 0; }
+.cat-l input, .cat-l select, .cat-l textarea { font-weight: 500; color: var(--text); }
+.cat-l input[readonly] { background: var(--surface-2); color: var(--muted); }
+.cat-l textarea { resize: vertical; font-family: inherit; line-height: 1.45; }
+.cat-l .tiny { font-weight: 500; }
+.cat-case { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-weight: 600; cursor: pointer; align-self: end; min-height: 34px; }
+.cat-case input { width: 16px; min-height: 0; height: 16px; accent-color: var(--navy-700); }
+.cat-t td { padding: 4px; } .cat-t input { min-height: 30px; padding: 4px 8px; }
+.cat-t input[type="color"] { width: 46px; padding: 2px; cursor: pointer; }
+.cat-t input[type="checkbox"] { width: 16px; min-height: 0; height: 16px; }
+.cat-code { width: 96px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.cat-t + .btn, .tbl + .btn { margin-top: 8px; }
+.cat-grille { width: auto; }
+.cat-grille thead th { vertical-align: top; width: 170px; min-width: 150px; text-transform: none; letter-spacing: 0; }
+.cat-grille thead th:first-child { width: 70px; min-width: 70px; }
+.cat-grille thead th input, .cat-grille thead th select { display: block; width: 100%; min-height: 28px; padding: 3px 6px; font-size: 12px; margin-bottom: 4px; }
+.cat-grille tbody th { font-weight: 800; white-space: nowrap; vertical-align: middle; }
+.cat-nb { width: 84px; min-height: 30px; padding: 3px 6px; text-align: right; }
+.cat-ph { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.cat-ph:first-of-type { border-top: 0; padding-top: 0; }
+.cat-ph h4 { font-size: 13px; margin: 0 0 8px; }
+.cat-ph-l { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.cat-ph-i { width: 140px; display: flex; flex-direction: column; gap: 4px; }
+.cat-ph-i img { width: 140px; height: 140px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.cat-ph-i input { min-height: 28px; padding: 3px 6px; font-size: 12px; }
+.cat-ph-i .row { gap: 4px; }
+.cat-ajout { width: 140px; height: 140px; border-style: dashed; cursor: pointer; }
+@media (max-width: 700px) { .cat-duo { grid-template-columns: 1fr; } .cat-barre .cat-titre { flex-basis: 100%; order: -1; margin: 0 0 4px; } }

@@ -10858,10 +10858,12 @@ function attachPersoListeners_(root) {
    Source : résultats officiels FFBB de la saison (table Supabase ffbb_rencontres, alimentée
    lundi et jeudi par une tâche GitHub automatique via l'API publique — b75). Le classement de la poule est
    recalculé ici, sans rien demander au serveur : victoire 2 pts, défaite 1 pt, forfait 0 pt
-   (20-0) ; départage : points, puis différence, puis points marqués.
-   La poule = l'ensemble des équipes reliées par des rencontres dans la même compétition. */
+   (20-0) ; départage selon les règlements sportifs FFBB (cltClasser_).
+   La poule = l'ensemble des équipes reliées par des rencontres dans la même compétition.
+   b198 — une rencontre présente plusieurs fois dans la table (deux sources) n'est comptée qu'une fois :
+   la ligne la plus récemment mise à jour l'emporte. */
 const CLT = { lignes: null, maj: null, charge: false, cache: {} };
-const CLT_LS_ = "rt-ffbb-res-v1";
+const CLT_LS_ = "rt-ffbb-res-v2";
 const cltNorm_ = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 async function chargerResultatsFfbb_(force) {
   if (typeof SB === "undefined" || !SB.actif || (CLT.charge && !force)) return;
@@ -10873,13 +10875,56 @@ async function chargerResultatsFfbb_(force) {
     } catch (e) { /* stockage indisponible */ }
   }
   try {
-    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue&order=date.asc,id.asc");
-    let m = null; try { const meta = await SB.get("ffbb_meta?select=last_update"); m = meta && meta[0] ? meta[0].last_update : null; } catch (e) {}
-    CLT.lignes = l.map(r => [String(r.date || "").slice(0, 10), String(r.competition || "").toUpperCase(), r.equipe1 || "", r.equipe2 || "", r.score1, r.score2, r.joue ? 1 : 0]);
+    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&order=date.asc,id.asc");
+    let m = null; try { const meta = await SB.get("ffbb_meta?select=last_update&order=last_update.desc&limit=1"); m = meta && meta[0] ? meta[0].last_update : null; } catch (e) {}
+    CLT.lignes = cltSansDoublons_(l).map(r => [String(r.date || "").slice(0, 10), String(r.competition || "").toUpperCase(), r.equipe1 || "", r.equipe2 || "", r.score1, r.score2, r.joue ? 1 : 0]);
     CLT.maj = m; CLT.cache = {};
     try { localStorage.setItem(CLT_LS_, JSON.stringify({ t: Date.now(), l: CLT.lignes, m })); } catch (e) { /* quota : on garde en mémoire */ }
     renderAllSoon_();
   } catch (e) { console.warn("Résultats FFBB indisponibles :", e.message); CLT.charge = false; }
+}
+/* b198 — même compétition, mêmes équipes, même date = même rencontre : on garde la ligne la plus récente. */
+function cltSansDoublons_(lignes) {
+  const vus = new Map();
+  lignes.forEach(r => {
+    const k = [String(r.date || "").slice(0, 10), String(r.competition || "").toUpperCase(), cltNorm_(r.equipe1), cltNorm_(r.equipe2)].join("|");
+    const d = vus.get(k);
+    if (!d || String(r.maj || "") > String(d.maj || "")) vus.set(k, r);
+  });
+  return [...vus.values()];
+}
+/* b198 — départage FFBB (règlements sportifs généraux, annuaire 2026/2027). À égalité de points :
+   1) points, 2) différence, 3) points marqués dans les rencontres entre les équipes à égalité — ces trois critères
+   seulement si chacune a joué autant de rencontres contre les autres ; 4) différence générale ; 5) points marqués.
+   Dès qu'un critère sépare le groupe, chaque sous-groupe encore à égalité repart du premier critère.
+   Le règlement finit par un tirage au sort : ici, ordre alphabétique. */
+function cltClasser_(st, matchs) {
+  const critere = (G, k) => {
+    if (k >= 3) return x => k === 3 ? st[x].pp - st[x].pc : st[x].pp;
+    const dans = new Set(G), h = {};
+    G.forEach(x => { h[x] = { j: 0, pts: 0, pp: 0, pc: 0 }; });
+    matchs.forEach(m => {
+      if (!dans.has(m.a) || !dans.has(m.b)) return;
+      const A = h[m.a], B = h[m.b];
+      A.j++; B.j++; A.pp += m.s1; A.pc += m.s2; B.pp += m.s2; B.pc += m.s1;
+      const [W, P] = m.s1 > m.s2 ? [A, B] : [B, A];
+      W.pts += 2; P.pts += m.forfait ? 0 : 1;
+    });
+    if (new Set(G.map(x => h[x].j)).size > 1) return null;
+    return x => k === 0 ? h[x].pts : k === 1 ? h[x].pp - h[x].pc : h[x].pp;
+  };
+  const departager = G => {
+    if (G.length < 2) return G;
+    for (let k = 0; k < 5; k++) {
+      const f = critere(G, k);
+      if (!f) continue;
+      const vals = [...new Set(G.map(f))].sort((a, b) => b - a);
+      if (vals.length > 1) return vals.flatMap(v => departager(G.filter(x => f(x) === v)));
+    }
+    return [...G].sort((a, b) => String(st[a].nom).localeCompare(String(st[b].nom)));
+  };
+  const cles = Object.keys(st), paliers = [...new Set(cles.map(x => st[x].pts))].sort((a, b) => b - a);
+  return paliers.flatMap(p => departager(cles.filter(x => st[x].pts === p))).map(x => st[x]);
 }
 function classementMatch_(row) {
   if (!CLT.lignes || row._format !== "5x5") return null;
@@ -10890,8 +10935,12 @@ function classementMatch_(row) {
   const rec = cltNorm_(get(row, "Recevant")), vis = cltNorm_(get(row, "Visiteur / événement"));
   const dMatch = row._date ? `${row._date.getFullYear()}-${String(row._date.getMonth() + 1).padStart(2, "0")}-${String(row._date.getDate()).padStart(2, "0")}` : "9999";
   const lignes = CLT.lignes.filter(l => l[1] === code || l[1].startsWith(code + "-"));
+  // b198 — plusieurs phases ou divisions (« DMU13 », « DMU13-P2 »…) : celle où les deux équipes se rencontrent ce jour-là passe en premier.
+  const ceJour = lignes.find(l => l[0] === dMatch && [cltNorm_(l[2]), cltNorm_(l[3])].some(x => x === rec || x === vis));
+  const slugs = [...new Set(lignes.map(l => l[1]))];
+  if (ceJour) slugs.sort((x, y) => (y === ceJour[1]) - (x === ceJour[1]));
   let res = null;
-  for (const slug of [...new Set(lignes.map(l => l[1]))]) {
+  for (const slug of slugs) {
     const L = lignes.filter(l => l[1] === slug);
     const adj = new Map(), noms = {};
     const lien = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
@@ -10903,19 +10952,21 @@ function classementMatch_(row) {
     const st = {};
     poule.forEach(n => { st[n] = { nom: noms[n], j: 0, v: 0, d: 0, pts: 0, pp: 0, pc: 0, forme: [] }; });
     let face = null, derniere = null;
+    const matchs = [];
     L.forEach(l => {
       const a = cltNorm_(l[2]), b = cltNorm_(l[3]);
       if (!poule.has(a) || !poule.has(b)) return;
       const s1 = parseInt(l[4], 10), s2 = parseInt(l[5], 10);
       if (!l[6] || !isFinite(s1) || !isFinite(s2) || s1 === s2) return;
       const A = st[a], B = st[b], forfait = (s1 === 20 && s2 === 0) || (s1 === 0 && s2 === 20);
+      matchs.push({ a, b, s1, s2, forfait });
       A.j++; B.j++; A.pp += s1; A.pc += s2; B.pp += s2; B.pc += s1;
       const [G, P] = s1 > s2 ? [A, B] : [B, A];
       G.v++; P.d++; G.pts += 2; P.pts += forfait ? 0 : 1; G.forme.push("V"); P.forme.push("D");
       if (((a === rec && b === vis) || (a === vis && b === rec)) && l[0] < dMatch) face = { date: l[0], dom: l[2], ext: l[3], s1, s2 };
       if (!derniere || l[0] > derniere) derniere = l[0];
     });
-    const tab = Object.values(st).sort((x, y) => y.pts - x.pts || (y.pp - y.pc) - (x.pp - x.pc) || y.pp - x.pp || String(x.nom).localeCompare(String(y.nom)));
+    const tab = cltClasser_(st, matchs);
     tab.forEach((t, i) => { t.pos = i + 1; });
     res = { slug, taille: tab.length, rec: st[rec] || null, vis: st[vis] || null, face, derniere, tableau: tab };
     break;
@@ -10968,6 +11019,7 @@ function renderClassementMatch_(row) {
     <details class="clt-poule"><summary>Voir toute la poule</summary>
       <table class="clt-table"><thead><tr><th>#</th><th>Équipe</th><th class="num">Pts</th><th class="num">J</th><th class="num">V</th><th class="num">D</th><th class="num">Diff</th></tr></thead>
       <tbody>${c.tableau.map(t => `<tr${cles.has(cltNorm_(t.nom)) ? ' class="is-match"' : ""}><td>${t.pos}</td><td>${escapeHtml(t.nom)}</td><td class="num"><strong>${t.pts}</strong></td><td class="num">${t.j}</td><td class="num">${t.v}</td><td class="num">${t.d}</td><td class="num">${t.pp - t.pc >= 0 ? "+" : ""}${t.pp - t.pc}</td></tr>`).join("")}</tbody></table>
+      <p class="clt-note">Classement recalculé par l'app à partir des résultats publiés. Il ne tient pas compte des éventuelles pénalités : seul le classement officiel fait foi.</p>
     </details>
   </div>`;
 }

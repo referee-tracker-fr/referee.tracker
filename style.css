@@ -3929,6 +3929,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
 .clt-f--V { background: var(--green); } .clt-f--D { background: var(--red); }
 .clt-enjeu { margin-top: 6px; padding: 7px 10px; border-radius: 10px; background: var(--gold-soft, rgba(245,180,0,.15)); font-size: 13px; font-weight: 800; }
 .clt-face { margin-top: 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.clt-note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .clt-poule { margin-top: 8px; }
 .clt-poule summary { cursor: pointer; font-size: 13px; font-weight: 800; color: var(--navy-700); padding: 6px 0; }
 .clt-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 4px; }

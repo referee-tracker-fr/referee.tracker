@@ -51,6 +51,9 @@ jobs:
       - name: Tests du rapprochement des virements
         run: node tests/virement.test.js
 
+      - name: Rôle par match Arbitre / OTM (OTM Tracker)
+        run: node tests/otm.test.js
+
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |
           set -e

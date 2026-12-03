@@ -1,0 +1,57 @@
+// Test du rôle par match Arbitre / OTM (app.js, b190 — OTM Tracker). Données inventées. Lancer : node tests/otm.test.js
+// Le moteur écrit « OTM – <fonction> » dans « Mon rôle » quand on est convoqué à la table de marque (bloc « D. OTM » de la convocation).
+const fs = require("fs"), path = require("path"), assert = require("assert");
+const racine = path.join(__dirname, "..");
+const src = fs.readFileSync(path.join(racine, "app.js"), "utf8");
+const debut = src.indexOf("const OTM_POSTES_ = ["), fin = src.indexOf("\n/* b157 — retour de Yassine", debut);
+assert.ok(debut >= 0 && fin > debut, "bloc OTM introuvable dans app.js");
+const state = { allRows: [], filterRole: "" };
+const formatMoney = v => v.toFixed(2) + " €";
+const get = (r, k) => r[k] ?? "";
+eval(src.slice(debut, fin).replace(/\bconst OTM_POSTES_\b/, "var OTM_POSTES_"));
+const iRf = src.indexOf("\nfunction rfFonction_(");
+const rfFonction_ = eval("(" + src.slice(iRf, src.indexOf("\n}\n", iRf) + 2).trim() + ")");
+
+// 1. Famille : OTM seulement si « Mon rôle » commence par OTM.
+[["OTM – Marqueur", "otm"], ["OTM - Chronométreur", "otm"], ["otm – Statisticien", "otm"], ["Crew Chief", "arbitre"], ["Arbitre n°2", "arbitre"],
+ ["", "arbitre"], [null, "arbitre"], ["Umpire 1", "arbitre"], ["Arbitre (OTM absent)", "arbitre"]]
+  .forEach(([role, attendu]) => assert.strictEqual(roleFamille_(role), attendu, "famille de « " + role + " »"));
+
+// 2. Poste : les intitulés écrits par le moteur, du plus précis au plus général.
+[["OTM – Marqueur", "Marqueur", "Marqueur"], ["OTM – Aide-marqueur", "Aide-marqueur", "Aide-marqueur"], ["OTM – Aide marqueur", "Aide-marqueur", "Aide-marqueur"],
+ ["OTM – Chronométreur", "Chronométreur", "Chrono"], ["OTM – Chronometreur", "Chronométreur", "Chrono"],
+ ["OTM – Chronométreur des tirs", "Chronométreur des tirs", "24 s"], ["OTM – Chronometreur des tirs", "Chronométreur des tirs", "24 s"],
+ ["OTM – Responsable de salle", "Responsable de l’organisation", "Responsable de salle"], ["OTM – Statisticien", "", "Statisticien"],
+ ["OTM – Sans fonction officiel", "", "Sans fonction"], ["OTM", "", "Sans fonction"]]
+  .forEach(([role, formulaire, court]) => {
+    const p = posteOtm_(role);
+    assert.strictEqual(p.formulaire, formulaire, "case de rapport pour « " + role + " »");
+    assert.strictEqual(p.court, court, "nom court pour « " + role + " »");
+  });
+
+// 3. Rapports officiels : un OTM coche sa case de table, un arbitre garde sa case d'arbitre.
+assert.strictEqual(rfFonction_({ "Mon rôle": "OTM – Marqueur" }), "Marqueur");
+assert.strictEqual(rfFonction_({ "Mon rôle": "OTM – Chronométreur des tirs" }), "Chronométreur des tirs");
+assert.strictEqual(rfFonction_({ "Mon rôle": "Arbitre n°2" }), "2° Arbitre");
+assert.strictEqual(rfFonction_({ "Mon rôle": "Crew Chief" }), "1° Arbitre");
+// Chaque case utilisée existe dans les 4 formulaires qui demandent la fonction.
+const cartes = JSON.parse(fs.readFileSync(path.join(racine, "data/formulaires-rapports.json"), "utf8"));
+const avecFonction = Object.values(cartes).filter(c => (c.cases || []).some(x => x.groupe === "fonction"));
+assert.ok(avecFonction.length >= 4, "formulaires avec une case « fonction »");
+const utilisees = [...new Set(OTM_POSTES_.map(p => p[1]).filter(Boolean))];
+avecFonction.forEach(c => utilisees.forEach(l => assert.ok(c.cases.some(x => x.groupe === "fonction" && x.label === l), c.id + " : case « " + l + " » introuvable")));
+
+// 4. Filtre et ligne « dont OTM ».
+const rows = [{ _role: "arbitre", _amount: 60 }, { _role: "otm", _amount: 30 }, { _role: "otm", _amount: 25.5 }];
+state.allRows = rows;
+assert.strictEqual(aDesOtm_(), true);
+assert.strictEqual(rows.filter(passeRole_).length, 3, "sans filtre : tout");
+state.filterRole = "otm"; assert.strictEqual(rows.filter(passeRole_).length, 2, "filtre OTM");
+state.filterRole = "arbitre"; assert.strictEqual(rows.filter(passeRole_).length, 1, "filtre Arbitre");
+state.filterRole = "";
+assert.ok(/2 matchs · 55\.50 €/.test(dontOtm_(rows)), "ligne « dont OTM » : " + dontOtm_(rows));
+assert.strictEqual(dontOtm_([rows[0]]), "", "aucun OTM : pas de ligne");
+assert.strictEqual(dontOtm_(rows.slice(1)), "", "que des OTM : pas de ligne");
+state.allRows = [rows[0]]; assert.strictEqual(aDesOtm_(), false, "arbitre seul : rien d'OTM à l'écran");
+
+console.log("otm : OK (rôle par match, postes, rapports, filtre)");

@@ -53,6 +53,7 @@ let state = {
   filterNiveau: "",   // MODIFICATION 19/09/2026 — filtres rapides toolbar
   filterStatut: "",
   filterFormat: "",
+  filterRole: "",   // b190 — OTM Tracker : "" (tous), "arbitre" ou "otm"
   classements: null   // MODIFICATION 19/09/2026 — classement équipes / enjeu du match
 };
 
@@ -374,12 +375,12 @@ const RECH = {
   TITRES: { matchs: "5×5", troisx3: "3×3", paiements: "Paiements", stats: "Analyse", hotel: "Hôtel", export: "Export", progression: "Progression", rapports: "Rapports" },
   parPage: {},
   ouvert: false,
-  defaut() { return { season: getCurrentSeason(), search: "", niveau: "", statut: "", format: "" }; },
-  lire() { return { season: state.selectedSeason, search: state.search || "", niveau: state.filterNiveau, statut: state.filterStatut, format: state.filterFormat }; },
+  defaut() { return { season: getCurrentSeason(), search: "", niveau: "", statut: "", format: "", role: "" }; },
+  lire() { return { season: state.selectedSeason, search: state.search || "", niveau: state.filterNiveau, statut: state.filterStatut, format: state.filterFormat, role: state.filterRole }; },
   appliquer(f) {
     const saisonChange = state.selectedSeason !== f.season;
     state.selectedSeason = f.season; state.search = f.search || ""; state.searchTokens = state.search ? state.search.split(" ") : [];
-    state.filterNiveau = f.niveau || ""; state.filterStatut = f.statut || ""; state.filterFormat = f.format || "";
+    state.filterNiveau = f.niveau || ""; state.filterStatut = f.statut || ""; state.filterFormat = f.format || ""; state.filterRole = f.role || "";
     if (saisonChange) { state.serverStats = null; AN.statsCache = {}; if (typeof buildQuickFilterSelects_ === "function") buildQuickFilterSelects_(); }
     return saisonChange;
   },
@@ -390,7 +391,7 @@ const RECH = {
     if (this.appliquer(cible) && typeof loadStats === "function") loadStats();
     this.fermer();
   },
-  actifs() { const f = this.lire(); return (f.season !== getCurrentSeason() ? 1 : 0) + (f.search ? 1 : 0) + (f.niveau ? 1 : 0) + (f.statut ? 1 : 0) + (f.format ? 1 : 0); },
+  actifs() { const f = this.lire(); return (f.season !== getCurrentSeason() ? 1 : 0) + (f.search ? 1 : 0) + (f.niveau ? 1 : 0) + (f.statut ? 1 : 0) + (f.format ? 1 : 0) + (f.role ? 1 : 0); },
   majBouton() {
     let b = document.getElementById("rtSearchFab");
     if (!b) {
@@ -425,13 +426,14 @@ const RECH = {
     const opts = (liste, cour) => `<option value="">Tous</option>` + liste.map(v => `<option value="${escapeHtml(v)}"${v === cour ? " selected" : ""}>${escapeHtml(v)}</option>`).join("");
     const avecPaiement = ["paiements", "matchs", "troisx3", "export", "stats"].includes(page);
     const avecFormat = ["paiements", "stats", "export", "hotel"].includes(page);
+    const avecRole = page !== "export" && aDesOtm_();   // b190 — OTM Tracker : filtre Arbitre / OTM, seulement si un match OTM existe
     const el = document.createElement("div");
     el.id = "rtSearchLayer"; el.className = "rt-search-layer";
     /* b69 (E) — panneau revu : champ grand, suggestions (<datalist>), historique en chips, chips saison,
        sélecteurs alignés, compteur toujours visible, bouton principal plein, fermeture claire. */
     const hist = rechHistLire_();
     const sugg = rechSuggestions_(rowsSaison.length ? rowsSaison : state.allRows);
-    const nbSel = 1 + (avecPaiement ? 1 : 0) + (avecFormat ? 1 : 0);
+    const nbSel = 1 + (avecPaiement ? 1 : 0) + (avecFormat ? 1 : 0) + (avecRole ? 1 : 0);
     el.innerHTML = `<div class="rt-search-backdrop"></div>
       <section class="rt-search" role="dialog" aria-modal="true" aria-label="Recherche">
         <header class="rt-search-head"><div><span class="rt-search-kicker">${escapeHtml(this.TITRES[page] || "Recherche")}</span><h3>Recherche &amp; Filtre</h3></div><button type="button" class="rt-search-close" id="rtSearchClose" aria-label="Fermer"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
@@ -443,6 +445,7 @@ const RECH = {
           <div class="rt-search-sec"><label for="rtSearchNiveau">Niveau</label><select id="rtSearchNiveau">${opts(vals("Niveau administratif"), f.niveau)}</select></div>
           ${avecPaiement ? `<div class="rt-search-sec"><label for="rtSearchStatut">Paiement</label><select id="rtSearchStatut">${opts(vals("Statut paiement"), f.statut)}</select></div>` : ""}
           ${avecFormat ? `<div class="rt-search-sec"><label for="rtSearchFormat">Format</label><select id="rtSearchFormat">${opts(["5x5", "3x3"], f.format)}</select></div>` : ""}
+          ${avecRole ? `<div class="rt-search-sec"><label for="rtSearchRole">Rôle</label><select id="rtSearchRole"><option value="">Tous</option><option value="arbitre"${f.role === "arbitre" ? " selected" : ""}>Arbitre</option><option value="otm"${f.role === "otm" ? " selected" : ""}>OTM (table de marque)</option></select></div>` : ""}
         </div>
         <footer class="rt-search-foot"><span class="rt-search-count" id="rtSearchCount" aria-live="polite"></span><div><button type="button" class="rt-btn rt-btn-ghost" id="rtSearchReset">Réinitialiser</button><button type="button" class="rt-btn rt-btn-primary" id="rtSearchOk">Voir les résultats</button></div></footer>
       </section>`;
@@ -461,7 +464,7 @@ const RECH = {
     this.ouvert = true;
     const fab = document.getElementById("rtSearchFab"); if (fab) fab.classList.add("is-cache");   // b157 — la loupe s'efface, le panneau prend sa place
     const maj = () => {
-      const nf = { season: el.querySelector(".rt-chip.is-on[data-saison]").dataset.saison, search: normaliserRecherche(el.querySelector("#rtSearchInput").value), niveau: (el.querySelector("#rtSearchNiveau") || {}).value || "", statut: (el.querySelector("#rtSearchStatut") || {}).value || "", format: (el.querySelector("#rtSearchFormat") || {}).value || "" };
+      const nf = { season: el.querySelector(".rt-chip.is-on[data-saison]").dataset.saison, search: normaliserRecherche(el.querySelector("#rtSearchInput").value), niveau: (el.querySelector("#rtSearchNiveau") || {}).value || "", statut: (el.querySelector("#rtSearchStatut") || {}).value || "", format: (el.querySelector("#rtSearchFormat") || {}).value || "", role: (el.querySelector("#rtSearchRole") || {}).value || "" };
       const saisonChange = this.appliquer(nf);
       if (saisonChange && typeof loadStats === "function") loadStats();
       renderAll(); this.majBouton();
@@ -979,6 +982,7 @@ function normalizeRows(rows) {
     r._km = toNumber(get(r, "Km A/R stats"));
     r._kmEff = r._km;   // km à compter (carburant/km parcourus) — ajusté pour les doublés
     r._format = get(r, "Format");
+    r._role = roleFamille_(get(r, "Mon rôle"));   // b190 — « arbitre » ou « otm »
     r._season = normalizeSeason(get(r, "Saison"), r._date);
     r._isActive = !/annul|alerte|ignor/i.test(cleanText(get(r, "Statut"))) && r._format !== "Alerte";
     r._ignore = /ignor/i.test(cleanText(get(r, "Statut")));
@@ -1642,6 +1646,7 @@ function filterRows(rows) {
     if (state.filterNiveau && cleanText(get(row, "Niveau administratif")) !== state.filterNiveau) return false;
     if (state.filterStatut && cleanText(get(row, "Statut paiement")) !== state.filterStatut) return false;
     if (state.filterFormat && row._format !== state.filterFormat) return false;
+    if (!passeRole_(row)) return false;
     return correspondRecherche_(row, state.searchTokens);
   });
 }
@@ -1656,6 +1661,35 @@ function isExaminateur_(r) {
   r._exam = !!cleanText(get(r, "Observateur")) || Object.keys(r).some(k => k.charAt(0) !== "_" && typeof r[k] === "string" && /examinat|observat(eur|rice)|[ée]valuat(eur|rice)/i.test(r[k]));
   if (r._exam) return true;
   return /examinateur|observateur|[ée]valuateur/i.test([get(r, "Collègue rôle"), get(r, "Collègue nom"), get(r, "Mon rôle")].join(" "));
+}
+/* b190 — OTM Tracker : rôle par match (Arbitre ou OTM).
+   Quand tu es convoqué à la table de marque, le moteur écrit « OTM – Marqueur », « OTM – Chronométreur »…
+   dans « Mon rôle ». Tout ce qui concerne les OTM n'apparaît que si au moins un match OTM existe :
+   pour un arbitre seul, l'app ne change pas. Totaux réunis par défaut (même argent, même voiture, même
+   déclaration), filtre « Rôle » dans la loupe, franchise fiscale commune. */
+// [motif lu dans « Mon rôle », case du formulaire de rapport officiel, nom court affiché]
+const OTM_POSTES_ = [
+  [/chronom[eéè]treur\s+des\s+tirs|\b24\s*s/i, "Chronométreur des tirs", "24 s"],
+  [/aide[\s-]*marqueur/i, "Aide-marqueur", "Aide-marqueur"],
+  [/marqueur/i, "Marqueur", "Marqueur"],
+  [/chronom[eéè]tr/i, "Chronométreur", "Chrono"],
+  [/responsable/i, "Responsable de l’organisation", "Responsable de salle"],
+  [/statisticien/i, "", "Statisticien"]
+];
+function roleFamille_(role) { return /^\s*OTM\b/i.test(String(role || "")) ? "otm" : "arbitre"; }
+function posteOtm_(role) {
+  const t = String(role || "").replace(/^\s*OTM\s*[–—-]?\s*/i, "");
+  const p = OTM_POSTES_.find(x => x[0].test(t));
+  return p ? { formulaire: p[1], court: p[2] } : { formulaire: "", court: "Sans fonction" };
+}
+function aDesOtm_() { return (state.allRows || []).some(r => r._role === "otm"); }
+function passeRole_(r) { return !state.filterRole || r._role === state.filterRole; }
+/* Ligne « dont OTM » sous un total : rien si aucun match OTM, ou si tous les matchs listés sont OTM. */
+function dontOtm_(rows) {
+  const o = (rows || []).filter(r => r._role === "otm");
+  if (!o.length || o.length === rows.length) return "";
+  const montant = o.reduce((t, r) => t + (r._amount || 0), 0);
+  return `<p class="card-sub otm-dont">dont table de marque (OTM) : ${o.length} match${o.length > 1 ? "s" : ""} · ${formatMoney(montant)}</p>`;
 }
 /* b157 — retour de Yassine : « ajouter un match, c'est galère ». Bouton visible sur les listes de matchs qui explique
    les deux cas : nouvelle convocation (transfert du mail FFBB) et anciens matchs (import des PDF). */
@@ -2372,7 +2406,7 @@ function mrowMeta_(row) {
     if (j >= 0 && j <= 14) dans = j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans " + j + " j";
   }
   const it = [];
-  if (role) it.push(`<span>${ICO_.role}${escapeHtml(role)}</span>`);
+  if (role && row._role !== "otm") it.push(`<span>${ICO_.role}${escapeHtml(role)}</span>`);   // b190 — OTM : le badge « OTM · poste » suffit
   if (km > 0) it.push(`<span>${ICO_.km}${formatNumber(Math.round(km), " km")}</span>`);
   if (dans) it.push(`<span class="mrow-dans${dans === "aujourd'hui" || dans === "demain" ? " is-proche" : ""}">${ICO_.temps}${escapeHtml(dans)}</span>`);
   return it.length ? `<div class="mrow-meta">${it.join("")}</div>` : "";
@@ -2418,6 +2452,7 @@ function renderMatchCard(row) {
           <div class="badges">
             <span class="badge-niveau">${escapeHtml(niv.badge)}</span>
             ${examCF ? `<span class="badge badge-examinateur">Examinateur</span>` : ""}
+            ${row._role === "otm" ? `<span class="badge badge-otm" title="Convoqué à la table de marque">OTM · ${escapeHtml(posteOtm_(get(row, "Mon rôle")).court)}</span>` : ""}
             ${reglement ? `<span class="badge badge-regime" title="Payé par : ${escapeHtml(reglement)}">${escapeHtml(regimeCourt_(row, reglement))}</span>` : ""}
             ${badge(get(row, "Genre"), get(row, "Genre") === "Féminin" ? "red" : get(row, "Genre") === "Mixte" ? "gold" : "")}
             ${renderHotelBadge_(row)}
@@ -3306,6 +3341,7 @@ function renderArgentTel_(root, rows) {
   };
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
+    ${dontOtm_(rows)}
     <div class="tel-kpis">
       <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
       <div class="tel-kpi tel-kpi--att"><strong>${formatMoney(sum(aVenir, "_reste"))}</strong><span>à venir</span></div>
@@ -3355,6 +3391,7 @@ function renderPaiements() {
   root.innerHTML = `
     ${barre}
     <h2 class="section-title">Paiements</h2>
+    ${dontOtm_(rows)}
     <div class="kpi-grid pay-kpis">
       <div class="kpi hero pay-kpi-attente"><label>À percevoir</label><strong>${formatMoneyC(totalDu)}</strong><span class="pay-mois-l">${moisEtSuivant_()}</span><span class="sub">${rows.filter(r => (r._reste || 0) > 0).length} mission(s) jouées ou désignées, pas encore soldées · saison ${escapeHtml(state.selectedSeason || "")}</span></div>
       <div class="kpi"><label>Déjà reçu</label><strong>${formatMoneyC(totalRecu)}</strong><span class="sub">${rows.filter(r => (r._encaisse || 0) > 0).length} paiement(s) encaissé(s)${benevoles.length ? " · " + benevoles.length + " bénévole(s)" : ""}</span></div>
@@ -4127,6 +4164,7 @@ function renderAnalyseTel_() {
   const n5 = rows.filter(r => r._format === "5x5").length, n3 = rows.length - n5;
   root.innerHTML = `
     <h2 class="section-title">Analyse <span class="count">${escapeHtml(periode)}</span></h2>
+    ${dontOtm_(rows)}
     <div class="evt-kpis">
       <div class="evt-k"><span class="evt-v" style="color:var(--green, #1F9D61)">${fmt0(gross - cost)}</span><span class="evt-l">Net (indemnités − carburant)</span><span class="evt-s">${rows.length} matchs · ${n5} en 5×5 · ${n3} en 3×3</span></div>
       <div class="evt-k"><span class="evt-v">${fmt0(gross)}</span><span class="evt-l">Indemnités</span><span class="evt-s">dont ${fmt0(recu)} reçus</span></div>
@@ -4353,12 +4391,15 @@ function renderRepartitionRoles() {
   if (!rows.length) return "";
   const n1 = rows.filter(r => get(r, "Mon rôle") === "Crew Chief").length;
   const n2 = rows.filter(r => get(r, "Mon rôle") === "Arbitre n°2").length;
-  const autre = rows.length - n1 - n2;
+  const otm = rows.filter(r => r._role === "otm");   // b190 — matchs à la table de marque
+  const autre = rows.length - n1 - n2 - otm.length;
+  const postes = {}; otm.forEach(r => { const p = posteOtm_(get(r, "Mon rôle")).court; postes[p] = (postes[p] || 0) + 1; });
   const pct = n => rows.length ? Math.round((n / rows.length) * 100) : 0;
   return foldable_("Répartition des rôles (5×5)", `
     <div class="kpi-grid">
       <div class="kpi"><label>1er arbitre (Crew Chief)</label><strong>${n1}</strong><span class="sub">${pct(n1)} % des missions</span></div>
       <div class="kpi"><label>2ème arbitre</label><strong>${n2}</strong><span class="sub">${pct(n2)} % des missions</span></div>
+      ${otm.length ? `<div class="kpi"><label>Table de marque (OTM)</label><strong>${otm.length}</strong><span class="sub">${pct(otm.length)} % · ${Object.entries(postes).sort((a, b) => b[1] - a[1]).map(([p, n]) => n + " " + escapeHtml(p)).join(" · ")}</span></div>` : ""}
       ${autre ? `<div class="kpi"><label>Rôle non renseigné</label><strong>${autre}</strong></div>` : ""}
     </div>`);
 }
@@ -4917,7 +4958,9 @@ function renderEvalListe_(evaluations) {
 }
 
 function renderDesignationsParNiveau_() {
-  const rows = state.allRows.filter(r => r._isActive && r._format === "5x5");
+  const tous = state.allRows.filter(r => r._isActive && r._format === "5x5");
+  const rows = tous.filter(r => r._role !== "otm");   // b190 — un niveau OTM n'est pas un niveau d'arbitre
+  const nOtm = tous.length - rows.length;
   if (!rows.length) return "";
   const parSaison = {};
   rows.forEach(r => {
@@ -4936,7 +4979,7 @@ function renderDesignationsParNiveau_() {
         <td>${escapeHtml(s)}</td>
         ${niveaux.map(n => `<td class="num">${parSaison[s][n] || 0}</td>`).join("")}
       </tr>`).join("")}</tbody>
-    </table></div></div>`;
+    </table></div></div>${nOtm ? `<p class="card-sub otm-note">Désignations d'arbitre seulement : ${nOtm} match${nOtm > 1 ? "s" : ""} à la table de marque (OTM) non compté${nOtm > 1 ? "s" : ""}.</p>` : ""}`;
 }
 
 /* « GES - LIGUE REGIONALE GRAND EST » (extranet FFBB) → libellé lisible. */
@@ -7078,6 +7121,7 @@ function renderExport() {
       <div class="kpi"><label>Missions</label><strong>${rows.length}</strong><span class="sub">${t.five} en 5×5 · ${t.three} en 3×3</span></div>
       <div class="kpi"><label>Kilomètres A/R</label><strong>${formatNumber(t.km, " km")}</strong></div>
     </div>
+    ${dontOtm_(rows)}
 
     <div class="actions" style="margin-top:14px">
       <button class="small-btn" type="button" id="genPdfBtn"${rows.length ? "" : " disabled"}>${annuel ? "PDF annuel" : "Générer le PDF"}</button>
@@ -8007,6 +8051,7 @@ function renderAnalyse() {
     <div class="analysis-toolbar"><div class="toolbar-summary"><strong>${escapeHtml(AN.saison)}</strong> · ${rows.length} mission(s) · ${formatNumber(kmTotal, " km")} · ${formatHeures(heuresTotal)}</div></div>
 
     ${renderAnalyseHero(brut, carburant, net, partGardee, rows.length, kmTotal, heuresTotal)}
+    ${dontOtm_(rows)}
 
     <div id="analyseAvancee">${empty("Chargement des analyses avancées…")}</div>
 
@@ -8578,6 +8623,7 @@ function analyseRowsToutesSaisons() {
   return state.allRows
     .filter(r => r._isActive && r._format !== "Alerte")
     .filter(r => correspondRecherche_(r, mots))
+    .filter(passeRole_)
     .map(enrichirPourAnalyse_);
 }
 
@@ -10170,6 +10216,7 @@ function rfLib_() {
 function rfEtat_() { return state.rappForm || (state.rappForm = { id: "", uid: "", champs: {}, cases: {}, rep: {}, notes: "", description: "", manques: [], dq: [{}, {}, {}, {}], signes: {}, bin: {} }); }
 function rfProfil_() { return (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; }
 function rfFonction_(r) {
+  if (roleFamille_(get(r, "Mon rôle")) === "otm") return posteOtm_(get(r, "Mon rôle")).formulaire;   // b190 — OTM : case de la table (Marqueur, Chronométreur…)
   const role = String(get(r, "Mon rôle") || "").toLowerCase();
   if (/2|second|deuxi/.test(role)) return "2° Arbitre";
   if (/3|troisi/.test(role)) return "3° Arbitre";

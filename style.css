@@ -4144,6 +4144,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
 .rt-search-grid--1 { grid-template-columns: 1fr; }
 .rt-search-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rt-search-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rt-search-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* b190 — + filtre Rôle (OTM) */
 .rt-search-sec select { height: 46px; border-radius: 12px; font-size: 14.5px; font-weight: 600; width: 100%; min-width: 0; }
 .rt-search-foot { gap: 12px; padding-top: 14px; }
 .rt-search-foot > div { display: flex; gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
@@ -4159,7 +4160,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
   .rt-search { padding: 14px 16px calc(14px + var(--safe-b, 0px)); gap: 14px; max-height: 90vh; }
   .rt-search-head h3 { font-size: 21px; }
   .rt-search-field { height: 52px; }
-  .rt-search-grid--2, .rt-search-grid--3 { grid-template-columns: 1fr 1fr; }
+  .rt-search-grid--2, .rt-search-grid--3, .rt-search-grid--4 { grid-template-columns: 1fr 1fr; }
   .rt-search-grid--3 > :first-child { grid-column: 1 / -1; }
   .rt-search-foot { flex-direction: column; align-items: stretch; }
   .rt-search-foot > div { width: 100%; }
@@ -6195,3 +6196,10 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
   /* Fiche du match, « Mon trajet » : « Covoiturage » coupé proprement au lieu de sortir du bouton */
   .trajet-opt b { font-size: 12px; white-space: normal; -webkit-hyphens: auto; hyphens: auto; }
 }
+
+/* b190 — OTM Tracker : matchs à la table de marque (n'apparaît que si un match OTM existe). */
+.badge-otm { background: #CCFBF1; color: #115E59; border: 1px solid #5EEAD4; font-weight: 800; }
+:root[data-theme="dark"] .badge-otm { background: rgba(45, 212, 191, 0.16); color: #5EEAD4; border-color: rgba(94, 234, 212, 0.45); }
+.otm-dont { margin: -4px 0 12px; font-weight: 600; color: #0F766E; }
+:root[data-theme="dark"] .otm-dont { color: #5EEAD4; }
+.otm-note { margin: 8px 0 0; }

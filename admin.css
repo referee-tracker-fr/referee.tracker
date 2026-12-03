@@ -986,3 +986,16 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .cat-ph-i .row { gap: 4px; }
 .cat-ajout { width: 140px; height: 140px; border-style: dashed; cursor: pointer; }
 @media (max-width: 700px) { .cat-duo { grid-template-columns: 1fr; } .cat-barre .cat-titre { flex-basis: 100%; order: -1; margin: 0 0 4px; } }
+/* b195 — Boutique › Atelier : achats fournisseur, réception, flocage, expédition */
+.at-alerte { background: var(--red-soft); color: var(--danger); font-size: 13px; line-height: 1.7; }
+.at-alerte .badge { margin: 0 2px; }
+.at-prog { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 2px 0 4px; min-width: 120px; }
+.at-prog i { display: block; height: 100%; background: var(--green); }
+.at-f { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; margin-bottom: 12px; }
+.at-f-tete { margin-bottom: 8px; line-height: 1.5; }
+.at-f-tete .badge { margin-left: 4px; }
+.at-f-tete .mut.tiny { margin-left: 6px; }
+.at-esp { flex: 1; }
+.at-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.at-hist { margin-top: 10px; }
+.at-hist summary { cursor: pointer; }

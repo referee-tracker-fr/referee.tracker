@@ -204,7 +204,7 @@
 
   // ---------- navigation ----------
   const SECTIONS = { accueil: "Accueil", services: "Services & quotas", pilotage: "Pilotage", kpiapp: "Indicateurs application", dashboard: "Tableau de bord", usage: "Connexions & usage", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Configuration", tickets: "Tickets", sante: "Santé technique", moteurs: "Moteurs", journal: "Journal d'audit",
-    kpiarb: "Indicateurs arbitres", arbitres: "Arbitres", inscriptions: "Inscriptions", stats: "Statistiques arbitres", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Statistiques techniques", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", boutique: "Boutique Third Team", catalogue: "Catalogue de la boutique" };   // b86 : 2 espaces · b195 : boutique et catalogue
+    kpiarb: "Indicateurs arbitres", arbitres: "Arbitres", inscriptions: "Inscriptions", stats: "Statistiques arbitres", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Statistiques techniques", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", boutique: "Boutique Third Team", atelier: "Atelier de la boutique", catalogue: "Catalogue de la boutique" };   // b86 : 2 espaces · b195 : boutique et catalogue
   // b97 — tout dans la barre de gauche (plus de sous-onglets) ; anciennes sections encore joignables par leur adresse.
   const ESPACE_DE = { analyses: "app", accueil: "app", services: "app", assistant: "app", cockpit: "app", appstats: "app", usage: "app", tech: "app", sante: "app", moteurs: "app", config: "app", journal: "app", pilotage: "app", dashboard: "app", kpiapp: "app" };
   const PAGES = Object.keys(SECTIONS).map((k) => ({ id: (ESPACE_DE[k] || "arb") + "-" + k, secs: [k] }));
@@ -1523,7 +1523,8 @@
   const BQ_STATUTS = { payee: ["Reçue", "orange"], fournisseur: ["Chez le fournisseur", "blue"], marquage: ["Marquage", "gold"], expediee: ["Expédiée", "green"],
     remise: ["Remise en main propre", "green"], remboursee: ["Remboursée", "red"], remboursee_partiel: ["Remb. partiel", "red"], contestee: ["Contestée", "red"] };
   const bqBadge = (s) => { const x = BQ_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
-  const BQ_SUIVANT = { payee: ["fournisseur", "→ Commandée au fournisseur"], fournisseur: ["marquage", "→ Marquage"], marquage: ["expediee", "→ Expédiée…"] };
+  // Achats, réception et flocage se font dans l'Atelier (le statut y avance tout seul) ; ici, seule l'expédition reste à la main.
+  const BQ_SUIVANT = { marquage: ["expediee", "→ Expédiée…"] };
   const BQ_ENCOURS = ["payee", "fournisseur", "marquage"];
   // Lignes de stock proposées d'office (sifflets et cordons achetés d'avance) ; celles enregistrées en base s'y ajoutent.
   const BQ_STOCK = [["fox40-classic", "noir", "Fox 40 Classic édition RT · Noir"], ["fox40-classic", "bleu", "Fox 40 Classic édition RT · Bleu"], ["fox40-classic", "rose", "Fox 40 Classic édition RT · Rose (sur demande)"],
@@ -1541,7 +1542,9 @@
   const nomDesignBq = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? d.nom : (BQ_DESIGNS[l.id] || {})[l.design] || "?"; };
   const bqDesign = (l) => (l.design ? l.design + " « " + nomDesignBq(l) + " »" : "");
   const bqCoupe = (l) => (l.coupe === "F" ? "femme" : l.coupe === "H" ? "homme" : "");
-  const bqLigneTxt = (l) => l.qte + " × " + (l.nom || l.id) + [bqDesign(l), (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
+  // Nom français du coloris d'après la fiche du catalogue (repli : quelques codes connus).
+  const bqCouleur = (l) => { const c = ((ficheBq(l.id) || {}).couleurs || []).find((x) => x.k === l.couleur); return c ? String(c.fr || c.k).toLowerCase() : (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"); };
+  const bqLigneTxt = (l) => l.qte + " × " + (l.nom || l.id) + [bqDesign(l), bqCouleur(l), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
   // Références fournisseur (vérifiées le 03/12, ETUDES-2026-12-02/verification-fournisseurs.md) : le bon de commande dit quoi acheter et où.
   // F = modèle femme ; coul = nom du coloris chez le fournisseur.
   const BQ_REFS = {
@@ -1575,6 +1578,30 @@
     FICHES = {}; (cache.catalogue.produits || []).forEach((p) => { FICHES[p.id] = p.fiche; });
     return cache.catalogue;
   }
+  // Expédition : transporteur + n° de suivi (+ prix de l'étiquette pour la marge) ; avec un n° de suivi, le client reçoit
+  // « Ta commande est en route » (une seule fois). Utilisé par la rubrique Boutique et par l'Atelier.
+  const bqExpedierDlg = (x) => new Promise((res) => {
+    const pds = poidsCmd(x);
+    dialogue("Expédier la commande " + refCmd(x.session), "<p>" + esc(x.nom || x.email || "") + " · " + esc(x.livraison === "relais" ? "point relais" + (x.point_relais ? " (" + x.point_relais + ")" : "") : "à domicile") +
+      " · colis d'environ " + esc(pds.p) + " g" + (pds.inconnu ? " (poids d'un article non renseigné)" : "") + "</p>" +
+      '<label>Transporteur<br><select id="bqTr"><option value="mondialrelay">Mondial Relay</option><option value="colissimo">Colissimo</option></select></label>' +
+      '<label style="display:block;margin-top:10px">N° de suivi<br><input id="bqSv" placeholder="ex. MR123456789" autocomplete="off" style="width:100%"></label>' +
+      '<label style="display:block;margin-top:10px">Prix payé pour l\'étiquette (€, pour ta marge)<br><input id="bqCe" inputmode="decimal" placeholder="ex. 4,30" maxlength="8" style="width:140px"></label>' +
+      '<p class="mut tiny">Avec un n° de suivi, le client reçoit le mail « Ta commande est en route » avec le lien du transporteur. Sans n° : statut changé, aucun mail.</p>' +
+      '<p id="bqSvErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="bqSvNon">Annuler</button><button class="btn pri" id="bqSvOui">Expédier</button></div>', (bo) => {
+        bo.querySelector("#bqTr").value = x.livraison === "domicile" ? "colissimo" : "mondialrelay";
+        const est = etiquetteEstimee(x); if (est != null) { bo.querySelector("#bqCe").value = (est / 100).toFixed(2).replace(".", ","); bo.querySelector("#bqCe").title = "Estimation d'après le poids : corrige avec le prix réel payé"; }
+        bo.querySelector("#bqSv").focus();
+        bo.querySelector("#bqSvNon").onclick = () => { fermerDlg(); res(null); };
+        bo.querySelector("#bqSvOui").onclick = () => {
+          const sv = bo.querySelector("#bqSv").value.trim(), ce = bo.querySelector("#bqCe").value.trim().replace(",", ".");
+          if (sv && !/^[A-Za-z0-9 ._/-]{3,60}$/.test(sv)) { bo.querySelector("#bqSvErr").textContent = "N° de suivi : 3 à 60 lettres, chiffres, espaces ou - . _ /"; return; }
+          if (ce && !(Number(ce) >= 0 && Number(ce) <= 1000)) { bo.querySelector("#bqSvErr").textContent = "Prix de l'étiquette : entre 0 et 1 000 €"; return; }
+          fermerDlg(); res(Object.assign({ suivi: sv, transporteur: bo.querySelector("#bqTr").value }, ce ? { cout_envoi: Math.round(Number(ce) * 100) } : {}));
+        };
+        dlgAnnuler = () => res(null);
+      });
+  });
   let bqFiltre = "encours";
   rendus.boutique = async function (force) {
     const el = $("sec-boutique");
@@ -1589,9 +1616,9 @@
       '<div class="tiles">' + tuileB(recues.length, "Reçues (à commander)", recues.length ? "orange" : "gray") + tuileB(prep.length, "En préparation", prep.length ? "gold" : "gray") +
       tuileB(C.filter((x) => x.statut === "expediee").length, "Expédiées", "green") + tuileB(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0)), "Encaissé (hors remboursées)", "green") + "</div>" +
       '<div class="card"><div class="card-head"><h3>Commandes</h3><select id="bqF"><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select></div><div id="bqT"></div></div>' +
-      '<div class="card"><div class="card-head"><h3>Bon de commande fournisseur</h3><span class="sub">regroupe les commandes « Reçues » par article, design, coloris et taille</span></div>' +
-      '<p class="mut tiny">Export CSV à envoyer (ou recopier) au fournisseur textile et au revendeur de sifflets. « Exporter et passer chez le fournisseur » fait les deux : le CSV, puis toutes les commandes « Reçues » passent au statut suivant.</p>' +
-      '<div class="row"><button class="btn" id="bqBon">Exporter le bon (CSV)</button><button class="btn pri" id="bqBonGo">Exporter et passer chez le fournisseur</button><span class="mut tiny">' + recues.length + " commande(s) reçue(s)</span></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
+      '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
+      '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
       '<div class="card"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
       '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
@@ -1612,32 +1639,15 @@
         rendus.boutique(true);
       } catch (e) { toast(e.message, "err"); }
     };
-    // Expédition : transporteur + n° de suivi ; avec un n° de suivi, le client reçoit « Ta commande est en route » (une seule fois).
-    const bqExpedier = (x) => new Promise((res) => {
-      dialogue("Expédier la commande", "<p>" + esc(x.nom || x.email || "") + " · " + esc(x.livraison === "relais" ? "point relais" + (x.point_relais ? " (" + x.point_relais + ")" : "") : "à domicile") + "</p>" +
-        '<label>Transporteur<br><select id="bqTr"><option value="mondialrelay">Mondial Relay</option><option value="colissimo">Colissimo</option></select></label>' +
-        '<label style="display:block;margin-top:10px">N° de suivi<br><input id="bqSv" placeholder="ex. MR123456789" autocomplete="off" style="width:100%"></label>' +
-        '<p class="mut tiny">Avec un n° de suivi, le client reçoit le mail « Ta commande est en route » avec le lien du transporteur. Sans n° : statut changé, aucun mail.</p>' +
-        '<p id="bqSvErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="bqSvNon">Annuler</button><button class="btn pri" id="bqSvOui">Expédier</button></div>', (bo) => {
-          bo.querySelector("#bqTr").value = x.livraison === "domicile" ? "colissimo" : "mondialrelay";
-          bo.querySelector("#bqSv").focus();
-          bo.querySelector("#bqSvNon").onclick = () => { fermerDlg(); res(null); };
-          bo.querySelector("#bqSvOui").onclick = () => {
-            const sv = bo.querySelector("#bqSv").value.trim();
-            if (sv && !/^[A-Za-z0-9 ._/-]{3,60}$/.test(sv)) { bo.querySelector("#bqSvErr").textContent = "3 à 60 lettres, chiffres, espaces ou - . _ /"; return; }
-            fermerDlg(); res({ suivi: sv, transporteur: bo.querySelector("#bqTr").value });
-          };
-          dlgAnnuler = () => res(null);
-        });
-    });
+    const bqExpedier = bqExpedierDlg;   // dialogue commun avec l'Atelier
     tableCourante = tableau(el.querySelector("#bqT"), [
       { t: "Date", k: "cree_le", r: (x) => esc(fmt(x.cree_le)) },
       { t: "Client", k: "nom", r: (x) => "<strong>" + esc(x.nom || "—") + '</strong><br><span class="mut tiny">' + esc(x.email || "") + "</span>" },
       { t: "Articles", k: (x) => (x.lignes || []).length, r: (x) => (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
       { t: "Livraison", k: "livraison", r: (x) => esc(x.livraison === "relais" ? "Point relais" : "Domicile") + (x.point_relais ? '<br><span class="mut tiny">' + esc(x.point_relais) + "</span>" : "") + (x.suivi ? '<br><span class="tiny">suivi ' + esc(x.suivi) + "</span>" : "") },
       { t: "Total", k: "total", cl: "num right", r: (x) => esc(eurC(x.total)) + (x.promo ? '<br><span class="mut tiny">' + esc(x.promo) + " −" + esc(eurC(x.remise)) + "</span>" : "") },
-      { t: "Statut", k: "statut", r: (x) => bqBadge(x.statut) + (x.note ? '<br><span class="mut tiny" title="' + esc(x.note) + '">✎ note</span>' : "") },
-      { t: "", cl: "actions", r: (x) => (BQ_SUIVANT[x.statut] ? '<button class="btn sm" data-act="suite">' + esc(BQ_SUIVANT[x.statut][1]) + "</button>" : "") + ' <button class="btn sm" data-act="fiche">Détail</button>' },
+      { t: "Statut", k: "statut", r: (x) => bqBadge(x.statut) + (retractionDe(x) ? "<br>" + badge("rétractation " + new Date(retractionDe(x).le).toLocaleDateString("fr-FR"), "red") : "") + (x.note ? '<br><span class="mut tiny" title="' + esc(x.note) + '">✎ note</span>' : "") },
+      { t: "", cl: "actions", r: (x) => (BQ_SUIVANT[x.statut] ? '<button class="btn sm" data-act="suite">' + esc(BQ_SUIVANT[x.statut][1]) + "</button>" : x.statut === "payee" || x.statut === "fournisseur" ? '<a class="btn sm" href="#atelier">Atelier</a>' : "") + ' <button class="btn sm" data-act="fiche">Détail</button>' },
     ], vues, { recherche: rechercheCourante, vide: "Aucune commande", action: (act, x) => (act === "suite" ? avancer(x) : bqDetail(x)) });
     function bqDetail(x) {
       const ad = x.adresse || {};
@@ -1647,7 +1657,11 @@
         "<p>" + (x.promo ? "Code promo " + esc(x.promo) + " : −" + esc(eurC(x.remise)) + "<br>" : "") + "Port : " + esc(eurC(x.port)) + " · <b>Total payé : " + esc(eurC(x.total)) + "</b></p>" +
         "<p>" + esc(x.email || "—") + " · " + esc(x.telephone || "—") + "<br>" + esc([ad.line1, ad.line2, [ad.postal_code, ad.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—") +
         (x.point_relais ? "<br>Point relais souhaité : " + esc(x.point_relais) : "") + (x.relais_id ? " [" + esc(x.relais_id) + "]" : "") + "</p>" +
-        "<p>Expédition promise : " + esc(x.expedition ? fmtD(x.expedition) : "—") + (x.suivi ? " · suivi " + esc(x.suivi) : "") + "<br>Session Stripe : <code>" + esc(x.session) + "</code></p>" +
+        "<p>Expédition promise : " + esc(x.expedition ? fmtD(x.expedition) : "—") + (x.suivi ? " · suivi " + esc(x.suivi) : "") + "<br>Référence : <b>" + esc(refCmd(x.session)) + "</b> · session Stripe : <code>" + esc(x.session) + "</code></p>" +
+        margeHtml(x) +
+        (Array.isArray(x.retractations) && x.retractations.length ? '<div class="cat-err"><b>Rétractation(s) faite(s) en ligne :</b><ul>' + x.retractations.map((r) => "<li>" + esc(new Date(r.le).toLocaleString("fr-FR")) + " · " +
+          esc(r.articles === "tout" ? "toute la commande" : (r.articles || []).map((i) => bqLigneTxt((x.lignes || [])[i] || { qte: "?", nom: "?" })).join(", ")) + (r.message ? " · « " + esc(r.message) + " »" : "") + "</li>").join("") +
+          "</ul>Le client a reçu un accusé de réception. Rembourse depuis Stripe (prix + port de départ si toute la commande) sous 14 jours, au plus tard à réception des articles ou de la preuve d'envoi.</div>" : "") +
         '<label>Note interne<br><textarea id="bqNote" rows="2" maxlength="400" style="width:100%">' + esc(x.note || "") + "</textarea></label>" +
         '<div class="dlg-actions"><button class="btn" id="bqNoteSave">Garder la note</button></div></div>', (bo) => {
           bo.querySelector("#bqNoteSave").onclick = async () => {
@@ -1655,31 +1669,6 @@
           };
         });
     }
-    // --- bon de commande fournisseur (agrégat des commandes « Reçues »)
-    const bonLignes = () => {
-      const agg = new Map();
-      recues.forEach((x) => (x.lignes || []).forEach((l) => {
-        const r = bqRef(l), k = [r.f, r.ref, l.couleur || "", l.taille || "", l.id, l.design || ""].join("|");
-        const e = agg.get(k) || { id: l.id, nom: l.nom || l.id, design: l.design || "", couleur: l.couleur || "", taille: l.taille || "", coupe: l.coupe || "", f: r.f, ref: r.ref, coulF: r.coul, qte: 0, cmds: [] };
-        e.qte += l.qte; e.cmds.push(x.nom || x.email || x.session); agg.set(k, e);
-      }));
-      return [...agg.values()].sort((a, b) => (a.f + a.ref + a.coulF + a.taille).localeCompare(b.f + b.ref + b.coulF + b.taille, "fr"));
-    };
-    // Une ligne par pièce vierge à acheter (fournisseur, référence, coloris fournisseur, taille) + le marquage à poser.
-    const exporterBon = () => {
-      const L = bonLignes();
-      if (!L.length) return toast("Aucune commande « Reçue » à regrouper", "err");
-      csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)", "Pour les commandes de"]]
-        .concat(L.map((e) => [e.f, e.ref, e.coulF, e.taille, e.qte, e.nom, bqCoupe(e), bqDesign(e), [...new Set(e.cmds)].join(" / ")])),
-        "bon-commande-third-team-" + new Date().toISOString().slice(0, 10) + ".csv");
-      return true;
-    };
-    el.querySelector("#bqBon").onclick = exporterBon;
-    el.querySelector("#bqBonGo").onclick = async () => {
-      if (!exporterBon()) return;
-      if (!(await confirmer("Bon exporté", "Passer les " + recues.length + " commande(s) « Reçue(s) » au statut « Chez le fournisseur » ?", "Oui"))) return;
-      try { for (const x of recues) await admin("boutique.statut", { session: x.session, statut: "fournisseur" }); toast("Commandes passées chez le fournisseur ✓", "ok"); rendus.boutique(true); } catch (e) { toast(e.message, "err"); rendus.boutique(true); }
-    };
     // --- stock
     const stockDe = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), s]));
     const lignesStock = BQ_STOCK.map(([a, c, lib]) => ({ article: a, couleur: c, lib, qte: (stockDe.get(a + "|" + c) || {}).qte ?? "", maj: (stockDe.get(a + "|" + c) || {}).maj_le }));
@@ -1732,6 +1721,251 @@
   };
 
   // =====================================================================
+  // BOUTIQUE › ATELIER (b195) : de la commande payée au colis, pour un vendeur seul qui achète le vierge, floque chez lui et réexpédie.
+  // 1. À commander (regroupé par fournisseur) → 2. Chez le fournisseur (achats, réception) → 3. À floquer → 4. À expédier.
+  // L'avancement de chaque ligne est gardé en base (boutique_commandes.atelier) ; le statut de la commande en découle (fonction « admin »).
+  // =====================================================================
+  const JOUR_MS = 864e5, EMBALLAGE_G = 40;
+  const lignesAt = (c) => (c.lignes || []).map((_, i) => { const x = ((c.atelier || {}).l || [])[i] || {}; return { a: x.a == null ? null : Number(x.a), s: x.s === true, r: x.r === true, m: x.m === true }; });
+  const joursAvant = (c) => { if (!c.expedition) return null; const a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(c.expedition + "T00:00:00").getTime() - a.getTime()) / JOUR_MS); };
+  const badgeDelai = (j) => (j == null ? "" : j < 0 ? badge("en retard de " + -j + " j", "red") : j <= 3 ? badge("J-" + j, "red") : j <= 7 ? badge("J-" + j, "orange") : badge("J-" + j, "gray"));
+  const refCmd = (s) => "TT-" + String(s || "").slice(-6).toUpperCase();
+  // Âge d'une commande (jours depuis le paiement) et alertes du rythme cible : commandée au fournisseur avant J+5, reçue avant J+10,
+  // expédiée avant J+15 (le maximum promis au client reste 21 jours). Étude du 03/12 (ETUDES-2026-12-03/supply-chain.md).
+  const ageCmd = (c) => { const a = new Date(); a.setHours(0, 0, 0, 0); const p = new Date(c.cree_le); p.setHours(0, 0, 0, 0); return Math.round((a - p) / JOUR_MS); };
+  const retractionDe = (c) => (Array.isArray(c.retractations) && c.retractations.length ? c.retractations[c.retractations.length - 1] : null);
+  const alerteCmd = (c) => {
+    const L = lignesAt(c), age = ageCmd(c), j = joursAvant(c), rt = retractionDe(c);
+    if (rt) return ["rétractation reçue le " + new Date(rt.le).toLocaleDateString("fr-FR") + (rt.articles === "tout" ? " (toute la commande)" : " (en partie)") + " : arrête la préparation, rembourse au retour", "red"];
+    if (j != null && j <= 3) return [j < 0 ? "date d'expédition promise dépassée" : "date promise dans " + j + " j", "red"];
+    if (age >= 15) return ["pas encore expédiée à J+" + age, "red"];
+    if (age >= 10 && !L.every((x) => x.r)) return ["pièces pas encore reçues à J+" + age, "orange"];
+    if (age >= 5 && !L.every((x) => x.a != null || x.r)) return ["pas encore commandée au fournisseur à J+" + age, "orange"];
+    return null;
+  };
+  // Prix d'étiquette estimé (TTC, tarifs publics relevés le 03/12/2026) : Boxtal → Mondial Relay en point relais ; Colissimo en ligne à domicile.
+  const ETIQUETTE = { relais: [[250, 365], [500, 377], [1000, 421]], domicile: [[250, 549], [500, 759], [1000, 959], [2000, 1099]] };
+  const etiquetteEstimee = (c) => { const p = poidsCmd(c).p, g = ETIQUETTE[c.livraison === "domicile" ? "domicile" : "relais"].find((x) => p <= x[0]); return g ? g[1] : null; };
+  const poidsCmd = (c) => { let p = EMBALLAGE_G, inconnu = false; (c.lignes || []).forEach((l) => { const g = ((ficheBq(l.id) || {}).atelier || {}).poids; if (g) p += g * (l.qte || 1); else inconnu = true; }); return { p, inconnu }; };
+  // Marge estimée : prix payé − vierge et marquage (fiches du catalogue) − frais Stripe (1,5 % + 0,25 €) − cotisations URSSAF
+  // (12,4 % du chiffre d'affaires en vente de marchandises) − étiquette (saisie à l'expédition).
+  const coutsCmd = (c) => {
+    let mat = 0, manque = 0; (c.lignes || []).forEach((l) => { const a = (ficheBq(l.id) || {}).atelier || {}; if (a.cout == null) manque++; mat += ((a.cout || 0) + (a.cout_marquage || 0)) * (l.qte || 1); });
+    const t = Number(c.total) || 0, stripe = Math.round(t * 0.015) + 25, urssaf = Math.round(t * 0.124);
+    return { mat, stripe, urssaf, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: t - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
+  };
+  const margeHtml = (c) => {
+    const k = coutsCmd(c);
+    return '<p class="tiny">Marge estimée : <b>' + esc(eurC(k.marge)) + "</b> = payé " + esc(eurC(c.total)) + " − articles vierges et marquage " + esc(eurC(k.mat)) +
+      " − Stripe " + esc(eurC(k.stripe)) + " − URSSAF " + esc(eurC(k.urssaf)) + " − étiquette " + (k.envoi == null ? "(pas encore saisie)" : esc(eurC(k.envoi))) +
+      (k.manque ? '<br><span class="mut">' + k.manque + " article(s) sans coût dans le catalogue : marge surestimée.</span>" : "") + "</p>";
+  };
+  const adresseTxt = (c) => { const a = c.adresse || {}; return [c.nom, a.line1, a.line2, [a.postal_code, a.city].filter(Boolean).join(" "), a.country && a.country !== "FR" ? a.country : ""].filter(Boolean).join("\n"); };
+  const marquageTxt = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? (d.desc || [])[0] || "" : ""; };
+  // Fenêtre à imprimer (fiche atelier, bons de livraison) : HTML simple, sans script.
+  const CSS_PRINT = "body{font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:18px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}" +
+    "table{width:100%;border-collapse:collapse;margin:6px 0}th,td{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eee}" +
+    ".case{width:18px;height:18px;border:2px solid #111;display:inline-block}.mut{color:#555;font-size:11px}.page{page-break-after:always;padding-bottom:10px}.page:last-child{page-break-after:auto}" +
+    ".dest{border:2px solid #111;padding:10px 12px;font-size:15px;white-space:pre-line;max-width:340px}.ent{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}@media print{body{margin:8mm}}";
+  function imprimer(titre, corps) {
+    const w = window.open("", "_blank", "width=900,height=1000");
+    if (!w) return toast("Le navigateur a bloqué la fenêtre d'impression : autorise les fenêtres pour cette page.", "err");
+    w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + esc(titre) + "</title><style>" + CSS_PRINT + "</style></head><body>" + corps + "</body></html>");
+    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
+  }
+  // Bon de commande d'un fournisseur : une ligne par pièce vierge (référence, coloris chez lui, taille), quantités cumulées.
+  const csvAchat = (fournisseur, resume, nom) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
+    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
+  rendus.atelier = async function (force) {
+    const el = $("sec-atelier");
+    if (force || !cache.boutique) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.boutique = await admin("boutique.liste"); }
+    try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites dans l'admin */ }
+    const d = cache.boutique, C = (d.commandes || []).filter((c) => BQ_ENCOURS.includes(c.statut)), achats = d.achats || [];
+    const stock = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), Number(s.qte) || 0]));
+    const aCommander = [], aFloquer = [], aExpedier = [];
+    // Pièces rétractées par le client (rétractation en ligne) : ni achetées ni floquées ; la commande garde son alerte jusqu'au remboursement.
+    const retractees = (c) => { const s = new Set(); (c.retractations || []).forEach((r) => { if (r.articles === "tout") (c.lignes || []).forEach((_, i) => s.add(i)); else (r.articles || []).forEach((i) => s.add(Number(i))); }); return s; };
+    C.forEach((c) => { const L = lignesAt(c), R = retractees(c);
+      (c.lignes || []).forEach((l, i) => { if (R.has(i)) return; if (L[i].a == null && !L[i].r) aCommander.push({ c, l, i }); else if (L[i].r && !L[i].m) aFloquer.push({ c, l, i }); });
+      const actives = L.filter((_, i) => !R.has(i)); if (actives.length && actives.every((x) => x.m)) aExpedier.push(c); });
+    const enCours = achats.filter((a) => a.statut === "commande");
+    const risque = C.filter((c) => alerteCmd(c)).sort((a, b) => (joursAvant(a) ?? 99) - (joursAvant(b) ?? 99));
+    const pieces = (l) => l.reduce((t, x) => t + (Number(x.l.qte) || 1), 0);
+    $("navAtelier").textContent = (aCommander.length + aFloquer.length + aExpedier.length) || "";
+    el.innerHTML = '<p class="mut tiny">De la commande payée au colis : <b>1. À commander</b> (bon par fournisseur) → <b>2. Chez le fournisseur</b> (réception) → <b>3. À floquer</b> (fiche atelier) → <b>4. À expédier</b> (bon de livraison, n° de suivi). Le statut vu par le client avance tout seul. Expédition promise sous 21 jours : la date limite de chaque commande est affichée.</p>' +
+      (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+5, reçue à J+10, expédiée à J+15) :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
+      '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
+      tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>1. À commander</h3><span class="sub">regroupé par fournisseur · un bon CSV par fournisseur</span></div><div id="at1"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>2. Chez le fournisseur</h3><span class="sub">achats passés, en attente de livraison chez toi</span></div><div id="at2"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>3. À floquer</h3><span class="sub">pièces reçues, à marquer</span><button class="btn sm" id="atPrint3"' + (aFloquer.length ? "" : " disabled") + '>Imprimer la fiche atelier</button></div><div id="at3"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>4. À expédier</h3><span class="sub">tout est floqué : emballer, étiqueter, expédier</span><button class="btn sm" id="atPrint4"' + (aExpedier.length ? "" : " disabled") + '>Imprimer les bons de livraison</button><button class="btn sm" id="atCsv4"' + (aExpedier.length ? "" : " disabled") + '>Adresses (CSV)</button></div><div id="at4"></div></div>';
+    const recharger = () => { cache.boutique = null; rendus.atelier(true); };
+    const appel = async (action, corps, ok) => { try { const r = await admin(action, corps); if (ok) toast(ok, "ok"); return r; } catch (e) { toast(e.message, "err"); return null; } };
+
+    // --- commandes en cours (avancement + date limite)
+    const avancement = (c) => { const L = lignesAt(c), n = L.length || 1;
+      const cmd = L.filter((x) => x.a != null || x.r).length, rec = L.filter((x) => x.r).length, flo = L.filter((x) => x.m).length;
+      return '<span class="at-prog" title="commandées / reçues / floquées"><i style="width:' + Math.round((cmd + rec + flo) / (3 * n) * 100) + '%"></i></span><span class="tiny">' + cmd + "/" + n + " commandée(s) · " + rec + "/" + n + " reçue(s) · " + flo + "/" + n + " floquée(s)</span>"; };
+    tableCourante = tableau(el.querySelector("#atC"), [
+      { t: "Commande", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") + '<br><span class="mut tiny">' + esc(fmt(c.cree_le)) + "</span>" },
+      { t: "Articles", k: (c) => (c.lignes || []).length, r: (c) => (c.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
+      { t: "Avancement", k: (c) => lignesAt(c).filter((x) => x.m).length, r: avancement },
+      { t: "Date limite", k: (c) => joursAvant(c), r: (c) => { const a = alerteCmd(c); return esc(c.expedition ? fmtD(c.expedition) : "—") + "<br>" + badgeDelai(joursAvant(c)) + '<br><span class="mut tiny">payée il y a ' + ageCmd(c) + " j</span>" + (a ? "<br>" + badge(a[0], a[1]) : ""); } },
+      { t: "Statut", k: "statut", r: (c) => bqBadge(c.statut) },
+    ], C, { recherche: rechercheCourante, tri: "Date limite", sens: 1, vide: "Aucune commande en cours" });
+
+    // --- 1. à commander : par fournisseur, lignes regroupées par pièce vierge
+    const parF = new Map();
+    // Un bon par fournisseur : « TopTex (Kariban) » et « TopTex (Proact) » partent dans la même commande TopTex.
+    aCommander.forEach((e) => { const r = bqRef(e.l), f = String(r.f || "Fournisseur à préciser").replace(/\s*\(.*\)\s*$/, "") || "Fournisseur à préciser";
+      const g = parF.get(f) || { f, rangs: new Map(), urgence: null }; parF.set(f, g);
+      const k = [r.ref, r.coul, e.l.taille || "", e.l.coupe || "", e.l.id, e.l.design || ""].join("|");
+      const x = g.rangs.get(k) || { ref: r.ref, coloris: r.coul, taille: e.l.taille || "", coupe: bqCoupe(e.l), article: e.l.nom || e.l.id, design: bqDesign(e.l), id: e.l.id, couleur: e.l.couleur || "", qte: 0, items: [], clients: [] };
+      x.qte += Number(e.l.qte) || 1; x.items.push({ session: e.c.session, i: e.i }); x.clients.push(refCmd(e.c.session)); g.rangs.set(k, x);
+      const j = joursAvant(e.c); if (j != null && (g.urgence == null || j < g.urgence)) g.urgence = j; });
+    const z1 = el.querySelector("#at1");
+    if (!parF.size) z1.innerHTML = '<p class="vide">Rien à commander.</p>';
+    const fournisseurs = [...parF.values()].sort((a, b) => (a.urgence ?? 999) - (b.urgence ?? 999));
+    // Commander au plus tard 7 jours avant la date limite : 2-3 jours de livraison fournisseur, 1-2 jours de flocage, 1 jour de marge.
+    const avantLe = (j) => (j - 7 <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - 7) * JOUR_MS).toISOString().slice(0, 10))) + " (7 jours pour la livraison, le flocage et l'envoi)</span>");
+    if (parF.size) z1.innerHTML = fournisseurs.map((g, gi) => {
+      const rangs = [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr"));
+      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") +
+        '<span class="at-esp"></span><button class="btn sm" data-bon="' + gi + '">Bon CSV</button><button class="btn sm pri" data-passe="' + gi + '">J\'ai passé la commande</button></div>' +
+        '<div class="tbl"><table><thead><tr><th>Référence</th><th>Coloris chez lui</th><th>Taille</th><th class="num right">Qté</th><th>Article · design · coupe</th><th>Commandes</th><th></th></tr></thead><tbody>' +
+        rangs.map((x, ri) => { const st = stock.get(x.id + "|" + x.couleur);
+          return "<tr><td><b>" + esc(x.ref) + "</b></td><td>" + esc(x.coloris) + "</td><td>" + esc(x.taille || "—") + '</td><td class="num right"><b>' + esc(x.qte) + "</b></td><td>" + esc([x.article, x.design, x.coupe].filter(Boolean).join(" · ")) +
+            '</td><td class="tiny">' + esc([...new Set(x.clients)].join(", ")) + '</td><td><button class="btn sm" data-stock="' + gi + "-" + ri + '" title="La pièce est déjà chez toi : elle passe directement à « reçue »">Pris dans mon stock' + (st != null ? " (" + st + ")" : "") + "</button></td></tr>"; }).join("") +
+        "</tbody></table></div></div>";
+    }).join("");
+    const groupes = fournisseurs.map((g) => ({ f: g.f, rangs: [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr")) }));
+    const resumeDe = (g) => g.rangs.map((x) => ({ ref: x.ref, coloris: x.coloris, taille: x.taille, qte: x.qte, article: x.article, design: x.design, coupe: x.coupe }));
+    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g)); }));
+    z1.querySelectorAll("[data-stock]").forEach((b) => b.addEventListener("click", async () => {
+      const [gi, ri] = b.dataset.stock.split("-").map(Number), x = groupes[gi].rangs[ri];
+      if (!(await confirmer("Pris dans ton stock", x.qte + " × " + esc(x.article) + " " + esc([x.coloris, x.taille].filter(Boolean).join(" ")) + " : la pièce est déjà chez toi ? Elle passe à « reçue » (le compteur de stock baisse s'il existe).", "Oui"))) return;
+      let ok = 0; for (const it of x.items) { if (!(await appel("boutique.ligne", Object.assign({ op: "stock", v: true }, it)))) break; ok++; }
+      if (ok === x.items.length) toast("Pris dans le stock ✓ · à floquer", "ok"); recharger();
+    }));
+    z1.querySelectorAll("[data-passe]").forEach((b) => b.addEventListener("click", () => {
+      const g = groupes[Number(b.dataset.passe)], n = g.rangs.reduce((t, x) => t + x.qte, 0);
+      dialogue("Commande passée chez " + g.f, "<p>" + n + " pièce(s), " + g.rangs.length + " référence(s). Télécharge le bon si ce n'est pas fait, passe la commande sur le site du fournisseur, puis enregistre-la ici : les commandes clients passent à « Chez le fournisseur ».</p>" +
+        '<div class="row"><button class="btn" id="atBon">Télécharger le bon (CSV)</button></div>' +
+        '<label style="display:block;margin-top:10px">N° de commande chez ' + esc(g.f) + ' (facultatif)<br><input id="atRef" maxlength="60" autocomplete="off" style="width:100%"></label>' +
+        '<label style="display:block;margin-top:10px">Montant payé TTC, port compris (€, facultatif, pour ta marge)<br><input id="atCout" inputmode="decimal" placeholder="ex. 85,40" maxlength="10" style="width:160px"></label>' +
+        '<label style="display:block;margin-top:10px">Note (livraison prévue…)<br><input id="atNote" maxlength="400" style="width:100%"></label>' +
+        '<p id="atErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="atNon">Annuler</button><button class="btn pri" id="atOui">Enregistrer l\'achat</button></div>', (bo) => {
+          bo.querySelector("#atBon").onclick = () => csvAchat(g.f, resumeDe(g));
+          bo.querySelector("#atNon").onclick = fermerDlg;
+          bo.querySelector("#atOui").onclick = async () => {
+            const c = bo.querySelector("#atCout").value.trim().replace(",", ".");
+            if (c && !(Number(c) >= 0)) { bo.querySelector("#atErr").textContent = "Montant invalide"; return; }
+            const r = await appel("boutique.achat.creer", { fournisseur: g.f, ref: bo.querySelector("#atRef").value.trim(), cout: c ? Math.round(Number(c) * 100) : null, note: bo.querySelector("#atNote").value.trim(),
+              lignes: g.rangs.flatMap((x) => x.items), resume: resumeDe(g) }, "Achat enregistré ✓ · commandes « Chez le fournisseur »");
+            if (r) { fermerDlg(); recharger(); }
+          };
+        });
+    }));
+
+    // --- 2. chez le fournisseur
+    const lignesDeAchat = (a) => { const out = []; (d.commandes || []).forEach((c) => lignesAt(c).forEach((x, i) => { if (x.a === Number(a.id)) out.push({ c, l: c.lignes[i], i, x }); })); return out; };
+    const z2 = el.querySelector("#at2"), recus = achats.filter((a) => a.statut === "recu").slice(0, 8);
+    z2.innerHTML = (enCours.length ? "" : '<p class="vide">Aucun achat en attente.</p>') + '<div id="at2t"></div>' +
+      (recus.length ? '<details class="at-hist"><summary class="mut tiny">Derniers achats reçus (' + recus.length + ")</summary>" + recus.map((a) => '<div class="tiny">n° ' + esc(a.id) + " · " + esc(a.fournisseur) + (a.ref ? " (" + esc(a.ref) + ")" : "") + " · commandé " + esc(fmt(a.cree_le)) + " · reçu " + esc(fmt(a.recu_le)) + (a.cout != null ? " · " + esc(eurC(a.cout)) : "") + "</div>").join("") + "</details>" : "");
+    if (enCours.length) tableau(z2.querySelector("#at2t"), [
+      { t: "Achat", k: "cree_le", r: (a) => "<strong>n° " + esc(a.id) + " · " + esc(a.fournisseur) + "</strong>" + (a.ref ? '<br><span class="tiny">réf. ' + esc(a.ref) + "</span>" : "") + '<br><span class="mut tiny">passé ' + esc(fmt(a.cree_le)) + " (il y a " + Math.floor((Date.now() - new Date(a.cree_le).getTime()) / JOUR_MS) + " j)</span>" },
+      { t: "Pièces", k: (a) => (a.lignes || []).reduce((t, x) => t + (Number(x.qte) || 0), 0), cl: "num right", r: (a) => esc((a.lignes || []).reduce((t, x) => t + (Number(x.qte) || 0), 0)) },
+      { t: "Pour", r: (a) => esc((a.commandes || []).map(refCmd).join(", ")) },
+      { t: "Coût", k: "cout", cl: "num right", r: (a) => (a.cout != null ? esc(eurC(a.cout)) : '<span class="mut tiny">à saisir</span>') + (a.note ? '<br><span class="mut tiny">' + esc(a.note) + "</span>" : "") },
+      { t: "", cl: "actions", r: () => '<button class="btn sm pri" data-act="recu">Tout est reçu</button> <button class="btn sm" data-act="partiel">Pièce par pièce</button> <button class="btn sm" data-act="bon">Bon</button> <button class="btn sm" data-act="maj">Modifier</button> <button class="btn sm danger" data-act="annuler">Annuler</button>' },
+    ], enCours, { action: async (act, a) => {
+      if (act === "bon") return csvAchat(a.fournisseur, a.lignes || [], "bon-achat-" + a.id + ".csv");
+      if (act === "recu") { if (!(await confirmer("Achat n° " + a.id + " reçu", "Toutes les pièces de cet achat sont arrivées et conformes ? Elles passent à « À floquer ».", "Oui, tout est là"))) return; if (await appel("boutique.achat.recu", { id: a.id }, "Pièces reçues ✓ · à floquer")) recharger(); return; }
+      if (act === "annuler") { if (!(await confirmer("Annuler l'achat n° " + a.id, "Les pièces redeviennent « à commander ». À faire seulement si la commande chez " + esc(a.fournisseur) + " n'a pas été passée ou a été annulée chez lui.", "Annuler l'achat", true))) return; if (await appel("boutique.achat.annuler", { id: a.id }, "Achat annulé")) recharger(); return; }
+      if (act === "maj") return dialogue("Achat n° " + a.id + " · " + a.fournisseur,
+        '<label>N° de commande chez le fournisseur<br><input id="amRef" maxlength="60" value="' + esc(a.ref || "") + '" style="width:100%"></label>' +
+        '<label style="display:block;margin-top:10px">Montant payé TTC, port compris (€)<br><input id="amCout" inputmode="decimal" maxlength="10" value="' + esc(a.cout != null ? (a.cout / 100).toFixed(2) : "") + '" style="width:160px"></label>' +
+        '<label style="display:block;margin-top:10px">Note<br><input id="amNote" maxlength="400" value="' + esc(a.note || "") + '" style="width:100%"></label>' +
+        '<div class="dlg-actions"><button class="btn" id="amNon">Annuler</button><button class="btn pri" id="amOui">Enregistrer</button></div>', (bo) => {
+          bo.querySelector("#amNon").onclick = fermerDlg;
+          bo.querySelector("#amOui").onclick = async () => { const c = bo.querySelector("#amCout").value.trim().replace(",", ".");
+            if (await appel("boutique.achat.maj", { id: a.id, ref: bo.querySelector("#amRef").value.trim(), cout: c ? Math.round(Number(c) * 100) : null, note: bo.querySelector("#amNote").value.trim() }, "Achat modifié ✓")) { fermerDlg(); recharger(); } };
+        });
+      if (act === "partiel") {
+        const L = lignesDeAchat(a);
+        return dialogue("Réception de l'achat n° " + a.id, '<p class="tiny">Coche les pièces arrivées et conformes (une pièce manquante ou abîmée : laisse-la décochée et réclame-la au fournisseur).</p>' +
+          L.map((e, k) => '<label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" data-k="' + k + '"' + (e.x.r ? " checked" : "") + (e.x.m ? " disabled" : "") + "> " + esc(refCmd(e.c.session)) + " · " + esc(bqLigneTxt(e.l)) + (e.x.m ? " (déjà floquée)" : "") + "</label>").join("") +
+          '<div class="dlg-actions"><button class="btn pri" id="apOk">Fermer</button></div>', (bo) => {
+            bo.querySelectorAll("[data-k]").forEach((cb) => cb.addEventListener("change", async () => {
+              const e = L[Number(cb.dataset.k)]; cb.disabled = true;
+              const r = await appel("boutique.ligne", { session: e.c.session, i: e.i, op: "recu", v: cb.checked }, cb.checked ? "Pièce reçue ✓" : "Pièce remise en attente");
+              if (!r) cb.checked = !cb.checked; cb.disabled = false;
+            }));
+            bo.querySelector("#apOk").onclick = () => { fermerDlg(); recharger(); };
+            dlgAnnuler = recharger;
+          });
+      }
+    } });
+
+    // --- 3. à floquer : par article et design (même transfert, mêmes réglages de presse)
+    const z3 = el.querySelector("#at3"), parD = new Map();
+    aFloquer.forEach((e) => { const k = e.l.id + "|" + (e.l.design || ""); const g = parD.get(k) || { l: e.l, items: [] }; g.items.push(e); parD.set(k, g); });
+    const groupesD = [...parD.values()].sort((a, b) => String(a.l.nom).localeCompare(String(b.l.nom), "fr"));
+    z3.innerHTML = groupesD.length ? groupesD.map((g, gi) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
+      return '<div class="at-f"><div class="at-f-tete"><b>' + esc(g.l.nom || g.l.id) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</b>" + (marquageTxt(g.l) ? '<br><span class="tiny">' + esc(marquageTxt(g.l)) + "</span>" : "") +
+        '<br><span class="tiny">Presse : ' + (at.presse ? "<b>" + esc(at.presse) + "</b>" : '<span class="mut">réglages à noter dans la fiche du produit (Catalogue › Atelier et coûts)</span>') + "</span>" + (at.note ? '<br><span class="mut tiny">' + esc(at.note) + "</span>" : "") + "</div>" +
+        g.items.map((e, k) => '<label class="chk at-ligne"><input type="checkbox" data-fl="' + gi + "-" + k + '"> ' + esc(e.l.qte) + " × " + esc([bqCouleur(e.l), bqCoupe(e.l), e.l.taille].filter(Boolean).join(" · ")) + ' <span class="mut tiny">' + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</span> " + badgeDelai(joursAvant(e.c)) + "</label>").join("") + "</div>";
+    }).join("") : '<p class="vide">Rien à floquer.</p>';
+    z3.querySelectorAll("[data-fl]").forEach((cb) => cb.addEventListener("change", async () => {
+      const [gi, k] = cb.dataset.fl.split("-").map(Number), e = groupesD[gi].items[k]; cb.disabled = true;
+      const r = await appel("boutique.ligne", { session: e.c.session, i: e.i, op: "marque", v: cb.checked }, "Pièce floquée ✓");
+      if (!r) { cb.checked = !cb.checked; cb.disabled = false; return; }
+      recharger();
+    }));
+    el.querySelector("#atPrint3").onclick = () => imprimer("Fiche atelier " + new Date().toLocaleDateString("fr-FR"),
+      "<h1>Fiche atelier Third Team</h1><p class=\"mut\">" + esc(new Date().toLocaleString("fr-FR")) + " · " + pieces(aFloquer) + " pièce(s) à floquer. Avant chaque série : test sur une chute, pré-pressage 3-5 s pour sécher le textile, contrôle du centrage.</p>" +
+      groupesD.map((g) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
+        return "<h2>" + esc(g.l.nom || g.l.id) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</h2><p>" + esc(marquageTxt(g.l) || "") + "<br><b>Presse :</b> " + esc(at.presse || "à renseigner") + (at.note ? "<br>" + esc(at.note) : "") + "</p>" +
+          "<table><tr><th></th><th>Qté</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Commande</th><th>Date limite</th></tr>" +
+          g.items.map((e) => '<tr><td><span class="case"></span></td><td>' + esc(e.l.qte) + "</td><td>" + esc(bqCouleur(e.l)) + "</td><td>" + esc(bqCoupe(e.l)) + "</td><td>" + esc(e.l.taille || "—") + "</td><td>" + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</td><td>" + esc(e.c.expedition ? fmtD(e.c.expedition) : "") + "</td></tr>").join("") + "</table>"; }).join(""));
+
+    // --- 4. à expédier
+    const z4 = el.querySelector("#at4");
+    z4.innerHTML = aExpedier.length ? '<div id="at4t"></div><p class="mut tiny">Pour chaque colis : imprime le bon de livraison (à glisser dans le colis), crée l\'étiquette chez le transporteur avec l\'adresse (bouton Copier), puis « Expédier » avec le n° de suivi : le client reçoit son mail.</p>' : '<p class="vide">Aucun colis prêt.</p>';
+    if (aExpedier.length) tableau(z4.querySelector("#at4t"), [
+      { t: "Colis", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") + "<br>" + badgeDelai(joursAvant(c)) },
+      { t: "Livraison", r: (c) => esc(c.livraison === "relais" ? "Point relais : " + (c.point_relais || "à confirmer avec le client") : "Domicile") + '<br><span class="mut tiny">' + esc(adresseTxt(c).replace(/\n/g, ", ")) + "</span>" },
+      { t: "Contenu", r: (c) => (c.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
+      { t: "Poids", r: (c) => { const p = poidsCmd(c); return "≈ " + esc(p.p) + " g" + (p.inconnu ? '<br><span class="mut tiny">poids incomplet</span>' : ""); } },
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="bl">Bon de livraison</button> <button class="btn sm" data-act="copie">Copier l\'adresse</button> <button class="btn sm pri" data-act="exp">Expédier…</button>' },
+    ], aExpedier, { action: async (act, c) => {
+      if (act === "bl") return imprimer("Bon de livraison " + refCmd(c.session), bonLivraison(c));
+      if (act === "copie") { const t = adresseTxt(c) + (c.telephone ? "\n" + c.telephone : "") + (c.email ? "\n" + c.email : "") + (c.point_relais ? "\nPoint relais : " + c.point_relais : "");
+        try { await navigator.clipboard.writeText(t); toast("Adresse copiée ✓", "ok"); } catch (e) { dialogue("Adresse à recopier", '<textarea rows="7" style="width:100%">' + esc(t) + "</textarea>"); } return; }
+      const exp = await bqExpedierDlg(c); if (!exp) return;
+      const r = await appel("boutique.statut", Object.assign({ session: c.session, statut: "expediee" }, exp));
+      if (r) { toast(!exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "envoye" ? "Expédiée ✓ · mail « en route » envoyé au client" : r.mail_expedition === "deja" ? "Expédiée ✓ · mail déjà envoyé" : "Expédiée ✓ · mail au client NON parti : préviens-le à la main", r.mail_expedition === "echec" ? "err" : "ok"); recharger(); }
+    } });
+    el.querySelector("#atPrint4").onclick = () => imprimer("Bons de livraison", aExpedier.map(bonLivraison).join(""));
+    el.querySelector("#atCsv4").onclick = () => csv([["Référence", "Nom", "Adresse 1", "Adresse 2", "Code postal", "Ville", "Pays", "Téléphone", "E-mail", "Livraison", "Point relais", "Poids (g)", "Contenu"]]
+      .concat(aExpedier.map((c) => { const a = c.adresse || {}; return [refCmd(c.session), c.nom || "", a.line1 || "", a.line2 || "", a.postal_code || "", a.city || "", a.country || "FR", c.telephone || "", c.email || "", c.livraison === "relais" ? "Point relais" : "Domicile", c.point_relais || "", poidsCmd(c).p, (c.lignes || []).map(bqLigneTxt).join(" / ")]; })),
+      "colis-third-team-" + new Date().toISOString().slice(0, 10) + ".csv");
+  };
+  // Bon de livraison glissé dans le colis : destinataire, contenu, retours. Aucune donnée de paiement.
+  function bonLivraison(c) {
+    return '<div class="page"><div class="ent"><div><h1>THIRD TEAM</h1><div class="mut">par Referee Tracker · www.referee-tracker.fr/boutique</div><h2>Bon de livraison ' + esc(refCmd(c.session)) + '</h2><div>Commande du ' + esc(new Date(c.cree_le).toLocaleDateString("fr-FR")) + "</div></div>" +
+      '<div class="dest">' + esc(adresseTxt(c)) + (c.livraison === "relais" && c.point_relais ? "\nPoint relais : " + esc(c.point_relais) : "") + "</div></div>" +
+      "<table><tr><th>Article</th><th>Design</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Qté</th></tr>" +
+      (c.lignes || []).map((l) => "<tr><td>" + esc(l.nom || l.id) + "</td><td>" + esc(bqDesign(l)) + "</td><td>" + esc(bqCouleur(l)) + "</td><td>" + esc(bqCoupe(l)) + "</td><td>" + esc(l.taille || "—") + "</td><td>" + esc(l.qte) + "</td></tr>").join("") + "</table>" +
+      "<p>Merci d'avoir choisi Third Team, la tenue de la troisième équipe.</p>" +
+      '<p class="mut">Une taille ne va pas, tu changes d\'avis ? Tu as 14 jours après réception pour te rétracter : écris à contact@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) +
+      ", puis renvoie l'article dans les 14 jours suivants (retour à tes frais). L'adresse de retour et le formulaire sont dans le mail de confirmation de ta commande. Sifflets : repris seulement si le sachet est encore scellé (hygiène). " +
+      "Entretien du marquage : lavage à l'envers à 30 °C, pas de sèche-linge, pas de fer à repasser sur le marquage.</p></div>";
+  }
+
+  // =====================================================================
   // BOUTIQUE › CATALOGUE (b195) : Clément crée et modifie les produits (prix, vente, textes, tailles, coloris, designs, photos).
   // Chaque fiche est contrôlée puis enregistrée par la fonction « boutique » ; le site et le serveur lisent les mêmes fiches.
   // =====================================================================
@@ -1740,7 +1974,7 @@
   const LECTURES_CAT = { poitrine: "demi-poitrine (doublée en tour)", taille: "demi-taille (doublée)", bassin: "demi-bassin (doublé)", longueur: "longueur", cote: "longueur côté",
     manche: "manche", entrejambe: "entrejambe", tige: "hauteur de tige", pied: "talon à pointe", autre: "autre mesure" };
   const urlImg = (s) => (/^\//.test(s) && /referee-tracker\.fr$/.test(location.hostname) ? "https://www.referee-tracker.fr" + s : s);
-  const lienSite = (id) => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/.claude/e2e/boutique.html" : "https://www.referee-tracker.fr/boutique/") + "?article=" + encodeURIComponent(id);
+  const lienSite = (id) => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/.claude/e2e/boutique.html?article=" + encodeURIComponent(id) : "https://www.referee-tracker.fr/boutique/" + encodeURIComponent(id) + "/");
   const FICHE_VIDE = () => ({ id: "", ordre: 500, cat: "ext", drop: 0, visible: true, prix: 2500, nom: ["", ""], type: ["", ""], accroche: ["", ""], points: [[], []], compo: ["", ""], soin: ["", ""], coupe: null,
     tailles: ["S", "M", "L", "XL", "XXL"], couleurs: [{ k: "noir", fr: "Noir", en: "Black", hex: "#111111", fournisseur: "" }], surDemande: [], designs: [], femme: null, mesures: null, images: {},
     fournisseur: { nom: "", ref: "" }, fabrique: true, equip: null });
@@ -1841,7 +2075,7 @@
         champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
         '<label class="cat-l">Rayon<select data-c="cat" data-refaire="1">' + Object.entries(RAYONS_CAT).map(([k, t]) => '<option value="' + k + '"' + (f.cat === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>" +
         '<label class="cat-l">Vente<select data-c="drop">' + Object.entries(VENTES).map(([k, t]) => '<option value="' + k + '"' + (String(f.drop) === k ? " selected" : "") + ">" + esc(t[0]) + "</option>").join("") + '</select><span class="mut tiny">La 2e vague n\'est vendue que quand elle est ouverte dans le réglage de la boutique.</span></label>' +
-        champ("prix", "Prix TTC (€)", (f.prix / 100).toFixed(2), { type: "number", attr: ' step="0.10" min="1" max="1000"', max: 10 }) +
+        champ("prix", "Prix TTC (€)", (f.prix / 100).toFixed(2).replace(".", ","), { attr: ' inputmode="decimal"', max: 10 }) +
         champ("ordre", "Ordre d'affichage", f.ordre, { type: "number", attr: ' step="10" min="0" max="9999"', max: 6, aide: "Plus petit = plus haut dans la boutique." }) +
         '<label class="cat-l cat-case"><input type="checkbox" data-c="visible"' + (f.visible !== false ? " checked" : "") + "> Afficher dans la boutique</label></div>" +
         duo("nom", "Nom", f.nom, { max: 60 }) + duo("type", "Désignation (ex. Sweat à capuche)", f.type, { max: 60 }) + "</div>" +
@@ -1865,6 +2099,15 @@
         (nouveau && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? '<p class="mut">Remplis d\'abord l\'identifiant du produit, puis ajoute les photos.</p>' : "") + photos +
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
       '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
+      (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
+        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(f.prix * 0.015) - 25 - Math.round(f.prix * 0.124);
+        return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
+          champ("atelier.cout", "Prix d'achat du vierge TTC (€)", eu(at.cout), { attr: ' inputmode="decimal"', max: 10 }) +
+          champ("atelier.cout_marquage", "Coût du marquage (transferts, €)", eu(at.cout_marquage), { attr: ' inputmode="decimal"', max: 10 }) +
+          champ("atelier.poids", "Poids emballé (g)", at.poids == null ? "" : at.poids, { type: "number", attr: ' step="10" min="1" max="10000"', max: 6, aide: "Pour choisir la bonne étiquette (tranche de poids)." }) + "</div>" +
+          champ("atelier.presse", "Réglages de presse (fiche atelier)", at.presse, { max: 200, aide: "ex. DTF coton : 160 °C · 12 s · pression moyenne · pelage à froid" }) +
+          champ("atelier.note", "Consignes de pose", at.note, { zone: true, rows: 2, max: 400, aide: "ex. logo cœur à 8 cm sous l'épaule gauche ; dos centré à 7 cm sous le col." }) +
+          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, Stripe et URSSAF ; hors port et emballage).</p>") + "</div>"; })() +
       (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
         duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
         '<div class="tbl"><table class="cat-t"><thead><tr><th>Caractéristique (fr)</th><th>Valeur (fr)</th><th>Caractéristique (en)</th><th>Valeur (en)</th><th></th></tr></thead><tbody>' +
@@ -1877,6 +2120,8 @@
       el.querySelectorAll("[data-c]").forEach((x) => {
         const c = x.dataset.c; let val = x.type === "checkbox" ? x.checked : x.value;
         if (c === "prix") val = Math.round(parseFloat(String(val).replace(",", ".")) * 100) || 0;
+        else if (c === "atelier.cout" || c === "atelier.cout_marquage") { const s = String(val).trim(), n = parseFloat(s.replace(",", ".")); val = s === "" ? null : isNaN(n) ? s : Math.round(n * 100); }   // illisible : gardé tel quel, le serveur le signale
+        else if (c === "atelier.poids") val = String(val).trim() === "" ? null : parseInt(val, 10);
         else if (c === "ordre" || c === "drop") val = parseInt(val, 10) || 0;
         else if (c === "tailles" || c === "femme.tailles") val = decouper(val, /[,;]+/);
         else if (c === "points.0" || c === "points.1") val = decouper(val, /\n+/);

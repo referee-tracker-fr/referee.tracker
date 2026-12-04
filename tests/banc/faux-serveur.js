@@ -116,10 +116,21 @@
     }
   }
 
+  // b199 — stockage (formulaires officiels ajoutés par l'arbitre) : en mémoire, perdu au rechargement de la page.
+  const STO = {};
+  async function stockage(url, opts) {
+    const m = (opts && opts.method || "GET").toUpperCase(), ch = decodeURIComponent(url.split("/storage/v1/object/")[1].split("?")[0].replace(/^authenticated\//, ""));
+    if (m === "POST") { if (STO[ch]) return rep({ error: "Duplicate" }, 400); const b = opts.body; STO[ch] = new Uint8Array(await (b instanceof Blob ? b : new Blob([b])).arrayBuffer()); return rep({ Key: ch }); }
+    if (m === "DELETE") { delete STO[ch]; return rep({}); }
+    return STO[ch] ? new Response(STO[ch], { status: 200, headers: { "Content-Type": "application/pdf" } }) : rep({ error: "not_found" }, 400);
+  }
+  window.__banc.stockage = STO;
+
   window.fetch = function (entree, opts) {
     const url = String(entree && entree.url || entree);
     if (url.indexOf("supabase.co") !== -1) {
       if (url.indexOf("/rest/v1/") !== -1) return Promise.resolve(rest(url, opts));
+      if (url.indexOf("/storage/v1/object/") !== -1) return stockage(url, opts);
       if (url.indexOf("/auth/v1/user") !== -1) return Promise.resolve(rep({ id: UID, email: EMAIL, factors: [] }));
       if (url.indexOf("/auth/v1/token") !== -1) return Promise.resolve(rep({ access_token: JETON, refresh_token: "banc", expires_in: 3600, expires_at: exp }));
       if (url.indexOf("/functions/v1/retours") !== -1) return Promise.resolve(rep({ ok: true, repondu: true }));

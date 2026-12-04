@@ -54,8 +54,12 @@ npm-debug.log*
 
 # --- À GARDER : rien d'autre n'est exclu --------------------------------
 # index.html, app.js, rt-auth.js, style.css, manifest.json, README.md,
-# img/, docs/rapports/ (formulaires FFBB vierges), data/questions.json,
+# img/, data/questions.json,
 # vendor/, .github/, .gitleaks.toml
+
+# --- b199 : formulaires officiels de la fédération (ajoutés par chaque arbitre, jamais publiés) ---
+docs/rapports/
+tests/pdf-officiels/
 
 # --- Claude Code (copies de travail locales) ---------------------------
 .claude/

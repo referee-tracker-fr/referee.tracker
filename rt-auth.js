@@ -112,7 +112,7 @@ const Session = {
     try {
       [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
-        /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
+        /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
     } catch (e) {}
   }
@@ -1273,6 +1273,7 @@ function renderProfile() {
         <div><b>Notifications</b><span class="rt-help" id="pfPushAide">Nouveau match, annulation, paiement en retard.</span></div>
         <div class="rt-kv-btns">
           <button type="button" class="rt-btn" id="pfPushOn" hidden>Activer</button>
+          <button type="button" class="rt-btn-ghost" id="pfPushOff" hidden>Couper</button>
           <button type="button" class="rt-btn-ghost" id="pfPushTest">Tester</button>
         </div>
       </div>
@@ -1705,7 +1706,11 @@ const PUSH = {
     }
     try { localStorage.setItem("rt_push_endpoint", j.endpoint); localStorage.setItem("rt_push_verif", String(Date.now())); } catch (e) {}
   },
+  /* b199 (règle Apple 4.5.4) — notifications FACULTATIVES : l'arbitre peut les couper sur cet appareil.
+     « rt_push_off » = choix de l'arbitre : plus de réabonnement automatique ni de bandeau tant qu'il ne réactive pas. */
+  coupe() { try { return localStorage.getItem("rt_push_off") === "1"; } catch (e) { return false; } },
   async activer() {
+    try { localStorage.removeItem("rt_push_off"); localStorage.removeItem("rt_push_plus_tard"); } catch (e) {}
     const perm = await Notification.requestPermission();
     // b84 — iPhone : la permission peut être accordée dans Réglages mais lue « denied » par une ancienne fenêtre ; on tente quand même l'abonnement.
     if (perm !== "granted" && !/iphone|ipad|ipod/i.test(navigator.userAgent)) throw new Error("Permission refusée");
@@ -1727,14 +1732,14 @@ const PUSH = {
      a déjà été activé, on recrée / ré-enregistre l'abonnement sans rien demander. */
   async resync(raison) {
     try {
-      if (!this.supporte() || !SB.actif || Notification.permission !== "granted") return;
+      if (!this.supporte() || !SB.actif || Notification.permission !== "granted" || this.coupe()) return;
       let memo = "";
       try { memo = localStorage.getItem("rt_push_endpoint") || ""; } catch (e) {}
       const r = await navigator.serviceWorker.getRegistration("./");
       if (!r) return;
       let sub = await r.pushManager.getSubscription();
       if (!sub) {
-        // b52 — notifications obligatoires : permission accordée = abonnement recréé sans rien demander.
+        // b52 — permission accordée et notifications non coupées : abonnement recréé sans rien demander.
         sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this._b64(PUSH_VAPID_PUBLIC) });
       }
       const j = sub.toJSON();
@@ -1763,15 +1768,22 @@ const PUSH = {
     } catch (e) { return { ok: false, texte: "" }; }
   },
   lier() {
-    const on = document.getElementById("pfPushOn"), et = document.getElementById("pfPushEtat"), test = document.getElementById("pfPushTest"), det = document.getElementById("pfPushDetail");
+    const on = document.getElementById("pfPushOn"), off = document.getElementById("pfPushOff"), et = document.getElementById("pfPushEtat"), test = document.getElementById("pfPushTest"), det = document.getElementById("pfPushDetail");
     if (!on || !et) return;
-    // b52 (décision 5) — notifications OBLIGATOIRES : pas de « Désactiver ». « Activer » n'apparaît
-    // que si l'appareil n'est pas encore abonné (iOS exige un geste de l'utilisateur la 1re fois).
+    // b199 (règle Apple 4.5.4) — « Activer » si l'appareil n'est pas abonné (iOS exige un geste la 1re fois), « Couper » s'il l'est.
     const maj = async () => {
-      const e = await this.etat(); et.textContent = e.ok ? "Actives sur cet appareil." : e.texte; on.hidden = e.ok || !this.supporte() || this.standaloneIos(); if (test) test.disabled = !e.ok;
+      const e = await this.etat();
+      et.textContent = e.ok ? "Actives sur cet appareil." : (this.coupe() ? "Coupées sur cet appareil. Tu ne seras pas prévenu des nouvelles convocations, annulations et paiements." : e.texte);
+      on.hidden = e.ok || !this.supporte() || this.standaloneIos(); if (off) off.hidden = !e.ok; if (test) test.disabled = !e.ok;
       if (det) { const d = await this.detail(); det.textContent = d.texte; det.style.color = d.ok || !d.texte ? "" : "var(--red)"; if (!d.ok && d.texte && /absent/.test(d.texte)) on.hidden = false; }
     };
     on.addEventListener("click", async () => { on.disabled = true; et.textContent = "Activation…"; try { await this.activer(); } catch (err) { et.textContent = "Impossible : " + err.message; } on.disabled = false; maj(); });
+    if (off) off.addEventListener("click", async () => {
+      off.disabled = true; et.textContent = "Arrêt…";
+      try { localStorage.setItem("rt_push_off", "1"); } catch (e) {}
+      try { await this.desactiver(); } catch (err) { et.textContent = "Impossible : " + (err.message || err); }
+      off.disabled = false; maj();
+    });
     if (test) test.addEventListener("click", async () => {
       test.disabled = true; const avant = et.textContent; et.textContent = "Envoi du test…";
       try { await this.resync("force"); const r = await jsonp("notif.test"); et.textContent = r && r.success ? "Test envoyé : la notification doit arriver dans quelques secondes." : "Échec : " + ((r && r.error) || "serveur injoignable"); }
@@ -1852,12 +1864,17 @@ async function pushBandeau_() {
     if (!PUSH.supporte() || !SB.actif) return;
     const e = await PUSH.etat();
     const old = document.getElementById("rtPushBandeau"); if (old) old.remove();
-    if (e.ok || Notification.permission === "denied") return;
+    if (e.ok || Notification.permission === "denied" || PUSH.coupe()) return;
+    // b199 (règle Apple 4.5.4) — facultatif : « Plus tard » cache le bandeau 14 jours ; Mon profil permet de les activer à tout moment.
+    let plusTard = 0; try { plusTard = Number(localStorage.getItem("rt_push_plus_tard") || 0); } catch (e2) {}
+    if (plusTard && Date.now() - plusTard < 14 * 864e5) return;
     const el = document.createElement("div"); el.id = "rtPushBandeau"; el.className = "rt-push-bandeau";
-    el.innerHTML = PUSH.standaloneIos()
+    el.innerHTML = (PUSH.standaloneIos()
       ? `<span>Pour recevoir les notifications sur iPhone, ajoute l'app à l'écran d'accueil (Partager → Sur l'écran d'accueil).</span>`
-      : `<span>Les notifications sont nécessaires (convocations, annulations, paiements).</span><button type="button" class="rt-btn" id="rtPushBandeauBtn">Activer</button>`;
+      : `<span>Active les notifications pour être prévenu d'une convocation, d'une annulation ou d'un paiement.</span><button type="button" class="rt-btn" id="rtPushBandeauBtn">Activer</button>`) +
+      `<button type="button" class="rt-btn-ghost" id="rtPushBandeauPlusTard">Plus tard</button>`;
     const main = document.querySelector("main.content") || document.body; main.insertBefore(el, main.firstChild);
+    document.getElementById("rtPushBandeauPlusTard").addEventListener("click", () => { try { localStorage.setItem("rt_push_plus_tard", String(Date.now())); } catch (e2) {} el.remove(); });
     const b = document.getElementById("rtPushBandeauBtn");
     if (b) b.addEventListener("click", async () => { b.disabled = true; try { await PUSH.activer(); el.remove(); toast("Notifications activées"); } catch (err) { b.disabled = false; toast("Impossible : " + err.message, true); } });
   } catch (e) { /* jamais bloquant */ }
@@ -2112,7 +2129,8 @@ const ONBOARD = {
     } else {
       b.innerHTML = '<h2>Notifications</h2><p>Sois prévenu d\'une nouvelle désignation, d\'un paiement sur place ou d\'une échéance dépassée.</p>' +
         '<button type="button" class="rt-btn" id="onbPush">Activer les notifications</button><p class="rt-help" id="onbPushEtat"></p>' +
-        '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>';
+        '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>' +
+        '<p class="rt-help">Facultatif : tu peux passer cette étape et les activer ou les couper à tout moment dans Mon profil.</p>';
       const bt = document.getElementById("onbPush");
       bt.addEventListener("click", async () => { const et = document.getElementById("onbPushEtat"); try { await PUSH.activer(); et.textContent = "Notifications activées ✓"; bt.disabled = true; } catch (err) { et.textContent = err.message || "Impossible d'activer ici."; } });
     }

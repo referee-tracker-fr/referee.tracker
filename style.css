@@ -6323,3 +6323,20 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .qz-niv { max-width: 520px; margin: 0 0 14px; }
 .qz-niv-t { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .qz-niv-seg { grid-template-columns: 1fr 1fr; margin: 0; }
+
+/* b199 — bandeau notifications facultatif : « Plus tard » */
+.rt-push-bandeau { flex-wrap: wrap; }
+.rt-push-bandeau > span { flex: 1 1 220px; }
+.rt-push-bandeau .rt-btn-ghost { white-space: nowrap; }
+.rt-push-bandeau > span + .rt-btn-ghost { margin-left: auto; }
+
+/* b199 — formulaires officiels ajoutés par l'arbitre */
+.rf-ajout { margin: 0 0 16px; padding: 14px 16px; border-radius: var(--radius-md, 14px); background: var(--gold-soft, #FFF6DB); border: 1px solid rgba(245,180,0,.45); }
+.rf-ajout .rf-v-t { margin-top: 0; display: flex; align-items: center; gap: 6px; }
+.rf-ajout .card-sub { margin: 6px 0; }
+.rf-ajout-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.rf-ajout-btn { cursor: pointer; display: inline-flex; align-items: center; }
+.rf-v-manque { font-size: 12.5px; font-weight: 700; color: var(--muted); padding: 0 6px; }
+
+/* b199 — app des stores : rien d'achetable (l'abonnement se prend sur le site) */
+.rt-store .rt-web-only { display: none !important; }

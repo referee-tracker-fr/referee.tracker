@@ -6,6 +6,14 @@
    Stats : calculées côté serveur (endpoint action=stats).
    ===================================================== */
 
+/* b199 — app des stores (coquille native App Store / Google Play) : aucun achat, aucun prix, aucun lien vers le paiement
+   (Apple 3.1.1, facturation Google Play). L'abonnement se prend et se gère sur le site. Tout élément marqué « rt-web-only »
+   (pages de formules, boutons de paiement) est masqué dans l'app des stores ; rien ne change dans le navigateur. */
+function estAppStore_() {
+  try { return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) || /\bRefereeTrackerApp\b/.test(navigator.userAgent || ""); } catch (e) { return false; }
+}
+if (estAppStore_()) document.documentElement.classList.add("rt-store");
+
 /* "Bénévole" : match arbitré gratuitement, en accord avec le club recevant.
    Rien n'est dû : ces missions sortent du restant à encaisser et des retards. */
 const PAYMENT_STATUSES = ["En retard", "À recevoir", "Reçu partiel", "À vérifier", "Reçu", "Bénévole", "Écart à vérifier"];
@@ -10340,6 +10348,109 @@ function rfLib_() {
   if (window.PDFLib && window.RT_FORMULAIRES) return Promise.resolve();
   return charger("./vendor/pdf-lib.min.js").then(() => charger("./rt-formulaires.js?v=" + (window.RT_VERSION || "b73")));
 }
+/* b199 — formulaires officiels AJOUTÉS PAR L'ARBITRE. Ce sont des documents de la fédération : l'app ne les publie plus
+   (règles des stores, droits d'auteur). L'arbitre les télécharge sur le site officiel et les ajoute une seule fois :
+   l'app les reconnaît (empreinte connue, sinon titre lu dans le PDF), les garde sur l'appareil (IndexedDB) et dans son
+   dossier privé du stockage « rapports » (formulaires-officiels/) pour ses autres appareils. Le remplissage ne change pas. */
+const RF_PDF_DOSSIER_ = "formulaires-officiels";
+const RF_PDF_EMPREINTES_ = {   // SHA-256 des versions connues (celles dont les emplacements sont décrits dans data/formulaires-rapports.json)
+  "b357b7a111b15f195813a79941b5aba0c3e3a9385434223234baee0abc3cad8c": "commotion-cerebrale",
+  "cb889b0d49b1c053d618e6174355bacb861ebf729587bdc6093f89c17b76ed9d": "faute-disqualifiante",
+  "1f3b16e61b2b1765f95005fecb7cdf075e7b6ca294db2ecdf6fa60b79a247634": "incident-disciplinaire",
+  "935a1ed8ebc3777124c5bac438895e0de8209b3d828a42c6d35bcb5219ed40ff": "incident-materiel",
+  "ce52de5c651cde83e1ae6e4bbf847d4e6b8b41bcbb7d9ba6ee71a515e9d9e6e8": "reclamation"
+};
+// Titre lu dans le PDF quand la version n'est pas connue (ordre important : « disciplinaire » en dernier).
+const RF_PDF_TITRES_ = [["commotion-cerebrale", /commotion/i], ["reclamation", /r[ée]clamation/i], ["incident-materiel", /mat[ée]riel/i], ["faute-disqualifiante", /disqualifiante/i], ["incident-disciplinaire", /disciplinaire/i]];
+function rfCle_(c) { return String((c && (c.fichier || c.id)) || "").split("/").pop().replace(/\.pdf$/i, ""); }
+function rfIdb_() {
+  return new Promise((ok, ko) => { try { const r = indexedDB.open("rt-formulaires", 1); r.onupgradeneeded = () => r.result.createObjectStore("pdf"); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch (e) { ko(e); } });
+}
+async function rfIdbLire_(cle) {
+  try { const db = await rfIdb_(); return await new Promise(ok => { const q = db.transaction("pdf").objectStore("pdf").get(cle); q.onsuccess = () => { const o = q.result ? new Uint8Array(q.result) : null; ok(rfEstPdf_(o) ? o : null); }; q.onerror = () => ok(null); }); } catch (e) { return null; }
+}
+async function rfIdbEcrire_(cle, octets) {
+  try { const db = await rfIdb_(); await new Promise((ok, ko) => { const t = db.transaction("pdf", "readwrite"); t.objectStore("pdf").put(octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength), cle); t.oncomplete = ok; t.onerror = () => ko(t.error); }); } catch (e) { /* stockage indisponible : la copie en ligne suffit */ }
+}
+function rfStoChemin_(cle) { const sub = rtSubDuJeton_(); return sub ? "rapports/" + encodeURIComponent(sub) + "/" + RF_PDF_DOSSIER_ + "/" + encodeURIComponent(cle) + ".pdf" : ""; }
+async function rfCloudLire_(cle) {
+  try {
+    const ch = rfStoChemin_(cle), t = await SB.token(); if (!ch || !t) return null;
+    const r = await fetch(SB_URL + "/storage/v1/object/authenticated/" + ch, { headers: { apikey: SB_KEY, Authorization: "Bearer " + t } });
+    if (!r.ok) return null; const o = new Uint8Array(await r.arrayBuffer()); return rfEstPdf_(o) ? o : null;
+  } catch (e) { return null; }
+}
+async function rfCloudEcrire_(cle, octets) {
+  const ch = rfStoChemin_(cle), t = await SB.token(); if (!ch || !t) return false;
+  const h = { apikey: SB_KEY, Authorization: "Bearer " + t };
+  await fetch(SB_URL + "/storage/v1/object/" + ch, { method: "DELETE", headers: h }).catch(() => null);   // pas de remplacement direct (aucune règle de mise à jour)
+  const r = await fetch(SB_URL + "/storage/v1/object/" + ch, { method: "POST", headers: Object.assign({ "Content-Type": "application/pdf" }, h), body: new Blob([octets], { type: "application/pdf" }) });
+  return r.ok;
+}
+/* Le PDF officiel d'une carte : appareil d'abord, sinon copie en ligne (rangée ensuite sur l'appareil), sinon null. */
+const rfEstPdf_ = o => !!o && o.length > 4 && o[0] === 0x25 && o[1] === 0x50 && o[2] === 0x44 && o[3] === 0x46;   // « %PDF »
+async function rfPdfOctets_(c) {
+  const cle = rfCle_(c);
+  let o = await rfIdbLire_(cle);
+  if (!o) { o = await rfCloudLire_(cle); if (o) await rfIdbEcrire_(cle, o); }
+  return o;
+}
+async function rfEmpreinte_(octets) {
+  try { const h = await crypto.subtle.digest("SHA-256", octets); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join(""); } catch (e) { return ""; }
+}
+/* Reconnaît un PDF : { cle, connu } ou null. « connu » = version dont les emplacements ont été vérifiés. */
+async function rfReconnaitre_(octets) {
+  const emp = await rfEmpreinte_(octets);
+  if (RF_PDF_EMPREINTES_[emp]) return { cle: RF_PDF_EMPREINTES_[emp], connu: true };
+  try {
+    const lib = await chargerPdfJs_();
+    const doc = await lib.getDocument({ data: octets.slice() }).promise;
+    const page = await doc.getPage(1), tc = await page.getTextContent();
+    const texte = tc.items.map(i => i.str).join(" ");
+    const t = RF_PDF_TITRES_.find(([, re]) => re.test(texte));
+    return t ? { cle: t[0], connu: false } : null;
+  } catch (e) { return null; }
+}
+/* Ajoute des PDF choisis par l'arbitre. Retourne { ajoutes: [titres], inconnus: [noms], nouvelleVersion: [titres] }. */
+async function rfAjouterPdf_(fichiers) {
+  const C = await rfCartes_(), parCle = {}; Object.values(C).forEach(c => { parCle[rfCle_(c)] = c; });
+  const res = { ajoutes: [], inconnus: [], nouvelleVersion: [] };
+  for (const f of [...fichiers]) {
+    if (!/pdf$/i.test(f.type || "") && !/\.pdf$/i.test(f.name || "")) { res.inconnus.push(f.name); continue; }
+    const octets = new Uint8Array(await f.arrayBuffer());
+    const r = octets.length > 8e6 || !rfEstPdf_(octets) ? null : await rfReconnaitre_(octets);
+    if (!r || !parCle[r.cle]) { res.inconnus.push(f.name); continue; }
+    await rfIdbEcrire_(r.cle, octets);
+    await rfCloudEcrire_(r.cle, octets).catch(() => false);
+    res.ajoutes.push(parCle[r.cle].titre);
+    if (!r.connu) res.nouvelleVersion.push(parCle[r.cle].titre);
+  }
+  RF_.dispo = null;
+  return res;
+}
+/* Quels formulaires sont déjà ajoutés ? (calcul asynchrone, puis réaffichage) */
+function rfDispo_() {
+  if (RF_.dispo) return RF_.dispo;
+  if (!RF_.dispoEnCours && RF_.cartes) {
+    RF_.dispoEnCours = true;
+    Promise.all(Object.values(RF_.cartes).map(async c => [rfCle_(c), !!(await rfIdbLire_(rfCle_(c))) || !!(await rfCloudLire_(rfCle_(c)))]))
+      .then(l => { RF_.dispo = Object.fromEntries(l); RF_.dispoEnCours = false; if (state.activeTab === "rapports") rerenderPerso_(); })
+      .catch(() => { RF_.dispoEnCours = false; });
+  }
+  return null;
+}
+function rfZoneAjout_(dispo) {
+  const C = RF_.cartes, manquent = Object.values(C).filter(c => !(dispo && dispo[rfCle_(c)]));
+  if (dispo && !manquent.length) return "";
+  return `<div class="rf-ajout">
+    <h3 class="rf-v-t">Formulaires officiels à ajouter${infoI_("Pourquoi les ajouter ?", "Ce sont les documents de la fédération : l'app ne les fournit pas. Tu les télécharges une fois sur le site officiel (ou ta ligue / ton comité te les donne), puis tu les ajoutes ici. L'app les reconnaît toute seule, les garde pour tous tes appareils et les remplit comme avant.")}</h3>
+    <p class="card-sub">${!dispo ? "Vérification…" : manquent.length === Object.keys(C).length
+      ? `Pour remplir tes rapports, ajoute une fois les ${manquent.length} formulaires de la fédération : télécharge-les sur le site officiel, puis choisis-les tous d'un coup. L'app les reconnaît toute seule.`
+      : `Il manque : ${manquent.map(c => escapeHtml(c.titre)).join(", ")}.`}</p>
+    <div class="rf-ajout-act"><a class="small-btn secondary" href="${escapeHtml(RAPP_OFFICIEL_SITE_)}" target="_blank" rel="noopener">Site officiel</a>
+      <label class="small-btn rf-ajout-btn"><input type="file" id="rfAjoutPdf" accept="application/pdf,.pdf" multiple hidden>Ajouter mes PDF</label></div>
+    <p class="card-sub" id="rfAjoutMsg" role="status"></p></div>`;
+}
 function rfEtat_() { return state.rappForm || (state.rappForm = { id: "", uid: "", champs: {}, cases: {}, rep: {}, notes: "", description: "", manques: [], dq: [{}, {}, {}, {}], signes: {}, bin: {} }); }
 function rfProfil_() { return (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; }
 function rfFonction_(r) {
@@ -10383,16 +10494,16 @@ function rfChamp_(k, lib, val, opts) {
 const RF_ICO_ = { "incident-disciplinaire": ["!", "#E0313C"], "faute-disqualifiante": ["D", "#EA580C"], reclamation: ["R", "#2563EB"], "incident-materiel": ["⚙", "#64748B"], "commotion-cerebrale": ["+", "#16A34A"] };
 function renderRapportsOfficiels_(ms) {
   if (!RF_.cartes) { rfCartes_().then(() => rerenderPerso_()).catch(err => setStatus("Erreur : " + err.message, "error")); return chargementPerso_(); }
-  const C = RF_.cartes, e = rfEtat_();
+  const C = RF_.cartes, e = rfEtat_(), dispo = rfDispo_();
   if (!e.id) {
-    return `<div class="rapp-modeles rf-choix">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"], delai = (String(f.sous || "").match(/sous\s*(\d+\s*h)/i) || [])[1], p = String(f.sous || "").split(" · "), reste = p.slice(1).join(" · ").replace(/(à remettre )?sous\s*\d+\s*h,?\s*/i, ""), sous = p[0] + (reste ? " · " + reste : "");
+    return `${rfZoneAjout_(dispo)}<div class="rapp-modeles rf-choix">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"], delai = (String(f.sous || "").match(/sous\s*(\d+\s*h)/i) || [])[1], p = String(f.sous || "").split(" · "), reste = p.slice(1).join(" · ").replace(/(à remettre )?sous\s*\d+\s*h,?\s*/i, ""), sous = p[0] + (reste ? " · " + reste : "");
         return `<button type="button" class="rapp-modele rf-carte" data-rf-form="${escapeHtml(f.id)}" style="--rf:${coul}">
         <span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-txt"><strong>${escapeHtml(f.titre)}</strong><span class="card-sub">${escapeHtml(sous)}</span></span>
         ${delai ? `<span class="rf-delai">Sous ${escapeHtml(delai)}</span>` : ""}<span class="rf-go">Remplir →</span></button>`; }).join("")}</div>
       <div class="rf-vierges"><h3 class="rf-v-t">Formulaires vierges</h3>
         <div class="rf-v-liste">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"]; return `<div class="rf-v" style="--rf:${coul}"><span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-v-n">${escapeHtml(f.titre)}</span>
-          <div class="rf-v-act"><a class="small-btn secondary" href="${escapeHtml(f.fichier)}" target="_blank" rel="noopener">Ouvrir</a>
-          <button type="button" class="small-btn secondary" data-rf-mail="${escapeHtml(f.id)}">Envoyer par mail</button></div>
+          <div class="rf-v-act">${dispo && dispo[rfCle_(f)] ? `<button type="button" class="small-btn secondary" data-rf-ouvrir="${escapeHtml(f.id)}">Ouvrir</button>` : `<span class="rf-v-manque">${dispo ? "À ajouter" : "…"}</span>`}
+          ${dispo && dispo[rfCle_(f)] ? `<button type="button" class="small-btn secondary" data-rf-mail="${escapeHtml(f.id)}">Envoyer par mail</button>` : ""}</div>
           <form class="rf-v-mail" data-rf-form-mail="${escapeHtml(f.id)}" hidden><input type="email" required autocomplete="email" inputmode="email" placeholder="Adresse du destinataire" aria-label="Adresse du destinataire"><button type="submit" class="small-btn">Envoyer</button></form></div>`; }).join("")}</div></div>`;
   }
   const c = C[e.id];
@@ -10541,8 +10652,8 @@ async function rfGenerer_(root, enregistrer) {
   let sig = null;
   if (cv && cv.dataset.signe === "1") { const b64 = cv.toDataURL("image/png").split(",")[1]; sig = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)); }
   dire("Remplissage du formulaire officiel…");
-  const src = await fetch(c.fichier); if (!src.ok) throw new Error("Formulaire officiel introuvable");
-  const res = await RT_FORMULAIRES.remplir(new Uint8Array(await src.arrayBuffer()), c, rfDonnees_(c, e, sig));
+  const pdfOfficiel = await rfPdfOctets_(c); if (!pdfOfficiel) throw new Error("Ajoute d'abord le formulaire officiel « " + c.titre + " » : Rapports, puis « Ajouter mes PDF ».");
+  const res = await RT_FORMULAIRES.remplir(pdfOfficiel, c, rfDonnees_(c, e, sig));
   const blob = new Blob([res.octets], { type: "application/pdf" });
   const r = (state.allRows || []).find(x => get(x, "UID") === e.uid);
   const nom = (c.id + "_" + (e.champs.date || "").replace(/\//g, "-") + "_" + (e.champs.equipe_a || "match").replace(/[^A-Za-z0-9]+/g, "-").slice(0, 30) + ".pdf").replace(/-+/g, "-");
@@ -10576,6 +10687,30 @@ function attachRapportsOfficiels_(root) {
   // b157 — formulaires vierges : vrais liens (le menu déroulant + window.open était bloqué sur iPhone) et envoi par mail
   // depuis l'adresse no-reply du domaine, toujours à l'adresse du compte (fonction Supabase « rapport-vierge »).
   // b161 — « Envoyer par mail » demande l'adresse du destinataire (commission, délégué…) ; la dernière adresse est proposée.
+  // b199 — ajout des formulaires officiels par l'arbitre (plusieurs PDF d'un coup, reconnus automatiquement)
+  const ajout = root.querySelector("#rfAjoutPdf");
+  if (ajout) ajout.addEventListener("change", async () => {
+    const m = root.querySelector("#rfAjoutMsg"), fichiers = ajout.files; if (!fichiers || !fichiers.length) return;
+    if (m) m.textContent = "Lecture des PDF…";
+    try {
+      const r = await rfAjouterPdf_(fichiers);
+      const t = [];
+      if (r.ajoutes.length) t.push("Ajouté : " + r.ajoutes.join(", ") + ".");
+      if (r.nouvelleVersion.length) t.push("Nouvelle version pour " + r.nouvelleVersion.join(", ") + " : vérifie l'aperçu avant d'envoyer ton premier rapport.");
+      if (r.inconnus.length) t.push("Pas reconnu comme formulaire officiel : " + r.inconnus.join(", ") + ".");
+      toast(t.join(" ") || "Aucun fichier", !r.ajoutes.length);
+      rerenderPerso_();
+    } catch (err) { if (m) m.textContent = "Erreur : " + (err.message || err); }
+  });
+  root.querySelectorAll("[data-rf-ouvrir]").forEach(b => b.addEventListener("click", async () => {
+    const c = RF_.cartes && RF_.cartes[b.dataset.rfOuvrir]; if (!c) return;
+    const fen = window.open("", "_blank");   // ouverte tout de suite (iPhone bloque une fenêtre ouverte après une attente)
+    const o = await rfPdfOctets_(c);
+    if (!o) { if (fen) fen.close(); toast("Formulaire introuvable : ajoute-le à nouveau", true); RF_.dispo = null; rerenderPerso_(); return; }
+    const u = URL.createObjectURL(new Blob([o], { type: "application/pdf" }));
+    if (fen) fen.location.href = u; else window.location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 120000);
+  }));
   root.querySelectorAll("[data-rf-mail]").forEach(b => b.addEventListener("click", () => {
     const f = b.closest(".rf-v") && b.closest(".rf-v").querySelector("form.rf-v-mail"); if (!f) return;
     f.hidden = !f.hidden; const inp = f.querySelector("input");
@@ -10590,7 +10725,7 @@ function attachRapportsOfficiels_(root) {
       const jt = await SB.token();
       const r = await fetch(SB_URL + "/functions/v1/rapport-vierge", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json", Authorization: "Bearer " + jt }, body: JSON.stringify({ id: f.dataset.rfFormMail, a }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) throw new Error(j.error === "LIMITE" ? "Limite de 10 envois par jour atteinte" : j.error === "ADRESSE" ? "Adresse e-mail invalide" : "Envoi impossible pour le moment");
+      if (!r.ok || !j.ok) throw new Error(j.error === "LIMITE" ? "Limite de 10 envois par jour atteinte" : j.error === "ADRESSE" ? "Adresse e-mail invalide" : j.error === "FORMULAIRE_ABSENT" ? "Formulaire pas encore enregistré en ligne : ajoute-le à nouveau (Ajouter mes PDF)" : "Envoi impossible pour le moment");
       try { localStorage.setItem("rt-rf-dest", a); } catch (e) {}
       toast("Formulaire envoyé à " + a); f.hidden = true; ok.textContent = "Envoyer"; ok.disabled = false;
     } catch (e) { ok.textContent = "Envoyer"; ok.disabled = false; toast(e.message); }

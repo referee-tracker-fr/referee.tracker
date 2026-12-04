@@ -6,6 +6,8 @@
    rien n'est envoyé à un service tiers. */
 (function () {
   "use strict";
+  // b199 — date du jour en heure locale (toISOString donnait la veille : minuit à Paris = 23 h la veille en UTC).
+  const jourIso_ = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const CATS = [["tenue", "Tenue"], ["chaussures", "Chaussures"], ["materiel", "Matériel"], ["licence", "Licence / cotisation"], ["formation", "Formation"], ["peage", "Péage"], ["parking", "Parking"], ["deplacement", "Autre frais de trajet"], ["billet", "Billet train / bus"], ["telepeage", "Télépéage (relevé)"], ["amende", "Amende"], ["autre", "Autre"]];
   const FRAIS_MATCH = ["peage", "parking", "deplacement", "billet", "telepeage", "amende"];   // b105 : billet, télépéage réparti, amende
   const libCat = k => (CATS.find(c => c[0] === k) || [k, k])[1];
@@ -21,7 +23,7 @@
     const y = d.getFullYear(), bascule = new Date(y, 6, 30);
     return d >= bascule ? y + "/" + (y + 1) : (y - 1) + "/" + y;
   }
-  function saisonCourante() { const d = new Date(); return saisonDe(d.toISOString().slice(0, 10)); }
+  function saisonCourante() { const d = new Date(); return saisonDe(jourIso_(d)); }
 
   async function charger(force) {
     if (ST.charge && !force) return;
@@ -224,7 +226,7 @@
     const opts = (tc ? [["billet", "Billet train / bus"], ["parking", "Parking"], ["amende", "Amende"], ["deplacement", "Autre"]]
       : mode === "passager" ? [["parking", "Parking"], ["amende", "Amende"], ["deplacement", "Autre"]]
       : [["peage", "Péage (montant connu)"], ["telepeage", "Télépéage : total du relevé du mois"], ["parking", "Parking"], ["amende", "Amende"], ["deplacement", "Autre"]]);
-    return `<div class="frais-match" data-fm="${esc(uid)}" data-fm-date="${row._date ? row._date.toISOString().slice(0, 10) : ""}">
+    return `<div class="frais-match" data-fm="${esc(uid)}" data-fm-date="${row._date ? jourIso_(row._date) : ""}">
       <span class="frais-match-t">${tc ? "Billet, parking" : mode === "passager" ? "Parking, frais" : "Péage, parking"}</span>
       ${l.map(x => `<span class="frais-chip${x.categorie === "amende" ? " is-amende" : ""}" title="${esc(x.libelle || "")}">${esc(libCat(x.categorie))} <b>${eur(num(x.montant_ttc))}</b><button type="button" aria-label="Supprimer" data-fm-del="${x.id}">×</button></span>`).join("")}
       <button type="button" class="frais-add" data-fm-add>${tc && !l.length ? "+ Prix du billet" : "+ Ajouter"}</button>
@@ -288,12 +290,12 @@
     if (!(mt > 0 && mt < 1000)) { if (typeof setStatus === "function") setStatus("Montant invalide", "error"); return; }
     f.querySelector(".fm-ok").disabled = true;
     if (cat === "telepeage") {
-      try { const n = await repartirTelepeage(box.dataset.fmDate || new Date().toISOString().slice(0, 10), mt); if (typeof setStatus === "function") setStatus("Télépéage " + eur(mt) + " réparti sur " + n + " match" + (n > 1 ? "s" : ""), "ok"); await charger(true); }
+      try { const n = await repartirTelepeage(box.dataset.fmDate || jourIso_(new Date()), mt); if (typeof setStatus === "function") setStatus("Télépéage " + eur(mt) + " réparti sur " + n + " match" + (n > 1 ? "s" : ""), "ok"); await charger(true); }
       catch (e) { f.querySelector(".fm-ok").disabled = false; if (typeof setStatus === "function") setStatus(e.message, "error"); }
       return;
     }
     try {
-      await SB.write("POST", "depenses", { date_achat: box.dataset.fmDate || new Date().toISOString().slice(0, 10), categorie: cat, libelle: libCat(cat), montant_ttc: mt, match_uid: box.dataset.fm });
+      await SB.write("POST", "depenses", { date_achat: box.dataset.fmDate || jourIso_(new Date()), categorie: cat, libelle: libCat(cat), montant_ttc: mt, match_uid: box.dataset.fm });
       if (typeof setStatus === "function") setStatus(libCat(cat) + " ajouté : déduit du net du match", "ok");
       await charger(true);
     } catch (e) { f.querySelector(".fm-ok").disabled = false; if (typeof setStatus === "function") setStatus(e.message, "error"); }

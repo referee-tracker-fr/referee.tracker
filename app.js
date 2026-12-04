@@ -707,9 +707,11 @@ function verifierAffichageInitial() {
 
 /* Affiche l'erreur API + la marche à suivre, au lieu d'une phrase opaque. */
 function showApiError(err) {
-  const message = (err && err.message) || "erreur inconnue";
-  const hint = (err && err.hint) || "";
-  setStatus("Impossible de contacter l’API Apps Script : " + message, "error");
+  // b199 — message simple pour l'arbitre (plus d'instructions de déploiement ni de lien technique) ; le détail reste dans la console.
+  const message = "Le service ne répond pas pour le moment.";
+  const hint = "Vérifie ta connexion, puis réessaie dans quelques minutes. Si ça continue, écris au support depuis Mon profil › Aide.";
+  try { console.warn("[RefereeTracker] API :", err && err.message, err && err.hint); } catch (e) {}
+  setStatus(message, "error");
 
   if (state.allRows && state.allRows.length) {
     setStatus("Serveur momentanément indisponible — les dernières données enregistrées restent affichées.", "error");
@@ -720,18 +722,9 @@ function showApiError(err) {
   if (!panel) return;
   panel.innerHTML = `
     <div class="empty" style="text-align:left">
-      <div style="font-size:16px;color:var(--danger);margin-bottom:8px">Connexion à l’API impossible</div>
+      <div style="font-size:16px;color:var(--danger);margin-bottom:8px">Connexion impossible</div>
       <div style="font-weight:600;margin-bottom:10px">${escapeHtml(message)}</div>
-      ${hint ? `<div style="font-weight:500;line-height:1.5;color:var(--muted)">${escapeHtml(hint)}</div>` : ""}
-      <div style="margin-top:14px">
-        <a class="action-link secondary" href="${escapeHtml(buildApiUrl("ping", {}))}" target="_blank" rel="noopener">
-          Tester l’URL de l’API dans un onglet
-        </a>
-      </div>
-      <div style="margin-top:10px;font-size:12px;color:var(--muted)">
-        Si cet onglet affiche <code>{"success":true,"message":"pong"}</code>, l’API va bien : le problème vient du navigateur (extension, blocage réseau).
-        S’il affiche une page Google ou une erreur, c’est le déploiement qu’il faut corriger.
-      </div>
+      <div style="font-weight:500;line-height:1.5;color:var(--muted)">${escapeHtml(hint)}</div>
     </div>`;
 }
 
@@ -1382,6 +1375,7 @@ function formatReglementReponse_(txt) {
 }
 
 async function askReglement_(question, precisions) {
+  if (state._reglEnCours) return;   // b199 — rien n'est ajouté au fil tant qu'une réponse est attendue
   reglHistLoad_();
   const cle = normaliserRecherche(question);
   const h0 = state._reglementHist;
@@ -1483,6 +1477,8 @@ function attachReglementListeners_(root) {
     const ta = document.getElementById("reglInput");
     const q = ta ? ta.value.trim() : "";
     if (!q) return;
+    // b199 — une question à la fois : une 2e question envoyée pendant l'attente (touche Entrée) recevait la réponse de la 1re.
+    if (state._reglEnCours) { toast("Attends la réponse en cours, puis envoie ta question."); return; }
     ta.value = ""; ta.style.height = "";
     if (estTel_() && ta.blur) ta.blur();   // b105 — téléphone : le clavier se ferme pour lire la réponse, en-tête et onglets reviennent
     askReglement_(q);
@@ -1904,7 +1900,7 @@ function renderAccueil() {
     const role = cleanText(get(r, "Mon rôle"));
     const salle = cleanText(get(r, "Salle"));
     const ville = cleanText(get(r, "Ville"));
-    const addr = cleanText(get(r, "Adresse")) || [salle, ville].filter(Boolean).join(" ");
+    const addr = adresseAvecVille_(get(r, "Adresse"), ville) || [salle, ville].filter(Boolean).join(" ");   // b199 : ville ajoutée (Waze prenait une rue homonyme)
     const col = cleanText(get(r, "Collègue nom"));
     const telBrut = normalizePhoneFr(get(r, "Collègue téléphone"));
     const rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement"));
@@ -2794,7 +2790,8 @@ function geocode(address) {
 }
 
 function route(from, to) {
-  const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+  // b199 (RGPD) : le point de départ (domicile) est arrondi à ~1 km avant d'être envoyé au service d'itinéraire.
+  const url = `https://router.project-osrm.org/route/v1/driving/${(+from.lon).toFixed(2)},${(+from.lat).toFixed(2)};${to.lon},${to.lat}?overview=full&geometries=geojson`;
   const essai = retry => fetchJsonTimeout_(url, 10000)
     .then(d => (d.routes && d.routes.length) ? { geometry: d.routes[0].geometry, distanceKm: d.routes[0].distance / 1000 } : null)
     .catch(() => retry ? new Promise(r => setTimeout(r, 1000)).then(() => essai(false)) : null);
@@ -2967,7 +2964,7 @@ function buildSmsCollegue(row) {
 /* ---------------- Actions ---------------- */
 
 function renderActions(row) {
-  const address = get(row, "Adresse");
+  const address = adresseAvecVille_(get(row, "Adresse"), get(row, "Ville"));   // b199 : ville ajoutée pour Waze
   const phone = normalizePhoneFr(get(row, "Collègue téléphone"));
   const links = [], sub = [];
   if (address) links.push(`<a class="action-link gold" href="https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes" target="_blank" rel="noopener">Waze</a>`);
@@ -3832,6 +3829,9 @@ function virExplique_(ch, ecartC) {
   return null;
 }
 function virSelection_(cands, montant, jour) {
+  // b199 — d'abord les matchs pas encore reçus : un 2e virement de même montant cochait le match déjà payé et laissait l'autre impayé.
+  const attente = cands.filter(r => !virDejaRecu_(r));
+  if (attente.length && attente.length < cands.length) { const r0 = virSelection_(attente, montant, jour); if (r0.sel.size) return r0; }
   // b165 — la période d'abord : matchs dont l'échéance tombe au plus 20 jours après le virement (ou déjà notés reçus).
   const lim = (jour || new Date()).getTime() + 20 * 86400000;
   const periode = cands.filter(r => { if (virDejaRecu_(r)) return true; const a = parseFrDate(get(r, "Date attendue") || get(r, "Date paiement")); return !a || a.getTime() <= lim; });
@@ -4548,6 +4548,7 @@ function attachFormationsListeners_(root) {
       const lieu = document.getElementById("formationLieu").value;
       const km = document.getElementById("formationKm").value;
       const notes = document.getElementById("formationNotes") ? document.getElementById("formationNotes").value : "";
+      const go = form.querySelector('[type="submit"]'); if (form.dataset.envoi === "1") return; form.dataset.envoi = "1"; if (go) go.disabled = true;   // b199 — pas de double envoi
       setStatus("Enregistrement du déplacement…", "");
       try {
         const res = await jsonp("addFormation", { date, intitule, lieu, km, notes });
@@ -4559,7 +4560,7 @@ function attachFormationsListeners_(root) {
         loadFormations();
       } catch (err) {
         setStatus("Erreur : " + err.message, "error");
-      }
+      } finally { form.dataset.envoi = ""; if (go) go.disabled = false; }
     });
   }
 
@@ -5316,7 +5317,7 @@ function renderProgression() {
     // b45 (A23) — le fichier Drive (lien) identifie l'évaluation, le n° de ligne n'est qu'un indice.
     const evRef = (state.evaluations || []).find(x => String(x.id) === String(id));
     const res = await jsonp("evaluation.update", Object.assign({ id, lien: evRef ? evRef.lien : "" }, corps));
-    if (!res || !res.success || !res.result) throw new Error((res && res.error) || "Apps Script b22 pas encore déployé");
+    if (!res || !res.success || !res.result) throw new Error((res && res.error) || "Fonction indisponible pour le moment : réessaie plus tard");
     state.evaluations = null; loadEvaluations(); setStatus(msg, "ok");
   };
   const tg = root.querySelector("#evalStagesToggle");
@@ -5330,7 +5331,7 @@ function renderProgression() {
     try {
       const evRef = (state.evaluations || []).find(x => String(x.id) === b.dataset.evalReanalyse);
       const res = await jsonp("evaluation.reanalyse", { id: b.dataset.evalReanalyse, lien: evRef ? evRef.lien : "" });
-      if (!res || !res.success || !res.result) throw new Error((res && res.error) || "Apps Script b24 pas encore déployé");
+      if (!res || !res.success || !res.result) throw new Error((res && res.error) || "Fonction indisponible pour le moment : réessaie plus tard");
       state.evaluations = null; loadEvaluations();
       setStatus("Évaluation ré-analysée" + (res.result.noteBrute ? " · note " + res.result.noteBrute : ""), "ok");
     } catch (err) { b.disabled = false; b.textContent = "Ré-analyser le PDF"; setStatus("Erreur : " + err.message, "error"); }
@@ -6481,7 +6482,7 @@ function renderQcmCorrection_(root, s) {
   const pct = Math.round((r.bonnes / r.total) * 100);
   root.innerHTML = `
     <h2 class="section-title">${r.mode === "exam" ? "Exam terminé" : "Entraînement terminé"}${r.auto ? " (temps écoulé)" : ""}</h2>
-    <div class="kpi-grid"><div class="kpi hero"><label>Score</label><strong>${r.bonnes}/${r.total}</strong><span class="sub">${pct}% · ${r.duree} min${r.mode === "exam" ? " · enregistré" : " · non enregistré"}</span></div></div>
+    <div class="kpi-grid"><div class="kpi hero"><label>Score</label><strong>${r.bonnes}/${r.total}</strong><span class="sub">${pct}% · ${r.duree} min · enregistré</span></div></div>
     <div class="actions" style="margin:12px 0">
       <button class="small-btn" id="qzPdf">Exporter la correction en PDF</button>
       <button class="small-btn secondary" id="qzAgain">Retour au QCM</button>
@@ -6676,7 +6677,7 @@ function alertesSetTraitee_(id, sig) {
   try { localStorage.setItem(ALERTES_TRAITEES_KEY, JSON.stringify(o)); } catch (e) { /* mémoire seule */ }
   // b20 — synchronisé sur le serveur : l'état suit sur tous tes appareils.
   jsonp("alerte.traiter", { id, sig: sig === null ? "" : sig }).then(res => {
-    if (!res || res.success === false || !res.data) throw new Error((res && res.error) || "Apps Script b20 pas encore déployé");
+    if (!res || res.success === false || !res.data) throw new Error((res && res.error) || "Fonction indisponible pour le moment : réessaie plus tard");
     ALERTES_MEM_ = res.data;
     try { localStorage.setItem(ALERTES_TRAITEES_KEY, JSON.stringify(res.data)); } catch (e) {}
     renderTabBadges_ && renderTabBadges_();
@@ -6861,14 +6862,14 @@ function renderAlertes() {
       for (const uid of uids) {
         const res = await jsonp(action, { uid });
         if (!res || res.success === false) throw new Error((res && res.error) || "Refusé par le serveur");
-        if (!res.result) throw new Error("Apps Script b19 pas encore déployé");
+        if (!res.result) throw new Error("Fonction indisponible pour le moment : réessaie plus tard");
         remplacerLigne_(uid, res.row);
       }
       setStatus(action === "alerte.ignorer" ? (uids.length > 1 ? uids.length + " alertes ignorées" : "Alerte ignorée") : "Mission écartée", "ok");
       renderAll();
     } catch (err) {
       b.disabled = false;
-      setStatus("Erreur : " + err.message + (/inconnue|unknown/i.test(err.message) ? " (code.gs b18 pas encore déployé)" : ""), "error");
+      setStatus("Erreur : " + err.message, "error");
     }
   });
   root.querySelectorAll("[data-al-ignorer]").forEach(b => { const u = idsDe(b.getAttribute("data-al-ignorer")); nettoyer(b, "alerte.ignorer", u, (u.length > 1 ? "Ignorer définitivement ces " + u.length + " alertes ?" : "Ignorer définitivement cette alerte ?") + " Elle(s) sortira(ont) de l'app (la ligne reste dans le Sheet, statut « Ignoré »)."); });
@@ -6950,7 +6951,7 @@ document.addEventListener("click", async e => {
   try {
     const res = await jsonp("mission.annuler", { uid });
     if (!res || res.success === false) throw new Error((res && res.error) || "Refusé par le serveur");
-    if (!res.result) throw new Error("Apps Script b19 pas encore déployé");
+    if (!res.result) throw new Error("Fonction indisponible pour le moment : réessaie plus tard");
     remplacerLigne_(uid, res.row);
     setStatus("Match annulé", "ok");
     renderAll();
@@ -7448,8 +7449,10 @@ function downloadExportCsv() {
   const rows = exportRows();
   if (!rows.length) { setStatus("Aucune mission à exporter pour cette période", "error"); return; }
   // b44 (A28) — définitions explicites : net après carburant ET net tout compris (entretien déduit).
+  // b199 — virgule décimale : Excel en français lisait « 45.50 » comme du texte (colonnes impossibles à additionner).
+  const csvCelluleFr_ = v => csvCellule_(typeof v === "number" ? String(v).replace(".", ",") : /^-?\d+\.\d+$/.test(String(v)) ? String(v).replace(".", ",") : v);
   const header = ["Date", "Format", "Niveau", "Rencontre", "Lieu", "Km", "Brut (€)", "Carburant (€)", "Net après carburant (€)", "Entretien (€)", "Net tout compris (€)", "Paiement", "Payeur"];
-  const csvEscape = csvCellule_;
+  const csvEscape = csvCelluleFr_;
   const lines = [header.map(csvEscape).join(";")];
   if (state.exportMode === "year") {   // b54 — récapitulatif annuel en tête du fichier
     const rc = exportRecap_(rows);
@@ -7939,7 +7942,7 @@ function hasWarningReel(row) { return warningsReels(row).length > 0; }
 
 function paiementEnRetard(row) {
   const statut = cleanText(get(row, "Statut paiement"));
-  if (statut === "Reçu" || statut === BENEVOLE) return false;
+  if (statut === "Reçu" || statut === BENEVOLE || /annul/i.test(statut) || row._isActive === false) return false;   // b199 : match annulé jamais « en retard »
   if (statut === "En retard") return true;
   const prevu = parseFrDate(get(row, "Date attendue") || get(row, "Date paiement"));
   if (!prevu) return false;
@@ -7992,7 +7995,7 @@ function setStatus(message, type) {
 function parseFrDate(value) {
   if (!value) return null;
   const s = String(value).trim();
-  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T].*)?$/);   // b199 : « 03/12/2026 17:23 » lu en date française (avant : lu à l'américaine)
   if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
@@ -8014,7 +8017,7 @@ function toNumber(v) { if (v === null || v === undefined || v === "") return 0; 
 function grilleGraph_() { return document.documentElement.getAttribute("data-theme") === "dark" ? "rgba(255,255,255,.12)" : "rgba(10,31,68,.11)"; }   // b157 : lignes de fond visibles
 function round2(n) { return Number((Number(n) || 0).toFixed(2)); }
 function cleanText(v) { return String(v || "").replace(/\s+/g, " ").trim(); }
-function safeUrl_(u) { u = String(u == null ? "" : u).trim(); return /^(https?:\/\/|mailto:|tel:)/i.test(u) ? u : "#"; }
+function safeUrl_(u) { u = String(u == null ? "" : u).trim(); return /^(https:\/\/|mailto:|tel:)/i.test(u) ? u : "#"; }   // b199 : plus de lien http non chiffré
 function escapeHtml(v) { return String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;"); }
 
 /* Clé de tri = date + heure (RDV, à défaut heure du match). Sans heure : fin
@@ -9244,9 +9247,9 @@ function renderClassementRentabilite(rows) {
         <button type="button" class="rt-search-link renta-reset" data-renta-reset hidden>Réinitialiser</button>
       </div>
       ${groupes.map(g => { const [club, age, niv] = g.label.split("||"); return `
-        <div class="rank-row" data-age="${age}" data-niv="${niv}" style="display:none">
+        <div class="rank-row" data-age="${escapeHtml(age)}" data-niv="${escapeHtml(niv)}" style="display:none">
           <div class="rank-name">
-            <div class="label">${escapeHtml(club)} <span class="badge ${age === "jeunes" ? "gold" : "gray"}">${age === "jeunes" ? "Jeunes" : "Séniors"}</span> <span class="badge">${NIV[niv]}</span></div>
+            <div class="label">${escapeHtml(club)} <span class="badge ${age === "jeunes" ? "gold" : "gray"}">${age === "jeunes" ? "Jeunes" : "Séniors"}</span> <span class="badge">${escapeHtml(NIV[niv] || "")}</span></div>
             <div class="meter"><i style="width:${maxNet > 0 ? Math.max(0, g.net / maxNet) * 100 : 0}%"></i></div>
           </div>
           <div class="rank-count">${g.count}×</div>
@@ -9746,6 +9749,8 @@ function renderHotel() {
   if (form) form.addEventListener("submit", async ev => {
     ev.preventDefault();
     const v = id => document.getElementById(id).value;
+    // b199 — pas de double envoi (2e appui pendant l'envoi de la facture = 2e nuit comptée deux fois)
+    const go = form.querySelector('[type="submit"]'); if (form.dataset.envoi === "1") return; form.dataset.envoi = "1"; if (go) go.disabled = true;
     setStatus("Enregistrement de la nuit…", "");
     try {
       const f = document.getElementById("hotelFacture").files[0];
@@ -9758,6 +9763,7 @@ function renderHotel() {
       state.hotels = null; state._hotelRowsRef = null;
       loadHotels();
     } catch (err) { setStatus("Erreur : " + err.message, "error"); }
+    finally { form.dataset.envoi = ""; if (go) go.disabled = false; }
   });
   root.querySelectorAll("[data-del-hotel]").forEach(btn => btn.addEventListener("click", async () => {
     if (!confirm("Supprimer cette nuit ?")) return;
@@ -9787,7 +9793,7 @@ function isoL_(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padS
 function dmy_(iso) { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
 
 function msgServeur_(m) {
-  return /404|en cours de d[ée]veloppement/i.test(String(m)) ? "Le serveur ne reconnaît pas cette action : le déploiement Apps Script est ancien ou une route intercepte la requête (voir Auth.gs, RT2_route)." : m;
+  return /404|en cours de d[ée]veloppement/i.test(String(m)) ? "Cette fonction n'est pas encore disponible sur ton compte : réessaie plus tard." : m;
 }
 function persoCharger_(cle, action, assign) {
   const flag = "_" + cle + "En";
@@ -9955,7 +9961,7 @@ function attachLicCarte_(root) {
     champs: LIC_CHAMPS_.map(([k, l]) => ({ id: k, label: l, value: (e.carte || {})[k] || "" })),
     onSave: async v => {
       const res = await jsonp("elicence.carte", v);
-      if (!res || res.success === false || !res.data) throw new Error((res && res.error) || "Apps Script b20 pas encore déployé");
+      if (!res || res.success === false || !res.data) throw new Error((res && res.error) || "Fonction indisponible pour le moment : réessaie plus tard");
       state.elicence = res.data; rerenderPerso_(); setStatus("Licence mise à jour", "ok");
     }
   }));
@@ -9963,7 +9969,7 @@ function attachLicCarte_(root) {
     const b = ev.currentTarget; b.disabled = true; b.textContent = "Lecture de ta licence…";
     try {
       const res = await jsonp("elicence.carte", { relire: "1" });
-      if (!res || res.success === false || !res.data) throw new Error((res && res.error) || "Apps Script b20 pas encore déployé");
+      if (!res || res.success === false || !res.data) throw new Error((res && res.error) || "Fonction indisponible pour le moment : réessaie plus tard");
       state.elicence = res.data; rerenderPerso_(); setStatus("Carte numérique créée", "ok");
     } catch (err) { b.disabled = false; b.textContent = "Créer la carte numérique"; setStatus("Erreur : " + err.message, "error"); }
   });
@@ -10009,7 +10015,7 @@ async function chargerEmarque_() {
     // À retirer (ne plus envoyer reveler) quand tous les moteurs ne gardent que l'empreinte.
     const res = await jsonp("emarque.get", local ? {} : { reveler: "1" });
     if (!res || res.success === false) throw new Error((res && res.error) || "Erreur");
-    if (!res.data) throw new Error("Apps Script b19 pas encore déployé");
+    if (!res.data) throw new Error("Fonction indisponible pour le moment : réessaie plus tard");
     const cle = emqNorm_(res.data.cle);
     if (!local && /^[A-Z0-9]{6,40}$/.test(cle) && emqLocal_(cle)) setStatus("Ta clé e-Marque est maintenant gardée sur ton appareil", "ok");
     state.emarque = { defini: !!res.data.defini };
@@ -10034,7 +10040,7 @@ function attachEmarque_(root) {
     try {
       const res = await jsonp("emarque.set", corps);
       if (!res || res.success === false) throw new Error((res && res.error) || "Erreur");
-      if (!res.data) throw new Error("Apps Script b19 pas encore déployé");
+      if (!res.data) throw new Error("Fonction indisponible pour le moment : réessaie plus tard");
       state.emarque = { defini: !!res.data.defini };
       setStatus(ok, "ok");
     } catch (err) { setStatus(ok + " sur cet appareil (serveur injoignable : " + err.message + ")", "error"); }
@@ -10141,7 +10147,7 @@ async function deposerDocElicence_(file, effacer) {
     if (msg) msg.textContent = "Envoi…";
     const res = await jsonp("elicence.document", corps);
     if (!res || res.success === false) throw new Error((res && res.error) || "Refusé");
-    if (!res.data) throw new Error("Apps Script b19 pas encore déployé");
+    if (!res.data) throw new Error("Fonction indisponible pour le moment : réessaie plus tard");
     state.elicence = res.data;
     try { if (typeof _cacheEcrire === "function") _cacheEcrire(_cacheKey("elicence", {}), { success: true, data: res.data }); } catch (e) {}
     rerenderPerso_();
@@ -11326,3 +11332,11 @@ try { appliquerConfigPrix_(JSON.parse(localStorage.getItem(CLE_CFG_PRIX_) || "nu
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
 })();
+
+/* b199 — au retour sur l'app (laissée ouverte), un match terminé passe dans « Passés » sans attendre un rechargement. */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !Array.isArray(state.allRows)) return;
+  let change = false;
+  state.allRows.forEach(r => { const p = isPastMission(r); if (p !== r._isPast) { r._isPast = p; change = true; } });
+  if (change && typeof renderAllSoon_ === "function") renderAllSoon_();
+});

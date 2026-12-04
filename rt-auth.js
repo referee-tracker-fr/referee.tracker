@@ -112,7 +112,7 @@ const Session = {
     try {
       [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
-        /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
+        /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
     } catch (e) {}
   }
@@ -129,11 +129,8 @@ function apiError(message, hint) {
   return err;
 }
 
-const DEPLOY_HINT =
-  "Dans l'éditeur Apps Script : Déployer → Gérer les déploiements → ✏️ → " +
-  "Type « Application Web », Exécuter en tant que « Moi », " +
-  "Qui a accès « Tout le monde » → Déployer, puis recopier l'URL /exec " +
-  "dans rt-auth.js (ligne 16).";
+// b199 — conseil lisible par l'arbitre (avant : instructions de déploiement Apps Script, visibles à l'écran).
+const DEPLOY_HINT = "Réessaie dans quelques minutes. Si ça continue, écris au support depuis Mon profil › Aide.";
 
 /* Conservé : app.js s'en sert dans son écran d'erreur. */
 function buildApiUrl(action, extra = {}) {
@@ -233,9 +230,7 @@ function _apiFetch_(action, body, urlApi) {
       if (err && (err.name === "AbortError" || /aborted/i.test(err.message || ""))) {
         throw apiError(
           "Pas de réponse du serveur (délai dépassé).",
-          "Ouvre les outils développeur (⌥⌘I) → onglet Réseau, retente, et regarde la ligne script.google.com : " +
-          "statut « (pending) » = Apps Script ne répond pas ; « CORS error » = problème de déploiement ; " +
-          "302 sans suite = redirection bloquée."
+          "Vérifie ta connexion, puis réessaie."
         );
       }
       throw err;
@@ -2487,10 +2482,12 @@ function inactifTropLongtemps_() {
 }
 /* Déconnexion « légère » : la session est révoquée, mais les notifications de l'appareil restent actives
    (l'arbitre continue d'être prévenu d'une désignation même s'il n'ouvre pas l'app). */
-function deconnexionInactivite_() {
+async function deconnexionInactivite_() {
+  // b199 — jeton renouvelé d'abord : après 5 jours il est expiré, et la révocation serveur échouait (session révocable restée valide).
+  let t = ""; try { t = await SB.token(); } catch (e) {}
   const s = SB.session; SB.clear();
   try { Session.clear(); } catch (e) {}
-  try { fetch(SB_URL + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (s && s.access_token) } }).catch(() => {}); } catch (e) {}
+  try { fetch(SB_URL + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (t || (s && s.access_token)) } }).catch(() => {}); } catch (e) {}
   try { localStorage.removeItem(CLE_ACTIVITE_); } catch (e) {}
   showLogin("Pour ta sécurité, reconnecte-toi : tu n'as pas ouvert l'app depuis plus de 5 jours.");
 }

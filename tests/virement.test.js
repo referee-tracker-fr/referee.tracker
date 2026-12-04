@@ -56,4 +56,8 @@ const ecart = virSelection_(tousDus, 176.6, jour);
 assert.deepStrictEqual([...ecart.sel].sort(), ["A1", "A2", "A3"], "8 € de moins : les 3 matchs annoncés sont cochés, l'écart est affiché");
 assert.ok(ecart.prevus, "signalé comme « matchs annoncés »");
 assert.deepStrictEqual([...virSelection_(tousDus, 40, jour).sel], [], "montant trop loin : rien de coché");
-console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique, écart quand tout est dû)");
+// b199 — 2e virement de même montant : le match encore en attente est choisi, pas celui déjà payé 9 jours plus tôt.
+state.allRows = [["C1", "2026-10-03", "DM3", 45, "Reçu", "25/11/2026"], ["C2", "2026-10-10", "DM3", 45, "À recevoir", ""]].map(([u, d, c, t, s, dr]) => ({ UID: u, "Code compétition": c, "Indemnité totale": t, "Statut paiement": s, "Date reçu recevant": dr, "Date attendue": "11/11/2026", _isActive: true, _format: "5x5", _date: new Date(d + "T12:00:00"), _reste: s === "Reçu" ? 0 : t, _cls: "cd" }));
+const jour2 = new Date("2026-12-04T23:59:59");
+assert.deepStrictEqual([...virSelection_(virCandidats_("cd", jour2), 45, jour2).sel], ["C2"], "le match en attente, pas le match déjà reçu");
+console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique, écart quand tout est dû, 2e virement identique)");

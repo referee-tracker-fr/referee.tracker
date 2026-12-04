@@ -51,6 +51,9 @@ jobs:
       - name: Tests du rapprochement des virements
         run: node tests/virement.test.js
 
+      - name: Tests des classements (doublons, départage FFBB, phases)
+        run: node tests/classement.test.js
+
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |
           set -e

@@ -1148,7 +1148,7 @@ function renderProfile() {
   body.innerHTML = `
     <section class="rt-sect">
       <h3>Identité &amp; adresse</h3>
-      <p class="rt-help">Le nom et l'e-mail FFBB servent à te reconnaître dans le bloc arbitre d'une convocation ; l'adresse est le point de départ de tous les kilomètres.</p>
+      <p class="rt-help">Ton nom et ton e-mail te reconnaissent sur les convocations ; ton adresse est le départ de tes trajets.</p>
       <div class="rt-field"><label for="pfEmailC">Email de connexion</label>
         <input id="pfEmailC" type="email" value="${esc(p.email_connexion)}" disabled></div>
       <div class="rt-row">
@@ -1189,15 +1189,16 @@ function renderProfile() {
       <h3>Véhicules</h3>
       <ul class="rt-veh-list">
         ${vs.map((v, i) => `
-          <li class="rt-veh${v === actuel ? " is-current" : ""}">
+          <li class="rt-veh${v === actuel ? " is-current" : " rt-pc-only"}">
             <div>
               <strong>${esc(v.nom)}</strong>${v === actuel ? ' <span class="rt-tag">actuel</span>' : ""}
               <span class="rt-veh-meta">${esc(v.conso)} ${v.carburant === "electrique" ? "kWh" : "L"}/100 · ${esc(v.cv)} CV · depuis le ${esc(v.depuis)}</span>
               <label class="rt-veh-carb">Carburant <select data-veh-carb="${i}">${optsCarb_(v.carburant)}</select></label>
             </div>
-            ${vs.length > 1 ? `<button type="button" class="rt-mini" data-del="${i}" title="Supprimer">&times;</button>` : ""}
+            ${vs.length > 1 ? `<button type="button" class="rt-mini rt-pc-only" data-del="${i}" title="Supprimer">&times;</button>` : ""}
           </li>`).join("")}
       </ul>
+      ${vs.length > 1 ? `<p class="rt-help rt-tel-only">Tes anciens véhicules restent visibles sur ordinateur.</p>` : ""}
       <details class="rt-details">
         <summary>Ajouter un véhicule</summary>
         <p class="rt-help">Historique daté : un match reste calculé avec la voiture en service à sa date.</p>
@@ -1220,7 +1221,9 @@ function renderProfile() {
       </details>
     </section>
 
-    <section class="rt-sect">
+    <p class="rt-help rt-tel-only rt-sect-note">Frais kilométriques, prix du carburant, entretien et agenda : sur ordinateur, dans Mon profil.</p>
+
+    <section class="rt-sect rt-pc-only">
       <h3>Frais kilométriques</h3>
       <details class="rt-details">
         <summary><span>Indemnité kilométrique</span><b>${esc(isNaN(Number(t.indemnite_km)) ? String(t.indemnite_km) : Number(t.indemnite_km).toFixed(2).replace(".", ","))} €/km</b></summary>
@@ -1258,7 +1261,7 @@ function renderProfile() {
       </details>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect rt-pc-only">
       <h3>Agenda</h3>
       <p class="rt-help">Tes matchs dans Calendrier (iPhone), Google Agenda ou Outlook, mis à jour automatiquement. Lien personnel : ne le partage pas.</p>
       <button type="button" class="rt-btn" id="pfIcs">Ajouter mes matchs à mon agenda</button>
@@ -1295,7 +1298,7 @@ function renderProfile() {
       <div class="rt-liens">
         <a class="rt-lien" href="./manuel.html" target="_blank" rel="noopener"><span>Manuel utilisateur</span><small>chaque écran expliqué</small></a>
         <a class="rt-lien" href="mailto:contact@referee-tracker.fr"><span>Écrire au support</span><small>contact@referee-tracker.fr · réponse sous 48 h</small></a>
-        <a class="rt-lien" href="./?demo=premiere-connexion"><span>Rejouer la première connexion</span><small>démo de l'assistant d'accueil, rien n'est enregistré</small></a>
+        <a class="rt-lien rt-pc-only" href="./?demo=premiere-connexion"><span>Rejouer la première connexion</span><small>démo de l'assistant d'accueil, rien n'est enregistré</small></a>
       </div>
     </section>
 

@@ -1087,11 +1087,58 @@ function reglChoisir_(c) {
   reglHistSave_(); state.reglCat = c; state._reglementHist = null; renderReglement();
   const t = document.getElementById("reglInput") || document.querySelector("#reglForm textarea"); if (t && !estTel_()) t.focus();
 }
+/* b199 — une conversation s'efface au bout de 24 h ; les réponses à garder vont dans « Favoris » (table reglement_favoris). */
+const REGL_DUREE_ = 864e5;
+function reglFrais_(l) { const lim = Date.now() - REGL_DUREE_; return (Array.isArray(l) ? l : []).filter(m => m && m.ts && m.ts >= lim); }
 function reglHistLoad_() {
   if (!state._reglementHist) {
     try { state._reglementHist = JSON.parse(localStorage.getItem(reglCle_()) || "[]") || []; } catch (e) { state._reglementHist = []; }
   }
+  state._reglementHist = reglFrais_(state._reglementHist);
   return state._reglementHist;
+}
+async function reglFavCharger_(force) {
+  if (state._reglFavs && !force) return state._reglFavs;
+  if (typeof SB === "undefined" || !SB.actif) { state._reglFavs = []; return state._reglFavs; }
+  try { state._reglFavs = await SB.getTout("reglement_favoris?select=id,categorie,question,reponse,cree_le&order=cree_le.desc,id.desc"); state._reglFavErr = false; }
+  catch (e) { state._reglFavs = state._reglFavs || []; state._reglFavErr = true; }
+  return state._reglFavs;
+}
+function reglFavsCat_() { const c = state.reglCat || "5x5"; return (state._reglFavs || []).filter(f => f.categorie === c); }
+// La réponse gardée : seulement ce qu'il faut pour la relire (pas les extraits de sources, plus lourds).
+function reglFavReponse_(m) {
+  const o = {};
+  ["verdict", "decision", "explication", "compris", "text"].forEach(k => { if (m[k]) o[k] = String(m[k]).slice(0, 3000); });
+  ["regles", "application", "articles", "precisions"].forEach(k => { if (Array.isArray(m[k]) && m[k].length) o[k] = m[k]; });
+  if (m.analyse) o.analyse = m.analyse;
+  if (m.proche) o.proche = true;
+  return o;
+}
+async function reglFavBasculer_(i) {
+  const hist = reglHistLoad_(), m = hist[i];
+  if (!m || m.role !== "ia" || String(m.text || "").indexOf("⚠") === 0) return;
+  if (typeof SB === "undefined" || !SB.actif) { toast("Favoris indisponibles hors connexion."); return; }
+  try {
+    if (m.favId) {
+      await SB.write("DELETE", "reglement_favoris?id=eq." + Number(m.favId));
+      state._reglFavs = (state._reglFavs || []).filter(f => f.id !== m.favId);
+      delete m.favId; toast("Retirée des favoris.");
+    } else {
+      let q = ""; for (let k = i - 1; k >= 0; k--) if (hist[k].role === "user") { q = hist[k].text; break; }
+      const r = await SB.write("POST", "reglement_favoris", { categorie: state.reglCat === "3x3" ? "3x3" : "5x5", question: String(q || m.verdict || "Question").slice(0, 1500), reponse: reglFavReponse_(m) });
+      const f = r && r[0]; if (!f) throw new Error("réponse vide");
+      m.favId = f.id; state._reglFavs = [f].concat(state._reglFavs || []); toast("Gardée dans tes favoris.");
+    }
+    reglHistSave_(); renderReglement();
+  } catch (e) { toast(/favoris_plein/.test(e.message) ? "300 favoris au maximum : retires-en quelques-uns." : "Favori non enregistré, réessaie."); }
+}
+async function reglFavRetirer_(id) {
+  try {
+    await SB.write("DELETE", "reglement_favoris?id=eq." + Number(id));
+    state._reglFavs = (state._reglFavs || []).filter(f => f.id !== id);
+    (state._reglementHist || []).forEach(m => { if (m.favId === id) delete m.favId; });
+    reglHistSave_(); renderReglement();
+  } catch (e) { toast("Impossible de retirer ce favori, réessaie."); }
 }
 function reglHistSave_() {
   try { localStorage.setItem(reglCle_(), JSON.stringify((state._reglementHist || []).slice(-60))); } catch (e) { /* stockage indisponible */ }
@@ -1100,18 +1147,30 @@ function reglHeure_(ts) {
   if (!ts) return "";
   try { return new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; }
 }
-function reglMetaIa_(m) {
-  const parts = [];
-  if (m.ms && m.ms.total) parts.push(m.cache ? "instantané (cache)" : "répondu en " + (m.ms.total / 1000).toFixed(1).replace(".", ",") + " s");
-  if (m.passages) parts.push(m.passages + " passages lus");
-  const h = reglHeure_(m.ts); if (h) parts.push(h);
-  return parts.length ? `<div class="regl-meta">${escapeHtml(parts.join(" · "))}</div>` : "";
+/* b199 — sous la réponse : l'heure et le bouton « Garder » (favori), plus de détails techniques. */
+function reglMetaIa_(m, i) {
+  const h = reglHeure_(m.ts);
+  const fav = i !== undefined && String(m.text || "").indexOf("⚠") !== 0
+    ? `<button type="button" class="regl-fav-b${m.favId ? " is-on" : ""}" data-regl-fav="${i}" aria-pressed="${!!m.favId}">${m.favId ? "★ Gardée" : "☆ Garder"}</button>` : "";
+  return h || fav ? `<div class="regl-meta">${h ? `<span>${escapeHtml(h)}</span>` : ""}${fav}</div>` : "";
+}
+function reglFavorisHtml_(favs) {
+  if (state._reglFavEnCours && !state._reglFavs) return `<div class="regl-favs"><p class="regl-fav-vide">Chargement des favoris…</p></div>`;
+  if (state._reglFavErr && !favs.length) return `<div class="regl-favs"><p class="regl-fav-vide">Favoris indisponibles pour le moment.</p></div>`;
+  if (!favs.length) return `<div class="regl-favs"><p class="regl-fav-vide">Aucune réponse gardée en ${(state.reglCat || "5x5") === "3x3" ? "3×3" : "5×5"}. Dans la conversation, touche ☆ Garder sous une réponse : elle restera ici.</p></div>`;
+  const date = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }); };
+  return `<div class="regl-favs">${favs.map(f => `<details class="regl-fav">
+      <summary><span class="regl-fav-q">${escapeHtml(f.question)}</span><span class="regl-fav-v">${escapeHtml((f.reponse && f.reponse.verdict) || "")}</span><span class="regl-fav-d">${escapeHtml(date(f.cree_le))}</span></summary>
+      <div class="regl-fav-c">${reglReponseHtml_(f.reponse || {})}<button type="button" class="small-btn secondary regl-fav-del" data-regl-fav-del="${f.id}">Retirer des favoris</button></div>
+    </details>`).join("")}</div>`;
 }
 function renderReglement() {
   document.body.classList.remove("rt-regl-plein");   // b105c — le bloc est recréé : jamais d'en-tête masqué en héritage
   const root = document.getElementById("reglement");
   if (!root) return;
   const hist = reglHistLoad_();
+  const vueFav = state.reglVue === "fav", favs = reglFavsCat_();
+  if (!state._reglFavs && !state._reglFavEnCours) { state._reglFavEnCours = true; reglFavCharger_().then(() => { state._reglFavEnCours = false; if (state.activeTab === "reglement") renderReglement(); }); }
   const docsInfo = state._reglDocs;
   const nbDocs = docsInfo && docsInfo.docs ? docsInfo.docs.filter(d => d.lisible && /3\s*[x×]\s*3/i.test(String(d.nom || "")) === ((state.reglCat || "5x5") === "3x3")).length : null;
   root.innerHTML = `
@@ -1123,13 +1182,17 @@ function renderReglement() {
           <div class="regl-head-sub">${(state.reglCat || "5x5") === "3x3" ? "Règles officielles FIBA 3×3" : "Règles officielles FIBA 5×5"}${nbDocs === null ? "" : " · " + nbDocs + " document" + (nbDocs > 1 ? "s" : "") + " lu" + (nbDocs > 1 ? "s" : "") + " par l'IA"}${docsInfo && docsInfo.cache ? " · cache chaud" : ""}</div>
         </div>
         <div class="regl-head-act">
-          <button type="button" class="small-btn secondary" id="reglDocsBtn" title="Documents lus par l'IA">Documents</button>
-          ${hist.length ? `<button type="button" class="small-btn secondary" id="reglClear" title="Nouvelle conversation">Effacer</button>` : ""}
+          <button type="button" class="small-btn secondary rt-pc-only" id="reglDocsBtn" title="Documents lus par l'IA">Documents</button>
+          ${hist.length && !vueFav ? `<button type="button" class="small-btn secondary" id="reglClear" title="Nouvelle conversation">Effacer</button>` : ""}
         </div>
       </div>
-      <div class="regl-chat" id="reglChat">${hist.length ? hist.map(m => m.role === "user"
+      <div class="regl-vues" role="tablist" aria-label="Affichage">
+        <button type="button" role="tab" aria-selected="${!vueFav}" class="regl-vue-b${vueFav ? "" : " is-on"}" data-regl-vue="conv">Conversation</button>
+        <button type="button" role="tab" aria-selected="${vueFav}" class="regl-vue-b${vueFav ? " is-on" : ""}" data-regl-vue="fav">Favoris${favs.length ? ` <span class="regl-vue-n">${favs.length}</span>` : ""}</button>
+      </div>
+      ${vueFav ? reglFavorisHtml_(favs) : `<div class="regl-chat" id="reglChat">${hist.length ? `<p class="regl-24h">Cette conversation s'efface au bout de 24 h. Touche ☆ pour garder une réponse.</p>` + hist.map((m, i) => m.role === "user"
         ? `<div class="regl-msg regl-user"><div class="regl-bulle">${escapeHtml(m.text)}</div><div class="regl-meta regl-meta-u">${escapeHtml(reglHeure_(m.ts))}</div></div>`
-        : `<div class="regl-msg regl-ia"><div class="regl-avatar" aria-hidden="true">IA</div><div class="regl-col"><div class="regl-bulle">${reglReponseHtml_(m)}</div>${reglMetaIa_(m)}</div></div>`).join("")
+        : `<div class="regl-msg regl-ia"><div class="regl-avatar" aria-hidden="true">IA</div><div class="regl-col"><div class="regl-bulle">${reglReponseHtml_(m)}</div>${reglMetaIa_(m, i)}</div></div>`).join("")
         : `<div class="regl-empty">
             <div class="regl-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7"/><path d="M9 11h5"/></svg></div>
             <h3>Ton formateur règlement</h3>
@@ -1137,8 +1200,8 @@ function renderReglement() {
             <div class="regl-exs"><span>Essaie par exemple :</span>${((state.reglCat || "5x5") === "3x3" ? ["Un joueur marque après un rebond défensif sans ressortir derrière l'arc : le panier compte-t-il ?", "Combien de temps dure la possession au chronomètre des tirs en 3×3 ?", "Une équipe commet sa 7e faute d'équipe : quelle sanction ?"] : ["3e QT, le n°7 tire à 3 points, le défenseur atterrit sous ses pieds. J'étais en Trail, j'ai laissé jouer. Qu'aurais-je dû faire ?", "Quand faut-il remettre 14 secondes au chronomètre des tirs ?", "Un entraîneur reçoit sa 2e faute technique : quelle procédure ?"]).map(q => `<button type="button" class="regl-ex-chip" data-regl-ex="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("")}</div>
           </div>`}
         <div class="regl-status" id="reglStatus" role="status">${state._reglEnCours ? `<span class="regl-typing"><i></i><i></i><i></i></span> L'IA lit le règlement…` : ""}</div>
-      </div>
-      <form class="regl-form" id="reglForm">
+      </div>`}
+      <form class="regl-form" id="reglForm"${vueFav ? " hidden" : ""}>
         <textarea id="reglInput" rows="1" placeholder="Ta question ou ton action de match…" aria-label="Question de règlement"></textarea>
         <button type="submit" class="regl-send" id="reglSend"${state._reglEnCours ? " disabled" : ""} aria-label="Envoyer" title="Envoyer (Entrée)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
       </form>
@@ -1265,13 +1328,16 @@ function reglReponseHtml_(m) {
   /* b105c — réponse ancrée dans le règlement : la réponse courte, puis LE TEXTE du règlement (passages cités, visibles),
      puis l'application à la situation. Mise en page aérée : pas de pavé, chaque passage dans son encadré fin. */
   if (Array.isArray(m.regles) && m.regles.length) {
+    /* b199 — réponse plus courte à l'écran : la décision, l'explication, ce qu'il faut faire sur le terrain ;
+       les passages du règlement sont repliés derrière leurs références (on les ouvre si besoin). */
     const quote = x => `<figure class="rr-regle"><figcaption>${escapeHtml([x.ref, x.doc].filter(Boolean).join(" · "))}</figcaption><blockquote>${formatReglementReponse_(x.texte)}</blockquote></figure>`;
-    const appl = m.application && m.application.length ? `<p class="rr-h">Dans ta situation</p><ul class="rr-list">${m.application.map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul>` : "";
+    const refs = m.regles.map(x => x.ref).filter(Boolean);
+    const appl = m.application && m.application.length ? `<div class="rr-bloc"><p class="rr-h">Sur le terrain</p><ul class="rr-list rr-faire">${m.application.map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>` : "";
+    const textes = `<details class="rr-plus rr-textes"><summary>${m.proche ? "Règle la plus proche" : "Le règlement"}${refs.length ? ` <span class="rr-refs-in">${refs.map(r => escapeHtml(r)).join(" · ")}</span>` : ""}</summary><div class="rr-plus-c">${m.regles.map(quote).join("")}</div></details>`;
     const src = reglSourcesHtml_(m.sources);
     return `<div class="rr">${prec || ""}${m.verdict ? `<p class="rr-verdict">${escapeHtml(m.verdict)}</p>` : ""}
       ${m.decision ? `<div class="rr-corps">${formatReglementReponse_(m.decision)}</div>` : ""}
-      <p class="rr-h">${m.proche ? "Règle la plus proche" : "Ce que dit le règlement"}</p>${m.regles.map(quote).join("")}
-      ${appl}${src ? `<div class="rr-pied">${src}</div>` : ""}</div>`;
+      ${appl}<div class="rr-pied">${textes}${src}</div></div>`;
   }
   const a = m.analyse;
   /* b105 — réponse refondue : une seule bulle sobre, lisible d'un coup d'œil.
@@ -1322,7 +1388,7 @@ async function askReglement_(question, precisions) {
   // Même question déjà posée (sans précision) : réponse instantanée depuis l'historique.
   if (!precisions) for (let i = 0; i < h0.length - 1; i++) {
     if (h0[i].role === "user" && normaliserRecherche(h0[i].text) === cle && h0[i + 1].role === "ia" && String(h0[i + 1].text || "").indexOf("⚠") !== 0 && (h0[i + 1].decision || h0[i + 1].text)) {
-      h0.push({ role: "user", text: question, ts: Date.now() }, Object.assign({}, h0[i + 1], { ts: Date.now(), cache: true, ms: { total: 1 } }));
+      h0.push({ role: "user", text: question, ts: Date.now() }, Object.assign({}, h0[i + 1], { ts: Date.now(), cache: true, ms: { total: 1 }, favId: undefined }));
       reglHistSave_(); renderReglement(); return;
     }
   }
@@ -1405,6 +1471,10 @@ function attachReglementListeners_(root) {
   });
   const docs = root.querySelector("#reglDocsBtn");
   if (docs) docs.addEventListener("click", reglDocsModal_);
+  // b199 — Conversation / Favoris, garder une réponse, retirer un favori
+  root.querySelectorAll("[data-regl-vue]").forEach(b => b.addEventListener("click", () => { state.reglVue = b.dataset.reglVue === "fav" ? "fav" : "conv"; renderReglement(); }));
+  root.querySelectorAll("[data-regl-fav]").forEach(b => b.addEventListener("click", () => { b.disabled = true; reglFavBasculer_(Number(b.dataset.reglFav)); }));
+  root.querySelectorAll("[data-regl-fav-del]").forEach(b => b.addEventListener("click", () => { if (confirm("Retirer cette réponse de tes favoris ?")) { b.disabled = true; reglFavRetirer_(Number(b.dataset.reglFavDel)); } }));
   // b129 — exemple touché : il remplit la zone de saisie (rien n'est envoyé tout seul)
   root.querySelectorAll("[data-regl-ex]").forEach(b => b.addEventListener("click", () => { const ta = document.getElementById("reglInput"); if (!ta) return; ta.value = b.dataset.reglEx; ta.dispatchEvent(new Event("input")); ta.focus(); }));
   const form = root.querySelector("#reglForm");
@@ -1558,6 +1628,15 @@ function renderTabBadges_() {
   const montrerAlertes = nbAlertes > 0 || state.activeTab === "alertes";
   const tabAl = document.querySelector('nav.tabs .tab[data-tab="alertes"]'); if (tabAl) tabAl.classList.toggle("tab-masque", !montrerAlertes);
   const plusAl = document.querySelector('.tab-more-item[data-goto="alertes"]'); if (plusAl) plusAl.classList.toggle("tab-masque", !(montrerAlertes || actives.length > 0));
+  // b199 — « Hôtel » n'apparaît dans « Plus » que s'il y a une nuit enregistrée ou une nuit conseillée à venir.
+  if (state.hotels === undefined && !state._hotelsEnCours && typeof loadHotels === "function") loadHotels();
+  const plusHo = document.querySelector('.tab-more-item[data-goto="hotel"]');
+  if (plusHo) {
+    const auj = new Date(); auj.setHours(0, 0, 0, 0);
+    const nuitEnregistree = Array.isArray(state.hotels) && state.hotels.length > 0;
+    const nuitConseillee = Object.values(state.hotelInfo || {}).some(e => e && e.actif && e.date >= auj);
+    plusHo.classList.toggle("tab-masque", !(nuitEnregistree || nuitConseillee || state.activeTab === "hotel"));
+  }
 
 
   const nbPaiements = rows.filter(paiementEnRetard).length;
@@ -1675,19 +1754,21 @@ function renderMatchs() { if (estTel_()) return renderMatchsTel_(); renderMatchP
 /* b53 — téléphone : 5×5 et 3×3 dans une seule liste, puces de filtre. */
 function renderMatchsTel_() {
   const root = document.getElementById("matchs");
-  const f = state.telFormat || "tous";
+  const n5 = state.filteredRows.filter(r => r._isActive && r._format === "5x5").length, n3 = state.filteredRows.filter(r => r._isActive && r._format === "3x3").length;
+  const f = n5 && n3 ? (state.telFormat || "tous") : "tous";
   const rows = state.filteredRows.filter(r => r._isActive && r._format !== "Alerte" && (f === "tous" || r._format === f)).sort(sortByDateAsc);
   const upcoming = rows.filter(r => !r._isPast);
   const past = rows.filter(r => r._isPast).sort(sortByDateDesc);
-  const n5 = state.filteredRows.filter(r => r._isActive && r._format === "5x5").length, n3 = state.filteredRows.filter(r => r._isActive && r._format === "3x3").length;
   const ouvert = PASSES_OUVERTS.matchs === true;
   // b100 — téléphone : les matchs passés depuis plus d'un mois sont masqués ; bouton « Voir tous les matchs »
   const limite = Date.now() - 31 * 864e5, recents = past.filter(r => tsMission_(r) >= limite), anciens = past.length - recents.length;
   const tousPasses = state.telTousPasses === true;
-  const chip = (v, l) => `<button type="button" class="rt-chip${f === v ? " is-on" : ""}" data-tel-format="${v}">${l}</button>`;
+  // b199 — filtre en interrupteur à 3 cases de même largeur, affiché seulement si l'arbitre a des matchs 5×5 ET 3×3 ;
+  // plus de nombre de matchs dans le titre.
+  const seg = (v, l) => `<button type="button" role="tab" aria-selected="${f === v}" class="tel-seg-b${f === v ? " is-on" : ""}" data-tel-format="${v}">${l}</button>`;
   root.innerHTML = `
-    <h2 class="section-title titre-ajout">À venir <span class="count">${upcoming.length}</span>${BTN_AJOUT_MATCH_}</h2>
-    <div class="tel-chips">${chip("tous", "Tous")}${chip("5x5", "5×5 · " + n5)}${chip("3x3", "3×3 · " + n3)}</div>
+    <h2 class="section-title titre-ajout">À venir${BTN_AJOUT_MATCH_}</h2>
+    ${n5 && n3 ? `<div class="tel-seg" role="tablist" aria-label="Format des matchs">${seg("tous", "Tous")}${seg("5x5", "5×5")}${seg("3x3", "3×3")}</div>` : ""}
     ${upcoming.length ? renderWeekendGroups(upcoming, false) : empty("Aucun match à venir pour cette saison.")}
     ${past.length ? `<details class="past-block" data-panel="matchs"${ouvert ? " open" : ""}>
         <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Passés</span><span class="count">${past.length}</span></span></summary>
@@ -3781,49 +3862,65 @@ function virChercher_(cands, montant) {
 }
 function virementZone_(root) {
   if (!root || root.querySelector(".vir-zone")) return;
-  const z = document.createElement("details"); z.className = "vir-zone table-card";
-  // b103 — parcours en 3 étapes (qui ? combien ? quels matchs ?) ; la logique de rapprochement est inchangée
-  z.innerHTML = `<summary><span class="vir-ic" aria-hidden="true">€</span><span class="vir-st"><b>J'ai reçu un virement</b><span class="card-sub">Indique qui t'a payé et combien : l'app retrouve les matchs réglés.</span></span><span class="vir-ch" aria-hidden="true">›</span></summary>
-    <div class="vir-etape"><span class="vir-n">1</span><b>Qui t'a payé ?</b></div>
-    <div class="vir-chips" role="radiogroup">${Object.entries(VIR_PAYEURS_).map(([k, l], i) => `<button type="button" class="vir-chip${i ? "" : " is-on"}" data-vir-p="${k}" role="radio" aria-checked="${!i}">${escapeHtml(l)}</button>`).join("")}</div>
-    <select id="virP" hidden>${Object.entries(VIR_PAYEURS_).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>
-    <div class="vir-etape"><span class="vir-n">2</span><b>Combien et quand ?</b></div>
-    <div class="vir-f"><label class="vir-montant"><span>Montant reçu</span><span class="vir-eur"><input id="virM" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"><i>€</i></span></label>
-    <label><span>Date du virement</span><input id="virD" type="date" value="${new Date().toISOString().slice(0, 10)}"></label></div>
-    <div class="vir-etape"><span class="vir-n">3</span><b>Les matchs payés</b></div>
-    <div id="virL" class="vir-l"></div>
-    <div id="virH" class="vir-h"></div>`;
+  const z = document.createElement("details"); z.className = "vir-zone vir2 table-card";
+  /* b199 — écran refait : « De qui ? » en interrupteur, montant en grand (virgule acceptée sur iPhone : champ texte),
+     date du jour en heure locale, bilan coloré au-dessus du bouton qui annonce ce qui sera enregistré, message de réussite
+     gardé dans le bloc (il restait ouvert seulement jusqu'au rechargement de la page). La logique de rapprochement est inchangée. */
+  const court = { cd: "Comité", ligue: "Ligue", ffbb: "FFBB" };
+  const pDef = VIR_PAYEURS_[state._virPayeur] ? state._virPayeur : "cd";
+  z.innerHTML = `<summary><span class="vir-ic" aria-hidden="true">€</span><span class="vir-st"><b>J'ai reçu un virement</b><span class="card-sub">L'app retrouve les matchs payés.</span></span><span class="vir-ch" aria-hidden="true">›</span></summary>
+    <div class="vir-corps">
+      ${state._virMsg ? `<p class="vir-reussi" role="status">${escapeHtml(state._virMsg)}</p>` : ""}
+      <div class="vir-champ"><span class="vir-lab">De qui ?</span>
+        <div class="vir-seg" role="radiogroup" aria-label="Payeur">${Object.keys(VIR_PAYEURS_).map(k => `<button type="button" class="vir-seg-b${k === pDef ? " is-on" : ""}" data-vir-p="${k}" role="radio" aria-checked="${k === pDef}" title="${escapeHtml(VIR_PAYEURS_[k])}">${escapeHtml(court[k])}</button>`).join("")}</div></div>
+      <select id="virP" hidden>${Object.entries(VIR_PAYEURS_).map(([k, l]) => `<option value="${k}"${k === pDef ? " selected" : ""}>${l}</option>`).join("")}</select>
+      <div class="vir-f2">
+        <label class="vir-champ"><span class="vir-lab">Montant reçu</span><span class="vir-eur2"><input id="virM" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Montant reçu en euros"><i>€</i></span></label>
+        <label class="vir-champ"><span class="vir-lab">Reçu le</span><input id="virD" class="vir-date" type="date" value="${isoLocal_(new Date())}"></label>
+      </div>
+      <div id="virL" class="vir-l"></div>
+      <div id="virH" class="vir-h"></div>
+    </div>`;
   const tete = root.querySelector(":scope > h2, :scope > .section-title, :scope > .page-head, :scope > header");   // b98 — le titre de la page reste en haut
   if (tete) tete.after(z); else root.prepend(z);
+  if (state._virOuvert) z.open = true;
+  z.addEventListener("toggle", () => { state._virOuvert = z.open; if (!z.open) state._virMsg = ""; });
   const P = z.querySelector("#virP"), M = z.querySelector("#virM"), D = z.querySelector("#virD"), L = z.querySelector("#virL");
   z.querySelectorAll("[data-vir-p]").forEach(c => c.addEventListener("click", () => {
     z.querySelectorAll("[data-vir-p]").forEach(x => { x.classList.toggle("is-on", x === c); x.setAttribute("aria-checked", x === c); });
-    P.value = c.dataset.virP; P.dispatchEvent(new Event("change"));
+    P.value = c.dataset.virP; state._virPayeur = c.dataset.virP; P.dispatchEvent(new Event("change"));
   }));
   const maj = () => {
     const jour = D.value ? new Date(D.value + "T23:59:59") : new Date();
     const cands = virCandidats_(P.value, jour), montant = toNumber(M.value);
-    if (!cands.length) { L.innerHTML = '<p class="card-sub">Aucun match de ce payeur joué avant cette date et encore en attente.</p>'; return; }
+    if (!cands.length) { L.innerHTML = `<p class="vir-info">Aucun match ${P.value === "ffbb" ? "de la FFBB" : P.value === "ligue" ? "de la Ligue" : "du Comité"} joué avant cette date et encore en attente.</p>`; return; }
     const auto = montant > 0 ? virSelection_(cands, montant, jour) : { sel: new Set(), exp: null };
-    L.innerHTML = `<p class="card-sub">${montant > 0 ? (auto.sel.size ? (auto.prevus ? "Aucun total exact : les matchs que le payeur a prévus pour ce virement sont cochés. Compare avec son avis de paiement avant d'enregistrer." : "Matchs retrouvés automatiquement : vérifie, puis enregistre.") + (cands.some(r => auto.sel.has(get(r, "UID")) && virDejaRecu_(r)) ? " Les matchs déjà notés reçus prendront le montant réel du virement." : "") : "Aucune combinaison de matchs ne donne ce montant : coche les matchs à la main.") : "Saisis le montant du virement."}</p>
-      <ul class="vir-ul">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(get(r, "UID"))}"${auto.sel.has(get(r, "UID")) ? " checked" : ""}><span class="vir-li-t"><span>${escapeHtml(rbFmtDate_(r._date))} · ${escapeHtml(codeCompetition(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
-      <div class="vir-tot" id="virT"></div><button type="button" class="small-btn" id="virGo">Enregistrer le virement</button>`;
+    const info = montant > 0
+      ? (auto.sel.size ? (auto.prevus ? "Pas de total exact : les matchs annoncés par le payeur pour cette date sont cochés. Compare avec son avis de paiement." : "Matchs retrouvés : vérifie, puis enregistre.") + (cands.some(r => auto.sel.has(get(r, "UID")) && virDejaRecu_(r)) ? " Les matchs déjà notés reçus prendront le montant réel du virement." : "") : "Aucune combinaison ne donne ce montant : coche les matchs payés.")
+      : `Saisis le montant : l'app coche les matchs correspondants parmi tes ${cands.length} match${cands.length > 1 ? "s" : ""} en attente.`;
+    L.innerHTML = `<p class="vir-info">${escapeHtml(info)}</p>
+      <ul class="vir-ul vir-ul2">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(get(r, "UID"))}"${auto.sel.has(get(r, "UID")) ? " checked" : ""}><span class="vir-li-t"><span><b>${escapeHtml(rbFmtDate_(r._date))}</b> · ${escapeHtml(codeCompetition(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
+      <div class="vir-tot" id="virT"></div><button type="button" class="small-btn vir-go" id="virGo">Enregistrer le virement</button>`;
     let etat = null;
     const tot = () => {
       const ch = [...L.querySelectorAll("[data-vir]:checked")].map(x => cands.find(r => get(r, "UID") === x.getAttribute("data-vir")));
       const sC = ch.reduce((t, r) => t + virDuC_(r), 0), eC = Math.round(montant * 100) - sC, exp = virExplique_(ch, eC);
       etat = { ch, sC, eC, exp };
-      const T = L.querySelector("#virT");
-      if (!ch.length) { T.innerHTML = ""; return etat; }
-      let h = `Attendu ${formatMoney(sC / 100)} · reçu ${formatMoney(montant)}`;
-      if (!eC) h += ` · <b class="ok">montant exact</b>`;
-      else if (exp) h += ` · écart ${eC > 0 ? "+" : ""}${formatMoney(eC / 100)}<br><b>Écart expliqué :</b> le payeur a retenu <b>${exp.kmN} km A/R</b> au lieu de ${exp.km} km estimés pour ${exp.matchs.length > 1 ? exp.matchs.length + " matchs" : "le match"} ${escapeHtml(cleanText(get(exp.matchs[0], "Salle") || ""))} (${exp.matchs.map(r => escapeHtml(rbFmtDate_(r._date))).join(", ")}). En enregistrant, l'app corrige ces km et les retient pour tes prochains matchs dans cette salle.`;
+      const T = L.querySelector("#virT"), go = L.querySelector("#virGo");
+      if (go) { go.textContent = ch.length && montant > 0 ? `Enregistrer ${formatMoney(montant)} sur ${ch.length} match${ch.length > 1 ? "s" : ""}` : "Enregistrer le virement"; go.disabled = !(ch.length && montant > 0); }
+      T.classList.remove("is-ok", "is-exp", "is-ko");
+      if (!ch.length || !(montant > 0)) { T.innerHTML = ""; return etat; }
+      const ligne = `<div class="vir-tot-l"><span>Attendu <b>${formatMoney(sC / 100)}</b></span><span>Reçu <b>${formatMoney(montant)}</b></span></div>`;
+      let h;
+      if (!eC) { T.classList.add("is-ok"); h = ligne + `<p class="vir-tot-m">✓ Montant exact</p>`; }
+      else if (exp) { T.classList.add("is-exp"); h = ligne + `<p class="vir-tot-m">Écart de ${eC > 0 ? "+" : ""}${formatMoney(eC / 100)} expliqué : le payeur a retenu <b>${exp.kmN} km A/R</b> au lieu de ${exp.km} km estimés pour ${exp.matchs.length > 1 ? exp.matchs.length + " matchs" : "le match"} ${escapeHtml(cleanText(get(exp.matchs[0], "Salle") || ""))} (${exp.matchs.map(r => escapeHtml(rbFmtDate_(r._date))).join(", ")}). L'app corrige ces km et les retient pour cette salle.</p>`; }
       else {
         // b181 — écart non expliqué : jamais attribué au hasard. L'arbitre dit quel match est concerné (avis de paiement du payeur),
         // sinon tous les matchs du virement passent « À vérifier » avec une note.
+        T.classList.add("is-ko");
         const avant = (T.querySelector("#virEc") || {}).value || "";
-        h += ` · écart <b class="ko">${eC > 0 ? "+" : ""}${formatMoney(eC / 100)}</b> non expliqué : vérifie la sélection.
-          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">je ne sais pas : tous « à vérifier »</option>${ch.map(r => `<option value="${escapeHtml(get(r, "UID"))}"${get(r, "UID") === avant ? " selected" : ""}>${escapeHtml((codeCompetition(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
+        h = ligne + `<p class="vir-tot-m">Écart de <b>${eC > 0 ? "+" : ""}${formatMoney(eC / 100)}</b> : vérifie les matchs cochés, ou indique le match concerné (avis de paiement).</p>
+          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">Je ne sais pas : tous « à vérifier »</option>${ch.map(r => `<option value="${escapeHtml(get(r, "UID"))}"${get(r, "UID") === avant ? " selected" : ""}>${escapeHtml((codeCompetition(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
       }
       T.innerHTML = h; return etat;
     };
@@ -3860,11 +3957,14 @@ function virementZone_(root) {
         } catch (e) { /* compte rendu à la fin */ }
       }
       try { window.rtUsage && rtUsage.action(exp ? "virement_km" : "virement"); } catch (e) {}
-      setStatus(ok === ch.length ? `Virement enregistré sur ${ok} match(s)${exp ? (kmEchec ? " · correction des km en attente (moteur pas encore à jour)" : " · km corrigés") : ""}` : `Virement enregistré sur ${ok}/${ch.length} match(s) : réessaie pour les autres`, ok === ch.length && !kmEchec ? "ok" : "error");
+      const msg = ok === ch.length ? `Virement de ${formatMoney(montant)} enregistré sur ${ok} match${ok > 1 ? "s" : ""}${exp ? (kmEchec ? " · correction des km en attente (moteur pas encore à jour)" : " · km corrigés") : ""}${noteEc ? " · écart noté « à vérifier »" : ""}.` : `Virement enregistré sur ${ok}/${ch.length} match(s) : réessaie pour les autres.`;
+      setStatus(msg, ok === ch.length && !kmEchec ? "ok" : "error");
+      state._virMsg = msg; state._virOuvert = true;   // b199 — la confirmation reste visible dans le bloc
       renderAll();
     });
   };
   P.addEventListener("change", maj); M.addEventListener("input", maj); D.addEventListener("change", maj); maj();
+  M.addEventListener("input", () => { if (state._virMsg) { state._virMsg = ""; const r = z.querySelector(".vir-reussi"); if (r) r.remove(); } });
   virHistorique_(z);
 }
 /* b181 — part de chaque match (centimes) : son dû ; l'écart total va sur le match choisi (s'il reste ≥ 0), sinon les dus
@@ -5007,7 +5107,6 @@ function renderProgression() {
   if (estTel_()) {
     root.innerHTML = `
       <h2 class="section-title">Progression${infoI_(...INFO_PAGES_.progression)}</h2>
-      <p class="card-sub ev-estim">Les notes affichées ici sont des estimations calculées à partir de tes fiches : seule la fiche officielle fait foi.</p>
       <div class="kpi-grid">
         <div class="kpi hero">
           <label>Niveau actuel</label>
@@ -5024,7 +5123,6 @@ function renderProgression() {
 
   root.innerHTML = `
     <h2 class="section-title">Progression${infoI_(...INFO_PAGES_.progression)}</h2>
-    <p class="card-sub ev-estim">Les notes affichées ici sont des estimations calculées à partir de tes fiches : seule la fiche officielle fait foi.</p>
     <div class="kpi-grid">
       <div class="kpi hero">
         <label>Niveau actuel</label>
@@ -5265,7 +5363,7 @@ function progOnglets_(root) {
   let groupe = "niveau";
   enfants.forEach(el => {
     const t = (el.querySelector("h2, h3, summary") || el).textContent || "";
-    if (el.classList.contains("page-title") || el.classList.contains("ev-estim")) { el.dataset.prog = "tous"; return; }
+    if (el.classList.contains("page-title") || el.classList.contains("ev-estim") || (el === enfants[0] && el.tagName === "H2")) { el.dataset.prog = "tous"; return; }   // b199 : le titre « Progression » (et son « i ») reste visible sur chaque sous-onglet
     if (/Plan de développement/.test(el.textContent) && el.tagName === "H2") groupe = "plan";
     else if (el.classList.contains("pd-fam") || el.classList.contains("og-card")) { el.dataset.prog = "grille"; return; }
     else if (el.classList.contains("eval-charts") || el.classList.contains("ev-depot") || el.classList.contains("eval-exams") || /Thèmes faibles/.test(t)) { el.dataset.prog = "evals"; return; }
@@ -5452,7 +5550,7 @@ document.addEventListener("click", e => {
 });
 const INFO_PAGES_ = {   // b154 — textes courts : une ou deux phrases, pas plus
   elicence: ["Mon espace", "Ta licence de la saison, toujours sur toi. Rien n'est envoyé à la fédération."],
-  rapports: ["Rapports", "Remplis le formulaire officiel ici, puis envoie-le toi-même depuis ta messagerie."],
+  rapports: ["Rapports", "Choisis le formulaire officiel : l'app le pré-remplit avec ta convocation, l'assistant met en forme ta description, puis tout est écrit aux bons endroits du PDF officiel. Tu l'envoies ensuite toi-même depuis ta messagerie. « Sauvegarde » garde tous tes rapports générés."],
   equipement: ["Équipement", "Tes achats d'arbitre (tenue, sifflet…), suivis à part de tes indemnités."],
   progression: ["D'où viennent ces chiffres ?", "Notes estimées à partir de tes fiches importées. Seule la fiche officielle fait foi."]
 };
@@ -10241,16 +10339,15 @@ function renderRapportsOfficiels_(ms) {
   if (!RF_.cartes) { rfCartes_().then(() => rerenderPerso_()).catch(err => setStatus("Erreur : " + err.message, "error")); return chargementPerso_(); }
   const C = RF_.cartes, e = rfEtat_();
   if (!e.id) {
-    return `<p class="card-sub rf-intro">Choisis le formulaire officiel. L'app le pré-remplit avec ta convocation, l'assistant met en forme ta description, puis tout est écrit aux bons endroits du PDF officiel, prêt à envoyer.</p>
-      <div class="rapp-modeles rf-choix">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"], delai = (String(f.sous || "").match(/sous\s*(\d+\s*h)/i) || [])[1], p = String(f.sous || "").split(" · "), reste = p.slice(1).join(" · ").replace(/(à remettre )?sous\s*\d+\s*h,?\s*/i, ""), sous = p[0] + (reste ? " · " + reste : "");
+    return `<div class="rapp-modeles rf-choix">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"], delai = (String(f.sous || "").match(/sous\s*(\d+\s*h)/i) || [])[1], p = String(f.sous || "").split(" · "), reste = p.slice(1).join(" · ").replace(/(à remettre )?sous\s*\d+\s*h,?\s*/i, ""), sous = p[0] + (reste ? " · " + reste : "");
         return `<button type="button" class="rapp-modele rf-carte" data-rf-form="${escapeHtml(f.id)}" style="--rf:${coul}">
         <span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-txt"><strong>${escapeHtml(f.titre)}</strong><span class="card-sub">${escapeHtml(sous)}</span></span>
         ${delai ? `<span class="rf-delai">Sous ${escapeHtml(delai)}</span>` : ""}<span class="rf-go">Remplir →</span></button>`; }).join("")}</div>
       <div class="rf-vierges"><h3 class="rf-v-t">Formulaires vierges</h3>
-        <div class="rf-v-liste">${Object.values(C).map(f => `<div class="rf-v"><span class="rf-v-n">${escapeHtml(f.titre)}</span>
-          <a class="small-btn secondary" href="${escapeHtml(f.fichier)}" target="_blank" rel="noopener">Ouvrir</a>
-          <button type="button" class="small-btn" data-rf-mail="${escapeHtml(f.id)}">Envoyer par mail</button>
-          <form class="rf-v-mail" data-rf-form-mail="${escapeHtml(f.id)}" hidden><input type="email" required autocomplete="email" inputmode="email" placeholder="Adresse du destinataire" aria-label="Adresse du destinataire"><button type="submit" class="small-btn">Envoyer</button></form></div>`).join("")}</div></div>`;
+        <div class="rf-v-liste">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"]; return `<div class="rf-v" style="--rf:${coul}"><span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-v-n">${escapeHtml(f.titre)}</span>
+          <div class="rf-v-act"><a class="small-btn secondary" href="${escapeHtml(f.fichier)}" target="_blank" rel="noopener">Ouvrir</a>
+          <button type="button" class="small-btn secondary" data-rf-mail="${escapeHtml(f.id)}">Envoyer par mail</button></div>
+          <form class="rf-v-mail" data-rf-form-mail="${escapeHtml(f.id)}" hidden><input type="email" required autocomplete="email" inputmode="email" placeholder="Adresse du destinataire" aria-label="Adresse du destinataire"><button type="submit" class="small-btn">Envoyer</button></form></div>`; }).join("")}</div></div>`;
   }
   const c = C[e.id];
   const passe = ms.find(x => x._date && x._date <= new Date());   // par défaut : le dernier match joué
@@ -10434,7 +10531,7 @@ function attachRapportsOfficiels_(root) {
   // depuis l'adresse no-reply du domaine, toujours à l'adresse du compte (fonction Supabase « rapport-vierge »).
   // b161 — « Envoyer par mail » demande l'adresse du destinataire (commission, délégué…) ; la dernière adresse est proposée.
   root.querySelectorAll("[data-rf-mail]").forEach(b => b.addEventListener("click", () => {
-    const f = b.parentElement.querySelector("form.rf-v-mail"); if (!f) return;
+    const f = b.closest(".rf-v") && b.closest(".rf-v").querySelector("form.rf-v-mail"); if (!f) return;
     f.hidden = !f.hidden; const inp = f.querySelector("input");
     if (!f.hidden) { try { inp.value = inp.value || localStorage.getItem("rt-rf-dest") || ""; } catch (e) {} inp.focus(); }
   }));

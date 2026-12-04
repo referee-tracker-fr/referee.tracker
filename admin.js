@@ -1523,6 +1523,16 @@
   const BQ_STATUTS = { payee: ["Reçue", "orange"], fournisseur: ["Chez le fournisseur", "blue"], marquage: ["Marquage", "gold"], expediee: ["Expédiée", "green"], livree: ["Livrée", "green"],
     remise: ["Remise en main propre", "green"], remboursee: ["Remboursée", "red"], remboursee_partiel: ["Remb. partiel", "red"], contestee: ["Contestée", "red"] };
   const bqBadge = (s) => { const x = BQ_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
+  // Service client (formulaire du site → table boutique_sav). Promesse faite au client : réponse sous 2 jours ouvrés.
+  const SAV_MOTIFS = { question: "Question avant d'acheter", suivi: "Où en est ma commande ?", echange: "Échanger une taille", defaut: "Article abîmé / défaut de flocage",
+    colis: "Colis non reçu / livraison", retour: "Retour", autre: "Autre demande" };
+  const SAV_STATUTS = { ouvert: ["À traiter", "orange"], en_cours: ["En cours", "blue"], attente_retour: ["Attente du retour", "gold"], resolu: ["Résolu", "green"] };
+  const SAV_ERREURS = { BOXTAL_ABSENT: "Boxtal n'est pas encore branché (clés à poser dans Supabase).", EXPEDITEUR: "Ton adresse d'expéditeur n'est pas complète dans Supabase.",
+    DEJA_CREEE: "Étiquette déjà créée pour cette demande.", ADRESSE: "La commande n'a pas d'adresse.", TAILLE: "Taille inconnue pour cet article.", INCONNUE: "Commande ou demande introuvable." };
+  const savBadge = (s) => { const x = SAV_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
+  const savEnRetard = (s) => s.statut === "ouvert" && Date.now() - new Date(s.cree_le).getTime() > 48 * 3600e3;
+  const savAge = (s) => { const h = Math.max(0, Math.floor((Date.now() - new Date(s.cree_le).getTime()) / 3600e3));
+    return s.statut === "resolu" ? "" : badge(h < 1 ? "à l'instant" : h < 24 ? "il y a " + h + " h" : "il y a " + Math.floor(h / 24) + " j", savEnRetard(s) ? "red" : "gray"); };
   // Achats, réception et flocage se font dans l'Atelier (le statut y avance tout seul) ; ici, seule l'expédition reste à la main.
   const BQ_SUIVANT = { marquage: ["expediee", "→ Expédiée…"], expediee: ["livree", "→ Livrée"] };   // « Livrée » : à la main tant que le suivi transporteur n'est pas branché
   const BQ_ENCOURS = ["payee", "fournisseur", "marquage"];
@@ -1602,7 +1612,7 @@
         dlgAnnuler = () => res(null);
       });
   });
-  let bqFiltre = "encours";
+  let bqFiltre = "encours", bqSavFiltre = "ouvertes";
   rendus.boutique = async function (force) {
     const el = $("sec-boutique");
     if (force || !cache.boutique) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.boutique = await admin("boutique.liste"); }
@@ -1610,20 +1620,28 @@
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
     const recues = C.filter((x) => x.statut === "payee"), prep = C.filter((x) => x.statut === "fournisseur" || x.statut === "marquage");
     const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
-    $("navBoutique").textContent = recues.length || "";
+    const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
+    $("navBoutique").textContent = (recues.length + savATraiter.length) || "";
     el.innerHTML = '<p class="mut tiny">' + (cfg.actif === true ? "Boutique OUVERTE (réglage pub.boutique)." : "Boutique fermée (réglage pub.boutique) : aucune vente possible.") +
       " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
       '<div class="tiles">' + tuileB(recues.length, "Reçues (à commander)", recues.length ? "orange" : "gray") + tuileB(prep.length, "En préparation", prep.length ? "gold" : "gray") +
-      tuileB(C.filter((x) => x.statut === "expediee").length, "Expédiées", "green") + tuileB(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0)), "Encaissé (hors remboursées)", "green") + "</div>" +
+      tuileB(C.filter((x) => x.statut === "expediee").length, "Expédiées", "green") + tuileB(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0)), "Encaissé (hors remboursées)", "green") +
+      tuileB(savATraiter.length, "Demandes clients à traiter", SAV.some(savEnRetard) ? "red" : savATraiter.length ? "orange" : "gray", SAV.some(savEnRetard) ? "réponse promise sous 2 jours ouvrés : en retard" : savOuverts.length ? savOuverts.length + " non résolue(s)" : "") + "</div>" +
       '<div class="card"><div class="card-head"><h3>Commandes</h3><select id="bqF"><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select></div><div id="bqT"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>Service client</h3><select id="bqSavF"><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select></div>' +
+      '<p class="mut tiny">Les demandes du formulaire « Service client » du site arrivent ici et dans ta boîte boutique@ (réponds directement au mail : ta réponse part au client). Le client a reçu un accusé avec la marche à suivre et la promesse d\'une réponse sous 2 jours ouvrés.</p><div id="bqSav"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
       '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
       '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
       '<div class="card"><div class="card-head"><h3>Automatisations</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois · tout est éteint tant que tu ne l\'allumes pas</span></div><div id="bqAuto"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
-      '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
-      '<p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p></div>' +
+      '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
+      '<p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. « achat mini » : montant d\'articles à partir duquel le code marche (vide = aucun). Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p>' +
+      '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p>' +
+      '<h4 style="margin:14px 0 6px">Codes uniques (un client = un code, valable une fois)</h4>' +
+      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
+      '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></div>' +
       '<div class="card"><div class="card-head"><h3>Dons solidaires Fox 40</h3><span class="sub">1 € par sifflet rose vendu en octobre 2027 · 1 € par bleu en novembre 2027</span></div><div id="bqD"></div></div>';
     // --- commandes
     el.querySelector("#bqF").value = bqFiltre; el.querySelector("#bqF").onchange = (e) => { bqFiltre = e.target.value; rendus.boutique(false); };
@@ -1692,8 +1710,72 @@
           };
         });
     }
+    // --- service client : demandes du formulaire du site, avec les gestes du SAV (étiquette retour, échange, remboursement)
+    const commandeDe = new Map(C.map((x) => [x.session, x]));
+    el.querySelector("#bqSavF").value = bqSavFiltre; el.querySelector("#bqSavF").onchange = (e) => { bqSavFiltre = e.target.value; rendus.boutique(false); };
+    tableau(el.querySelector("#bqSav"), [
+      { t: "Reçue", k: "cree_le", r: (s) => esc(fmt(s.cree_le)) + "<br>" + savAge(s) },
+      { t: "Demande", k: "motif", r: (s) => "<strong>SAV-" + esc(s.id) + "</strong> · " + esc(SAV_MOTIFS[s.motif] || s.motif) + '<br><span class="mut tiny">' + esc(String(s.message || "").slice(0, 140)) + (String(s.message || "").length > 140 ? "…" : "") + "</span>" },
+      { t: "Client", k: "email", r: (s) => "<strong>" + esc(s.nom || "—") + '</strong><br><span class="mut tiny">' + esc(s.email || "") + "</span>" },
+      { t: "Commande", k: "session", r: (s) => (s.session ? esc(refCmd(s.session)) + "<br>" + bqBadge((commandeDe.get(s.session) || {}).statut) : '<span class="mut">—</span>') },
+      { t: "État", k: "statut", r: (s) => savBadge(s.statut) + (s.note ? '<br><span class="mut tiny" title="' + esc(s.note) + '">✎ note</span>' : "") },
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="ouvrir">Ouvrir</button>' },
+    ], SAV.filter((s) => bqSavFiltre === "tout" || s.statut !== "resolu"), { vide: bqSavFiltre === "tout" ? "Aucune demande pour l'instant" : "Rien à traiter", action: (act, s) => savDetail(s) });
+    function savDetail(s) {
+      const c = s.session ? commandeDe.get(s.session) : null, et = s.etiquette || {}, lignes = c ? c.lignes || [] : [];
+      const taillesDe = (l) => { const f = FICHES[l.id] || {}; return ((l.coupe === "F" ? (f.femme || {}).tailles : f.tailles) || []).filter((t) => t !== l.taille); };
+      const sujet = "SAV-" + s.id + (c ? " · commande " + refCmd(c.session) : "") + " · Third Team";
+      dialogue("SAV-" + s.id + " · " + (SAV_MOTIFS[s.motif] || s.motif), '<div class="tiny">' +
+        "<p><b>" + esc(fmt(s.cree_le)) + "</b> · " + savBadge(s.statut) + " " + savAge(s) + "<br>" + esc(s.nom || "—") + " · " + esc(s.email || "") + "</p>" +
+        '<pre class="bq-apercu">' + esc(s.message || "") + "</pre>" +
+        (c ? "<p>Commande <b>" + esc(refCmd(c.session)) + "</b> · " + bqBadge(c.statut) + " · payé " + esc(eurC(c.total)) + (c.suivi ? " · suivi " + esc(c.suivi) : "") + (c.livree_le ? " · livrée le " + esc(fmtD(c.livree_le)) : "") + "<br>" + lignes.map((l) => esc(bqLigneTxt(l))).join("<br>") + "</p>" : "") +
+        (et.id ? '<p class="mut">Étiquette retour créée le ' + esc(fmtD(et.cree_le)) + (et.envoyee_le ? " · envoyée au client le " + esc(fmtD(et.envoyee_le)) : " · PDF en attente chez Boxtal (il part tout seul au client)") + (et.recu_le ? " · <b>colis revenu le " + esc(fmtD(et.recu_le)) + "</b>" : "") + "</p>" : "") +
+        (s.echange ? "<p>Échange lancé : commande <b>" + esc(refCmd(s.echange)) + "</b> (à 0 €, dans l'Atelier).</p>" : "") +
+        '<label>État<br><select id="svSt">' + Object.entries(SAV_STATUTS).map(([k, v]) => '<option value="' + k + '"' + (k === s.statut ? " selected" : "") + ">" + esc(v[0]) + "</option>").join("") + "</select></label>" +
+        '<label style="display:block;margin-top:8px">Note interne<br><textarea id="svNote" rows="2" maxlength="1000" style="width:100%">' + esc(s.note || "") + "</textarea></label>" +
+        (c && !s.echange && lignes.length ? '<fieldset style="margin-top:10px"><legend>Échange de taille</legend><select id="svL">' + lignes.map((l, i) => '<option value="' + i + '">' + esc(bqLigneTxt(l)) + "</option>").join("") +
+          '</select> → <span id="svTw"></span> <input id="svQ" type="number" min="1" value="1" style="width:60px" title="quantité"> <button class="btn" id="svEch">Lancer l\'échange</button>' +
+          '<p class="mut tiny">Crée une commande à 0 € pour la nouvelle taille (elle passe par l\'Atelier comme les autres) et prévient le client par mail. À lancer quand l\'article est revenu, ou tout de suite si tu le décides.</p></fieldset>' : "") +
+        '<p id="svErr" class="err tiny"></p><div class="dlg-actions">' +
+        '<a class="btn" href="mailto:' + esc(s.email || "") + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' +
+        (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
+        (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
+        '<button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
+          const err = (e) => { bo.querySelector("#svErr").textContent = SAV_ERREURS[e.message] || e.message; };
+          bo.querySelector("#svOk").onclick = async () => {
+            try { await admin("boutique.sav.maj", { id: s.id, statut: bo.querySelector("#svSt").value, note: bo.querySelector("#svNote").value.trim() }); fermerDlg(); toast("Demande SAV-" + s.id + " mise à jour ✓", "ok"); rendus.boutique(true); } catch (e) { err(e); }
+          };
+          const rb = bo.querySelector("#svRemb"); if (rb) rb.onclick = () => bqRembourser(c);
+          // Étiquette retour : deux clics (elle est facturée par Boxtal) ; le PDF part au client par mail dès que Boxtal le fournit.
+          const eb = bo.querySelector("#svEtq");
+          if (eb) eb.onclick = async () => {
+            if (!eb.dataset.ok) { eb.dataset.ok = "1"; eb.textContent = "Confirmer : acheter l'étiquette (payée par toi)"; eb.classList.add("danger"); return; }
+            eb.disabled = true;
+            try { await boutiqueFn("admin.etiquette_retour", { sav: s.id }); fermerDlg(); toast("Étiquette retour commandée ✓ · le client la reçoit par mail dans quelques minutes", "ok"); rendus.boutique(true); }
+            catch (e) { eb.disabled = false; err(e); }
+          };
+          const ls = bo.querySelector("#svL");
+          if (ls) {
+            const dessiner = () => { const l = lignes[Number(ls.value)] || {}, T = taillesDe(l);
+              bo.querySelector("#svTw").innerHTML = T.length ? '<select id="svT">' + T.map((t) => '<option value="' + esc(t) + '">' + esc(t) + "</option>").join("") + "</select>" : '<input id="svT" maxlength="12" placeholder="taille" style="width:80px">';
+              bo.querySelector("#svQ").max = String(l.qte || 1); };
+            ls.onchange = dessiner; dessiner();
+            const xb = bo.querySelector("#svEch");
+            xb.onclick = async () => {
+              const i = Number(ls.value), taille = bo.querySelector("#svT").value.trim(), qte = Number(bo.querySelector("#svQ").value) || 1;
+              if (!taille) return err(new Error("Choisis la nouvelle taille."));
+              if (!xb.dataset.ok) { xb.dataset.ok = "1"; xb.textContent = "Confirmer : " + bqLigneTxt(Object.assign({}, lignes[i], { taille, qte })) + " (mail au client)"; return; }
+              xb.disabled = true;
+              try { const r = await boutiqueFn("admin.echange", { session: c.session, i, taille, qte, sav: s.id }); fermerDlg();
+                toast("Échange lancé ✓ · commande " + r.reference + (r.mail === "envoye" ? " · client prévenu" : " · mail NON parti : préviens-le"), r.mail === "envoye" ? "ok" : "err"); rendus.boutique(true); }
+              catch (e) { xb.disabled = false; err(e); }
+            };
+          }
+        });
+    }
     // --- automatisations (interrupteurs pub.boutique.auto, aperçu des textes, tâche du matin)
     const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
+      ["nouvelles", "« Des nouvelles de ta commande »", "au client, 7 jours après sa commande si elle n'est pas encore partie : où elle en est et la date d'envoi prévue"],
       ["fabrication", "« Ta commande est à l'atelier »", "au client, quand toutes ses pièces sont reçues"],
       ["relais", "« Ton colis t'attend en point relais »", "au client, quand le transporteur le signale (suivi automatique)"],
       ["livraison", "« Ta commande est livrée »", "au client, à la livraison (transporteur, ou ton clic « → Livrée »), avec entretien et rétractation"],
@@ -1703,7 +1785,8 @@
       ["annulation", "Annulation en ligne", "le client peut annuler sur sa page de commande tant que rien n'est commandé : remboursement intégral immédiat"],
       ["recap", "Récap du matin", "pour toi, vers 7 h, s'il y a quelque chose à faire : commandes, retards, bon fournisseur joint"],
       ["compta", "Bilan du mois", "pour toi, le 1er du mois : chiffre d'affaires à déclarer, livre des recettes, registre des achats"],
-      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"]];
+      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"],
+      ["etiquette_auto", "Étiquette achetée toute seule", "dès que la dernière pièce d'une commande est floquée (Atelier), l'étiquette Boxtal est créée sans clic ; sinon tu es prévenu"]];
     const auto = cfg.auto || {};
     el.querySelector("#bqAuto").innerHTML = '<div class="bq-auto">' + AUTOS.map(([k, t, d]) => '<label class="chk bq-auto-l"><input type="checkbox" data-auto="' + k + '"' + (auto[k] === true ? " checked" : "") + "> <span><b>" + esc(t) + '</b><br><span class="mut tiny">' + esc(d) + "</span></span></label>").join("") + "</div>" +
       '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqAutoOk">Enregistrer</button><button class="btn" id="bqAutoVoir">Relire les mails</button><button class="btn" id="bqAutoGo">Lancer la tâche du matin maintenant</button></div>' +
@@ -1719,9 +1802,9 @@
       } catch (e) { toast(e.message, "err"); }
     };
     el.querySelector("#bqAutoGo").onclick = async () => {
-      if (!(await confirmer("Lancer la tâche du matin", "Retards, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
+      if (!(await confirmer("Lancer la tâche du matin", "Retards, nouvelles à J+7, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
       try { const r = await boutiqueFn("admin.tache"), x = r.resultat || {};
-        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
+        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · nouvelles J+7 : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
       } catch (e) { toast(e.message, "err"); }
     };
     // --- stock
@@ -1735,27 +1818,45 @@
       if (!Number.isInteger(v) || v < 0) return toast("Quantité invalide", "err");
       try { await admin("boutique.stock.set", { article: s.article, couleur: s.couleur, qte: v }); toast("Stock enregistré ✓", "ok"); rendus.boutique(true); } catch (e) { toast(e.message, "err"); }
     }));
-    // --- codes promos
+    // --- codes promos (les codes uniques d'un même lot tiennent sur une ligne, avec leur fichier)
+    const euros = (v) => (v === "" || v == null ? null : Math.round(Number(String(v).replace(",", ".")) * 100));
+    const lotsP = new Map(); promos.filter((x) => x.lot).forEach((x) => { if (!lotsP.has(x.lot)) lotsP.set(x.lot, []); lotsP.get(x.lot).push(x); });
+    const lignesP = promos.filter((x) => !x.lot).concat([...lotsP].map(([lot, L]) => ({ lot, L, code: lot, type: L[0].type, valeur: L[0].valeur, debut: L[0].debut, fin: L[0].fin, min_panier: L[0].min_panier, note: L[0].note,
+      usages: L.reduce((t, x) => t + (x.usages || 0), 0), max_usages: L.length, actif: L.some((x) => x.actif) })));
     tableau(el.querySelector("#bqP"), [
-      { t: "Code", k: "code", r: (x) => "<strong>" + esc(x.code) + "</strong>" + (x.note ? '<br><span class="mut tiny">' + esc(x.note) + "</span>" : "") },
-      { t: "Remise", k: "valeur", r: (x) => esc(x.type === "pourcent" ? "−" + x.valeur + " %" : "−" + eurC(x.valeur)) },
+      { t: "Code", k: "code", r: (x) => "<strong>" + esc(x.code) + "</strong>" + (x.lot ? " · " + x.L.length + " codes uniques" : "") + (x.note ? '<br><span class="mut tiny">' + esc(x.note) + "</span>" : "") },
+      { t: "Remise", k: "valeur", r: (x) => esc(x.type === "pourcent" ? "−" + x.valeur + " %" : "−" + eurC(x.valeur)) + (x.min_panier ? '<br><span class="mut tiny">dès ' + esc(eurC(x.min_panier)) + "</span>" : "") },
       { t: "Période", k: "debut", r: (x) => esc((x.debut ? "du " + fmtD(x.debut) : "") + (x.fin ? " au " + fmtD(x.fin) : x.debut ? "" : "sans limite")) },
       { t: "Usages", k: "usages", cl: "num right", r: (x) => esc(x.usages + (x.max_usages ? " / " + x.max_usages : "")) },
       { t: "État", k: "actif", r: (x) => (x.actif ? badge("actif", "green") : badge("désactivé", "gray")) },
-      { t: "", cl: "actions", r: (x) => '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + '</button> <button class="btn sm danger" data-act="suppr">Supprimer</button>' },
-    ], promos, { vide: "Aucun code promo", action: async (act, x) => {
+      { t: "", cl: "actions", r: (x) => (x.lot ? '<button class="btn sm" data-act="csv">Fichier des codes</button> ' : "") + '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + "</button>" + (x.lot ? "" : ' <button class="btn sm danger" data-act="suppr">Supprimer</button>') },
+    ], lignesP, { vide: "Aucun code promo", action: async (act, x) => {
       try {
-        if (act === "bascule") { await admin("boutique.promo.set", { code: x.code, type: x.type, valeur: x.valeur, debut: x.debut, fin: x.fin, max_usages: x.max_usages, note: x.note, actif: !x.actif }); toast(x.actif ? "Code désactivé" : "Code activé", "ok"); }
+        if (act === "csv") return csv([["code", "remise", "des", "jusqu_au", "deja_utilise"]].concat(x.L.map((p) => [p.code, p.type === "pourcent" ? p.valeur + " %" : (p.valeur / 100).toFixed(2) + " €", p.min_panier ? (p.min_panier / 100).toFixed(2) + " €" : "", p.fin || "", p.usages ? "oui" : "non"])), "codes-" + x.lot.toLowerCase() + ".csv");
+        if (act === "bascule" && x.lot) { await admin("boutique.promo.lot.actif", { lot: x.lot, actif: !x.actif }); toast(x.actif ? "Lot désactivé" : "Lot activé", "ok"); }
+        else if (act === "bascule") { await admin("boutique.promo.set", { code: x.code, type: x.type, valeur: x.valeur, debut: x.debut, fin: x.fin, max_usages: x.max_usages, min_panier: x.min_panier, note: x.note, actif: !x.actif }); toast(x.actif ? "Code désactivé" : "Code activé", "ok"); }
         else if (act === "suppr") { if (!(await confirmer("Supprimer le code " + esc(x.code), "Les commandes déjà payées avec ce code ne changent pas. Supprimer ?", "Supprimer", true))) return; await admin("boutique.promo.supprimer", { code: x.code }); toast("Code supprimé", "ok"); }
         rendus.boutique(true);
       } catch (e) { toast(e.message, "err"); }
     } });
     el.querySelector("#bqPAdd").onclick = async () => {
-      const t = el.querySelector("#bqPType").value, brut = Number(el.querySelector("#bqPVal").value);
-      const valeur = t === "montant" ? Math.round(brut * 100) : brut;   // saisie en euros pour un montant fixe
+      const t = el.querySelector("#bqPType").value, brut = el.querySelector("#bqPVal").value;
+      const valeur = t === "montant" ? euros(brut) : Number(brut);   // saisie en euros pour un montant fixe
       try {
-        await admin("boutique.promo.set", { code: el.querySelector("#bqPCode").value.trim().toUpperCase(), type: t, valeur, debut: el.querySelector("#bqPDeb").value || null, fin: el.querySelector("#bqPFin").value || null, max_usages: el.querySelector("#bqPMax").value || null, note: el.querySelector("#bqPNote").value.trim() });
+        await admin("boutique.promo.set", { code: el.querySelector("#bqPCode").value.trim().toUpperCase(), type: t, valeur, debut: el.querySelector("#bqPDeb").value || null, fin: el.querySelector("#bqPFin").value || null, max_usages: el.querySelector("#bqPMax").value || null, min_panier: euros(el.querySelector("#bqPMin").value), note: el.querySelector("#bqPNote").value.trim() });
         toast("Code promo enregistré ✓", "ok"); rendus.boutique(true);
+      } catch (e) { toast(e.message, "err"); }
+    };
+    el.querySelector("#bqLGo").onclick = async () => {
+      const t = el.querySelector("#bqLType").value, brut = el.querySelector("#bqLVal").value, pre = el.querySelector("#bqLPre").value.trim().toUpperCase(), nb = Number(el.querySelector("#bqLNb").value);
+      const valeur = t === "montant" ? euros(brut) : Number(brut), min = euros(el.querySelector("#bqLMin").value);
+      if (!/^[A-Z0-9]{2,14}$/.test(pre)) return toast("Préfixe : 2 à 14 lettres ou chiffres, sans tiret", "err");
+      if (!(nb >= 1 && nb <= 200)) return toast("Nombre de codes : 1 à 200", "err");
+      if (!(await confirmer("Générer " + nb + " code(s) unique(s)", esc(pre) + "-XXXXXX · " + esc(t === "montant" ? "−" + eurC(valeur) : "−" + valeur + " %") + (min ? " dès " + esc(eurC(min)) + " d'articles" : "") + ". Chaque code ne sert qu'une fois.", "Générer"))) return;
+      try {
+        const r = await admin("boutique.promo.lot", { prefixe: pre, nombre: nb, type: t, valeur, min_panier: min, fin: el.querySelector("#bqLFin").value || null, note: el.querySelector("#bqLNote").value.trim() });
+        csv([["code"]].concat((r.codes || []).map((c) => [c])), "codes-" + String(r.lot || pre).toLowerCase() + ".csv");
+        toast((r.codes || []).length + " codes créés ✓ · fichier téléchargé", "ok"); rendus.boutique(true);
       } catch (e) { toast(e.message, "err"); }
     };
     // --- dons solidaires (mêmes règles que la requête du LISEZMOI : payées, remboursées exclues, heure de Paris)
@@ -1978,6 +2079,9 @@
       const [gi, k] = cb.dataset.fl.split("-").map(Number), e = groupesD[gi].items[k]; cb.disabled = true;
       const r = await appel("boutique.ligne", { session: e.c.session, i: e.i, op: "marque", v: cb.checked }, "Pièce floquée ✓");
       if (!r) { cb.checked = !cb.checked; cb.disabled = false; return; }
+      // Dernière pièce floquée avec l'interrupteur « étiquette achetée toute seule » : on dit ce qui s'est passé.
+      if (r.etiquette === "creee") toast("Commande complète ✓ · étiquette d'envoi créée toute seule (À expédier)", "ok");
+      else if (r.etiquette && !["eteint", "deja"].includes(r.etiquette)) toast("Commande complète ✓ · étiquette NON créée (" + r.etiquette + ") : crée-la dans « À expédier »", "err");
       recharger();
     }));
     el.querySelector("#atPrint3").onclick = () => imprimer("Fiche atelier " + new Date().toLocaleDateString("fr-FR"),
@@ -2033,7 +2137,7 @@
       "<table><tr><th>Article</th><th>Design</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Qté</th></tr>" +
       (c.lignes || []).map((l) => "<tr><td>" + esc(l.nom || l.id) + "</td><td>" + esc(bqDesign(l)) + "</td><td>" + esc(bqCouleur(l)) + "</td><td>" + esc(bqCoupe(l)) + "</td><td>" + esc(l.taille || "—") + "</td><td>" + esc(l.qte) + "</td></tr>").join("") + "</table>" +
       "<p>Merci d'avoir choisi Third Team, la tenue de la troisième équipe.</p>" +
-      '<p class="mut">Une taille ne va pas, tu changes d\'avis ? Tu as 14 jours après réception pour te rétracter : écris à contact@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) +
+      '<p class="mut">Une taille ne va pas, tu changes d\'avis ? Tu as 14 jours après réception pour te rétracter : écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) +
       ", puis renvoie l'article dans les 14 jours suivants (retour à tes frais). L'adresse de retour et le formulaire sont dans le mail de confirmation de ta commande. Sifflets : repris seulement si le sachet est encore scellé (hygiène). " +
       "Entretien du marquage : lavage à l'envers à 30 °C, pas de sèche-linge, pas de fer à repasser sur le marquage.</p></div>";
   }

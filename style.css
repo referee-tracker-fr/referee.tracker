@@ -6302,3 +6302,19 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .vir2 .vir-tot:empty { display: none; }
 .vir-eur2 input { background: transparent !important; border: 0 !important; box-shadow: none !important; height: auto; min-height: 0; }
 #reglement .regl-form[hidden] { display: none !important; }
+
+/* b199 — zones à toucher d'au moins 44 px sur téléphone (recommandation Apple), sans changer l'apparence :
+   les petits boutons ronds (« i », « + ») gardent leur dessin de 24 px, la zone sensible déborde autour. */
+@media (max-width: 767px) {
+  .rt-info > summary, .info-btn, .rt-plus-rond { position: relative; }
+  .rt-info > summary::after, .info-btn::after, .rt-plus-rond::after { content: ""; position: absolute; inset: -10px; }
+  .tel-seg-b, .vir-seg-b, .regl-vue-b, .regl-seg-b, .tabs-mini-btn { min-height: 44px; }
+  .acc-btn { min-height: 44px; }
+}
+@media (max-width: 767px) {
+  .regl-fav-b { position: relative; }
+  .regl-fav-b::after { content: ""; position: absolute; inset: -7px -4px; }
+  #reglement .regl-send { min-width: 44px; min-height: 44px; }
+  .vir-histo > summary, .past-summary { min-height: 44px; display: flex; align-items: center; }
+}
+@media (max-width: 767px) { .rr-plus > summary { min-height: 44px; display: flex; align-items: center; } }

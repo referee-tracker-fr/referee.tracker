@@ -105,9 +105,9 @@
       case "couts.get": return ok({ couts: { prix: [], entretien: [] } });
       case "config": return ok({ config: { couts: {}, vehicles: [{ nom: "Peugeot 208", conso: 5.6, cv: 5, carburant: "e10", depuis: "01/09/2026" }], carburants: {} } });
       case "reglement.docs": return ok({ result: { ok: true, docs: [], cache: null, modele: "banc" } });
-      case "reglement.ask": return ok({ result: { ok: true, type: "reponse", verdict: "Faute flagrante (F1)", decision: "Contact excessif sans jouer le ballon : c'est une faute flagrante.", reponse: "Faute flagrante.",
-        regles: [{ ref: "Art. 37.1", doc: "Règlement FIBA 2026", texte: "Une faute flagrante est un contact illégal d'un joueur sur un adversaire…" }, { ref: "Interprétation 37-3", doc: "Interprétations FIBA", texte: "Contact par derrière ou latéral sur un adversaire en contre-attaque…" }],
-        application: ["Arrête le jeu et signale la faute flagrante.", "2 lancers francs pour le joueur fautif, puis remise en jeu en zone avant."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } });
+      case "reglement.ask": return ok({ result: { ok: true, type: "reponse", verdict: "Faute disruptive", decision: "Contact par derrière sur un joueur en progression vers le panier, sans défenseur devant lui : faute disruptive.", reponse: "Faute disruptive.",
+        regles: [{ ref: "Art. 37.1.1", doc: "Règlement FIBA 2026 (exemple du banc)", texte: "Contact illégal par derrière ou latéralement sur un joueur en progression vers le panier, sans adversaire entre lui et le panier…" }, { ref: "Art. 37.2.2", doc: "Règlement FIBA 2026 (exemple du banc)", texte: "2 lancers francs, puis remise en jeu en zone avant…" }],
+        application: ["Arrête le jeu et signale la faute disruptive.", "2 lancers francs pour le joueur victime de la faute, puis remise en jeu en zone avant, côté opposé à la table."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } });
       case "hotels": return ok({ data: [] });
       case "ping": return ok({ pong: true });
       default: return ok({ data: [], result: { ok: true } });

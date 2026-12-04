@@ -10232,9 +10232,7 @@ function matchsPourRapports_(uidGarde, jour) {
 /* --- Partie 1 : modèles vierges (générés ici, en PDF) --- */
 const RAPP_TYPES_SAISIE_ = ["Incident(s) disciplinaire(s)", "Faute(s) disqualifiante(s)", "Réclamation", "Incident(s) matériel(s)", "Commotion cérébrale", "Autre rapport"];
 const RAPP_MES_TYPES_ = RAPP_TYPES_SAISIE_.concat(["Rapport d'incident", "Rapport technique / disqualifiante", "Rapport de comportement"]);
-/* b70 — les formulaires officiels ne sont plus hébergés ici (documents de la fédération) : on renvoie vers leur source.
-   Renseigne `url` quand tu as le lien exact ; à défaut, la page d'accueil du site officiel. */
-const RAPP_OFFICIEL_SITE_ = "https://www.ffbb.com/";
+/* b199 — aucun lien vers un site extérieur pour les formulaires officiels (décision de Clément) : l'arbitre ajoute ses PDF. */
 const RAPP_OFFICIELS_ = [
   { id: "disciplinaire", fichier: "docs/rapports/incident-disciplinaire.pdf", titre: "Incident(s) disciplinaire(s)", desc: "FFBB — Commission fédérale de discipline." },
   { id: "disqualifiante", fichier: "docs/rapports/faute-disqualifiante.pdf", titre: "Faute(s) disqualifiante(s)", desc: "FFBB — Commission fédérale de discipline." },
@@ -10349,7 +10347,7 @@ function rfLib_() {
   return charger("./vendor/pdf-lib.min.js").then(() => charger("./rt-formulaires.js?v=" + (window.RT_VERSION || "b73")));
 }
 /* b199 — formulaires officiels AJOUTÉS PAR L'ARBITRE. Ce sont des documents de la fédération : l'app ne les publie plus
-   (règles des stores, droits d'auteur). L'arbitre les télécharge sur le site officiel et les ajoute une seule fois :
+   (règles des stores, droits d'auteur). L'arbitre ajoute une seule fois les PDF qu'il utilise :
    l'app les reconnaît (empreinte connue, sinon titre lu dans le PDF), les garde sur l'appareil (IndexedDB) et dans son
    dossier privé du stockage « rapports » (formulaires-officiels/) pour ses autres appareils. Le remplissage ne change pas. */
 const RF_PDF_DOSSIER_ = "formulaires-officiels";
@@ -10443,11 +10441,11 @@ function rfZoneAjout_(dispo) {
   const C = RF_.cartes, manquent = Object.values(C).filter(c => !(dispo && dispo[rfCle_(c)]));
   if (dispo && !manquent.length) return "";
   return `<div class="rf-ajout">
-    <h3 class="rf-v-t">Formulaires officiels à ajouter${infoI_("Pourquoi les ajouter ?", "Ce sont les documents de la fédération : l'app ne les fournit pas. Tu les télécharges une fois sur le site officiel (ou ta ligue / ton comité te les donne), puis tu les ajoutes ici. L'app les reconnaît toute seule, les garde pour tous tes appareils et les remplit comme avant.")}</h3>
+    <h3 class="rf-v-t">Formulaires officiels à ajouter${infoI_("Pourquoi les ajouter ?", "L'app ne fournit pas les formulaires officiels. Ajoute une fois les PDF que tu utilises déjà : l'app les reconnaît toute seule, les garde pour tous tes appareils et les remplit comme avant.")}</h3>
     <p class="card-sub">${!dispo ? "Vérification…" : manquent.length === Object.keys(C).length
-      ? `Pour remplir tes rapports, ajoute une fois les ${manquent.length} formulaires de la fédération : télécharge-les sur le site officiel, puis choisis-les tous d'un coup. L'app les reconnaît toute seule.`
+      ? `Pour remplir tes rapports, ajoute une fois tes ${manquent.length} formulaires officiels en PDF : tu peux les choisir tous d'un coup, l'app les reconnaît toute seule.`
       : `Il manque : ${manquent.map(c => escapeHtml(c.titre)).join(", ")}.`}</p>
-    <div class="rf-ajout-act"><a class="small-btn secondary" href="${escapeHtml(RAPP_OFFICIEL_SITE_)}" target="_blank" rel="noopener">Site officiel</a>
+    <div class="rf-ajout-act">
       <label class="small-btn rf-ajout-btn"><input type="file" id="rfAjoutPdf" accept="application/pdf,.pdf" multiple hidden>Ajouter mes PDF</label></div>
     <p class="card-sub" id="rfAjoutMsg" role="status"></p></div>`;
 }

@@ -1642,7 +1642,7 @@
       '<h4 style="margin:14px 0 6px">Codes uniques (un client = un code, valable une fois)</h4>' +
       '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
       '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></div>' +
-      '<div class="card"><div class="card-head"><h3>Dons solidaires Fox 40</h3><span class="sub">1 € par sifflet rose vendu en octobre 2027 · 1 € par bleu en novembre 2027</span></div><div id="bqD"></div></div>';
+      '<div class="card"><div class="card-head"><h3>Dons solidaires</h3><span class="sub">1 € par sifflet rose ou bleu vendu, toute l\'année · montant et preuve publiés chaque trimestre</span></div><div id="bqD"></div></div>';
     // --- commandes
     el.querySelector("#bqF").value = bqFiltre; el.querySelector("#bqF").onchange = (e) => { bqFiltre = e.target.value; rendus.boutique(false); };
     const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) : x.statut === bqFiltre);
@@ -1692,9 +1692,12 @@
     }
     // Remboursement en un clic (rétractation, défaut, retard) : montant proposé = articles rétractés (+ port si toute la commande), sinon tout.
     function bqRembourser(x) {
+      // Une clé par fenêtre : un double clic ou une requête renvoyée ne rembourse jamais deux fois (Stripe la reconnaît).
+      const cleRb = Array.from(crypto.getRandomValues(new Uint8Array(12)), (o) => o.toString(16).padStart(2, "0")).join("");
       const R = new Set(); (x.retractations || []).forEach((r) => { if (r.articles === "tout") (x.lignes || []).forEach((_, i) => R.add(i)); else (r.articles || []).forEach((i) => R.add(Number(i))); });
       const tout = !R.size || R.size === (x.lignes || []).length;
-      const propose = tout ? x.total : [...R].reduce((t, i) => t + (((x.lignes || [])[i] || {}).prix || 0) * (((x.lignes || [])[i] || {}).qte || 1), 0);
+      const reste = x.total - (x.rembourse || 0);   // déjà remboursé en partie : jamais plus que ce qui reste
+      const propose = tout ? reste : [...R].reduce((t, i) => t + (((x.lignes || [])[i] || {}).prix || 0) * (((x.lignes || [])[i] || {}).qte || 1), 0);
       dialogue("Rembourser " + refCmd(x.session), "<p>" + esc(x.nom || "") + " · payé " + esc(eurC(x.total)) + (R.size ? " · rétractation : " + (tout ? "toute la commande (prix + port de départ)" : R.size + " article(s), sans le port") : "") + "</p>" +
         '<label>Montant à rembourser (€)<br><input id="rbM" inputmode="decimal" value="' + esc((propose / 100).toFixed(2).replace(".", ",")) + '" style="width:140px"></label>' +
         '<label style="display:block;margin-top:10px">Motif (pour toi)<br><input id="rbMotif" maxlength="200" value="' + esc(R.size ? "Rétractation" : "") + '" style="width:100%"></label>' +
@@ -1703,9 +1706,9 @@
           bo.querySelector("#rbNon").onclick = fermerDlg;
           bo.querySelector("#rbOui").onclick = async () => {
             const m = Math.round(Number(bo.querySelector("#rbM").value.trim().replace(",", ".")) * 100);
-            if (!(m >= 1 && m <= x.total)) { bo.querySelector("#rbErr").textContent = "Montant entre 0,01 € et " + eurC(x.total); return; }
+            if (!(m >= 1 && m <= reste)) { bo.querySelector("#rbErr").textContent = "Montant entre 0,01 € et " + eurC(reste); return; }
             bo.querySelector("#rbOui").disabled = true;
-            try { await boutiqueFn("admin.rembourser", { session: x.session, montant: m, motif: bo.querySelector("#rbMotif").value.trim() }); fermerDlg(); toast("Remboursement de " + eurC(m) + " lancé ✓", "ok"); setTimeout(() => rendus.boutique(true), 1500); }
+            try { await boutiqueFn("admin.rembourser", { session: x.session, montant: m, motif: bo.querySelector("#rbMotif").value.trim(), cle: cleRb }); fermerDlg(); toast("Remboursement de " + eurC(m) + " lancé ✓", "ok"); setTimeout(() => rendus.boutique(true), 1500); }
             catch (e) { bo.querySelector("#rbOui").disabled = false; bo.querySelector("#rbErr").textContent = e.message; }
           };
         });
@@ -1860,20 +1863,25 @@
       } catch (e) { toast(e.message, "err"); }
     };
     // --- dons solidaires (mêmes règles que la requête du LISEZMOI : payées, remboursées exclues, heure de Paris)
+    // 05/12 : don toute l'année (1 € par sifflet rose ou bleu, tous modèles), compté par trimestre ; une commande remboursée ne compte pas.
     const donCompte = (couleur, debut, fin) => {
       let n = 0, averif = 0;
       C.forEach((x) => { if (x.statut === "remboursee" || x.statut === "contestee") return;
         const j = new Date(x.cree_le).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
         if (j < debut || j > fin) return;
-        (x.lignes || []).forEach((l) => { if (l.id === "fox40-classic" && l.couleur === couleur) { n += l.qte; if (x.statut === "remboursee_partiel") averif += l.qte; } });
+        (x.lignes || []).forEach((l) => { if (FICHES[l.id] && FICHES[l.id].cat === "equip" && l.couleur === couleur) { n += l.qte; if ((x.rembourse || 0) > 0) averif += l.qte; } });
       });
       return { n, averif };
     };
-    const rose = donCompte("rose", "2027-10-01", "2027-10-31"), bleu = donCompte("bleu", "2027-11-01", "2027-11-30");
+    const auj = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), an = auj.slice(0, 4), tr = Math.floor((Number(auj.slice(5, 7)) - 1) / 3);
+    const debT = an + "-" + String(tr * 3 + 1).padStart(2, "0") + "-01", finT = an + "-" + String(tr * 3 + 3).padStart(2, "0") + "-31";
+    const roseT = donCompte("rose", debT, finT), bleuT = donCompte("bleu", debT, finT), roseA = donCompte("rose", an + "-01-01", an + "-12-31"), bleuA = donCompte("bleu", an + "-01-01", an + "-12-31");
+    const avt = (d) => (d.averif ? d.averif + " sur commande remboursée en partie : à vérifier" : "");
     el.querySelector("#bqD").innerHTML = '<div class="tiles">' +
-      tuileB(rose.n + " sifflet(s)", "Octobre rose 2027 → " + eurC(rose.n * 100), rose.n ? "green" : "gray", rose.averif ? rose.averif + " sur commande remboursée en partie : à vérifier" : "") +
-      tuileB(bleu.n + " sifflet(s)", "Novembre bleu 2027 → " + eurC(bleu.n * 100), bleu.n ? "green" : "gray", bleu.averif ? bleu.averif + " sur commande remboursée en partie : à vérifier" : "") + "</div>" +
-      '<p class="mut tiny">Le rose n\'est pas commandable en ligne (« sur demande ») : ajoute à la main les sifflets roses vendus hors site au compte d\'octobre. Montant et preuve du don publiés les 5/11 et 5/12/2027.</p>';
+      tuileB(roseT.n + " rose(s)", "Ce trimestre → " + eurC(roseT.n * 100) + " (cancer du sein)", roseT.n ? "green" : "gray", avt(roseT)) +
+      tuileB(bleuT.n + " bleu(s)", "Ce trimestre → " + eurC(bleuT.n * 100) + " (cancers masculins)", bleuT.n ? "green" : "gray", avt(bleuT)) +
+      tuileB(eurC((roseA.n + bleuA.n) * 100), "Depuis le 1er janvier " + an, roseA.n + bleuA.n ? "green" : "gray") + "</div>" +
+      '<p class="mut tiny">Organismes bénéficiaires à nommer sur le site avant l\'ouverture (obligatoire). Publie chaque trimestre le montant et la preuve du don.</p>';
   };
 
   // =====================================================================
@@ -2147,7 +2155,8 @@
   // Chaque fiche est contrôlée puis enregistrée par la fonction « boutique » ; le site et le serveur lisent les mêmes fiches.
   // =====================================================================
   const RAYONS_CAT = { ext: "Hors terrain", sport: "Entraînement", acc: "Sacs & accessoires", equip: "Sifflets & équipement" };
-  const VENTES = { 0: ["Pas en vente (« Bientôt »)", "gray"], 1: ["1re vague", "green"], 2: ["2e vague", "blue"] };
+  // 05/12 : plus de vagues (drops). Une ancienne fiche « 2e vague » s'affiche et se vend comme « En vente ».
+  const VENTES = { 0: ["Pas en vente (masqué de la boutique)", "gray"], 1: ["En vente", "green"], 2: ["En vente", "green"] };
   const LECTURES_CAT = { poitrine: "demi-poitrine (doublée en tour)", taille: "demi-taille (doublée)", bassin: "demi-bassin (doublé)", longueur: "longueur", cote: "longueur côté",
     manche: "manche", entrejambe: "entrejambe", tige: "hauteur de tige", pied: "talon à pointe", autre: "autre mesure" };
   const urlImg = (s) => (/^\//.test(s) && /referee-tracker\.fr$/.test(location.hostname) ? "https://www.referee-tracker.fr" + s : s);
@@ -2175,7 +2184,7 @@
   };
   function listeCatalogue(el, d) {
     const P = d.produits || [];
-    el.innerHTML = '<p class="mut tiny">Les produits de la boutique Third Team. Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. La 2e vague n\'est en vente que quand tu l\'ouvres dans le réglage de la boutique.</p>' +
+    el.innerHTML = '<p class="mut tiny">Les produits de la boutique Third Team. Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. Achat à l\'unité : le coût saisi dans « Atelier » doit être le prix TTC d\'une pièce (port du fournisseur à part) ; une fiche vendue à perte est refusée.</p>' +
       '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' +
       (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (27 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
     if (!P.length) return;
@@ -2251,7 +2260,7 @@
       '<div class="card"><div class="card-head"><h3>Produit et vente</h3></div><div class="cat-g">' +
         champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
         '<label class="cat-l">Rayon<select data-c="cat" data-refaire="1">' + Object.entries(RAYONS_CAT).map(([k, t]) => '<option value="' + k + '"' + (f.cat === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>" +
-        '<label class="cat-l">Vente<select data-c="drop">' + Object.entries(VENTES).map(([k, t]) => '<option value="' + k + '"' + (String(f.drop) === k ? " selected" : "") + ">" + esc(t[0]) + "</option>").join("") + '</select><span class="mut tiny">La 2e vague n\'est vendue que quand elle est ouverte dans le réglage de la boutique.</span></label>' +
+        '<label class="cat-l">Vente<select data-c="drop">' + Object.entries(VENTES).filter(([k]) => k !== "2").map(([k, t]) => '<option value="' + k + '"' + (String(f.drop) === k ? " selected" : "") + ">" + esc(t[0]) + "</option>").join("") + '</select><span class="mut tiny">En vente : commandable tout de suite. Pas en vente : la fiche n\'apparaît pas dans la boutique.</span></label>' +
         champ("prix", "Prix TTC (€)", (f.prix / 100).toFixed(2).replace(".", ","), { attr: ' inputmode="decimal"', max: 10 }) +
         champ("ordre", "Ordre d'affichage", f.ordre, { type: "number", attr: ' step="10" min="0" max="9999"', max: 6, aide: "Plus petit = plus haut dans la boutique." }) +
         '<label class="cat-l cat-case"><input type="checkbox" data-c="visible"' + (f.visible !== false ? " checked" : "") + "> Afficher dans la boutique</label></div>" +

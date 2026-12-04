@@ -1377,7 +1377,7 @@ function renderProfile() {
       await compteApi({ action: "supprimer", confirmation: conf.value });
       try { localStorage.clear(); } catch (e) {}
       try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
-      alert("Ton compte est supprimé. Merci d'avoir testé Referee Tracker.");
+      alert("Ton compte est supprimé. Merci d'avoir utilisé Referee Tracker.");
       location.replace("https://www.referee-tracker.fr/");
     } catch (e) { toast("Suppression : " + e.message, true); btnS.disabled = false; }
   });

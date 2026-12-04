@@ -6318,3 +6318,8 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
   .vir-histo > summary, .past-summary { min-height: 44px; display: flex; align-items: center; }
 }
 @media (max-width: 767px) { .rr-plus > summary { min-height: 44px; display: flex; align-items: center; } }
+
+/* b199 — QCM : règles du haut niveau ou des autres championnats */
+.qz-niv { max-width: 520px; margin: 0 0 14px; }
+.qz-niv-t { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.qz-niv-seg { grid-template-columns: 1fr 1fr; margin: 0; }

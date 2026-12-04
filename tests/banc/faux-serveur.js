@@ -105,9 +105,11 @@
       case "couts.get": return ok({ couts: { prix: [], entretien: [] } });
       case "config": return ok({ config: { couts: {}, vehicles: [{ nom: "Peugeot 208", conso: 5.6, cv: 5, carburant: "e10", depuis: "01/09/2026" }], carburants: {} } });
       case "reglement.docs": return ok({ result: { ok: true, docs: [], cache: null, modele: "banc" } });
-      case "reglement.ask": return ok({ result: { ok: true, type: "reponse", verdict: "Faute disruptive", decision: "Contact par derrière sur un joueur en progression vers le panier, sans défenseur devant lui : faute disruptive.", reponse: "Faute disruptive.",
-        regles: [{ ref: "Art. 37.1.1", doc: "Règlement FIBA 2026 (exemple du banc)", texte: "Contact illégal par derrière ou latéralement sur un joueur en progression vers le panier, sans adversaire entre lui et le panier…" }, { ref: "Art. 37.2.2", doc: "Règlement FIBA 2026 (exemple du banc)", texte: "2 lancers francs, puis remise en jeu en zone avant…" }],
-        application: ["Arrête le jeu et signale la faute disruptive.", "2 lancers francs pour le joueur victime de la faute, puis remise en jeu en zone avant, côté opposé à la table."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } });
+      // b199 — exemple selon le niveau envoyé par l'app : faute disruptive en haut niveau, faute antisportive ailleurs (FFBB 2026-2027).
+      case "reglement.ask": { const hn = b.niveau === "HN", nom = hn ? "Faute disruptive" : "Faute antisportive", art = hn ? "Art. 37.1.1" : "Art. 37.1 (règles hors haut niveau)";
+        return ok({ result: { ok: true, type: "reponse", verdict: nom, decision: "Contact par derrière sur un joueur en progression vers le panier, sans défenseur devant lui : " + nom.toLowerCase() + ".", reponse: nom + ".",
+        regles: [{ ref: art, doc: "Règlement (exemple du banc)", texte: "Contact illégal par derrière ou latéralement sur un joueur en progression vers le panier, sans adversaire entre lui et le panier…" }, { ref: hn ? "Art. 37.2.2" : "Art. 37.2", doc: "Règlement (exemple du banc)", texte: "2 lancers francs, puis remise en jeu en zone avant…" }],
+        application: ["Arrête le jeu et signale la " + nom.toLowerCase() + ".", "2 lancers francs pour le joueur victime de la faute, puis remise en jeu en zone avant, côté opposé à la table."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } }); }
       case "hotels": return ok({ data: [] });
       case "ping": return ok({ pong: true });
       default: return ok({ data: [], result: { ok: true } });

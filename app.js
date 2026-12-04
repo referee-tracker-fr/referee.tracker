@@ -1378,15 +1378,16 @@ async function askReglement_(question, precisions) {
   if (state._reglEnCours) return;   // b199 — rien n'est ajouté au fil tant qu'une réponse est attendue
   reglHistLoad_();
   const cle = normaliserRecherche(question);
+  const niv = qcmNiveau_();   // b199 — règles du haut niveau ou des autres championnats (même choix que le QCM)
   const h0 = state._reglementHist;
   // Même question déjà posée (sans précision) : réponse instantanée depuis l'historique.
   if (!precisions) for (let i = 0; i < h0.length - 1; i++) {
-    if (h0[i].role === "user" && normaliserRecherche(h0[i].text) === cle && h0[i + 1].role === "ia" && String(h0[i + 1].text || "").indexOf("⚠") !== 0 && (h0[i + 1].decision || h0[i + 1].text)) {
-      h0.push({ role: "user", text: question, ts: Date.now() }, Object.assign({}, h0[i + 1], { ts: Date.now(), cache: true, ms: { total: 1 }, favId: undefined }));
+    if (h0[i].role === "user" && normaliserRecherche(h0[i].text) === cle && (h0[i].niv || "") === niv && h0[i + 1].role === "ia" && String(h0[i + 1].text || "").indexOf("⚠") !== 0 && (h0[i + 1].decision || h0[i + 1].text)) {
+      h0.push({ role: "user", text: question, ts: Date.now(), niv }, Object.assign({}, h0[i + 1], { ts: Date.now(), cache: true, ms: { total: 1 }, favId: undefined }));
       reglHistSave_(); renderReglement(); return;
     }
   }
-  if (!precisions) state._reglementHist.push({ role: "user", text: question, ts: Date.now() });
+  if (!precisions) state._reglementHist.push({ role: "user", text: question, ts: Date.now(), niv });
   reglHistSave_();
   renderReglement();
   if (state._reglEnCours) return;   // b67 : une question à la fois (pas de double appel IA)
@@ -1398,7 +1399,7 @@ async function askReglement_(question, precisions) {
   // Contexte : la dernière réponse, pour les questions de suivi (« et si… »).
   const derniere = h0.slice().reverse().find(m => m.role === "ia" && m.decision);
   try {
-    const res = await jsonp("reglement.ask", { question, precisions: precisions ? JSON.stringify(precisions) : "", contexte: derniere ? (derniere.decision + " " + (derniere.explication || "")).slice(0, 1200) : "", categorie: state.reglCat || "5x5" });
+    const res = await jsonp("reglement.ask", { question, precisions: precisions ? JSON.stringify(precisions) : "", contexte: derniere ? (derniere.decision + " " + (derniere.explication || "")).slice(0, 1200) : "", categorie: state.reglCat || "5x5", niveau: niv });
     const r = res && res.result;
     if (!res || !res.success || !r || !r.ok) throw new Error((r && r.error) || (res && res.error) || "Erreur inconnue");
     if (r.type === "questions" && r.questions && r.questions.length) {
@@ -6119,6 +6120,31 @@ function loadQcmBank() {
     });
 }
 
+/* b199 — règles selon le niveau. FFBB 2026-2027 : les articles 36 à 38 du règlement 2026 (techniques catégorie 1/2, faute disruptive,
+   faute flagrante) ne s'appliquent qu'au haut niveau (Betclic Élite, Élite 2, Espoirs, LBWL, LF2, NM1). Ailleurs : faute antisportive
+   et anciennes fautes techniques. Banque : "niveau": "HN" = haut niveau seulement, "AM" = autres championnats seulement,
+   "amateur": {...} = texte à utiliser hors haut niveau. Choix : celui de l'arbitre (mémorisé), sinon son grade, sinon ses matchs. */
+const QCM_NIVEAU_KEY_ = "rt_qcm_niveau";
+const QCM_HN_GRADE_RE_ = /haut niveau|\bhn\d?\b|fiba|international/i;
+const QCM_HN_COMPET_RE_ = /^(NM1|LFB|LF2|LBWL|PRO ?[AB]|BETCLIC|ELITE|ESP)/i;
+function qcmNiveauAuto_() {
+  let grade = ""; try { grade = (Profil && Profil.config && Profil.config.profil && Profil.config.profil.niveau) || ""; } catch (e) { /* profil absent */ }
+  if (QCM_HN_GRADE_RE_.test(grade)) return "HN";
+  const saison = getCurrentSeason();
+  const hn = (state.allRows || []).some(r => r._isActive && r._season === saison &&
+    (QCM_HN_COMPET_RE_.test(codeCompetition(r)) || /BETCLIC|[ÉE]LITE 2|ESPOIRS|LIGUE F[ÉE]MININE|LBWL/i.test(cleanText(get(r, "Libellé compétition")))));
+  return hn ? "HN" : "AM";
+}
+function qcmNiveau_() {
+  let v = ""; try { v = localStorage.getItem(QCM_NIVEAU_KEY_) || ""; } catch (e) { /* stockage indisponible */ }
+  return v === "HN" || v === "AM" ? v : qcmNiveauAuto_();
+}
+function qcmBanque_() {
+  const hn = qcmNiveau_() === "HN";
+  return (state.qcmBank || []).filter(q => hn ? q.niveau !== "AM" : q.niveau !== "HN")
+    .map(q => !hn && q.amateur && typeof q.amateur === "object" && (!Array.isArray(q.amateur.answers) || q.amateur.answers.length === q.answers.length) ? Object.assign({}, q, q.amateur) : q);
+}
+
 function melanger_(arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -6158,7 +6184,7 @@ function qcmThemesAjouter_(details) {
 function qcmPointsFaibles_() {
   const loc = qcmThemesLire_(), s = state.qcmStats;
   // b188 — un thème absent de la banque (ancien nom d'article, avant le règlement 2026) est ignoré, jamais proposé.
-  const connus = state.qcmBank ? new Set(state.qcmBank.map(qcmTheme_)) : null, garde = t => !connus || connus.has(t);
+  const connus = state.qcmBank ? new Set(qcmBanque_().map(qcmTheme_)) : null, garde = t => !connus || connus.has(t);
   const score = {};
   Object.keys(loc).forEach(t => { const e = loc[t]; if (e && e.n >= 2 && e.ko > 0 && garde(t)) score[t] = { theme: t, taux: e.ko / e.n, ko: e.ko, n: e.n }; });
   ((s && s.faiblesses_top) || []).forEach(f => { if (!f || !f.theme) return; const t = String(f.theme); if (!garde(t) || score[t] || (loc[t] && loc[t].n >= 2)) return; score[t] = { theme: t, taux: Math.min(1, 0.4 + 0.1 * (Number(f.n) || 0)), ko: Number(f.n) || 0, n: 0 }; });
@@ -6166,16 +6192,17 @@ function qcmPointsFaibles_() {
 }
 function qcmArticle_(theme) { const m = /^Art\.\s*(\d+[A-Za-z]?)/i.exec(theme || ""); return m ? "Art. " + m[1] : ""; }
 function demarrerSerieQcm(mode, themes) {
-  if (!state.qcmBank || !state.qcmBank.length) { setStatus("Banque de questions non chargée, réessaie dans un instant", "error"); return; }
+  const banque = qcmBanque_();
+  if (!state.qcmBank || !banque.length) { setStatus("Banque de questions non chargée, réessaie dans un instant", "error"); return; }
   const exam = mode === "exam";
   // b69 — série ciblée : questions des thèmes faibles d'abord, complétées au hasard jusqu'à 20.
   let tirage;
   if (themes && themes.length) {
     const set = new Set(themes);
-    const cibles = melanger_(state.qcmBank.filter(q => set.has(qcmTheme_(q))));
-    const autres = melanger_(state.qcmBank.filter(q => !set.has(qcmTheme_(q))));
+    const cibles = melanger_(banque.filter(q => set.has(qcmTheme_(q))));
+    const autres = melanger_(banque.filter(q => !set.has(qcmTheme_(q))));
     tirage = cibles.slice(0, 20).concat(autres).slice(0, 20);
-  } else tirage = melanger_(state.qcmBank).slice(0, 20);
+  } else tirage = melanger_(banque).slice(0, 20);
   state.qcmSession = {
     mode: exam ? "exam" : "train",
     cible: themes && themes.length ? themes.slice() : null,
@@ -6263,6 +6290,12 @@ function renderQcm() {
   root.innerHTML = `
     <h2 class="section-title">QCM arbitrage${QCM_BANQUE_URL ? infoI_("D'où viennent les questions ?", "Questions rédigées par Referee Tracker à partir du règlement officiel 2026. Seul le texte officiel fait foi.") : ""}</h2>
     ${!QCM_BANQUE_URL ? `<div class="qz-plan qz-plan--vide"><p><strong>La banque de questions fait peau neuve.</strong> Une nouvelle banque, rédigée par Referee Tracker, arrive bientôt. Tes résultats passés restent visibles ci-dessous.</p></div>` : `
+    <div class="qz-niv">
+      <div class="qz-niv-t">Règles de tes matchs${infoI_("Pourquoi choisir ?", "Saison 2026-2027 : la faute disruptive, la faute flagrante et les 2 catégories de fautes techniques ne s'appliquent qu'en haut niveau (Betclic Élite, Élite 2, Espoirs, LBWL, LF2, NM1). Dans les autres championnats, la faute antisportive et les fautes techniques restent comme avant. Les questions suivent ton choix.")}</div>
+      <div class="tel-seg qz-niv-seg" role="group" aria-label="Règles utilisées pour les questions">
+        ${[["AM", "Autres niveaux"], ["HN", "Haut niveau"]].map(([v, l]) => `<button type="button" class="tel-seg-b${qcmNiveau_() === v ? " is-on" : ""}" aria-pressed="${qcmNiveau_() === v}" data-qcm-niv="${v}">${l}</button>`).join("")}
+      </div>
+    </div>
     <div class="qz-modes">
       <div class="qz-mode">
         <h3>Entraînement</h3>
@@ -6311,6 +6344,10 @@ function renderQcm() {
     </table></div></div>` : ""}
   `;
 
+  root.querySelectorAll("[data-qcm-niv]").forEach(b => b.addEventListener("click", () => {
+    try { localStorage.setItem(QCM_NIVEAU_KEY_, b.dataset.qcmNiv); } catch (e) { /* stockage indisponible */ }
+    renderQcm();
+  }));
   const t = document.getElementById("btnQcmTrain"); if (t) t.addEventListener("click", () => demarrerSerieQcm("train"));
   const pf = document.getElementById("btnQcmFaibles"); if (pf) pf.addEventListener("click", () => demarrerSerieQcm("train", qcmPointsFaibles_().map(x => x.theme)));
   const rb = document.getElementById("btnQcmRetry"); if (rb) rb.addEventListener("click", () => { state._qcmBankErreur = 0; loadQcmBank(); renderQcm(); });
@@ -6342,7 +6379,7 @@ function renderQcmPlan_(pret) {
     return `<h2 class="section-title">Plan d'entraînement personnalisé</h2>
       <div class="qz-plan qz-plan--vide"><p>${vues || (s && s.nb) ? "Aucun point faible identifié pour l'instant : continue les séries, le plan se construit à partir de tes erreurs." : "Joue une première série : le plan se construit à partir de tes erreurs, thème par thème."}</p></div>`;
   }
-  const dispo = state.qcmBank ? state.qcmBank.filter(q => faibles.some(f => f.theme === qcmTheme_(q))).length : 0;
+  const dispo = state.qcmBank ? qcmBanque_().filter(q => faibles.some(f => f.theme === qcmTheme_(q))).length : 0;
   const t1 = faibles[0], art = qcmArticle_(t1.theme);
   const moy = s && s.nb ? Number(s.moyenne_pct) : null;
   const conseils = [

@@ -2106,6 +2106,7 @@
     },
     {
       "id": 115,
+      "amateur": {"answers":["Avertissement à B4, valable pour toute l'équipe B ; faute technique en cas de récidive","Faute antisportive immédiate","Jeu légal tant qu'il ne touche pas le ballon","Violation de B4 : remise à refaire côté opposé"]},
       "legacyId": "RT-17-3",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -4439,6 +4440,7 @@
     },
     {
       "id": 237,
+      "amateur": {"explanation":"Art. 31.3 : goaltending défensif sur le dernier lancer franc : 1 point accordé, plus une faute technique contre le défenseur."},
       "legacyId": "RT-31-9",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -4612,6 +4614,7 @@
     },
     {
       "id": 246,
+      "niveau": "HN",
       "legacyId": "RT-32-4",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -4631,6 +4634,7 @@
     },
     {
       "id": 247,
+      "niveau": "HN",
       "legacyId": "RT-32-5",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -4650,6 +4654,7 @@
     },
     {
       "id": 248,
+      "niveau": "HN",
       "legacyId": "RT-32-6",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -4766,6 +4771,7 @@
     },
     {
       "id": 254,
+      "amateur": {"explanation":"Art. 33.6 : un joueur qui a sauté a le droit de retomber ; se déplacer sous un joueur en l'air et provoquer le contact est généralement une faute antisportive, voire disqualifiante."},
       "legacyId": "RT-33-6",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5283,6 +5289,7 @@
     },
     {
       "id": 281,
+      "amateur": {"answers":["Non : les deux fautes n'ont pas des sanctions de gravité équivalente, elles sont pénalisées séparément","Oui, toute paire de fautes simultanées est une double faute","Oui, mais seule la faute antisportive est inscrite","Non, car une faute antisportive ne peut pas être simultanée"],"explanation":"Art. 35.1 : une double faute exige 2 fautes personnelles, ou 2 fautes antisportives ou disqualifiantes (dans n'importe quelle combinaison). Une faute personnelle face à une faute antisportive n'en est pas une : chaque faute est pénalisée dans l'ordre.","question":"Approximativement au même moment, A4 commet une faute personnelle sur B4 et B4 une faute antisportive sur A4. Est-ce une double faute ?"},
       "legacyId": "RT-35-7",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5359,6 +5366,7 @@
     },
     {
       "id": 285,
+      "niveau": "HN",
       "legacyId": "RT-36-3",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5397,6 +5405,7 @@
     },
     {
       "id": 287,
+      "amateur": {"explanation":"Art. 36 : s'accrocher à l'anneau est une faute technique, sauf brièvement dans la continuité d'un dunk ou pour éviter de se blesser ou de blesser un autre joueur."},
       "legacyId": "RT-36-5",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5416,6 +5425,7 @@
     },
     {
       "id": 288,
+      "amateur": {"answers":["Faute technique contre B5","Nouvel avertissement","Faute antisportive","Aucune sanction possible pour une simulation"],"explanation":"Art. 36 : la simulation de faute est d'abord sanctionnée d'un avertissement valable pour toute l'équipe ; toute récidive est sanctionnée d'une faute technique."},
       "legacyId": "RT-36-6",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5435,6 +5445,7 @@
     },
     {
       "id": 289,
+      "niveau": "HN",
       "legacyId": "RT-36-7",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5454,6 +5465,7 @@
     },
     {
       "id": 290,
+      "amateur": {"answers":["Faute technique contre A4 pour retard de jeu","Simple rappel à l'ordre","Violation de remise en jeu","Faute antisportive"],"explanation":"Art. 36 : toucher délibérément le ballon après un panier pour retarder la remise en jeu est un retard de jeu ; après un avertissement à l'équipe, la récidive est sanctionnée d'une faute technique."},
       "legacyId": "RT-36-8",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5492,6 +5504,7 @@
     },
     {
       "id": 292,
+      "amateur": {"explanation":"Art. 36 : les fautes techniques sont des fautes de comportement ; un contact rugueux sur un tireur est une faute personnelle, voire antisportive (Art. 37), et toucher le ballon au-dessus de l'anneau relève des interventions (Art. 31)."},
       "legacyId": "RT-36-10",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5512,6 +5525,7 @@
     },
     {
       "id": 293,
+      "niveau": "HN",
       "legacyId": "RT-37-1",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5531,6 +5545,7 @@
     },
     {
       "id": 294,
+      "niveau": "HN",
       "legacyId": "RT-37-2",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5550,6 +5565,7 @@
     },
     {
       "id": 295,
+      "niveau": "HN",
       "legacyId": "RT-37-3",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5569,6 +5585,7 @@
     },
     {
       "id": 296,
+      "niveau": "HN",
       "legacyId": "RT-37-4",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5588,6 +5605,7 @@
     },
     {
       "id": 297,
+      "niveau": "HN",
       "legacyId": "RT-37-5",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5607,6 +5625,7 @@
     },
     {
       "id": 298,
+      "amateur": {"sheet":"ART 37 FAUTE ANTISPORTIVE","explanation":"Art. 37 : tir à 3 points manqué sur faute antisportive = 3 lancers francs, suivis d'une remise en jeu pour A à la ligne de remise en jeu en zone avant, côté opposé à la table de marque.","question":"A6 subit une faute antisportive de B5 sur un tir à 3 points. Le panier est manqué. Sanction ?"},
       "legacyId": "RT-37-6",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5626,6 +5645,7 @@
     },
     {
       "id": 299,
+      "niveau": "HN",
       "legacyId": "RT-37-7",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5647,6 +5667,7 @@
     },
     {
       "id": 300,
+      "niveau": "HN",
       "legacyId": "RT-37-8",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5666,6 +5687,7 @@
     },
     {
       "id": 301,
+      "niveau": "HN",
       "legacyId": "RT-37-9",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5685,6 +5707,7 @@
     },
     {
       "id": 302,
+      "niveau": "HN",
       "legacyId": "RT-37-10",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5704,6 +5727,7 @@
     },
     {
       "id": 303,
+      "niveau": "HN",
       "legacyId": "RT-37-11",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5723,6 +5747,7 @@
     },
     {
       "id": 304,
+      "niveau": "HN",
       "legacyId": "RT-37-12",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -5801,6 +5826,7 @@
     },
     {
       "id": 308,
+      "amateur": {"answers":["Faute antisportive : panier + 1 LF, B5 reste en jeu","Faute disqualifiante : panier accordé + 1 LF pour A4 + remise en jeu pour A en zone avant, B5 disqualifié","Faute disqualifiante : panier accordé + 2 LF","Panier annulé, 2 LF, B5 disqualifié"]},
       "legacyId": "RT-38-4",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -6109,6 +6135,7 @@
     },
     {
       "id": 324,
+      "niveau": "HN",
       "legacyId": "RT-40-4",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -6128,6 +6155,7 @@
     },
     {
       "id": 325,
+      "niveau": "HN",
       "legacyId": "RT-40-5",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -6167,6 +6195,7 @@
     },
     {
       "id": 327,
+      "amateur": {"answers":["Oui : une faute technique ne compte pas dans ses fautes","Non : toute faute technique d'un joueur compte comme faute de joueur ; il a 5 fautes et doit sortir","Oui : seules les fautes personnelles comptent pour les 5 fautes","Oui, jusqu'à la fin du quart-temps"],"explanation":"Art. 36 et 41.1 : la faute technique d'un joueur compte comme faute de joueur (et d'équipe). Avec 5 fautes, A4 doit quitter le jeu.","question":"A4 a 4 fautes personnelles. Il reçoit une faute technique pour s'être pendu à l'anneau. Peut-il continuer à jouer ?"},
       "legacyId": "RT-40-7",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -6186,6 +6215,7 @@
     },
     {
       "id": 328,
+      "niveau": "HN",
       "legacyId": "RT-40-8",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -6224,6 +6254,7 @@
     },
     {
       "id": 330,
+      "niveau": "HN",
       "legacyId": "RT-41-2",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -6340,6 +6371,7 @@
     },
     {
       "id": 336,
+      "niveau": "HN",
       "legacyId": "RT-41-8",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -6397,6 +6429,7 @@
     },
     {
       "id": 339,
+      "niveau": "HN",
       "legacyId": "RT-42-3",
       "source": "RT-2026",
       "sourceRow": 0,
@@ -7045,6 +7078,108 @@
       ],
       "multiple": false,
       "explanation": "Art. 45.3.2 : si l'erreur survient après le dernier arrêt de jeu avant le signal de fin, elle est corrigée immédiatement après la fin de la rencontre, les équipes restant sur le terrain ou dans leur zone de banc."
+    },
+    {
+      "id": 373,
+      "niveau": "AM",
+      "legacyId": "RT-AM-1",
+      "source": "RT-2026",
+      "sourceRow": 0,
+      "sheet": "ART 37 FAUTE ANTISPORTIVE",
+      "question": "A4 part seul en contre-attaque, aucun défenseur entre lui et le panier. B5, arrivant par derrière, le retient par le bras sans chercher à jouer le ballon. Décision ?",
+      "answers": [
+        "Faute personnelle : remise en jeu pour A au plus près",
+        "Faute antisportive : 2 lancers francs pour A4, puis remise en jeu pour A à la ligne de remise en jeu en zone avant",
+        "Faute disqualifiante : B5 est exclu",
+        "Faute technique contre B5"
+      ],
+      "correct": [
+        1
+      ],
+      "multiple": false,
+      "explanation": "Art. 37 : un contact illégal par derrière ou latéral sur un joueur qui progresse vers le panier, sans adversaire entre lui et le panier, est une faute antisportive (jusqu'au début de l'action de tir). Sanction : 2 lancers francs, puis remise en jeu en zone avant."
+    },
+    {
+      "id": 374,
+      "niveau": "AM",
+      "legacyId": "RT-AM-2",
+      "source": "RT-2026",
+      "sourceRow": 0,
+      "sheet": "ART 37 FAUTE ANTISPORTIVE",
+      "question": "B6 a déjà une faute antisportive. Au 4e quart-temps, il commet une 2e faute antisportive. Décision ?",
+      "answers": [
+        "Il continue à jouer : seule la 5e faute l'oblige à sortir",
+        "Il est disqualifié pour le reste de la rencontre ; seule la 2e faute antisportive est pénalisée",
+        "Il est disqualifié et l'équipe adverse reçoit 2 lancers francs de plus",
+        "Il doit sortir jusqu'à la fin du quart-temps"
+      ],
+      "correct": [
+        1
+      ],
+      "multiple": false,
+      "explanation": "Art. 37 : un joueur est disqualifié pour le reste de la rencontre après 2 fautes antisportives, 2 fautes techniques, ou 1 antisportive + 1 technique. Seule la dernière faute est pénalisée, sans pénalité supplémentaire pour la disqualification."
+    },
+    {
+      "id": 375,
+      "niveau": "AM",
+      "legacyId": "RT-AM-3",
+      "source": "RT-2026",
+      "sourceRow": 0,
+      "sheet": "ART 36 TECHNIQUE",
+      "question": "A4 a reçu une faute technique au 1er quart-temps. Au 3e quart-temps, il reçoit une 2e faute technique. Décision ?",
+      "answers": [
+        "Il est disqualifié pour le reste de la rencontre",
+        "Il continue : seules 2 fautes antisportives disqualifient",
+        "Il doit sortir 5 minutes",
+        "Il continue tant qu'il n'a pas 5 fautes"
+      ],
+      "correct": [
+        0
+      ],
+      "multiple": false,
+      "explanation": "Art. 36 : 2 fautes techniques d'un joueur (ou 2 antisportives, ou 1 technique + 1 antisportive) entraînent sa disqualification pour le reste de la rencontre. Les catégories de fautes techniques n'existent qu'en haut niveau."
+    },
+    {
+      "id": 376,
+      "niveau": "AM",
+      "legacyId": "RT-AM-4",
+      "source": "RT-2026",
+      "sourceRow": 0,
+      "sheet": "ART 37 FAUTE ANTISPORTIVE",
+      "question": "Quels critères permettent de juger une faute antisportive ? (plusieurs réponses)",
+      "answers": [
+        "Contact qui n'est pas une tentative légitime de jouer directement le ballon",
+        "Contact excessif et dur dans un effort pour jouer le ballon ou l'adversaire",
+        "Contact inutile du défenseur pour stopper la progression de l'équipe adverse en transition",
+        "Toute faute commise dans les 2 dernières minutes"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "multiple": true,
+      "explanation": "Art. 37.1 : faute antisportive si le contact n'est pas une tentative légitime de jouer le ballon, s'il est excessif et dur, s'il est inutile pour stopper une transition, ou s'il a lieu par derrière ou latéralement sur un joueur qui file seul au panier. Une faute en fin de match n'est pas antisportive pour autant."
+    },
+    {
+      "id": 377,
+      "niveau": "AM",
+      "legacyId": "RT-AM-5",
+      "source": "RT-2026",
+      "sourceRow": 0,
+      "sheet": "ART 37 FAUTE ANTISPORTIVE",
+      "question": "L'équipe B est en pénalité. B7 commet une faute antisportive sur A5, qui n'est pas en action de tir. Décision ?",
+      "answers": [
+        "2 lancers francs, puis le jeu continue au rebond",
+        "2 lancers francs + remise en jeu pour A à la ligne de remise en jeu en zone avant",
+        "Simple remise en jeu pour A",
+        "1 lancer franc + remise en jeu pour A"
+      ],
+      "correct": [
+        1
+      ],
+      "multiple": false,
+      "explanation": "Art. 37 : la sanction de la faute antisportive (2 lancers francs + remise en jeu en zone avant) s'applique, que l'équipe soit en pénalité ou non."
     }
   ]
 }

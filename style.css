@@ -2876,7 +2876,7 @@ img.brand-logo {
    - PC (≥ 1024 px) : menu latéral (avant : 1240 px, d'où la grille de
      3 lignes d'onglets sur un écran de 1100 px)
    ===================================================================== */
-:root { --nav-h: 64px; --safe-b: env(safe-area-inset-bottom, 0px); }
+:root { --nav-h: 64px; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
 
 /* ---------- Téléphone ---------- */
 @media (max-width: 767px) {

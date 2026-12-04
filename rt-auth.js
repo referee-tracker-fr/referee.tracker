@@ -2275,9 +2275,9 @@ const TOUR = {
       { cible: '.tab[data-tab="accueil"]', titre: "Accueil", texte: "Ton prochain match en grand (RDV, salle, collègue, itinéraire), les matchs du week-end et les chiffres de la saison." },
       { cible: '.tab[data-tab="matchs"]', titre: "Matchs", texte: "Chaque convocation lue automatiquement : touche une carte pour le détail, Waze, le collègue, le code e-Marque, le classement des équipes." },
       { cible: '.tab[data-tab="paiements"]', titre: tel ? "Argent" : "Paiements", texte: "Ce qu'on te doit, par qui et pour quand. Quand l'argent arrive, marque-le reçu : les retards se calculent tout seuls." },
-      { cible: tel ? "#tabMoreBtn" : '.tab[data-tab="alertes"]', titre: tel ? "Plus" : "Alertes", texte: (tel ? "Alertes, hôtel, QCM, règlement, statistiques, mon espace : tout le reste est ici. " : "") + "Les alertes te disent ce qui demande une action de ta part, rien d'autre." },
+      { cible: tel ? "#tabMoreBtn" : '.tab[data-tab="alertes"]', titre: tel ? "Plus" : "Alertes", texte: (tel ? "Analyse, QCM, règlement, progression, rapports, mon espace : tout le reste est ici (et l'hôtel quand l'app t'en conseille un). " : "") + "Les alertes te disent ce qui demande une action de ta part, rien d'autre." },
       { cible: "#searchToggleBtn", titre: "Recherche", texte: "Un club, une salle, un collègue, une date : la loupe filtre la page en cours." },
-      { cible: "#rtProfileBtn", titre: "Mon profil", texte: "Ton adresse, tes véhicules, tes barèmes, l'agenda sur ton téléphone, les notifications et le bouton pour signaler un problème." },
+      { cible: "#rtProfileBtn", titre: "Mon profil", texte: tel ? "Ton adresse, ton véhicule, les notifications, le thème et l'aide. Frais kilométriques et agenda : sur ordinateur." : "Ton adresse, tes véhicules, tes frais kilométriques, l'agenda, les notifications et l'aide (manuel, support)." },
       { cible: null, titre: "Dernière chose", texte: "Transfère tes convocations vers ton adresse Referee Tracker (voir le mail « Ton compte est prêt »). Dès la première reçue, tout s'affiche ici dans les 10 minutes." }
     ];
   },

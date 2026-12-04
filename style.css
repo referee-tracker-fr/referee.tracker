@@ -6299,3 +6299,6 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 :root[data-theme="dark"] .vir-reussi { color: #4ADE80; }
 .vir2 .vir-h { margin: 0; }
 @media (max-width: 420px) { .vir-f2 { grid-template-columns: 1fr; } }
+.vir2 .vir-tot:empty { display: none; }
+.vir-eur2 input { background: transparent !important; border: 0 !important; box-shadow: none !important; height: auto; min-height: 0; }
+#reglement .regl-form[hidden] { display: none !important; }

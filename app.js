@@ -1746,7 +1746,7 @@ document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
   const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : "ton adresse Referee Tracker (dans Mon profil)";
-  ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de la FFBB (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
+  ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
     <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
 });
@@ -2541,7 +2541,7 @@ function renderTransport_(row, uid) {
     transport: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l-2-3M15 21l2-3"/><circle cx="9" cy="14" r=".9"/><circle cx="15" cy="14" r=".9"/></svg>'
   };
   const o = [["voiture", "Je conduis", "carburant compté"], ["passager", "Covoiturage", "je suis passager"], ["transport", "Train · bus", "transport en commun"]];
-  const aide = m === "voiture" ? "Carburant, péages et frais saisis déduits du net. L'usure est comptée à part (Stats › Coût réel complet)." : m === "transport" ? "Pas de carburant compté. Ajoute le prix du billet aller-retour (« + Prix du billet ») : il est déduit du net. L'indemnité km FFBB reste due." : "Pas de carburant ni d'usure à ta charge. L'indemnité km FFBB reste due.";
+  const aide = m === "voiture" ? "Carburant, péages et frais saisis déduits du net. L'usure est comptée à part (Stats › Coût réel complet)." : m === "transport" ? "Pas de carburant compté. Ajoute le prix du billet aller-retour (« + Prix du billet ») : il est déduit du net. L'indemnité kilométrique reste due." : "Pas de carburant ni d'usure à ta charge. L'indemnité kilométrique reste due.";
   // b88l — covoiturage : partage des frais. Usage courant entre arbitres : le passager rembourse au conducteur la moitié
   // du carburant et des péages du trajet aller-retour (l'indemnité km reste versée à chacun par le payeur).
   let partage = "";
@@ -3015,7 +3015,7 @@ function paiementRegime_(row) {
 }
 
 function paiementPayeur_(regime) {
-  return ({ cd67: zonesUser_().cd, region: "Ligue " + zonesUser_().ligue, federation: "FFBB" })[regime] || "Organisme payeur";
+  return ({ cd67: zonesUser_().cd, region: "Ligue " + zonesUser_().ligue, federation: "Fédération" })[regime] || "Organisme payeur";
 }
 
 function dateInputValue_(v) {
@@ -3193,7 +3193,7 @@ function renderPaymentControl(row) {
         <form class="payment-regime-form" data-uid="${uid}">
           <select name="regime" aria-label="Régime de paiement">
             <option value="">Choisir le régime…</option>
-            <option value="cd67">Comité (${escapeHtml(zonesUser_().cd)})</option><option value="region">Ligue (${escapeHtml(zonesUser_().ligue)})</option><option value="federation">FFBB</option>
+            <option value="cd67">Comité (${escapeHtml(zonesUser_().cd)})</option><option value="region">Ligue (${escapeHtml(zonesUser_().ligue)})</option><option value="federation">Fédération</option>
             <option value="parts_egales">Deux clubs à parts égales</option><option value="recevante">Club recevant</option>
           </select>
           <button type="submit" class="small-btn">Valider</button>
@@ -3804,7 +3804,7 @@ const BAREME_CATS_ = ["Séniors", "U21", "U20", "U18", "U17", "U15", "U13", "U11
    1 à 5 € d'écart (arrondis, distancier du payeur). On saisit le montant du virement, l'app coche les matchs en attente
    de ce payeur (les plus anciens dont le total colle au montant), répartit le montant réel au prorata et les passe
    en « Reçu » (tolérance ±5 € côté moteur). */
-const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "FFBB" };
+const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "Fédération" };
 /* b165 — un virement ne peut payer que des matchs déjà joués à sa date. On propose aussi les matchs de ce payeur déjà
    notés « Reçu » à 10 jours près de cette date : l'arbitre les coche souvent avant de saisir le vrai montant du virement
    (cas réel : 55,20 + 16,60 notés reçus, virement de 72,60 € → l'outil allait chercher des matchs joués APRÈS le virement). */
@@ -3877,7 +3877,7 @@ function virementZone_(root) {
   /* b199 — écran refait : « De qui ? » en interrupteur, montant en grand (virgule acceptée sur iPhone : champ texte),
      date du jour en heure locale, bilan coloré au-dessus du bouton qui annonce ce qui sera enregistré, message de réussite
      gardé dans le bloc (il restait ouvert seulement jusqu'au rechargement de la page). La logique de rapprochement est inchangée. */
-  const court = { cd: "Comité", ligue: "Ligue", ffbb: "FFBB" };
+  const court = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération" };
   const pDef = VIR_PAYEURS_[state._virPayeur] ? state._virPayeur : "cd", fDef = state._virForm || {};   // saisie en cours gardée si l'écran est redessiné
   z.innerHTML = `<summary><span class="vir-ic" aria-hidden="true">€</span><span class="vir-st"><b>J'ai reçu un virement</b><span class="card-sub">L'app retrouve les matchs payés.</span></span><span class="vir-ch" aria-hidden="true">›</span></summary>
     <div class="vir-corps">
@@ -3905,7 +3905,7 @@ function virementZone_(root) {
     state._virForm = { m: M.value, d: D.value };
     const jour = D.value ? new Date(D.value + "T23:59:59") : new Date();
     const cands = virCandidats_(P.value, jour), montant = toNumber(M.value);
-    if (!cands.length) { L.innerHTML = `<p class="vir-info">Aucun match ${P.value === "ffbb" ? "de la FFBB" : P.value === "ligue" ? "de la Ligue" : "du Comité"} joué avant cette date et encore en attente.</p>`; return; }
+    if (!cands.length) { L.innerHTML = `<p class="vir-info">Aucun match ${P.value === "ffbb" ? "de la Fédération" : P.value === "ligue" ? "de la Ligue" : "du Comité"} joué avant cette date et encore en attente.</p>`; return; }
     const auto = montant > 0 ? virSelection_(cands, montant, jour) : { sel: new Set(), exp: null };
     const info = montant > 0
       ? (auto.sel.size ? (auto.prevus ? "Pas de total exact : les matchs annoncés par le payeur pour cette date sont cochés. Compare avec son avis de paiement." : "Matchs retrouvés : vérifie, puis enregistre.") + (cands.some(r => auto.sel.has(get(r, "UID")) && virDejaRecu_(r)) ? " Les matchs déjà notés reçus prendront le montant réel du virement." : "") : "Aucune combinaison ne donne ce montant : coche les matchs payés.")
@@ -4232,7 +4232,7 @@ function renderAnalyseTel_() {
   const payeurs = {}; rows.forEach(r => { const p = (get(r, "Indemnisé par") || "Autre").trim() || "Autre"; const o = payeurs[p] = payeurs[p] || { du: 0, recu: 0, n: 0 }; o.du += r._amount || 0; o.recu += r._recu || 0; o.n++; });
   const lp = Object.entries(payeurs).sort((a, b) => b[1].du - a[1].du).slice(0, 5);
   const nomP = p => { const t = p.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-    return /LIGUE/.test(t) ? "Ligue" : /COMITE/.test(t) ? "Comité" : /FEDERATION|FFBB/.test(t) ? "Fédération (FFBB)" : /PARTS EGALES|ASSOCIATIONS|CLUB/.test(t) ? "Clubs (parts égales)" : p.charAt(0) + p.slice(1).toLowerCase(); };
+    return /LIGUE/.test(t) ? "Ligue" : /COMITE/.test(t) ? "Comité" : /FEDERATION|FFBB/.test(t) ? "Fédération" : /PARTS EGALES|ASSOCIATIONS|CLUB/.test(t) ? "Clubs (parts égales)" : p.charAt(0) + p.slice(1).toLowerCase(); };
   const barreP = ([p, o]) => `<div class="ant-p"><div class="ant-p-h"><span>${escapeHtml(nomP(p))} <small class="ant-n">· ${o.n} match${o.n > 1 ? "s" : ""}</small></span><b>${fmt0(o.du)}</b></div><div class="evt-bar"><i style="width:${o.du ? Math.min(100, o.recu / o.du * 100) : 0}%;background:var(--green, #1F9D61)"></i></div><small class="ant-n">${fmt0(o.recu)} reçus · ${o.du ? Math.round(o.recu / o.du * 100) : 0} %</small></div>`;
   const n5 = rows.filter(r => r._format === "5x5").length, n3 = rows.length - n5;
   root.innerHTML = `
@@ -5081,7 +5081,7 @@ function renderFiliere_(niveauProgression) {
     const etat = moi ? " moi" : aUnRang ? (trouve ? " futur" : " passe") : "";
     return `<div class="fl-m${etat}"><span class="fl-n">${etat === " passe" ? "✓" : rang}</span><div><b>${escapeHtml(t)}</b><small>${escapeHtml(p)}</small></div>${moi ? '<span class="fl-toi">Toi</span>' : ""}</div>`; }).join("")}</section>`).join("");
   const par = PARCOURS_.map(([t, p, re]) => `<span class="fl-p${re.test(n) ? " moi" : ""}"><b>${escapeHtml(t)}</b> ${escapeHtml(p)}</span>`).join("");
-  return `<div class="fl"><header class="fl-h"><h3>Filière arbitre FFBB</h3><p>Du premier grade au plus haut. Chaque grade fixe un plafond : tu restes désignable en dessous.</p></header>
+  return `<div class="fl"><header class="fl-h"><h3>Filière arbitre</h3><p>Du premier grade au plus haut. Chaque grade fixe un plafond : tu restes désignable en dessous.</p></header>
     <div class="fl-l">${marches}</div>
     <div class="fl-par"><h4>Parcours jeunes potentiels</h4><div>${par}</div></div>
     ${n && !trouve ? `<p class="fl-info">Ton niveau « ${escapeHtml(niveauProgression || prof)} » n'est pas reconnu : mets-le à jour dans Mon profil.</p>` : ""}</div>`;
@@ -5125,7 +5125,7 @@ function renderProgression() {
           <label>Niveau actuel</label>
           <strong>${actuel ? escapeHtml(actuel.niveau) : "Non renseigné"}</strong>
           <span class="sub">${actuel ? "Depuis le " + escapeHtml(actuel.dateDebut) + (actuel.groupement ? " — " + escapeHtml(actuel.groupement) : "") : "À renseigner sur ordinateur"}</span>
-          <button type="button" class="small-btn secondary fil-ouvrir" data-fil-niveau="${escapeHtml(actuel ? actuel.niveau : "")}">Filière arbitre FFBB →</button>
+          <button type="button" class="small-btn secondary fil-ouvrir" data-fil-niveau="${escapeHtml(actuel ? actuel.niveau : "")}">Filière arbitre →</button>
         </div>
       </div>
       ${renderEvalTel_(evaluations)}
@@ -5141,7 +5141,7 @@ function renderProgression() {
         <label>Niveau actuel</label>
         <strong>${actuel ? escapeHtml(actuel.niveau) : "Non renseigné"}</strong>
         <span class="sub">${actuel ? "Depuis le " + escapeHtml(actuel.dateDebut) + (actuel.groupement ? " — " + escapeHtml(actuel.groupement) : "") : "Ajoute ta première entrée plus bas"}</span>
-        <button type="button" class="small-btn secondary fil-ouvrir" data-fil-niveau="${escapeHtml(actuel ? actuel.niveau : "")}">Filière arbitre FFBB →</button>
+        <button type="button" class="small-btn secondary fil-ouvrir" data-fil-niveau="${escapeHtml(actuel ? actuel.niveau : "")}">Filière arbitre →</button>
       </div>
     </div>
 
@@ -5202,7 +5202,7 @@ function renderProgression() {
     <details class="past-block" style="margin-top:12px">
       <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Ajouter un niveau</span></span></summary>
       <div class="past-body">
-        <p class="card-sub" style="margin:0 0 10px">Copie les valeurs depuis le tableau "Niveaux" de ton extranet officiels FFBB.</p>
+        <p class="card-sub" style="margin:0 0 10px">Copie les valeurs depuis le tableau "Niveaux" de ton extranet officiels.</p>
         <form id="niveauForm" class="toolbar" style="grid-template-columns: repeat(4, 1fr); align-items:end; margin-top:10px; row-gap:12px">
           <div class="field"><label for="niveauType">Type d'officiel</label><input id="niveauType" type="text" value="Arbitre" /></div>
           <div class="field"><label for="niveauNiveau">Niveau</label><input id="niveauNiveau" type="text" placeholder="Ex. Championnats de France Jeunes" required /></div>
@@ -6785,7 +6785,7 @@ const ALERTE_TYPES_ = [
   [/barème cd67|calculé via barème/i, "infos", "Barème du comité appliqué", "Indemnité calculée d'après le barème : rien à faire, sauf si la convocation indique un autre montant."],
   [/indemnité (estimée|: ia|fixe 3x3|manquante|à compléter)|journée ou demi-journée/i, "infos", "Indemnité estimée", "Compare avec la convocation ou la fiche de frais et corrige le montant si besoin."],
   [/3x3/i, "infos", "Mission 3×3 à vérifier", "Lecture automatique incertaine : vérifie le format, le lieu et l'heure."],
-  [/mode (recevant|visiteur) à choisir|indemniseur non reconnu/i, "infos", "Régime de paiement à préciser", "Choisis qui paie (club, comité, ligue, FFBB) dans le bloc paiement du match."]
+  [/mode (recevant|visiteur) à choisir|indemniseur non reconnu/i, "infos", "Régime de paiement à préciser", "Choisis qui paie (club, comité, ligue, fédération) dans le bloc paiement du match."]
 ];
 function classerAlerte_(r) {
   const ws = warningsAlerte_(r);
@@ -7563,7 +7563,7 @@ function generateExportPdf() {
   doc.text("REFEREE TRACKER", 12, 12);
   doc.setTextColor(gold[0], gold[1], gold[2]);
   doc.setFontSize(10);
-  doc.text(pdfSafe(`Arbitrage FFBB — ${exportPeriodLabel()}`), 12, 19);
+  doc.text(pdfSafe(`Arbitrage — ${exportPeriodLabel()}`), 12, 19);
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
@@ -9889,7 +9889,7 @@ function renderElicencePanel_() {
   const saison = e.saisonCourante || getCurrentSeason();
   const aDoc = !!(e.doc || e.docUrl);
   const ancienne = e.ancienneSaison ? `<p class="elic-vide">Nouvelle saison ${escapeHtml(saison)} : ta licence ${escapeHtml(e.ancienneSaison)} a été retirée. Dépose la licence de cette saison.</p>` : "";
-  const doc = !aDoc ? `${ancienne}${dropZone_("elicDocFile", "application/pdf,image/*", "Dépose ta licence " + saison, "PDF officiel FFBB ou capture de l'app · glisse le fichier ici ou touche pour choisir")}`
+  const doc = !aDoc ? `${ancienne}${dropZone_("elicDocFile", "application/pdf,image/*", "Dépose ta licence " + saison, "PDF officiel ou capture de l'app · glisse le fichier ici ou touche pour choisir")}`
     : e.carte && (e.carte.nom || e.carte.numero_licence) ? licCarteBloc_(e)
     : `<div class="elic-officiel">
         <div class="elic-officiel-head">
@@ -9920,7 +9920,7 @@ function licCarteHtml_(e, grand) {
   return `<div class="lic-card${grand ? " lic-card--grand" : ""}" role="img" aria-label="Licence ${escapeHtml(saison)} de ${escapeHtml([c.prenom, c.nom].filter(Boolean).join(" "))}">
     <div class="lic-shine" aria-hidden="true"></div>
     <div class="lic-top">
-      <span class="lic-fed">FFBB</span>
+      <span class="lic-fed">Licence</span>
       <div class="lic-club"><small>N° association ${escapeHtml(c.numero_association || "—")}</small><strong>${escapeHtml(c.club || "")}</strong></div>
       <div class="lic-saison"><b>${escapeHtml(a1 || "")}</b><b>${escapeHtml(a2 || "")}</b></div>
     </div>
@@ -10234,11 +10234,11 @@ const RAPP_TYPES_SAISIE_ = ["Incident(s) disciplinaire(s)", "Faute(s) disqualifi
 const RAPP_MES_TYPES_ = RAPP_TYPES_SAISIE_.concat(["Rapport d'incident", "Rapport technique / disqualifiante", "Rapport de comportement"]);
 /* b199 — aucun lien vers un site extérieur pour les formulaires officiels (décision de Clément) : l'arbitre ajoute ses PDF. */
 const RAPP_OFFICIELS_ = [
-  { id: "disciplinaire", fichier: "docs/rapports/incident-disciplinaire.pdf", titre: "Incident(s) disciplinaire(s)", desc: "FFBB — Commission fédérale de discipline." },
-  { id: "disqualifiante", fichier: "docs/rapports/faute-disqualifiante.pdf", titre: "Faute(s) disqualifiante(s)", desc: "FFBB — Commission fédérale de discipline." },
-  { id: "reclamation", fichier: "docs/rapports/reclamation.pdf", titre: "Réclamation", desc: "FFBB — Commission fédérale 5x5." },
-  { id: "materiel", fichier: "docs/rapports/incident-materiel.pdf", titre: "Incident(s) matériel(s)", desc: "FFBB — Commission fédérale équipements." },
-  { id: "commotion", fichier: "docs/rapports/commotion-cerebrale.pdf", titre: "Protocole commotion cérébrale", desc: "FFBB — Commission fédérale médicale." }
+  { id: "disciplinaire", fichier: "docs/rapports/incident-disciplinaire.pdf", titre: "Incident(s) disciplinaire(s)", desc: "Commission fédérale de discipline." },
+  { id: "disqualifiante", fichier: "docs/rapports/faute-disqualifiante.pdf", titre: "Faute(s) disqualifiante(s)", desc: "Commission fédérale de discipline." },
+  { id: "reclamation", fichier: "docs/rapports/reclamation.pdf", titre: "Réclamation", desc: "Commission fédérale 5x5." },
+  { id: "materiel", fichier: "docs/rapports/incident-materiel.pdf", titre: "Incident(s) matériel(s)", desc: "Commission fédérale équipements." },
+  { id: "commotion", fichier: "docs/rapports/commotion-cerebrale.pdf", titre: "Protocole commotion cérébrale", desc: "Commission fédérale médicale." }
 ];
 const RAPP_MODELES_ = [
   { id: "incident", titre: "Rapport d'incident / comportement", desc: "Faits, personnes concernées, décision prise, témoins, signature." },

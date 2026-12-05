@@ -119,7 +119,7 @@
           <span class="eq-drop-ico" aria-hidden="true">⇪</span><span>${ST.fichier ? "Fichier : " + esc(ST.fichier.name) : "Choisir une facture (PDF, JPG, PNG — 5 Mo max)"}</span></label>
         <form id="eqForm" class="toolbar form-formation" style="align-items:end">
           <div class="field"><label for="eqDate">Date d'achat</label><input id="eqDate" type="date" required value="${esc(b.date || "")}" /></div>
-          <div class="field"><label for="eqFour">Boutique</label><input id="eqFour" type="text" maxlength="80" placeholder="FFBB Store, Decathlon…" value="${esc(b.fournisseur || "")}" /></div>
+          <div class="field"><label for="eqFour">Boutique</label><input id="eqFour" type="text" maxlength="80" placeholder="Decathlon, boutique du club…" value="${esc(b.fournisseur || "")}" /></div>
           <div class="field"><label for="eqCat">Catégorie</label><select id="eqCat">${CATS.map(([k, l]) => `<option value="${k}"${(b.categorie || "tenue") === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
           <div class="field" style="min-width:240px;flex:2"><label for="eqLib">Articles</label><input id="eqLib" type="text" required maxlength="160" placeholder="Chemise noire M, pantalon S…" value="${esc(b.libelle || "")}" /></div>
           <div class="field"><label for="eqMt">Total payé (€ TTC)</label><input id="eqMt" type="text" inputmode="decimal" required placeholder="68,35" value="${b.total ? String(b.total).replace(".", ",") : ""}" /></div>

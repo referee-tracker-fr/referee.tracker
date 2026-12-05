@@ -348,8 +348,9 @@ function appliquerFonctions_() {
 }
 function chargerFonctions_() {
   if (!SB.actif) return;
-  Promise.all([SB.get("profils?select=fonctions&limit=1").catch(() => []), SB.get("config_globale?select=valeur&cle=eq.pub.fonctions_defaut&limit=1").catch(() => [])]).then(([p, d]) => {
+  Promise.all([SB.get("profils?select=fonctions,ia_accord&limit=1").catch(() => SB.get("profils?select=fonctions&limit=1")).catch(() => []), SB.get("config_globale?select=valeur&cle=eq.pub.fonctions_defaut&limit=1").catch(() => [])]).then(([p, d]) => {
     const def = (d && d[0] && d[0].valeur) || {}, perso = (p && p[0] && p[0].fonctions) || {}, out = {};
+    if (p && p[0] && "ia_accord" in p[0]) window.RT_IA_ACCORD = p[0].ia_accord;   // b199 — accord IA de l'arbitre
     ["evaluations", "elicence", "classements", "ia"].forEach(k => { out[k] = typeof perso[k] === "boolean" ? perso[k] : (typeof def[k] === "boolean" ? def[k] : true); });
     window.RT_FONCTIONS = out; appliquerFonctions_();
   });
@@ -1383,7 +1384,8 @@ function formatReglementReponse_(txt) {
 }
 
 async function askReglement_(question, precisions) {
-  if (state._reglEnCours) return;   // b199 — rien n'est ajouté au fil tant qu'une réponse est attendue
+  if (state._reglEnCours) return;
+  if (window.RT_IA_ACCORD === false) { toast("L'IA est coupée pour ton compte : active-la dans Mon profil (Intelligence artificielle).", true); return; }   // b199   // b199 — rien n'est ajouté au fil tant qu'une réponse est attendue
   reglHistLoad_();
   const cle = normaliserRecherche(question);
   const niv = qcmNiveau_();   // b199 — règles du haut niveau ou des autres championnats (même choix que le QCM)

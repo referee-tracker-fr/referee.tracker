@@ -1268,6 +1268,12 @@ function renderProfile() {
     </section>
 
     <section class="rt-sect">
+      <h3>Intelligence artificielle</h3>
+      <label class="rt-switch"><input type="checkbox" id="pfIaAccord"> <span>Utiliser l'IA Claude (Anthropic) <span class="rt-muted">pour les convocations difficiles, les fiches d'observation, le règlement et les rapports</span></span></label>
+      <p class="rt-help" id="pfIaMsg">Seul le texte nécessaire est envoyé, jamais ton e-mail. Coupée : ces fonctions s'arrêtent, le reste de l'app marche normalement.</p>
+    </section>
+
+    <section class="rt-sect">
       <h3>Cet appareil</h3>
       <div class="rt-kv">
         <div><b>Notifications</b><span class="rt-help" id="pfPushAide">Nouveau match, annulation, paiement en retard.</span></div>
@@ -1390,6 +1396,17 @@ function renderProfile() {
   });
   document.getElementById("pfIcsCopier").addEventListener("click", async () => { try { await navigator.clipboard.writeText(document.getElementById("pfIcsLien").value); toast("Lien copié"); } catch (e) { document.getElementById("pfIcsLien").select(); } });
   document.getElementById("pfSaveProfil").addEventListener("click", saveProfil);
+  // b199 — accord IA (Anthropic) : coché = accepté ; modifiable à tout moment.
+  { const ia = document.getElementById("pfIaAccord"), m = document.getElementById("pfIaMsg");
+    if (ia) {
+      SB.get("profils?select=ia_accord&limit=1").then(l => { const v = l && l[0] ? l[0].ia_accord : null; ia.checked = v === true; window.RT_IA_ACCORD = v; }).catch(() => {});
+      ia.addEventListener("change", async () => {
+        ia.disabled = true;
+        try { await IA_ACCORD.enregistrer(ia.checked); if (m) m.textContent = ia.checked ? "IA activée ✓" : "IA coupée ✓ (effective dans les 10 minutes)"; }
+        catch (e) { ia.checked = !ia.checked; if (m) m.textContent = "Enregistrement impossible, réessaie dans un instant."; }
+        ia.disabled = false;
+      });
+    } }
   // b199 — payeurs imposés par le niveau (comme à la première connexion) ; la ligue se déduit du comité.
   { const ni = document.getElementById("pfNiveau"), cd = document.getElementById("pfZcd"), lo = document.getElementById("pfZligueOn"), cf = document.getElementById("pfZcf"), nom = document.getElementById("pfLigueNom"), aide = document.getElementById("pfZonesAide");
     const maj = () => {
@@ -2369,6 +2386,43 @@ const FICHE = {
   }
 };
 window.FICHE = FICHE;
+
+/* b199 — ACCORD IA (Apple 5.1.2) : avant tout envoi de texte à l'IA, l'arbitre dit oui ou non, une fois.
+   Base : profils.ia_accord (null = jamais demandé) via rpc/rt_ia_accord ; un refus coupe aussi l'IA dans son moteur. */
+const IA_ACCORD = {
+  _essais: 0,
+  async enregistrer(oui) {
+    await SB.write("POST", "rpc/rt_ia_accord", { p_accord: !!oui });
+    window.RT_IA_ACCORD = !!oui;
+  },
+  verifier() {
+    if (typeof SB === "undefined" || !SB.actif || document.getElementById("rtIaAccord")) return;
+    if (document.querySelector("#rtOnb, #rtTour, #rtFiche, #rtMaintenance, #rtMfa, .rt-consent:not(#rtIaAccord)")) { if (++IA_ACCORD._essais < 200) setTimeout(() => IA_ACCORD.verifier(), 3000); return; }
+    SB.get("profils?select=ia_accord&limit=1").then(l => {
+      const p = l && l[0]; if (!p || !("ia_accord" in p)) return;
+      window.RT_IA_ACCORD = p.ia_accord;
+      if (p.ia_accord === null) IA_ACCORD.ouvrir();
+    }).catch(() => {});
+  },
+  ouvrir() {
+    const d = document.createElement("div"); d.id = "rtIaAccord"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "rtIaT");
+    d.innerHTML = '<div class="rt-consent-box rt-ia-accord"><h2 id="rtIaT">L\'IA dans Referee Tracker</h2>' +
+      '<p>Certaines fonctions s\'appuient sur <strong>Claude</strong>, l\'IA de la société <strong>Anthropic</strong> (États-Unis) :</p>' +
+      '<ul class="rt-ia-liste"><li>lire une convocation ou une fiche d\'observation difficile ;</li><li>répondre à tes questions de règlement ;</li><li>t\'aider à rédiger un rapport.</li></ul>' +
+      '<p class="rt-help">Seul le texte nécessaire est envoyé, jamais ton e-mail. Anthropic s\'engage à ne pas entraîner son IA avec. Si tu refuses, ces fonctions sont coupées et le reste de l\'app marche normalement. Tu peux changer d\'avis à tout moment dans Mon profil.</p>' +
+      '<p class="rt-consent-msg" id="rtIaMsg" role="alert"></p>' +
+      '<div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtIaNon">Non merci</button><button type="button" class="rt-btn" id="rtIaOui">J\'accepte</button></div></div>';
+    document.body.appendChild(d);
+    const choisir = async oui => {
+      const m = document.getElementById("rtIaMsg"); d.querySelectorAll("button").forEach(b => { b.disabled = true; }); m.textContent = "Enregistrement…";
+      try { await IA_ACCORD.enregistrer(oui); d.remove(); toast(oui ? "Merci, c'est noté." : "C'est noté : l'IA est coupée pour ton compte."); }
+      catch (e) { m.textContent = "Enregistrement impossible, réessaie dans un instant."; d.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
+    };
+    document.getElementById("rtIaOui").addEventListener("click", () => choisir(true));
+    document.getElementById("rtIaNon").addEventListener("click", () => choisir(false));
+  }
+};
+window.IA_ACCORD = IA_ACCORD;
 const TOUR = {
   etape: 0,
   obligatoire() { try { return localStorage.getItem("rt_premiere_connexion") === "1"; } catch (e) { return false; } },
@@ -2594,7 +2648,7 @@ async function startApp() {
       if (res.home && res.home.lat) HOME = res.home;
       if (/[?&]demo=premiere-connexion\b/.test(location.search)) setTimeout(() => ONBOARD.ouvrirDemo(), 300);   // b74 — démo
       else if (res.onboarding && res.onboarding.fait === false) setTimeout(() => ONBOARD.ouvrir(), 300);   // b59
-      else { let t = ""; try { t = localStorage.getItem("rt_tour_fait") || ""; } catch (e) {} if (!t && TOUR.obligatoire()) setTimeout(() => TOUR.ouvrir(), 800); setTimeout(() => FICHE.verifier(), 1500); }   // b69 · b97 fiche à jour
+      else { let t = ""; try { t = localStorage.getItem("rt_tour_fait") || ""; } catch (e) {} if (!t && TOUR.obligatoire()) setTimeout(() => TOUR.ouvrir(), 800); setTimeout(() => FICHE.verifier(), 1500); setTimeout(() => IA_ACCORD.verifier(), 2500); }   // b69 · b97 fiche à jour
       Profil.email = res.email || "";
       if (res.config) {
         Profil.config = res.config;

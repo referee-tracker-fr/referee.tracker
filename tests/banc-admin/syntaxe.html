@@ -17,6 +17,10 @@
     for (let i = 1; i < L.length - 1; i++) { if (!/^  [A-Za-z$_(\[]/.test(L[i])) continue; if (essai(i)) ok = i; else { ko = i; break; } }
     out.push(ko ? "     faute entre les lignes " + (ok + 1) + " et " + ko + " :\n      " + L.slice(ok, ko).map((x) => x.slice(0, 200)).join("\n      ") : "     position introuvable");
   }
+  // test de cohérence de l'admin (le même que la CI)
+  await new Promise((ok) => { const s = document.createElement("script"); s.src = "/tests/admin.test.js?t=" + Date.now(); s.onload = s.onerror = ok; document.body.appendChild(s); });
+  for (let i = 0; i < 50 && !window.__adminTest; i++) await new Promise((r) => setTimeout(r, 100));
+  out.push(window.__adminTest || "admin.test.js : pas de résultat");
   document.getElementById("sortie").textContent = out.join("\n");
   window.__syntaxe = out.join("\n");
 })();

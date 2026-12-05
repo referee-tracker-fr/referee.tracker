@@ -1804,7 +1804,7 @@
     const el = $("sec-sante");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
     const l = cache.arbitres;
-    el.innerHTML = '<div class="card"><div class="card-head"><h2>Moteurs & synchronisation</h2><span class="sub">ping depuis l\'Edge (délai 10 s) · synchro = max(updated_at) · push = échecs consécutifs</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
+    el.innerHTML = '<div class="card"><div class="card-head"><h2>Moteurs & synchronisation</h2><span class="sub">ping depuis l\'Edge (délai 10 s) · synchro = dernier passage du moteur · push = échecs consécutifs</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
       '<div class="card"><div class="card-head"><h2>Journal administrateur</h2><input id="jrnAct" placeholder="Filtrer par action (ex. profil.set)" style="width:220px"><select id="jrnUser"><option value="">Tous les arbitres</option>' + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><button class="btn sm" id="btnJournal">Afficher</button><button class="btn sm" id="btnJrnCsv">Export CSV</button></div><div id="jrn"><p class="mut tiny">Clique « Afficher » pour charger le journal (paginé par 100).</p></div></div>';
     const moteur = (u) => !!(u.profil || {}).api_url;
     const tblSante = tableau($("tblSante"), [

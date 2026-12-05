@@ -1,0 +1,48 @@
+/* Contrôle de la page d'administration (b200) — lancé par la CI (node tests/admin.test.js) et sur le banc local
+   (tests/banc-admin/syntaxe.html le charge dans le navigateur quand Node n'est pas installé).
+   Vérifie que le menu, les sections de admin.html et le code de admin.js restent cohérents. */
+"use strict";
+(async () => {
+  const enNode = typeof require === "function" && typeof process !== "undefined";
+  const lire = enNode
+    ? async (f) => require("fs").readFileSync(require("path").join(__dirname, "..", f), "utf8")
+    : async (f) => (await fetch("/" + f + "?t=" + Date.now(), { cache: "no-store" })).text();
+  const [html, js] = await Promise.all([lire("admin.html"), lire("admin.js")]);
+  const erreurs = [];
+  const ok = (cond, msg) => { if (!cond) erreurs.push(msg); };
+
+  // 1. Chaque lien du menu ouvre une section qui existe, qui a un titre (SECTIONS) et un rendu (rendus.x = …).
+  const liens = [...html.matchAll(/<a href="#([a-z]+)"/g)].map((m) => m[1]);
+  const sections = new Set([...html.matchAll(/<section id="sec-([a-z]+)"/g)].map((m) => m[1]));
+  const rendus = new Set([...js.matchAll(/rendus\.([a-z]+) = /g)].map((m) => m[1]));
+  const titres = new Set();
+  for (const bloc of [...js.matchAll(/const SECTIONS = \{([\s\S]*?)\};/g), ...js.matchAll(/Object\.assign\(SECTIONS, \{([\s\S]*?)\}\)/g)])
+    for (const m of bloc[1].matchAll(/([a-z]+): "/g)) titres.add(m[1]);
+  ok(liens.length >= 20, "menu introuvable ou presque vide (" + liens.length + " liens)");
+  for (const l of liens) {
+    ok(sections.has(l), "lien #" + l + " sans <section id=\"sec-" + l + "\">");
+    ok(rendus.has(l), "lien #" + l + " sans rendus." + l + " dans admin.js");
+    ok(titres.has(l), "lien #" + l + " sans titre dans SECTIONS");
+  }
+  // 2. Pas de section orpheline (ni dans le menu, ni joignable) : les anciennes pages retirées en b200 ne reviennent pas.
+  for (const s of sections) ok(liens.includes(s) || s === "cockpit", "section sec-" + s + " absente du menu");
+  for (const mort of ["dashboard", "pilotage", "kpiapp", "kpiarb", "stats"]) ok(!rendus.has(mort) && !titres.has(mort), "ancienne page « " + mort + " » encore présente");
+  ok(!/admin-pilotage\.js/.test(html), "admin-pilotage.js encore chargé");
+
+  // 3. Mêmes numéros de version pour la feuille de style et le script de l'admin.
+  const vCss = (html.match(/admin\.css\?v=([^"]+)"/) || [])[1], vJs = (html.match(/admin\.js\?v=([^"]+)"/) || [])[1];
+  ok(vCss && vJs && vCss === vJs, "versions différentes : admin.css " + vCss + " / admin.js " + vJs);
+
+  // 4. Protections ajoutées en b200 : envoi groupé jamais en WhatsApp, nombre de destinataires demandé au serveur, recherche par page.
+  ok(/if \(canal === "wa"\) return toast/.test(js), "garde WhatsApp de l'envoi groupé absente");
+  ok(/message\.envoyer", Object\.assign\(\{ compter: true \}/.test(js), "comptage serveur avant l'envoi absent");
+  ok(/tablesVues/.test(js), "recherche par page absente");
+  ok(/data-pane="profil"/.test(js), "conteneur de l'onglet Profil de la fiche absent");
+  // 5. Aucun identifiant de section en double dans admin.html.
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]), doublons = ids.filter((x, i) => ids.indexOf(x) !== i);
+  ok(!doublons.length, "identifiants en double dans admin.html : " + [...new Set(doublons)].join(", "));
+
+  const bilan = erreurs.length ? "ÉCHEC admin.test.js :\n- " + erreurs.join("\n- ") : "OK admin.test.js (" + liens.length + " pages du menu vérifiées)";
+  if (enNode) { console.log(bilan); if (erreurs.length) process.exit(1); }
+  else { window.__adminTest = bilan; }
+})();

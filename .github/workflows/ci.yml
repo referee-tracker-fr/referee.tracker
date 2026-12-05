@@ -51,6 +51,9 @@ jobs:
       - name: Tests du rapprochement des virements
         run: node tests/virement.test.js
 
+      - name: Page d'administration (menu, sections, versions, protections)
+        run: node tests/admin.test.js
+
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |
           set -e

@@ -1166,11 +1166,11 @@ function renderProfile() {
       <p class="rt-help">Qui te paie, et donc quelles périodes de paiement s'appliquent à tes matchs.</p>
       <div class="rt-row">
         <div class="rt-field"><label for="pfZcd">Comité départemental</label>
-          <select id="pfZcd">${ONBOARD.COMITES.map(([k, l]) => `<option value="${k}"${(p.zones && p.zones.cd) === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-        <div class="rt-field"><label for="pfZligue">Ligue régionale</label>
-          <select id="pfZligue"><option value="">— pas de matchs régionaux —</option>${ONBOARD.LIGUES.map(([k, l]) => `<option value="${k}"${(p.zones && p.zones.ligue) === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+          <select id="pfZcd">${rtOptionsCd_(p.zones && p.zones.cd)}</select></div>
       </div>
-      <label class="rt-switch"><input type="checkbox" id="pfZcf"${p.zones && p.zones.cf ? " checked" : ""}> Championnat de France (payé par virement national)</label>
+      <label class="rt-switch"><input type="checkbox" id="pfZligueOn"${p.zones && p.zones.ligue ? " checked" : ""}> Matchs en ligue <span class="rt-muted" id="pfLigueNom"></span></label>
+      <label class="rt-switch"><input type="checkbox" id="pfZcf"${p.zones && p.zones.cf ? " checked" : ""}> Championnat de France</label>
+      <p class="rt-help" id="pfZonesAide"></p>
       <button type="button" class="rt-btn" id="pfSaveProfil">Enregistrer</button>
     </section>
 
@@ -1390,6 +1390,17 @@ function renderProfile() {
   });
   document.getElementById("pfIcsCopier").addEventListener("click", async () => { try { await navigator.clipboard.writeText(document.getElementById("pfIcsLien").value); toast("Lien copié"); } catch (e) { document.getElementById("pfIcsLien").select(); } });
   document.getElementById("pfSaveProfil").addEventListener("click", saveProfil);
+  // b199 — payeurs imposés par le niveau (comme à la première connexion) ; la ligue se déduit du comité.
+  { const ni = document.getElementById("pfNiveau"), cd = document.getElementById("pfZcd"), lo = document.getElementById("pfZligueOn"), cf = document.getElementById("pfZcf"), nom = document.getElementById("pfLigueNom"), aide = document.getElementById("pfZonesAide");
+    const maj = () => {
+      if (!cd || !lo || !cf) return;
+      const rang = rtRangPaiement_(ni ? ni.value : ""), lg = rtLigueDuCd_(cd.value);
+      if (nom) nom.textContent = lg ? "(" + rtNomLigue_(lg) + ")" : "";
+      if (rang >= 2) lo.checked = true; lo.disabled = rang >= 2;
+      if (rang >= 3) cf.checked = true; cf.disabled = rang >= 3;
+      if (aide) aide.textContent = rang >= 3 ? "Ton niveau : comité, ligue et Championnat de France." : rang === 2 ? "Ton niveau : comité et ligue. Coche le Championnat de France si tu y es désigné." : "Coche la ligue ou le Championnat de France seulement si tu y es désigné.";
+    };
+    if (ni) ni.addEventListener("change", maj); if (cd) cd.addEventListener("change", maj); maj(); }
   document.getElementById("pfSaveTarifs").addEventListener("click", saveTarifs);
   document.getElementById("pfAddVeh").addEventListener("click", addVehicule);
   document.querySelectorAll("[data-veh-carb]").forEach(sel => sel.addEventListener("change", () => setVehiculeCarb(Number(sel.getAttribute("data-veh-carb")), sel.value)));
@@ -1486,7 +1497,7 @@ function saveProfil() {
     profil: {
       niveau: val("pfNiveau"), nom_ffbb: val("pfNom"), email_ffbb: val("pfMailFfbb"),
       adresse: val("pfAdr"), code_postal: val("pfCp"), ville: val("pfVille"),
-      zones: { cd: val("pfZcd"), ligue: val("pfZligue"), cf: !!(document.getElementById("pfZcf") || {}).checked }   // b70
+      zones: { cd: val("pfZcd"), ligue: (document.getElementById("pfZligueOn") || {}).checked ? rtLigueDuCd_(val("pfZcd")) : "", cf: !!(document.getElementById("pfZcf") || {}).checked }   // b70, b199 : ligue déduite du comité
     }
   }, "Profil enregistré.");
 }
@@ -1567,7 +1578,7 @@ function delCout(type, i) {
 }
 
 /* b86 — type de carburant par véhicule (le prix relevé autour du domicile suit ce carburant). */
-const CARBURANTS_RT = [["e10", "SP95-E10"], ["sp95", "SP95"], ["sp98", "SP98"], ["gazole", "Gazole (diesel)"], ["e85", "E85 (bioéthanol)"], ["gplc", "GPL"], ["electrique", "Électrique"]];
+const CARBURANTS_RT = [["e10", "SP95-E10 (pompe E10, la plus courante)"], ["sp95", "SP95 (E5)"], ["sp98", "SP98"], ["gazole", "Gazole (diesel)"], ["e85", "E85 (bioéthanol)"], ["gplc", "GPL"], ["electrique", "Électrique"]];
 const libCarb_ = c => (CARBURANTS_RT.find(x => x[0] === c) || [0, "SP95-E10 (par défaut)"])[1];
 function optsCarb_(v) { return CARBURANTS_RT.map(([k, l]) => `<option value="${k}"${k === (v || "e10") ? " selected" : ""}>${esc(l)}</option>`).join(""); }
 function setVehiculeCarb(i, carburant) {
@@ -2019,21 +2030,84 @@ function rtNiveauxGroupes_(items, cur) {
   items.forEach(it => { const i = FAM.findIndex(f => f[1].test(it[1])); groupes[i >= 0 ? i : groupes.length - 1][1].push(it); });
   return groupes.filter(g => g[1].length).map(([nom, l]) => `<optgroup label="${esc(nom)}">${l.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("");
 }
+/* b199 — tous les comités de métropole, rangés par ligue : la ligue se déduit du comité. Plus de choix « Autre ». */
+const RT_TERRITOIRES_ = [
+  ["ARA", "Auvergne-Rhône-Alpes", [["01", "Ain"], ["03", "Allier"], ["07", "Ardèche"], ["15", "Cantal"], ["26", "Drôme"], ["38", "Isère"], ["42", "Loire"], ["43", "Haute-Loire"], ["63", "Puy-de-Dôme"], ["69", "Rhône"], ["73", "Savoie"], ["74", "Haute-Savoie"]]],
+  ["BFC", "Bourgogne-Franche-Comté", [["21", "Côte-d'Or"], ["25", "Doubs"], ["39", "Jura"], ["58", "Nièvre"], ["70", "Haute-Saône"], ["71", "Saône-et-Loire"], ["89", "Yonne"], ["90", "Territoire de Belfort"]]],
+  ["BRE", "Bretagne", [["22", "Côtes-d'Armor"], ["29", "Finistère"], ["35", "Ille-et-Vilaine"], ["56", "Morbihan"]]],
+  ["CVL", "Centre-Val de Loire", [["18", "Cher"], ["28", "Eure-et-Loir"], ["36", "Indre"], ["37", "Indre-et-Loire"], ["41", "Loir-et-Cher"], ["45", "Loiret"]]],
+  ["COR", "Corse", [["2A", "Corse-du-Sud"], ["2B", "Haute-Corse"]]],
+  ["LRGEB", "Grand Est", [["08", "Ardennes"], ["10", "Aube"], ["51", "Marne"], ["52", "Haute-Marne"], ["54", "Meurthe-et-Moselle"], ["55", "Meuse"], ["57", "Moselle"], ["67", "Bas-Rhin"], ["68", "Haut-Rhin"], ["88", "Vosges"]]],
+  ["HDF", "Hauts-de-France", [["02", "Aisne"], ["59", "Nord"], ["60", "Oise"], ["62", "Pas-de-Calais"], ["80", "Somme"]]],
+  ["IDF", "Île-de-France", [["75", "Paris"], ["77", "Seine-et-Marne"], ["78", "Yvelines"], ["91", "Essonne"], ["92", "Hauts-de-Seine"], ["93", "Seine-Saint-Denis"], ["94", "Val-de-Marne"], ["95", "Val-d'Oise"]]],
+  ["NOR", "Normandie", [["14", "Calvados"], ["27", "Eure"], ["50", "Manche"], ["61", "Orne"], ["76", "Seine-Maritime"]]],
+  ["NAQ", "Nouvelle-Aquitaine", [["16", "Charente"], ["17", "Charente-Maritime"], ["19", "Corrèze"], ["23", "Creuse"], ["24", "Dordogne"], ["33", "Gironde"], ["40", "Landes"], ["47", "Lot-et-Garonne"], ["64", "Pyrénées-Atlantiques"], ["79", "Deux-Sèvres"], ["86", "Vienne"], ["87", "Haute-Vienne"]]],
+  ["OCC", "Occitanie", [["09", "Ariège"], ["11", "Aude"], ["12", "Aveyron"], ["30", "Gard"], ["31", "Haute-Garonne"], ["32", "Gers"], ["34", "Hérault"], ["46", "Lot"], ["48", "Lozère"], ["65", "Hautes-Pyrénées"], ["66", "Pyrénées-Orientales"], ["81", "Tarn"], ["82", "Tarn-et-Garonne"]]],
+  ["PDL", "Pays de la Loire", [["44", "Loire-Atlantique"], ["49", "Maine-et-Loire"], ["53", "Mayenne"], ["72", "Sarthe"], ["85", "Vendée"]]],
+  ["PACA", "Provence-Alpes-Côte d'Azur", [["04", "Alpes-de-Haute-Provence"], ["05", "Hautes-Alpes"], ["06", "Alpes-Maritimes"], ["13", "Bouches-du-Rhône"], ["83", "Var"], ["84", "Vaucluse"]]]
+];
+const RT_LIGUE_DU_CD_ = {}; RT_TERRITOIRES_.forEach(([lg, , cds]) => cds.forEach(([n]) => { RT_LIGUE_DU_CD_["CD" + n] = lg; }));
+function rtLigueDuCd_(cd) { return RT_LIGUE_DU_CD_[String(cd || "").toUpperCase()] || ""; }
+function rtNomLigue_(lg) { const t = RT_TERRITOIRES_.find(x => x[0] === lg); return t ? t[1] : ""; }
+/* Menu des comités rangés par ligue (une ancienne valeur hors liste, ex. « AUTRE », oblige à choisir). */
+function rtOptionsCd_(cur) {
+  const c = String(cur || "").toUpperCase();
+  return `<option value=""${rtLigueDuCd_(c) ? "" : " selected"}>Choisir ton comité…</option>` +
+    RT_TERRITOIRES_.map(([, nom, cds]) => `<optgroup label="${esc(nom)}">${cds.map(([n, d]) => `<option value="CD${n}"${"CD" + n === c ? " selected" : ""}>${esc(n + " – " + d)}</option>`).join("")}</optgroup>`).join("");
+}
+/* b199 — messagerie de l'arbitre (choix fait à l'inscription, sinon déduit de son e-mail) et guide court du transfert. */
+function rtFournisseurMail_(fourn, email) {
+  const f = String(fourn || "").toLowerCase(), d = (String(email || "").toLowerCase().split("@")[1]) || "";
+  if (f === "gmail" || /^(gmail|googlemail)\./.test(d)) return "gmail";
+  if (f === "outlook" || /^(outlook|hotmail|live|msn)\./.test(d)) return "outlook";
+  if (/^(orange|wanadoo)\.fr$/.test(d)) return "orange";
+  if (/^(icloud|me|mac)\.com$/.test(d)) return "icloud";
+  return "autre";
+}
+const RT_GUIDES_MAIL_ = {
+  gmail: { nom: "Gmail", lien: "https://mail.google.com/mail/u/0/#settings/fwdandpop", etapes: [
+    "Ouvre Gmail ci-dessous, puis « Ajouter une adresse de transfert » : colle ton adresse.",
+    "Gmail demande une confirmation : on te la renvoie (e-mail et Alertes), tu n'as qu'à cliquer.",
+    "Crée un filtre : <b>De</b> = l'expéditeur de tes convocations, puis « Transférer » à ton adresse."] },
+  outlook: { nom: "Outlook", lien: "https://outlook.live.com/mail/0/options/mail/rules", etapes: [
+    "Ouvre Outlook ci-dessous, puis « Ajouter une règle ».",
+    "Condition : <b>De</b> = l'expéditeur de tes convocations.",
+    "Action : « Transférer à » ton adresse, puis Enregistrer."] },
+  orange: { nom: "Orange", lien: "https://mail.orange.fr", etapes: [
+    "Ouvre Mail Orange ci-dessous, puis Paramètres → « Règles de tri ».",
+    "Nouvelle règle : <b>Expéditeur</b> = celui de tes convocations.",
+    "Action : « Transférer » à ton adresse, puis Enregistrer."] },
+  icloud: { nom: "iCloud", lien: "https://www.icloud.com/mail", etapes: [
+    "Ouvre iCloud Mail ci-dessous, puis Réglages → « Règles ».",
+    "Ajoute une règle : <b>De</b> = l'expéditeur de tes convocations.",
+    "Action : « Réexpédier à » ton adresse."] },
+  autre: { nom: "Autre", lien: "", etapes: [
+    "Dans ta messagerie, ouvre les réglages « Règles » ou « Filtres ».",
+    "Crée une règle : <b>De</b> = l'expéditeur de tes convocations → « Transférer » à ton adresse.",
+    "Bloqué ? Écris-nous depuis Mon profil (« Signaler un problème ») : on le fait avec toi."] }
+};
+/* Qui paie selon le niveau : 1 = comité ; 2 = + ligue ; 3 = + Championnat de France (fédéral, national, HN, FIBA, JPR). */
+function rtRangPaiement_(niveau) {
+  const n = String(niveau || "");
+  if (/f[ée]d[ée]ral|national|haut niveau|\bhn\b|fiba|international|jpr/i.test(n)) return 3;
+  if (/r[ée]gion|^ear/i.test(n)) return 2;
+  return 1;
+}
 const ONBOARD = {
-  etape: 0, data: { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "CD67", zligue: "LRGEB", zcf: false }, sug: null, reception: "",
+  etape: 0, data: { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false }, sug: null, reception: "",
   N_ETAPES: 7,   // b77 : 0 identité · 1 adresse · 2 véhicule · 3 zones de paiement · 4 convocations · 5 historique · 6 notifications
-  COMITES: [["CD67", "CD67 – Bas-Rhin"], ["CD68", "CD68 – Haut-Rhin"], ["CD54", "CD54 – Meurthe-et-Moselle"], ["CD55", "CD55 – Meuse"], ["CD57", "CD57 – Moselle"], ["CD88", "CD88 – Vosges"], ["CD08", "CD08 – Ardennes"], ["CD10", "CD10 – Aube"], ["CD51", "CD51 – Marne"], ["CD52", "CD52 – Haute-Marne"], ["AUTRE", "Autre comité"]],
-  LIGUES: [["LRGEB", "Grand Est (LRGEB)"], ["ARA", "Auvergne-Rhône-Alpes"], ["BFC", "Bourgogne-Franche-Comté"], ["BRE", "Bretagne"], ["CVL", "Centre-Val de Loire"], ["COR", "Corse"], ["HDF", "Hauts-de-France"], ["IDF", "Île-de-France"], ["NOR", "Normandie"], ["NAQ", "Nouvelle-Aquitaine"], ["OCC", "Occitanie"], ["PDL", "Pays de la Loire"], ["PACA", "Provence-Alpes-Côte d'Azur"], ["AUTRE", "Autre ligue"]],
+  COMITES: RT_TERRITOIRES_.flatMap(([, , cds]) => cds.map(([n, d]) => ["CD" + n, n + " – " + d])),
+  LIGUES: RT_TERRITOIRES_.map(([lg, nom]) => [lg, nom]),
   // b84 — liste complétée (retour de Clément) ; les anciennes valeurs restent valables pour les profils existants.
   // b93 — filière arbitre FFBB (schéma Ligue Grand Est 2026-2027) : grade → plafond. Saisie libre conservée (anciens profils).
   NIVEAUX: ["Arbitre club", "Départemental groupe 3", "Départemental groupe 2", "Départemental groupe 1", "EAR (année de formation)",
     "Région jeunes (REG-J)", "Région 3", "Région 2 (REG-2)", "Région 2 (REG-2) – JPR Bleu", "Région 2 (REG-2) – JPR Rouge", "Région 1 (REG-1)", "Région 1 (REG-1) – JPR Rouge",
-    "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA", "Autre"],
+    "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA"],
   demo: false,
   /* b74 — mode démo : l'assistant de 1re connexion rejoué à blanc, sans rien lire ni écrire sur le compte. */
   ouvrirDemo() {
-    this.demo = true; this.etape = 0; this.sug = { noms: [] }; this.reception = "prenom@referee-tracker.fr";
-    this.data = { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "CD67", zligue: "LRGEB", zcf: false };
+    this.demo = true; this.etape = 0; this.sug = { noms: [] }; this.reception = "prenom@referee-tracker.fr"; this.mail = { email: "", fournisseur: "gmail" }; this.fourn = "";
+    this.data = { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false };
     const d = document.createElement("div"); d.id = "rtOnb"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
     d.innerHTML = '<div class="rt-consent-box rt-onb"><p class="rt-demo-tag">Mode démo · rien n\'est enregistré</p><div class="rt-onb-prog" id="rtOnbProg"></div><div id="rtOnbBody"></div><p class="rt-consent-msg" id="rtOnbMsg"></p><div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtOnbPrev">Retour</button><button type="button" class="rt-btn" id="rtOnbNext">Suivant</button><button type="button" class="rt-btn-ghost" id="rtOnbQuit">Quitter la démo</button></div></div>';
     document.body.appendChild(d);
@@ -2051,7 +2125,7 @@ const ONBOARD = {
     document.getElementById("rtOnbNext").addEventListener("click", () => this.suivant());
     try { const p = (Profil && Profil.config && Profil.config.profil) || {}; ["nom_ffbb", "niveau", "adresse", "code_postal", "ville"].forEach(k => { if (p[k]) this.data[k] = p[k]; }); } catch (e) {}
     this.data.prenom = (window.RT_AUTH && window.RT_AUTH.prenom) || "";
-    SB.get("profils?select=prenom,adresse_reception,zones&limit=1").then(l => { const p = (l && l[0]) || {}; if (p.prenom && !this.data.prenom) this.data.prenom = p.prenom; this.reception = p.adresse_reception || ""; const z = p.zones || {}; if (z.cd) this.data.zcd = z.cd; if (z.ligue) this.data.zligue = z.ligue; if (z.cf !== undefined) this.data.zcf = !!z.cf; if (this.etape === 0 || this.etape === 3 || this.etape === 4) this.rendre(); }).catch(() => {});
+    SB.get("profils?select=prenom,adresse_reception,zones,email_ffbb,email_connexion,fournisseur_mail&limit=1").then(l => { const p = (l && l[0]) || {}; if (p.prenom && !this.data.prenom) this.data.prenom = p.prenom; this.reception = p.adresse_reception || ""; this.mail = { email: p.email_ffbb || p.email_connexion || "", fournisseur: p.fournisseur_mail || "" }; this.fourn = ""; const z = p.zones || {}; if (z.cd) this.data.zcd = z.cd; if (z.ligue) this.data.zligue = z.ligue; if (z.cf !== undefined) this.data.zcf = !!z.cf; if (this.etape === 0 || this.etape === 3 || this.etape === 4) this.rendre(); }).catch(() => {});
     try { const z = Profil && Profil.config && Profil.config.profil && Profil.config.profil.zones; if (z && z.cd) { this.data.zcd = z.cd; this.data.zligue = z.ligue || ""; this.data.zcf = !!z.cf; } } catch (e) {}
     jsonp("onboarding.suggestions").then(r => { this.sug = (r && r.data) || { noms: [] }; if (!this.data.nom_ffbb && this.sug.noms && this.sug.noms[0]) this.data.nom_ffbb = this.sug.noms[0].nom; if (this.sug.prenom && !this.data.prenom) this.data.prenom = this.sug.prenom; if (this.etape === 0) this.rendre(); }).catch(() => { this.sug = { noms: [] }; if (this.etape === 0) this.rendre(); });
     this.aller(0);
@@ -2059,10 +2133,11 @@ const ONBOARD = {
   champ(id, label, val, extra) { return '<div class="rt-field"><label for="' + id + '">' + label + '</label><input id="' + id + '" value="' + esc(val || "") + '" ' + (extra || "") + '></div>'; },
   lire() {
     const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : undefined; };
-    const m = { onbNom: "nom_ffbb", onbPrenom: "prenom", onbNiveau: "niveau", onbAdr: "adresse", onbCp: "code_postal", onbVille: "ville", onbVnom: "vnom", onbCarb: "carb", onbConso: "conso", onbCv: "cv", onbZcd: "zcd", onbZligue: "zligue" };
+    const m = { onbNom: "nom_ffbb", onbPrenom: "prenom", onbNiveau: "niveau", onbAdr: "adresse", onbCp: "code_postal", onbVille: "ville", onbVnom: "vnom", onbCarb: "carb", onbConso: "conso", onbCv: "cv" };
     Object.keys(m).forEach(id => { const x = v(id); if (x !== undefined) this.data[m[id]] = x; });
     const cf = document.getElementById("onbZcf"); if (cf) this.data.zcf = !!cf.checked;
-    const lig = document.getElementById("onbZligueOn"); if (lig && !lig.checked) this.data.zligue = "";
+    const zcd = document.getElementById("onbZcd");
+    if (zcd) { this.data.zcd = zcd.value; const lo = document.getElementById("onbZligueOn"); this.data.zligue = lo && lo.checked ? rtLigueDuCd_(zcd.value) : ""; }
   },
   aller(n) { this.lire(); this.etape = Math.max(0, Math.min(this.N_ETAPES - 1, n)); this.rendre(); },
   rendre() {
@@ -2092,40 +2167,54 @@ const ONBOARD = {
         this.champ("onbConso", "Consommation (L/100 km, ou kWh/100 km si électrique)", D.conso, 'inputmode="decimal"') +
         this.champ("onbCv", "Puissance fiscale (CV, sur la carte grise)", D.cv, 'inputmode="numeric"');
     } else if (e === 3) {
-      const D2 = this.data, opt = (l, v) => l.map(x => '<option value="' + x[0] + '"' + (x[0] === v ? " selected" : "") + '>' + esc(x[1]) + '</option>').join("");
-      // b128 — arbitre club / départemental : la ligue n'est plus cochée d'office (ils la cochaient sans arbitrer en région).
-      const depOuClub = /^(arbitre club|d[ée]partemental)/i.test(D2.niveau || "");
-      if (!this._ligueVue) { this._ligueVue = true; if (depOuClub) D2.zligue = ""; }
-      b.innerHTML = '<h2>Qui te paie ?</h2><p>Tes désignations viennent de trois niveaux. Choisis les tiens : l\'app applique les bons barèmes et les bonnes périodes de paiement.</p>' +
-        '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>Comité départemental</strong><span class="rt-tag">obligatoire</span></div><p class="rt-help">Championnats départementaux, 3x3, jeunes. Payé par le comité ou le club selon la rencontre.</p><select id="onbZcd">' + opt(this.COMITES, D2.zcd) + '</select></div>' +
-        '<div class="rt-onb-zone' + (D2.zligue ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZligueOn"' + (D2.zligue ? " checked" : "") + '> <strong>Ligue régionale</strong></label><span class="rt-tag">arbitre régional</span></div><p class="rt-help">RM2 / RF2 / PNM / PNF, U15-U18 régionaux… Payé par la ligue par virement, par périodes.' + (depOuClub ? ' <b>Tu es arbitre départemental : ne coche que si tu es aussi désigné sur des matchs régionaux.</b>' : '') + '</p><select id="onbZligue"' + (D2.zligue ? "" : " disabled") + '>' + opt(this.LIGUES, D2.zligue || "LRGEB") + '</select></div>' +
-        '<div class="rt-onb-zone' + (D2.zcf ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZcf"' + (D2.zcf ? " checked" : "") + '> <strong>Championnat de France</strong></label><span class="rt-tag">JPR / CF</span></div><p class="rt-help">U15-U18 France, NM3/NF3 et au-dessus. Payé par la fédération par virement.</p></div>';
-      const lo = document.getElementById("onbZligueOn"), ls = document.getElementById("onbZligue");
-      lo.addEventListener("change", () => { ls.disabled = !lo.checked; lo.closest(".rt-onb-zone").classList.toggle("is-on", lo.checked); if (lo.checked && !ls.value) ls.value = "LRGEB"; RT_CARTE.maj(); });
+      // b199 — les payeurs se déduisent du niveau : obligatoires jusqu'à ton niveau, facultatifs au-dessus. La ligue se déduit du comité.
+      const D2 = this.data, rang = rtRangPaiement_(D2.niveau);
+      if (rang >= 3) D2.zcf = true;
+      const ligOn = rang >= 2 || !!D2.zligue;
+      const tag = (oblig, sinon) => '<span class="rt-tag' + (oblig ? " rt-tag-oblig" : "") + '">' + (oblig ? "obligatoire" : sinon) + '</span>';
+      const niv = D2.niveau ? "À ton niveau (" + esc(D2.niveau) + ")" : "À ton niveau";
+      b.innerHTML = '<h2>Qui te paie ?</h2><p>' + (rang === 1 ? "Ton comité te paie. Coche la ligue ou le Championnat de France seulement si tu y es désigné."
+          : niv + ", " + (rang === 2 ? "ton comité et ta ligue te paient." : "ton comité, ta ligue et le Championnat de France te paient.")) + '</p>' +
+        '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>Ton comité</strong>' + tag(true) + '</div><select id="onbZcd" aria-label="Ton comité">' + rtOptionsCd_(D2.zcd) + '</select></div>' +
+        '<div class="rt-onb-zone' + (ligOn ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZligueOn"' + (ligOn ? " checked" : "") + (rang >= 2 ? " disabled" : "") + '> <strong>Ta ligue</strong></label>' + tag(rang >= 2, "facultatif") + '</div><p class="rt-help rt-onb-ligue" id="onbLigueNom"></p></div>' +
+        '<div class="rt-onb-zone' + (D2.zcf ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZcf"' + (D2.zcf ? " checked" : "") + (rang >= 3 ? " disabled" : "") + '> <strong>Championnat de France</strong></label>' + tag(rang >= 3, "facultatif") + '</div></div>';
+      const sel = document.getElementById("onbZcd"), lo = document.getElementById("onbZligueOn"), nomL = document.getElementById("onbLigueNom");
+      const majLigue = () => { nomL.textContent = rtNomLigue_(rtLigueDuCd_(sel.value)) || "(selon ton comité)"; };
+      majLigue();
+      lo.addEventListener("change", () => { lo.closest(".rt-onb-zone").classList.toggle("is-on", lo.checked); RT_CARTE.maj(); });
       document.getElementById("onbZcf").addEventListener("change", ev => { ev.target.closest(".rt-onb-zone").classList.toggle("is-on", ev.target.checked); RT_CARTE.maj(); });
       // b71 — carte de France animée : le comité, la ligue et le Championnat de France s'allument au fil des choix ; un clic sur un département le choisit.
       b.insertAdjacentHTML("afterbegin", '<div class="rt-carte" id="onbCarte" aria-hidden="true"></div>');
-      RT_CARTE.monter(document.getElementById("onbCarte"), { cd: () => document.getElementById("onbZcd").value, ligue: () => (lo.checked ? ls.value : ""), cf: () => document.getElementById("onbZcf").checked,
-        surDep: code => { const sel = document.getElementById("onbZcd"); const v = "CD" + code; if ([...sel.options].some(o => o.value === v)) { sel.value = v; } else { sel.value = "AUTRE"; } RT_CARTE.maj(); } });
-      document.getElementById("onbZcd").addEventListener("change", () => RT_CARTE.maj());
-      ls.addEventListener("change", () => RT_CARTE.maj());
+      RT_CARTE.monter(document.getElementById("onbCarte"), { cd: () => sel.value, ligue: () => (lo.checked ? rtLigueDuCd_(sel.value) : ""), cf: () => document.getElementById("onbZcf").checked,
+        surDep: code => { const v = "CD" + code; if (rtLigueDuCd_(v)) { sel.value = v; majLigue(); } RT_CARTE.maj(); } });
+      sel.addEventListener("change", () => { majLigue(); RT_CARTE.maj(); });
     } else if (e === 4) {
-      const adr = this.reception || "(adresse communiquée par l'administrateur)";
-      b.innerHTML = '<h2>Recevoir tes convocations</h2><p>Une seule chose à faire : <strong>transférer automatiquement</strong> tes convocations vers :</p><p class="rt-onb-adr">' + esc(adr) + '</p>' +
-        '<details><summary>Gmail</summary><p class="rt-help">Paramètres → Voir tous les paramètres → Transfert et POP/IMAP → Ajouter une adresse de transfert, puis un filtre « De : » l\'adresse qui t\'envoie tes convocations → Transférer.</p></details>' +
-        '<details><summary>Orange</summary><p class="rt-help">Mail Orange → Paramètres → Règles de tri → Nouvelle règle « Expéditeur » = l\'adresse qui t\'envoie tes convocations → Transférer à l\'adresse ci-dessus.</p></details>' +
-        '<details><summary>Outlook / Hotmail</summary><p class="rt-help">Paramètres → Courrier → Règles → Ajouter une règle « De : » l\'adresse qui t\'envoie tes convocations → Transférer à l\'adresse ci-dessus.</p></details>' +
-        '<p class="rt-help"><strong>Garde toujours une copie</strong> dans ta boîte : la règle transfère, elle ne déplace pas (dans Gmail, choisis « Conserver la copie Gmail dans la boîte de réception »). Ta convocation reste ta référence officielle.</p>' +
-        '<p class="rt-help">Gmail t\'envoie un code de confirmation : il apparaît dans l\'app (Alertes) en quelques minutes. Outlook et Orange n\'en demandent pas.</p>' +
-        '<p class="rt-help">Transfère aussi une fois tes convocations déjà reçues cette saison : l\'app reconstruit ta saison.</p>';
-    } else if (e === 5) {   // b77 — l'historique : sans lui, pas de progression ni de comparaison
-      const it = (t, d) => '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>' + t + '</strong><span class="rt-tag">facultatif</span></div><p class="rt-help">' + d + '</p></div>';
-      b.innerHTML = '<h2>Ton historique</h2><p>Plus tu en donnes, plus l\'app est utile dès le premier jour. Rien n\'est obligatoire : tu pourras tout ajouter plus tard.</p>' +
-        it("Tes saisons passées", "Transfère aussi tes anciennes convocations (mêmes réglages qu\'à l\'étape précédente) : l\'app reconstruit chaque saison, tes kilomètres et tes indemnités.") +
-        it("Tes fiches d\'observation", "Dans Progression, dépose les PDF de tes observations : note, grille critère par critère, plan de développement.") +
-        it("Ton e-Licence", "Dans Mon espace → e-Licence : photo ou PDF, affichée en plein écran à la table de marque.") +
-        it("Ton parcours", "Dans Progression → Ajouter un niveau : tes niveaux et examens passés (date, niveau, résultat).") +
-        '<p class="rt-help">Sur l\'accueil, la carte « Complète ton historique » t\'emmène à chaque endroit en un clic.</p>';
+      // b199 — « Recevoir tes convocations » simplifié : l'adresse à copier en un geste, la messagerie de l'arbitre reconnue
+      // toute seule, 3 étapes courtes et un bouton qui ouvre directement le bon réglage.
+      const adr = this.reception || "";
+      const f = this.fourn || (this.fourn = rtFournisseurMail_(this.mail && this.mail.fournisseur, this.mail && this.mail.email));
+      const G = RT_GUIDES_MAIL_[f] || RT_GUIDES_MAIL_.autre;
+      const choix = Object.keys(RT_GUIDES_MAIL_).map(k => '<button type="button" class="rt-chip' + (k === f ? " is-on" : "") + '" data-fourn="' + k + '" aria-pressed="' + (k === f) + '">' + esc(RT_GUIDES_MAIL_[k].nom) + '</button>').join("");
+      b.innerHTML = '<h2>Recevoir tes convocations</h2><p>Fais suivre tes convocations à ton adresse Referee Tracker. L\'app s\'occupe du reste.</p>' +
+        '<div class="rt-onb-adr-card"><span>Ton adresse</span><strong id="onbAdrRecep">' + esc(adr || "en cours de création…") + '</strong>' + (adr ? '<button type="button" class="rt-btn" id="onbCopier">Copier</button>' : "") + '</div>' +
+        '<p class="rt-onb-mini">Ta messagerie</p><div class="rt-onb-chips rt-onb-fourn">' + choix + '</div>' +
+        '<ol class="rt-onb-etapes">' + G.etapes.map(t => '<li>' + t + '</li>').join("") + '</ol>' +
+        (G.lien ? '<a class="rt-btn rt-onb-ouvrir" href="' + G.lien + '" target="_blank" rel="noopener">Ouvrir ' + esc(G.nom) + '</a>' : "") +
+        '<p class="rt-help">Tes convocations restent aussi dans ta boîte : la règle envoie une copie. Pas maintenant ? Passe à la suite, tu pourras le faire plus tard.</p>';
+      const cp = document.getElementById("onbCopier");
+      if (cp) cp.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(adr); } catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById("onbAdrRecep")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); } catch (e2) {} }
+        cp.textContent = "Copiée ✓"; setTimeout(() => { cp.textContent = "Copier"; }, 2500);
+      });
+      b.querySelectorAll("[data-fourn]").forEach(x => x.addEventListener("click", () => { this.fourn = x.dataset.fourn; this.rendre(); }));
+    } else if (e === 5) {   // b77 — l'historique ; b199 : textes courts, titres revus
+      const it = (t, d) => '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>' + t + '</strong><span class="rt-tag">quand tu veux</span></div><p class="rt-help">' + d + '</p></div>';
+      b.innerHTML = '<h2>Ton historique</h2><p>Rien d\'obligatoire : ajoute ce que tu as, quand tu veux.</p>' +
+        it("Ton historique de convocation", "Fais suivre tes anciennes convocations à ton adresse : l\'app reconstruit tes saisons.") +
+        it("Tes observations", "Dépose tes fiches d\'observation en PDF dans Progression.") +
+        it("Ta e-Licence &amp; clé e-Marque", "Ajoute-les dans Mon espace : prêtes le jour du match.") +
+        it("Ton parcours", "Tes niveaux et examens passés, dans Progression.") +
+        '<p class="rt-help">Sur l\'accueil, la carte « Complète ton historique » t\'y emmène en un geste.</p>';
     } else {
       b.innerHTML = '<h2>Notifications</h2><p>Sois prévenu d\'une nouvelle désignation, d\'un paiement sur place ou d\'une échéance dépassée.</p>' +
         '<button type="button" class="rt-btn" id="onbPush">Activer les notifications</button><p class="rt-help" id="onbPushEtat"></p>' +
@@ -2140,7 +2229,7 @@ const ONBOARD = {
     if (e === 0 && String(D.nom_ffbb).trim().split(/\s+/).filter(w => w.length >= 2).length < 2) return "Indique ton NOM et ton PRÉNOM comme sur tes convocations.";
     if (e === 1 && (!D.adresse || !/^\d{5}$/.test(D.code_postal) || !D.ville)) return "Adresse incomplète (rue, code postal à 5 chiffres, ville).";
     if (e === 2) { const c = Number(String(D.conso).replace(",", ".")), v = Number(D.cv); if (D.carb === "electrique" ? !(c >= 5 && c <= 40) : !(c > 2 && c < 30)) return D.carb === "electrique" ? "Consommation entre 5 et 40 kWh/100 km." : "Consommation entre 2 et 30 L/100 km."; if (!(v >= 1 && v <= 60)) return "Puissance fiscale entre 1 et 60 CV."; }
-    if (e === 3 && !D.zcd) return "Choisis ton comité départemental.";
+    if (e === 3 && !rtLigueDuCd_(D.zcd)) return "Choisis ton comité.";
     return "";
   },
   async suivant() {
@@ -2150,6 +2239,7 @@ const ONBOARD = {
     if (this.etape < this.N_ETAPES - 1) return this.aller(this.etape + 1);
     const bt = document.getElementById("rtOnbNext"); bt.disabled = true; msg.textContent = "Enregistrement…";
     const D = this.data;
+    { const rang = rtRangPaiement_(D.niveau); if (rang >= 2) D.zligue = rtLigueDuCd_(D.zcd); if (rang >= 3) D.zcf = true; }   // b199 — payeurs imposés par le niveau
     if (this.demo) {   // b74 — démo : aucune écriture
       document.getElementById("rtOnb").remove(); this.demo = false;
       try { setStatus("Démo terminée : rien n'a été enregistré sur ton compte.", "ok"); } catch (e) {}
@@ -2186,8 +2276,8 @@ const FICHE = {
   NIV: [["club", "Arbitre club"], ["dep3", "Départemental groupe 3"], ["dep2", "Départemental groupe 2"], ["dep1", "Départemental groupe 1"], ["ear", "EAR"],
     ["reg_j", "Région jeunes (REG-J)"], ["reg3", "Région 3 (hors Grand Est)"], ["reg2", "Région 2 (REG-2)"], ["reg1", "Région 1 (REG-1)"],
     ["fed_bleu", "Fédéral Bleu (stagiaire fédéral)"], ["fed_rouge", "Fédéral Rouge"], ["nat_bleu", "National Bleu"], ["nat_rouge", "National Rouge"],
-    ["hn", "Haut niveau (HN)"], ["fiba", "International FIBA"], ["autre", "Autre"]],
-  LIBS: ["Arbitre club", "Départemental groupe 3", "Départemental groupe 2", "Départemental groupe 1", "EAR (année de formation)", "Région jeunes (REG-J)", "Région 3", "Région 2 (REG-2)", "Région 1 (REG-1)", "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA", "Autre"],
+    ["hn", "Haut niveau (HN)"], ["fiba", "International FIBA"]],
+  LIBS: ["Arbitre club", "Départemental groupe 3", "Départemental groupe 2", "Départemental groupe 1", "EAR (année de formation)", "Région jeunes (REG-J)", "Région 3", "Région 2 (REG-2)", "Région 1 (REG-1)", "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA"],
   PAR: { dep: [["aucun", "Non"], ["potentiel_dep", "Oui, groupe potentiel départemental"]], reg: [["aucun", "Non"], ["jpr_bleu", "Oui, JPR Bleu"], ["jpr_rouge", "Oui, JPR Rouge"]] },
   ERR: { niveau: "Choisis ton niveau.", parcours: "Réponds à la question sur ton parcours.", telephone: "Numéro de téléphone invalide (ex. 06 12 34 56 78).", comite: "Choisis ton comité.", ligue: "Choisis ta ligue.", nom_ffbb: "Indique ton nom tel qu'écrit sur tes convocations.", email_ffbb: "Adresse e-mail invalide." },
   _essais: 0,
@@ -2230,10 +2320,8 @@ const FICHE = {
       <div class="rt-field"><label for="fiMail">E-mail qui reçoit tes convocations</label><input id="fiMail" type="email" autocomplete="email" value="${esc(p.email_ffbb || "")}"></div>
       <div class="rt-field"><label for="fiTel">Téléphone</label><input id="fiTel" type="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(p.telephone || "")}"></div>
       <div class="rt-row">
-        <div class="rt-field"><label for="fiCd">Comité</label><select id="fiCd"><option value="">Choisir…</option>${ONBOARD.COMITES.map(([k, l]) => `<option value="${k}"${z.cd === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-        <div class="rt-field"><label for="fiLigue">Ligue</label><select id="fiLigue"><option value="">Choisir…</option>${ONBOARD.LIGUES.map(([k, l]) => `<option value="${k}"${z.ligue === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+        <div class="rt-field"><label for="fiCd">Comité</label><select id="fiCd">${rtOptionsCd_(z.cd)}</select><p class="rt-muted" id="fiLigueNom" style="margin:6px 0 0;font-size:13px"></p></div>
       </div>
-      <div class="rt-field" id="fiCdAutreF" hidden><label for="fiCdAutre">Nom ou numéro du comité</label><input id="fiCdAutre" type="text" value="${esc(z.cd_autre || "")}"></div>
       <div class="rt-field"><label for="fiNiv">Niveau d'arbitrage principal</label><select id="fiNiv"><option value="">Choisir…</option>${rtNiveauxGroupes_(FICHE.NIV, cn)}</select>
         <p class="rt-muted" id="fiPlafond" style="margin:6px 0 0;font-size:13px"></p></div>
       <div class="rt-field" id="fiParF" hidden><label for="fiPar" id="fiParL"></label><select id="fiPar"></select></div>
@@ -2256,10 +2344,10 @@ const FICHE = {
       $("fiPlafond").textContent = lib && typeof rtPlafondNiveau_ === "function" ? rtPlafondNiveau_(lib) : "";
     };
     $("fiNiv").addEventListener("change", majNiv); majNiv();
-    const majCd = () => { $("fiCdAutreF").hidden = $("fiCd").value !== "AUTRE"; }; $("fiCd").addEventListener("change", majCd); majCd();
+    const majCd = () => { const lg = rtLigueDuCd_($("fiCd").value); $("fiLigueNom").textContent = lg ? "Ligue : " + rtNomLigue_(lg) : ""; }; $("fiCd").addEventListener("change", majCd); majCd();   // b199
     $("fiOk").addEventListener("click", async () => {
       const n = $("fiNiv").value, fam = /^dep|^reg/.test(n);
-      const corps = { niveau: n, parcours: fam ? $("fiPar").value : "", telephone: $("fiTel").value, cd: $("fiCd").value, cd_autre: $("fiCdAutre").value, ligue: $("fiLigue").value, nom_ffbb: $("fiNom").value.trim(), email_ffbb: $("fiMail").value.trim() };
+      const corps = { niveau: n, parcours: fam ? $("fiPar").value : "", telephone: $("fiTel").value, cd: $("fiCd").value, cd_autre: "", ligue: rtLigueDuCd_($("fiCd").value), nom_ffbb: $("fiNom").value.trim(), email_ffbb: $("fiMail").value.trim() };
       const msg = $("fiMsg");
       if (!n) { msg.textContent = FICHE.ERR.niveau; return; }
       if (fam && !corps.parcours) { msg.textContent = FICHE.ERR.parcours; return; }
@@ -2294,28 +2382,52 @@ const TOUR = {
       { cible: null, titre: "Dernière chose", texte: "Transfère tes convocations vers ton adresse Referee Tracker (voir le mail « Ton compte est prêt »). Dès la première reçue, tout s'affiche ici dans les 10 minutes." }
     ];
   },
+  /* b199 — visite lisible sur téléphone et ordinateur : la zone montrée reste nette (le reste est assombri, sans flou),
+     une flèche part de la bulle vers la zone, la bulle se place au-dessus ou en dessous et suit les rotations d'écran. */
   ouvrir() {
     if (document.getElementById("rtTour")) return;
-    const d = document.createElement("div"); d.id = "rtTour"; d.className = "rt-tour"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-    d.innerHTML = '<div class="rt-tour-card"><div class="rt-tour-prog" id="rtTourProg"></div><h2 id="rtTourTitre"></h2><p id="rtTourTexte"></p><div class="rt-tour-actions"><button type="button" class="rt-btn-ghost" id="rtTourPrev">Retour</button><button type="button" class="rt-btn" id="rtTourNext">Suivant</button></div></div>';
+    const d = document.createElement("div"); d.id = "rtTour"; d.className = "rt-tour"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "rtTourTitre");
+    d.innerHTML = '<div class="rt-tour-bloc"></div><div class="rt-tour-spot" id="rtTourSpot" aria-hidden="true"></div>' +
+      '<div class="rt-tour-card" id="rtTourCard"><span class="rt-tour-fleche" id="rtTourFleche" aria-hidden="true"></span><div class="rt-tour-prog" id="rtTourProg"></div><h2 id="rtTourTitre"></h2><p id="rtTourTexte"></p>' +
+      '<div class="rt-tour-actions"><button type="button" class="rt-btn-ghost" id="rtTourPrev">Retour</button><button type="button" class="rt-btn" id="rtTourNext">Suivant</button></div></div>';
     document.body.appendChild(d);
     document.getElementById("rtTourPrev").addEventListener("click", () => this.aller(this.etape - 1));
     document.getElementById("rtTourNext").addEventListener("click", () => { if (this.etape >= this.etapes().length - 1) this.fermer(); else this.aller(this.etape + 1); });
+    this._pos = () => this.placer();
+    window.addEventListener("resize", this._pos); window.addEventListener("scroll", this._pos, true);
     this.etape = 0; this.aller(0);
   },
+  visible_(el) { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; },
   aller(n) {
     const L = this.etapes(); this.etape = Math.max(0, Math.min(L.length - 1, n)); const e = L[this.etape];
-    document.querySelectorAll(".rt-tour-target").forEach(x => x.classList.remove("rt-tour-target"));
     const c = e.cible ? document.querySelector(e.cible) : null;
-    if (c) { c.classList.add("rt-tour-target"); try { c.scrollIntoView({ block: "nearest", inline: "center" }); } catch (err) {} }
+    this._cible = this.visible_(c) ? c : null;
+    if (this._cible) { const r = this._cible.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) { try { this._cible.scrollIntoView({ block: "center" }); } catch (err) {} } }
     document.getElementById("rtTourProg").innerHTML = L.map((_, i) => '<span class="' + (i <= this.etape ? "on" : "") + '"></span>').join("");
     document.getElementById("rtTourTitre").textContent = e.titre; document.getElementById("rtTourTexte").textContent = e.texte;
     document.getElementById("rtTourPrev").style.visibility = this.etape === 0 ? "hidden" : "visible";
     document.getElementById("rtTourNext").textContent = this.etape === L.length - 1 ? "C'est parti" : "Suivant";
-    const card = document.querySelector("#rtTour .rt-tour-card"); if (card) { const r = c ? c.getBoundingClientRect() : null; card.classList.toggle("is-top", !!(r && r.top > window.innerHeight / 2)); }
+    requestAnimationFrame(() => this.placer());
+  },
+  placer() {
+    const d = document.getElementById("rtTour"); if (!d) return;
+    const spot = document.getElementById("rtTourSpot"), card = document.getElementById("rtTourCard"), fl = document.getElementById("rtTourFleche");
+    const c = this._cible, vw = window.innerWidth, vh = window.innerHeight;
+    d.classList.toggle("is-centre", !c);
+    if (!c) { card.style.left = card.style.top = ""; return; }
+    const r = c.getBoundingClientRect(), m = 6, ecart = 16;
+    Object.assign(spot.style, { left: (r.left - m) + "px", top: (r.top - m) + "px", width: (r.width + 2 * m) + "px", height: (r.height + 2 * m) + "px" });
+    const w = card.offsetWidth, h = card.offsetHeight;
+    const dessous = r.top + r.height / 2 < vh / 2;   // cible en haut de l'écran : bulle en dessous, sinon au-dessus
+    let top = dessous ? r.bottom + m + ecart : r.top - m - ecart - h;
+    top = Math.max(8, Math.min(vh - h - 8, top));
+    const left = Math.max(12, Math.min(vw - w - 12, r.left + r.width / 2 - w / 2));
+    card.style.left = left + "px"; card.style.top = top + "px";
+    fl.className = "rt-tour-fleche " + (dessous ? "vers-haut" : "vers-bas");
+    fl.style.left = Math.max(18, Math.min(w - 18, r.left + r.width / 2 - left)) + "px";
   },
   fermer() {
-    document.querySelectorAll(".rt-tour-target").forEach(x => x.classList.remove("rt-tour-target"));
+    if (this._pos) { window.removeEventListener("resize", this._pos); window.removeEventListener("scroll", this._pos, true); }
     const d = document.getElementById("rtTour"); if (d) d.remove();
     try { localStorage.setItem("rt_tour_fait", "1"); localStorage.removeItem("rt_premiere_connexion"); } catch (e) {}
   }

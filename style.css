@@ -6340,3 +6340,34 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 
 /* b199 — app des stores : rien d'achetable (l'abonnement se prend sur le site) */
 .rt-store .rt-web-only { display: none !important; }
+
+/* b199 — première connexion : payeurs obligatoires selon le niveau, adresse à copier, guide court du transfert */
+.rt-tag-oblig { background: var(--navy-700, #163B7A) !important; color: #fff !important; }
+.rt-onb-check input:disabled + strong { opacity: 1; }
+.rt-onb-adr-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; border-radius: 14px; background: var(--gold-soft, #FFF6DB); border: 1px solid rgba(245,180,0,.45); margin: 10px 0 14px; }
+.rt-onb-adr-card > span { flex: 1 0 100%; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.rt-onb-adr-card > strong { flex: 1 1 auto; font-size: 1.05rem; word-break: break-all; }
+.rt-onb-mini { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.rt-onb-fourn .rt-chip.is-on { background: var(--navy-700, #163B7A); color: #fff; border-color: transparent; }
+.rt-onb-etapes { margin: 12px 0; padding-left: 0; list-style: none; counter-reset: etape; display: grid; gap: 8px; }
+.rt-onb-etapes li { counter-increment: etape; position: relative; padding: 2px 0 2px 34px; line-height: 1.45; font-size: 14.5px; }
+.rt-onb-etapes li::before { content: counter(etape); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--gold, #F5B400); color: #0A1F44; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
+.rt-onb-ouvrir { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; margin: 0 0 10px; }
+
+/* b199 — visite guidée : projecteur net sur la zone montrée (plus de flou), flèche de la bulle vers la zone */
+#rtTour.rt-tour { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; display: block; padding: 0; }
+#rtTour .rt-tour-bloc { position: fixed; inset: 0; }
+#rtTour.is-centre .rt-tour-bloc { background: rgba(10, 31, 68, .58); }
+#rtTour .rt-tour-spot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(10, 31, 68, .58); outline: 3px solid var(--gold, #F5B400); outline-offset: 0; pointer-events: none; transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; animation: rt-tour-pouls 1.6s ease-in-out infinite; }
+#rtTour.is-centre .rt-tour-spot { display: none; }
+@keyframes rt-tour-pouls { 0%, 100% { outline-color: var(--gold, #F5B400); } 50% { outline-color: rgba(245, 180, 0, .45); } }
+#rtTour .rt-tour-card { position: fixed; width: min(360px, calc(100vw - 24px)); margin: 0 !important; transition: left .25s ease, top .25s ease; }
+#rtTour.is-centre .rt-tour-card { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); }
+#rtTour .rt-tour-fleche { position: absolute; width: 18px; height: 18px; background: var(--surface, #fff); transform: translateX(-50%) rotate(45deg); }
+#rtTour .rt-tour-fleche.vers-haut { top: -9px; }
+#rtTour .rt-tour-fleche.vers-bas { bottom: -9px; }
+#rtTour.is-centre .rt-tour-fleche { display: none; }
+@media (prefers-reduced-motion: reduce) { #rtTour .rt-tour-spot, #rtTour .rt-tour-card { transition: none; animation: none; } }
+.rt-onb-ligue { margin: 2px 0 0 26px !important; font-weight: 600; }
+.rt-onb-ouvrir, .rt-onb-ouvrir:visited, .rt-onb-ouvrir:hover { color: #fff !important; }
+.rt-onb-fourn .rt-chip { border-color: var(--line, #DCE3EF); color: var(--text, #0C1730); }

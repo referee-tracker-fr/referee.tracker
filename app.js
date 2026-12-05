@@ -2274,10 +2274,10 @@ function accHistorique_(z) {
   const passees = saisons.length > 1;
   histoCompter_().then(c => {
     const pts = [
-      { ok: passees, t: "Tes saisons passées", d: passees ? saisons.length + " saisons dans l'app" : "Transfère aussi tes anciennes convocations : l'app reconstruit tes saisons, tes kilomètres et tes comparaisons.", go: "", lib: "", adr: true },
-      { ok: c.ev > 0, t: "Tes fiches d'observation", d: c.ev > 0 ? c.ev + " fiche(s) analysée(s)" : "Dépose les PDF de tes observations : notes, grille critère par critère et plan de développement.", go: "progression", lib: "Déposer mes fiches" },
-      { ok: c.el > 0, t: "Ton e-Licence", d: c.el > 0 ? "Enregistrée" : "Photo ou PDF de ta licence, affichée en plein écran à la table de marque.", go: "elicence", lib: "Ajouter" },
-      { ok: c.ni > 0, t: "Ton parcours d'arbitre", d: c.ni > 0 ? "Niveaux renseignés" : "Tes niveaux et examens passés (date, niveau, résultat) : la base de ta progression.", go: "progression", lib: "Ajouter un niveau" }
+      { ok: passees, t: "Ton historique de convocation", d: passees ? saisons.length + " saisons dans l'app" : "Fais suivre tes anciennes convocations : l'app reconstruit tes saisons.", go: "", lib: "", adr: true },
+      { ok: c.ev > 0, t: "Tes observations", d: c.ev > 0 ? c.ev + " fiche(s) analysée(s)" : "Dépose tes fiches d'observation en PDF.", go: "progression", lib: "Déposer mes fiches" },
+      { ok: c.el > 0, t: "Ta e-Licence & clé e-Marque", d: c.el > 0 ? "Enregistrée" : "Ta licence et ta clé e-Marque, prêtes le jour du match.", go: "elicence", lib: "Ajouter" },
+      { ok: c.ni > 0, t: "Ton parcours", d: c.ni > 0 ? "Niveaux renseignés" : "Tes niveaux et examens passés.", go: "progression", lib: "Ajouter un niveau" }
     ];
     const faits = pts.filter(p => p.ok).length;
     if (faits === pts.length) { z.innerHTML = ""; return; }

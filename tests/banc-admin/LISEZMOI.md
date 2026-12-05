@@ -1,6 +1,6 @@
 # Banc local de l'administration (b200)
 
-Faire tourner admin.html sans compte ni vraie base : 6 arbitres INVENTÉS (Alex, Sam, Lou, Noa, Eden, Camille),
+Faire tourner admin.html sans compte ni vraie base : 6 arbitres INVENTÉS (Alex, Sam, Lou, Jules, Eden, Camille),
 aucune donnée réelle, aucun appel à Supabase, Google ou Anthropic (tout est répondu par `faux-admin.js`).
 Le dossier `tests/` n'est jamais publié (voir `.assetsignore`).
 

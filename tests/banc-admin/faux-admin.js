@@ -18,7 +18,7 @@
     { id: "00000000-0000-4000-8000-0000000000a1", prenom: "Alex", nom: "MARTIN ALEX", statut: "actif", niveau: "Région 2", cd: "CD67", ligue: "LRGEB", cf: false, min: 340, mfa: true, moteur: true },
     { id: "00000000-0000-4000-8000-0000000000a2", prenom: "Sam", nom: "DURAND SAM", statut: "actif", niveau: "Fédéral Bleu", cd: "CD68", ligue: "LRGEB", cf: true, min: 120, mfa: true, moteur: true },
     { id: "00000000-0000-4000-8000-0000000000a3", prenom: "Lou", nom: "PETIT LOU", statut: "actif", niveau: "Départemental groupe 1", cd: "CD57", ligue: "LRGEB", cf: false, min: 0, mfa: false, moteur: true },
-    { id: "00000000-0000-4000-8000-0000000000a4", prenom: "Noa", nom: "BERNARD-LEFEBVRE NOA", statut: "actif", niveau: "Région 1", cd: "CD54", ligue: "LRGEB", cf: false, min: 55, mfa: false, moteur: true },
+    { id: "00000000-0000-4000-8000-0000000000a4", prenom: "Jules", nom: "BERNARD-LEFEBVRE JULES", statut: "actif", niveau: "Région 1", cd: "CD54", ligue: "LRGEB", cf: false, min: 55, mfa: false, moteur: true },
     { id: "00000000-0000-4000-8000-0000000000a5", prenom: "Eden", nom: "ROUX EDEN", statut: "inscrit", niveau: "EAR", cd: "CD88", ligue: "LRGEB", cf: false, min: 0, mfa: false, moteur: false },
     { id: "00000000-0000-4000-8000-0000000000a6", prenom: "Camille", nom: "FAURE <b>CAMILLE</b>", statut: "moteur_pret", niveau: "Région 3", cd: "CD67", ligue: "LRGEB", cf: false, min: 8, mfa: false, moteur: true },
   ];

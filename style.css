@@ -6346,7 +6346,7 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-onb-check input:disabled + strong { opacity: 1; }
 .rt-onb-adr-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; border-radius: 14px; background: var(--gold-soft, #FFF6DB); border: 1px solid rgba(245,180,0,.45); margin: 10px 0 14px; }
 .rt-onb-adr-card > span { flex: 1 0 100%; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.rt-onb-adr-card > strong { flex: 1 1 auto; font-size: 1.05rem; word-break: break-all; }
+.rt-onb-adr-card > strong { flex: 1 1 auto; font-size: 1.05rem; overflow-wrap: anywhere; }
 .rt-onb-mini { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .rt-onb-fourn .rt-chip.is-on { background: var(--navy-700, #163B7A); color: #fff; border-color: transparent; }
 .rt-onb-etapes { margin: 12px 0; padding-left: 0; list-style: none; counter-reset: etape; display: grid; gap: 8px; }
@@ -6371,3 +6371,25 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-onb-ligue { margin: 2px 0 0 26px !important; font-weight: 600; }
 .rt-onb-ouvrir, .rt-onb-ouvrir:visited, .rt-onb-ouvrir:hover { color: #fff !important; }
 .rt-onb-fourn .rt-chip { border-color: var(--line, #DCE3EF); color: var(--text, #0C1730); }
+
+/* b199 — très petits téléphones (≤ 380 px) : les noms d'équipe ne se coupent plus au milieu d'un mot.
+   Le montant et le statut passent sous le nom, qui garde toute la largeur. */
+@media (max-width: 380px) {
+  .mrow-card .card-head.mrow { grid-template-columns: 52px minmax(0, 1fr); gap: 6px 10px; }
+  .mrow-card .card-head.mrow .mrow-date { grid-row: span 2; align-self: start; }
+  .mrow-card .card-head.mrow .mrow-side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; }
+  .mrow-main .card-title { font-size: 14.5px; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+}
+/* b199 — petits téléphones : les sous-onglets (2 ou 3) tiennent tous sur la ligne, sans défilement caché */
+@media (max-width: 400px) {
+  .tabs-mini:not(:has(> :nth-child(4))) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: visible; }
+  .tabs-mini:not(:has(> :nth-child(4))) > .tabs-mini-btn { padding: 6px 4px; font-size: 13px; line-height: 1.15; text-align: center; white-space: normal; }
+}
+/* b199 — téléphone : zones à toucher assez grandes dans le détail d'un match */
+@media (max-width: 767px) {
+  .frais-add { min-height: 40px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; }
+  .payment-manuel > summary { min-height: 44px; display: flex; align-items: center; }
+}
+/* b199 — fenêtres plus hautes que l'écran (première connexion, fiche, accord) : les boutons restent visibles en bas */
+.rt-consent-box > .rt-consent-actions { position: sticky; bottom: -22px; z-index: 2; margin: 12px -20px -22px; padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--surface, #fff); border-top: 1px solid var(--line, #DCE3EF); border-radius: 0 0 16px 16px; }
+:root[data-theme="dark"] .rt-consent-box > .rt-consent-actions { background: var(--surface, #141C2E); }

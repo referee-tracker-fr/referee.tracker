@@ -1168,7 +1168,7 @@ function renderProfile() {
         <div class="rt-field"><label for="pfZcd">Comité départemental</label>
           <select id="pfZcd">${rtOptionsCd_(p.zones && p.zones.cd)}</select></div>
       </div>
-      <label class="rt-switch"><input type="checkbox" id="pfZligueOn"${p.zones && p.zones.ligue ? " checked" : ""}> Matchs en ligue <span class="rt-muted" id="pfLigueNom"></span></label>
+      <label class="rt-switch"><input type="checkbox" id="pfZligueOn"${p.zones && p.zones.ligue ? " checked" : ""}> <span>Matchs en ligue <span class="rt-muted" id="pfLigueNom"></span></span></label>
       <label class="rt-switch"><input type="checkbox" id="pfZcf"${p.zones && p.zones.cf ? " checked" : ""}> Championnat de France</label>
       <p class="rt-help" id="pfZonesAide"></p>
       <button type="button" class="rt-btn" id="pfSaveProfil">Enregistrer</button>
@@ -1578,7 +1578,7 @@ function delCout(type, i) {
 }
 
 /* b86 — type de carburant par véhicule (le prix relevé autour du domicile suit ce carburant). */
-const CARBURANTS_RT = [["e10", "SP95-E10 (pompe E10, la plus courante)"], ["sp95", "SP95 (E5)"], ["sp98", "SP98"], ["gazole", "Gazole (diesel)"], ["e85", "E85 (bioéthanol)"], ["gplc", "GPL"], ["electrique", "Électrique"]];
+const CARBURANTS_RT = [["e10", "SP95-E10"], ["sp95", "SP95 (E5)"], ["sp98", "SP98"], ["gazole", "Gazole (diesel)"], ["e85", "E85 (bioéthanol)"], ["gplc", "GPL"], ["electrique", "Électrique"]];
 const libCarb_ = c => (CARBURANTS_RT.find(x => x[0] === c) || [0, "SP95-E10 (par défaut)"])[1];
 function optsCarb_(v) { return CARBURANTS_RT.map(([k, l]) => `<option value="${k}"${k === (v || "e10") ? " selected" : ""}>${esc(l)}</option>`).join(""); }
 function setVehiculeCarb(i, carburant) {
@@ -2112,7 +2112,7 @@ const ONBOARD = {
     this.demo = true; this.etape = 0; this.sug = { noms: [] }; this.reception = "prenom@referee-tracker.fr"; this.mail = { email: "", fournisseur: "gmail" }; this.fourn = "";
     this.data = { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false };
     const d = document.createElement("div"); d.id = "rtOnb"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-    d.innerHTML = '<div class="rt-consent-box rt-onb"><p class="rt-demo-tag">Mode démo · rien n\'est enregistré</p><div class="rt-onb-prog" id="rtOnbProg"></div><div id="rtOnbBody"></div><p class="rt-consent-msg" id="rtOnbMsg"></p><div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtOnbPrev">Retour</button><button type="button" class="rt-btn" id="rtOnbNext">Suivant</button><button type="button" class="rt-btn-ghost" id="rtOnbQuit">Quitter la démo</button></div></div>';
+    d.innerHTML = '<div class="rt-consent-box rt-onb"><p class="rt-demo-tag">Mode démo · rien n\'est enregistré</p><div class="rt-onb-prog" id="rtOnbProg"></div><div id="rtOnbBody"></div><p class="rt-consent-msg" id="rtOnbMsg"></p><div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtOnbPrev">Retour</button><button type="button" class="rt-btn" id="rtOnbNext">Suivant</button><button type="button" class="rt-btn-ghost" id="rtOnbQuit">Quitter</button></div></div>';
     document.body.appendChild(d);
     document.getElementById("rtOnbPrev").addEventListener("click", () => this.aller(this.etape - 1));
     document.getElementById("rtOnbNext").addEventListener("click", () => this.suivant());
@@ -2199,7 +2199,7 @@ const ONBOARD = {
       const G = RT_GUIDES_MAIL_[f] || RT_GUIDES_MAIL_.autre;
       const choix = Object.keys(RT_GUIDES_MAIL_).map(k => '<button type="button" class="rt-chip' + (k === f ? " is-on" : "") + '" data-fourn="' + k + '" aria-pressed="' + (k === f) + '">' + esc(RT_GUIDES_MAIL_[k].nom) + '</button>').join("");
       b.innerHTML = '<h2>Recevoir tes convocations</h2><p>Fais suivre tes convocations à ton adresse Referee Tracker. L\'app s\'occupe du reste.</p>' +
-        '<div class="rt-onb-adr-card"><span>Ton adresse</span><strong id="onbAdrRecep">' + esc(adr || "en cours de création…") + '</strong>' + (adr ? '<button type="button" class="rt-btn" id="onbCopier">Copier</button>' : "") + '</div>' +
+        '<div class="rt-onb-adr-card"><span>Ton adresse</span><strong id="onbAdrRecep">' + (adr ? esc(adr).replace("@", "@<wbr>") : "en cours de création…") + '</strong>' + (adr ? '<button type="button" class="rt-btn" id="onbCopier">Copier</button>' : "") + '</div>' +
         '<p class="rt-onb-mini">Ta messagerie</p><div class="rt-onb-chips rt-onb-fourn">' + choix + '</div>' +
         '<ol class="rt-onb-etapes">' + G.etapes.map(t => '<li>' + t + '</li>').join("") + '</ol>' +
         (G.lien ? '<a class="rt-btn rt-onb-ouvrir" href="' + G.lien + '" target="_blank" rel="noopener">Ouvrir ' + esc(G.nom) + '</a>' : "") +

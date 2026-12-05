@@ -13,3 +13,6 @@ Puis ouvrir :
   exécutés dans le navigateur (utile quand Node n'est pas installé).
 
 Le faux serveur désactive le cache hors ligne (service worker) pour toujours charger le code tout juste modifié.
+
+## Contrôle des dimensions (b199)
+Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") : page trop large, élément qui sort de l'écran, texte coupé, petite cible au doigt. Lancé à 320, 360, 375, 414, 768, 1024 et 1440 px le 05/12/2026.

@@ -177,8 +177,9 @@
       if (opts.clic) cible.querySelectorAll("tr.clic").forEach((tr) => tr.addEventListener("click", (ev) => { if (ev.target.closest("button,a")) return; opts.clic(rows[Number(tr.dataset.i)]); }));
       if (opts.action) cible.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => opts.action(b.dataset.act, rows[Number(b.closest("tr").dataset.i)], b)));
     }
-    rendre(); return { rendre };
+    rendre(); const t = { rendre, cible }; tablesVues.add(t); return t;
   }
+  const tablesVues = new Set();   // b200 — tous les tableaux dessinés : la recherche filtre ceux de la page affichée
   function barres(serie, cl) { // [{l: libellé, v: valeur}] → barres verticales CSS
     const max = Math.max(1, ...serie.map((s) => s.v));
     return '<div class="bars">' + serie.map((s) => '<div class="b ' + (cl || "") + '"><b>' + esc(s.v) + '</b><i style="height:' + Math.max(2, Math.round((s.v / max) * 100)) + '%"></i><span>' + esc(s.l) + "</span></div>").join("") + "</div>";
@@ -200,6 +201,12 @@
   }
   document.querySelectorAll("#espaces button").forEach((b) => b.addEventListener("click", () => { location.hash = { app: "#accueil", arb: "#userstats", rcl: "#rcaccueil" }[b.dataset.esp] || "#accueil"; }));   // REF CLIPS : 3e espace
   const cache = {}; let courant = null;
+  /* b200 — après une modification d'un compte (fiche, inscription, suspension, alertes…) : toutes les listes qui peuvent
+     en dépendre sont relues à la prochaine visite, et la page affichée est rafraîchie (la fiche ouverte reste ouverte). */
+  const invalider = (rafraichir) => {
+    ["arbitres", "inscriptions", "userstats", "moteurs", "tickets", "alertesG", "paiements", "journal", "kpi", "analyses", "agenda", "usage"].forEach((k) => { cache[k] = null; });
+    if (rafraichir !== false && courant && rendus[courant] && courant !== "accueil") Promise.resolve().then(() => rendus[courant](true)).catch(erreur);
+  };
   const rendus = {};
   async function naviguer(force) {
     const h = (location.hash || "#accueil").slice(1).split("/"); const sec = SECTIONS[h[0]] ? h[0] : "accueil";
@@ -235,7 +242,9 @@
   window.addEventListener("hashchange", () => naviguer(false));
   $("btnRefresh").addEventListener("click", () => naviguer(true));
   const recherches = {}; let tableCourante = null;
-  $("recherche").addEventListener("input", () => { recherches[courant] = $("recherche").value; if (tableCourante) tableCourante.rendre(); });
+  // b200 — la recherche filtre tous les tableaux de la page affichée (avant : seulement le dernier dessiné, parfois celui d'une autre page)
+  $("recherche").addEventListener("input", () => { recherches[courant] = $("recherche").value; const sec = $("sec-" + courant);
+    tablesVues.forEach((t) => { if (!t.cible.isConnected) { tablesVues.delete(t); return; } if (sec && sec.contains(t.cible)) t.rendre(); }); });
   document.addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("recherche").focus(); $("recherche").select(); } if (e.key === "Escape" && !$("drawer").classList.contains("hidden")) fermerDrawer(); });
   const rechercheCourante = () => $("recherche").value;
 
@@ -256,11 +265,11 @@
     const el = $("sec-arbitres");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
     const l = cache.arbitres; $("navArbitres").textContent = l.length;
+    const statut = (u) => (u.banni ? "suspendu" : (u.profil || {}).statut || (u.invite ? "inscrit" : "actif"));   // b200 : même règle pour les compteurs et le filtre
     el.innerHTML = '<div class="toolbar"><span class="pill' + (filtreStatut === "" ? " on" : "") + '" data-f="">Tous</span>' +
-      ["actif", "moteur_pret", "inscrit", "suspendu"].map((s) => '<span class="pill' + (filtreStatut === s ? " on" : "") + '" data-f="' + s + '">' + esc(s.replace("_", " ")) + " (" + l.filter((u) => (u.profil || {}).statut === s || (s === "suspendu" && u.banni)).length + ")</span>").join("") +
+      ["actif", "moteur_pret", "inscrit", "suspendu"].map((s) => '<span class="pill' + (filtreStatut === s ? " on" : "") + '" data-f="' + s + '">' + esc(s.replace("_", " ")) + " (" + l.filter((u) => statut(u) === s).length + ")</span>").join("") +
       '<span class="sp"></span><input id="invEmail" type="email" placeholder="E-mail d\'un nouvel arbitre" style="width:240px"><button class="btn sm" id="btnCreate">Créer sans mail</button><button class="btn sm" id="btnInvite">Inviter</button><button class="btn sm" id="btnCsvArb">CSV</button></div><p class="mut tiny" style="margin:0 0 6px">Clique sur une ligne pour ouvrir la fiche (profil, matchs, alertes, tickets, compte).</p><div id="tblArb"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreStatut = p.dataset.f; rendus.arbitres(false); }));
-    const statut = (u) => (u.banni ? "suspendu" : (u.profil || {}).statut || (u.invite ? "inscrit" : "actif"));
     tableCourante = tableau($("tblArb"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil || {}, ""), cl: "nw", r: (u) => "<strong>" + esc((u.profil || {}).prenom || "—") + "</strong> " + esc(nomFamille(u.profil || {})) + (u.admin ? " " + badge("admin", "navy") : "") + (u.mfa ? " " + badge("2FA") : "") },
       { t: "E-mail", k: "email", cl: "nw", r: (u) => '<span class="ellip" title="' + esc(u.email) + '">' + esc(u.email) + "</span>" },
@@ -275,7 +284,7 @@
       { t: "Usage 7 j", k: (u) => (u.usage || {}).minutes_7j || 0, cl: "num right", r: (u) => minutesTxt((u.usage || {}).minutes_7j) },
       { t: "Synchro", k: (u) => u.derniere_synchro || "", cl: "nw", r: (u) => '<span class="' + ((u.profil || {}).api_url && heures(u.derniere_synchro) > 48 ? "err" : "") + '" title="' + esc(fmt(u.derniere_synchro)) + '">' + esc(depuis(u.derniere_synchro)) + "</span>" },
       { t: "Push", k: (u) => (u.push || {}).n || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " app." + (u.push.echecs ? " · " + u.push.echecs + " éch." : ""), u.push.echecs ? "orange" : "green") : badge("—", "gray")) },
-      { t: "CGU", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("✓ " + u.consentement.version.slice(2), "green") : badge("non", "red")) },
+      { t: "CGU", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("✓ " + String(u.consentement.version || "").slice(2), "green") : badge("non", "red")) },
       { t: "Offres", k: (u) => (comm(u).offres ? 1 : 0) + (comm(u).whatsapp ? 1 : 0), r: (u) => (comm(u).offres ? badge("e-mail", "green") : badge("non", "gray")) + (comm(u).whatsapp ? " " + badge("WhatsApp", "green") : "") },
     ], l, { recherche: rechercheCourante, tri: "Arbitre", filtre: (u) => !filtreStatut || statut(u) === filtreStatut, clic: (u) => ouvrirFiche(u.id),
       texte: (u) => [u.email, (u.profil || {}).prenom, (u.profil || {}).nom_ffbb, (u.profil || {}).adresse_reception, (u.profil || {}).niveau, zonesTxt((u.profil || {}).zones), statut(u)].join(" ").toLowerCase() });
@@ -322,6 +331,7 @@
       '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
         '<button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + "</button>" + '<button class="btn sm" id="fPing">Tester le moteur</button><span id="fPingRes" class="mut tiny"></span></div>' +
       '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
+      '<div class="tabpane on" data-pane="profil">' +   // b200 — conteneur de l'onglet Profil (il manquait : le profil restait affiché sous les autres onglets)
       // b88l — carte « Identité » lisible en 5 secondes (avant le formulaire d'édition)
       (function () {
         const v = (ME.vehicules || []).slice(-1)[0] || {}, tel = p.telephone || "", wa = waNum(tel);
@@ -335,7 +345,7 @@
       })() +
       '<details class="card"><summary><b>Modifier le profil</b></summary><div class="form-grid">' +
         inp("pPrenom", "Prénom", p.prenom) + inp("pNom", "Nom officiel", p.nom_ffbb) + inp("pEmailF", "E-mail fédération", p.email_ffbb, ME.email_ffbb ? "moteur : " + ME.email_ffbb : "non renseigné", "email") + inp("pTel", "Téléphone", p.telephone) + inp("pNiveau", "Niveau", p.niveau, "ex. Départemental, Région, CF") +
-        sel("pStatut", "Statut", [["inscrit", "inscrit"], ["moteur_pret", "moteur prêt"], ["actif", "actif"], ["suspendu", "suspendu"]], p.statut || "inscrit") +
+        sel("pStatut", "Statut", [["inscrit", "inscrit"], ["moteur_pret", "moteur prêt"], ["actif", "actif"], ["suspendu", "suspendu"]], p.statut || (u.invite ? "inscrit" : "actif")) +   // b200 : même défaut que la liste
         inp("pCd", "Zone CD", z.cd, "CD67") + inp("pLigue", "Ligue", z.ligue, "LRGEB") + '<label class="f">Championnat de France<span style="padding-top:8px">' + chk("pCf", "Oui", z.cf) + "</span></label>" +
         inp("pRecep", "Adresse de réception", p.adresse_reception, "prenom@referee-tracker.fr") + '</div><label class="f" style="margin-top:10px">URL du moteur (Apps Script /exec)<input id="pApi" value="' + esc(p.api_url || "") + '" placeholder="https://script.google.com/macros/s/…/exec" class="mono"></label>' +
         '<div class="subtab">Fonctions activées</div><div class="row">' + ["ia", "evaluations", "elicence", "classements"].map((k) => chk("fn_" + k, LIB_FN[k] || k, fn[k] !== false)).join("") + "</div>" +
@@ -371,7 +381,7 @@
       const coches = () => [...z.querySelectorAll(".alC:checked")].map((c) => c.value);
       const go = async (btn, corps, txt) => {
         btn.disabled = true;
-        try { const r = await admin("alertes.traiter", { user_id: userId, ...corps }); toast(r.n + " alerte(s) " + txt + (r.moteur ? " · moteur prévenu (≤ 10 min)" : ""), "ok"); rendAlertes(); }
+        try { const r = await admin("alertes.traiter", { user_id: userId, ...corps }); toast(r.n + " alerte(s) " + txt + (r.moteur ? " · moteur prévenu (≤ 10 min)" : ""), "ok"); invalider(); rendAlertes(); }
         catch (e) { btn.disabled = false; toast(e.message, "err"); }
       };
       z.querySelector("#alOk").onclick = (e) => { const u = coches(); if (!u.length) return toast("Coche au moins une alerte", "err"); go(e.target, { uids: u }, "marquée(s) traitée(s)"); };
@@ -413,7 +423,7 @@
         try { await admin("commande.creer", { user_id: userId, action_moteur: "vehicule_set", params: { index: Number(sel.dataset.vcarb), carburant: sel.value } }); toast("Carburant envoyé au moteur (≤ 10 min)", "ok"); rendMoteur(); } catch (e) { toast(e.message, "err"); }
       }));
       z.querySelector("#mtMaj").onclick = rendMoteur;
-      z.querySelectorAll("[data-annul]").forEach((b) => b.addEventListener("click", async () => { try { await admin("commande.annuler", { id: Number(b.dataset.annul) }); toast("Commande annulée", "ok"); rendMoteur(); } catch (e) { toast(e.message, "err"); } }));
+      z.querySelectorAll("[data-annul]").forEach((b) => b.addEventListener("click", async () => { if (b.disabled) return; b.disabled = true; try { await admin("commande.annuler", { id: Number(b.dataset.annul) }); toast("Commande annulée", "ok"); rendMoteur(); } catch (e) { b.disabled = false; toast(e.message, "err"); } }));
       z.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", async () => {
         const a = b.dataset.cmd, v = (id) => (z.querySelector("#" + id).value || "").trim(); let params = {};
         if (a === "adresse") params = { adresse: v("mtAdr"), code_postal: v("mtCp"), ville: v("mtVille") };
@@ -427,13 +437,13 @@
     body.querySelector("#fSaison").addEventListener("change", (e) => ouvrirFiche(userId, e.target.value));
     // b85 — saisons passées importées sans pointage (ex. historique d'un nouvel arbitre) : « Reçu » en une fois, à la demande de l'arbitre.
     body.querySelector("#fSolder").addEventListener("click", async (e) => {
+      const bt = e.currentTarget; if (bt.disabled) return; bt.disabled = true;   // b200 : bloqué dès le clic (avant : seulement après la question)
       const d = new Date(), y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1, avant = y + "/" + (y + 1);
-      let c; try { c = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: "comptage", compter: true }); } catch (er) { return toast(er.message, "err"); }
-      if (!c.n) return toast("Rien à solder : toutes les saisons avant " + avant + " sont pointées", "ok");
+      let c; try { c = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: "comptage", compter: true }); } catch (er) { bt.disabled = false; return toast(er.message, "err"); }
+      if (!c.n) { bt.disabled = false; return toast("Rien à solder : toutes les saisons avant " + avant + " sont pointées", "ok"); }
       const motif = prompt(c.n + " match(s) des saisons avant " + avant + " ne sont pas marqués payés (" + String(c.total).replace(".", ",") + " €).\nIls passeront en « Reçu » (montant = indemnité). À faire seulement si l'arbitre confirme qu'ils sont payés.\n\nMotif (journalisé), ex. : confirmé par l'arbitre le " + d.toLocaleDateString("fr-FR") + " :");
-      if (!motif || motif.trim().length < 5) return;
-      e.target.disabled = true;
-      try { const r = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: motif.trim() }); toast(r.n + " match(s) passé(s) en « Reçu » · le moteur les reprend au prochain passage", "ok"); ouvrirFiche(userId, saison); } catch (er) { e.target.disabled = false; toast(er.message, "err"); }
+      if (!motif || motif.trim().length < 5) { bt.disabled = false; return; }
+      try { const r = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: motif.trim() }); toast(r.n + " match(s) passé(s) en « Reçu » · le moteur les reprend au prochain passage", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (er) { bt.disabled = false; toast(er.message, "err"); }
     });
     // b77 — notes internes + message direct
     const CAT_NOTE = { retour: ["Retour client", "gold"], demande: ["Demande", "blue"], bug: ["Bug", "red"], suivi: ["Suivi", "gray"], autre: ["Autre", "gray"] };
@@ -445,15 +455,17 @@
       } catch (e) { z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
     }
     chargerNotes();
-    body.querySelector("#nAdd").addEventListener("click", async () => { const t = body.querySelector("#nTxt").value.trim(); if (t.length < 2) return toast("Note vide", "err"); try { await admin("note.ajouter", { user_id: userId, texte: t, categorie: body.querySelector("#nCat").value }); body.querySelector("#nTxt").value = ""; toast("Note ajoutée", "ok"); chargerNotes(); } catch (e) { toast(e.message, "err"); } });
+    body.querySelector("#nAdd").addEventListener("click", async (ev) => { const bt = ev.currentTarget, t = body.querySelector("#nTxt").value.trim(); if (t.length < 2) return toast("Note vide", "err"); if (bt.disabled) return; bt.disabled = true;   // b200 : pas de note en double
+      try { await admin("note.ajouter", { user_id: userId, texte: t, categorie: body.querySelector("#nCat").value }); body.querySelector("#nTxt").value = ""; toast("Note ajoutée", "ok"); chargerNotes(); } catch (e) { toast(e.message, "err"); } finally { bt.disabled = false; } });
     { const st = body.querySelector("#mStop"); if (st) st.addEventListener("click", async () => { if (!(await confirmer("Retirer des nouveautés et offres", "Plus aucun message promotionnel (e-mail et WhatsApp) ne sera envoyé à " + esc(p.prenom || "cet arbitre") + ". Les informations de service continuent. Il pourra se réinscrire depuis Mon profil.", "Retirer"))) return;
       try { await admin("communications.retirer", { user_id: userId, canal: "tout" }); body.querySelector("#mStopEtat").textContent = "offres : non · WhatsApp : non"; p.communications = { ...(p.communications || {}), offres: false, whatsapp: false }; cache.arbitres = null; toast("Retiré : plus de nouveautés ni d'offres", "ok"); } catch (e) { toast(e.message, "err"); } }); }
     { const w = body.querySelector("#mWa"); if (w) w.addEventListener("click", () => { const sujet = body.querySelector("#mSujet").value.trim(), texte = body.querySelector("#mTxt").value.trim(); window.open(waLien(p.telephone, "Bonjour " + (p.prenom || "") + ",\n\n" + (sujet ? "*" + sujet + "*\n\n" : "") + texte + "\n\n— Referee Tracker"), "_blank", "noopener"); }); }
     body.querySelector("#mEnv").addEventListener("click", async () => {
       const sujet = body.querySelector("#mSujet").value.trim(), texte = body.querySelector("#mTxt").value.trim(), canal = body.querySelector("#mCanal").value;
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");
-      if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » à <strong>" + esc(nomDe(p, u.email)) + "</strong> ?", "Envoyer"))) return;
-      try { const j = await admin("message.envoyer", { cible: userId, sujet, texte, canal }); toast("Envoyé · " + j.mails + " e-mail · " + j.pushs + " notification", "ok"); body.querySelector("#mTxt").value = ""; } catch (e) { toast(e.message, "err"); }
+      const bt = body.querySelector("#mEnv"); if (bt.disabled) return; bt.disabled = true;   // b200 : pas de double envoi
+      if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » à <strong>" + esc(nomDe(p, u.email)) + "</strong> ?", "Envoyer"))) { bt.disabled = false; return; }
+      try { const j = await admin("message.envoyer", { cible: userId, sujet, texte, canal }); toast("Envoyé · " + j.mails + " e-mail · " + j.pushs + " notification", "ok"); body.querySelector("#mTxt").value = ""; cache.journal = null; } catch (e) { toast(e.message, "err"); } finally { bt.disabled = false; }
     });
     body.querySelector("#fTickets").addEventListener("click", fermerDrawer);
     body.querySelector("#pSave").addEventListener("click", async () => {
@@ -462,22 +474,23 @@
       if (api && !API_RE.test(api)) { msg.textContent = "URL du moteur invalide (https://script.google.com/macros/s/…/exec)"; msg.className = "err"; return; }
       if (recep && !RECEP_RE.test(recep)) { msg.textContent = "Adresse de réception invalide (…@referee-tracker.fr)"; msg.className = "err"; return; }
       const fonctions = {}; ["ia", "evaluations", "elicence", "classements"].forEach((k) => (fonctions[k] = body.querySelector("#fn_" + k).checked));
+      if (body.querySelector("#pSave").disabled) return; body.querySelector("#pSave").disabled = true;   // b200 : pas de double enregistrement
       msg.textContent = "Enregistrement…"; msg.className = "mut";
       try {
         const rProf = await admin("profil.set", { user_id: userId, prenom: v("pPrenom"), nom_ffbb: v("pNom"), email_ffbb: v("pEmailF"), telephone: v("pTel"), niveau: v("pNiveau"), statut: v("pStatut"), zones: { cd: v("pCd"), ligue: v("pLigue"), cf: body.querySelector("#pCf").checked }, adresse_reception: recep, api_url: api, fonctions });
-        msg.textContent = "Enregistré ✓"; msg.className = "ok"; toast("Profil enregistré" + (rProf && rProf.moteur ? " · envoyé au moteur (appliqué sous 10 min)" : ""), "ok"); cache.arbitres = null; if (courant === "arbitres") rendus.arbitres(true);
-      } catch (e) { msg.textContent = e.message; msg.className = "err"; }
+        msg.textContent = "Enregistré ✓"; msg.className = "ok"; toast("Profil enregistré" + (rProf && rProf.moteur ? " · envoyé au moteur (appliqué sous 10 min)" : ""), "ok"); invalider();
+      } catch (e) { msg.textContent = e.message; msg.className = "err"; } finally { body.querySelector("#pSave").disabled = false; }
     });
     body.querySelector("#fLien").addEventListener("click", async () => { if (!(await confirmer("Lien mot de passe", "Envoyer à <strong>" + esc(u.email) + "</strong> le mail « définis ton mot de passe » ?", "Envoyer"))) return; try { await admin("user.lien", { user_id: userId }); toast("Lien envoyé", "ok"); } catch (e) { toast(e.message, "err"); } });
-    body.querySelector("#fCode").addEventListener("click", async () => { if (!(await confirmer("Code de première connexion", "Régénérer le code (l'ancien devient invalide) et l'envoyer par mail à <strong>" + esc(p.email_connexion || u.email) + "</strong> ?", "Régénérer et envoyer"))) return; try { await admin("code.regenerer", { user_id: userId }); toast("Code envoyé", "ok"); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
-    body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); cache.arbitres = null; ouvrirFiche(userId, saison); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); } });
+    body.querySelector("#fCode").addEventListener("click", async () => { if (!(await confirmer("Code de première connexion", "Régénérer le code (l'ancien devient invalide) et l'envoyer par mail à <strong>" + esc(p.email_connexion || u.email) + "</strong> ?", "Régénérer et envoyer"))) return; try { await admin("code.regenerer", { user_id: userId }); toast("Code envoyé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
+    body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fPing").addEventListener("click", async () => { const r = body.querySelector("#fPingRes"); r.textContent = "Test en cours…"; try { const j = await admin("sante.ping", { user_id: userId }); r.innerHTML = j.ping ? badge("OK · " + j.latence_ms + " ms", "green") : badge("KO · HTTP " + (j.http || "—") + " · " + (j.detail || "") , "red"); } catch (e) { r.innerHTML = badge(e.message, "red"); } });
     body.querySelector("#fSuppr").addEventListener("click", async () => {
       const attendu = "SUPPRIMER " + (p.prenom || u.email || "").trim();
       if (!(await confirmer("Supprimer le compte", "Tu vas supprimer <strong>" + esc(nomDe(p, u.email)) + "</strong> (" + esc(u.email) + ") et <u>toutes</u> ses données. Cette action est irréversible et journalisée.", "Continuer", true))) return;
       const v = await saisir("Confirmation finale", "Saisis exactement <code>" + esc(attendu) + "</code> pour confirmer.", attendu, (x) => (x === attendu ? null : "Texte incorrect"), "Supprimer définitivement");
       if (v == null) return;
-      try { const j = await admin("user.supprimer", { user_id: userId, confirmation: v }); toast("Compte supprimé", "ok"); fermerDrawer(); cache.arbitres = null; cache.inscriptions = null; dialogue("Compte supprimé", '<pre class="code">' + esc(JSON.stringify(j.supprime || {}, null, 1)) + "</pre>"); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); }
+      try { const j = await admin("user.supprimer", { user_id: userId, confirmation: v }); toast("Compte supprimé", "ok"); fermerDrawer(); invalider(); dialogue("Compte supprimé", '<pre class="code">' + esc(JSON.stringify(j.supprime || {}, null, 1)) + "</pre>"); } catch (e) { toast(e.message, "err"); }
     });
   }
 
@@ -501,7 +514,7 @@
       { t: "Prénom", k: "prenom", r: (i) => "<strong>" + esc(i.prenom || "—") + "</strong>" },
       { t: "Nom officiel", k: "nom_ffbb", r: (i) => esc(i.nom_ffbb || "—") },
       { t: "Zones", k: (i) => zonesTxt(i.zones), cl: "nw", r: (i) => esc(zonesTxt(i.zones)) },
-      { t: "Fichiers", k: "fichiers", cl: "right", r: (i) => '<span class="num">' + i.fichiers + "</span> " + (i.fichiers_ok ? badge("ok", "green") : i.fichiers ? badge("à vérifier", "orange") : "") },
+      { t: "Fichiers", k: "fichiers", cl: "right", r: (i) => '<span class="num">' + esc(i.fichiers) + "</span> " + (i.fichiers_ok ? badge("ok", "green") : i.fichiers ? badge("à vérifier", "orange") : "") },
       { t: "Statut", k: "statut", r: (i) => badgeStatut(i.statut) + (i.api_url ? " " + badge("moteur", "green") : "") },
       // b122 — une inscription terminée (« prête ») peut garder le texte d'une ancienne tentative ratée : on ne l'affiche plus comme une erreur.
       { t: "Erreur", k: "erreur", r: (i) => i.erreur && i.statut === "prete" ? '<span class="mut tiny" title="' + esc(i.erreur) + '">ancienne erreur, corrigée</span>' : '<span class="err tiny">' + esc(i.erreur || "") + "</span>" },
@@ -514,19 +527,19 @@
             dialogue("Commande de provisionnement — " + i.email, '<p>Dans le terminal (dossier du script) :</p><pre class="code">zsh rt-beta.sh --file-attente</pre><p>Ligne d\'inscription :</p><pre class="code">' + esc(json) + '</pre><div class="dlg-actions"><button class="btn" id="cp1">Copier la commande</button><button class="btn pri" id="cp2">Copier le JSON</button></div>', (b) => { b.querySelector("#cp1").onclick = () => copier("zsh rt-beta.sh --file-attente"); b.querySelector("#cp2").onclick = () => copier(json); });
           } else if (act === "moteur") {
             const api = await saisir("Marquer le moteur créé", "URL /exec du moteur Apps Script de <strong>" + esc(i.prenom || i.email) + "</strong> :", "https://script.google.com/macros/s/…/exec", (v) => (API_RE.test(v) ? null : "Format attendu : https://script.google.com/macros/s/<id>/exec"), "Enregistrer");
-            if (!api) return; await admin("inscription.moteur", { id: i.id, api_url: api }); toast("Moteur enregistré (profil moteur_pret)", "ok"); cache.inscriptions = null; cache.arbitres = null; rendus.inscriptions(true);
+            if (!api) return; await admin("inscription.moteur", { id: i.id, api_url: api }); toast("Moteur enregistré (profil moteur_pret)", "ok"); invalider();
           } else if (act === "code") {
             if (!(await confirmer("Envoyer le code", "Générer et envoyer le code de première connexion à <strong>" + esc(i.email) + "</strong> ? L'inscription passera en « prête ».", "Envoyer"))) return;
-            await admin("code.regenerer", { user_id: i.user_id }); toast("Code envoyé", "ok"); cache.inscriptions = null; rendus.inscriptions(true);
+            await admin("code.regenerer", { user_id: i.user_id }); toast("Code envoyé", "ok"); invalider();
           } else if (act === "route") {
             if (!(await confirmer("Route Cloudflare manuelle", "Confirmer que la route e-mail Cloudflare de <strong>" + esc(i.adresse_reception || i.email) + "</strong> a été créée à la main ? L'erreur sera effacée.", "Route faite"))) return;
-            await admin("inscription.route_ok", { id: i.id }); toast("Erreur effacée", "ok"); cache.inscriptions = null; rendus.inscriptions(true);
+            await admin("inscription.route_ok", { id: i.id }); toast("Erreur effacée", "ok"); invalider();
           } else if (act === "rejeter") {
             const motif = await saisir("Rejeter l'inscription", "Motif (facultatif) du rejet de <strong>" + esc(i.email) + "</strong>. Le compte n'est pas supprimé (voir sa fiche pour cela).", "Doublon, demande invalide…", null, "Rejeter");
-            if (motif === null) return; await admin("inscription.rejeter", { id: i.id, motif }); toast("Inscription rejetée", "ok"); cache.inscriptions = null; rendus.inscriptions(true);
+            if (motif === null) return; await admin("inscription.rejeter", { id: i.id, motif }); toast("Inscription rejetée", "ok"); invalider();
           } else if (act === "accepter") {
             if (!(await confirmer("Accepter la demande", "Créer le compte de <strong>" + esc(i.email) + "</strong> (adresse de réception, route, mail « nous configurons ton compte ») ? Elle passera dans la file « reçue ».", "Accepter"))) return;
-            await admin("inscription.accepter", { id: i.id }); toast("Demande acceptée : compte créé", "ok"); cache.inscriptions = null; cache.arbitres = null; rendus.inscriptions(true);
+            await admin("inscription.accepter", { id: i.id }); toast("Demande acceptée : compte créé", "ok"); invalider();
           } else if (act === "fiche") ouvrirFiche(i.user_id);
         } catch (e) { toast(e.message, "err"); }
       } });
@@ -835,18 +848,22 @@
   let usageJours = 30;
   rendus.usage = async function (force) {
     const el = $("sec-usage");
-    if (force || !cache.usage || cache.usage.j !== usageJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.usage = { j: usageJours, d: await admin("usage.detail", { jours: usageJours }) }; }
+    if (force || !cache.usage || cache.usage.j !== usageJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; const j = usageJours, d = await admin("usage.detail", { jours: j });
+      if (j !== usageJours || courant !== "usage") return;   // b200 — période changée pendant le chargement : la réponse la plus récente gagne
+      cache.usage = { j, d }; }
     const d = cache.usage.d, J = d.jours || [], U = d.par_arbitre || [];
     const tot = J.reduce((t, x) => t + x.minutes, 0), tel = J.reduce((t, x) => t + x.tel, 0), pc = J.reduce((t, x) => t + x.pc, 0), tab = J.reduce((t, x) => t + x.tab, 0);
-    const actifsJ = J.length ? Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / J.length * 10) / 10 : 0;
+    // b200 — graphique par jour sans trou : les jours sans activité valent 0 (avant : sautés)
+    const Jp = (() => { const m = new Map(J.map((x) => [x.jour, x])), o = []; for (let i = usageJours - 1; i >= 0; i--) { const k = jourIso(Date.now() - i * 864e5); o.push(m.get(k) || { jour: k, minutes: 0, tel: 0, pc: 0, tab: 0, utilisateurs: 0 }); } return o; })();
+    const actifsJ = Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / usageJours * 10) / 10;   // b200 : moyenne sur toute la période (le serveur ne renvoie que les jours avec activité)
     el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
       '<div class="tiles">' + tuileB(hm(tot), "Temps d'écran total", "", usageJours + " jours") + tuileB(pct(tel, tel + pc + tab), "Sur téléphone", "", hm(tel)) + tuileB(pct(pc, tel + pc + tab), "Sur ordinateur", "", hm(pc)) + tuileB(pct(tab, tel + pc + tab), "Sur tablette", "", hm(tab)) +
         tuileB(U.length, "Arbitres connectés", "", "sur la période") + tuileB(actifsJ, "Arbitres actifs / jour", "", "moyenne") + tuileB(U.length ? hm(tot / U.length) : "—", "Temps moyen / arbitre", "", "sur la période") + "</div>" +
-      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Minutes par jour</h3><span class="sub">toutes plateformes</span></div>' + barres(J.slice(-31).map((x) => ({ l: x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7), v: x.minutes }))) + "</div>" +
+      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Minutes par jour</h3><span class="sub">toutes plateformes</span></div>' + barres(Jp.slice(-31).map((x) => ({ l: x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7), v: x.minutes }))) + "</div>" +
       '<div class="card"><div class="card-head"><h3>Par jour de la semaine</h3><span class="sub">minutes cumulées</span></div>' + barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i) => ({ l, v: (d.semaine || [])[i] || 0 }))) + "</div></div>" +
-      '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usT"></div></div>';
+      '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usgT"></div></div>';
     el.querySelector("#usJ").onchange = (e) => { usageJours = Number(e.target.value); rendus.usage(true); };
-    tableCourante = tableau(el.querySelector("#usT"), [
+    tableCourante = tableau(el.querySelector("#usgT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Total", k: "minutes", cl: "num right", r: (x) => hm(x.minutes) },
       { t: "Téléphone", k: "tel", cl: "num right", r: (x) => hm(x.tel) }, { t: "Ordinateur", k: "pc", cl: "num right", r: (x) => hm(x.pc) }, { t: "Tablette", k: "tab", cl: "num right", r: (x) => hm(x.tab) },
       { t: "Jours actifs", k: "jours", cl: "num right", r: (x) => esc(x.jours) }, { t: "Moyenne / jour actif", k: (x) => x.minutes / Math.max(1, x.jours), cl: "num right", r: (x) => hm(x.minutes / Math.max(1, x.jours)) },
@@ -1829,7 +1846,7 @@
       // compteurs de navigation en arrière-plan (ne bloquent pas la section affichée)
       Promise.allSettled([
         courant === "arbitres" ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; $("navArbitres").textContent = cache.arbitres.length; }),
-        courant === "inscriptions" ? null : admin("inscriptions.liste").then((j) => { cache.inscriptions = j.data || []; $("navInscriptions").textContent = cache.inscriptions.filter((i) => i.statut === "recue" || i.statut === "erreur").length || ""; }),
+        courant === "inscriptions" ? null : admin("inscriptions.liste").then((j) => { cache.inscriptions = j.data || []; $("navInscriptions").textContent = cache.inscriptions.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || ""; }),
         courant === "tickets" ? null : admin("tickets.liste").then((j) => { cache.tickets = j.data || []; $("navTickets").textContent = cache.tickets.filter((t) => t.statut !== "Fermé").length || ""; }),
         courant === "alertes" ? null : admin("alertes.global").then((j) => { cache.alertesG = j; const P = j.par_arbitre || []; $("navAlertes").textContent = P.reduce((t, x) => t + x.regler + x.avant, 0) || ""; }),
         courant === "rcsignal" ? null : rcCompteur(),
@@ -1950,12 +1967,15 @@
   // b97 — demandes d'import d'historique (dépôts de PDF depuis l'app) sous les inscriptions
   const _inscAncien = rendus.inscriptions;
   rendus.inscriptions = async function (force, x) {
-    await _inscAncien(force, x);
-    let L = []; try { L = await rpcAdmin("rt_import_demandes_admin"); } catch (e) { return; }
+    // b200 — liste et imports chargés ensemble ; imports gardés en cache (avant : relus à chaque clic de filtre, carte parfois en double)
+    const imp = force || !cache.imports ? rpcAdmin("rt_import_demandes_admin").then((r) => { cache.imports = r || []; }, () => {}) : null;
+    await Promise.all([_inscAncien(force, x), imp]);
+    const L = cache.imports; if (!L || courant !== "inscriptions") return;
     const el = $("sec-inscriptions"), box = document.createElement("div");
+    el.querySelectorAll(".imports-carte").forEach((c) => c.remove());
     box.innerHTML = VZ.carte("Imports d'historique", "PDF déposés par les arbitres depuis l'app · 60 jours", L.length ? '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Le</th><th class="num right">PDF envoyés</th><th class="num right">Encore à rapatrier</th></tr></thead><tbody>' +
       L.map((d) => "<tr><td>" + esc(nomDe({ prenom: d.prenom, nom_ffbb: d.nom })) + "</td><td>" + fmt(d.le) + '</td><td class="num right">' + esc(d.fichiers) + '</td><td class="num right">' + (d.en_attente ? '<span class="badge orange">' + esc(d.en_attente) + "</span>" : '<span class="badge green">0</span>') + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun dépôt pour l\'instant. Les moteurs rapatrient les PDF seuls toutes les 30 minutes.</p>');
-    el.appendChild(box.firstChild);
+    box.firstChild.classList.add("imports-carte"); el.appendChild(box.firstChild);
   };
 
 

@@ -1525,7 +1525,7 @@
   const bqBadge = (s) => { const x = BQ_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
   // Service client (formulaire du site → table boutique_sav). Promesse faite au client : réponse sous 2 jours ouvrés.
   const SAV_MOTIFS = { question: "Question avant d'acheter", suivi: "Où en est ma commande ?", echange: "Échanger une taille", defaut: "Article abîmé / défaut de flocage",
-    colis: "Colis non reçu / livraison", retour: "Retour", autre: "Autre demande" };
+    colis: "Colis non reçu / livraison", retour: "Retour", groupe: "Commande de groupe", autre: "Autre demande" };
   const SAV_STATUTS = { ouvert: ["À traiter", "orange"], en_cours: ["En cours", "blue"], attente_retour: ["Attente du retour", "gold"], resolu: ["Résolu", "green"] };
   const SAV_ERREURS = { BOXTAL_ABSENT: "Boxtal n'est pas encore branché (clés à poser dans Supabase).", EXPEDITEUR: "Ton adresse d'expéditeur n'est pas complète dans Supabase.",
     DEJA_CREEE: "Étiquette déjà créée pour cette demande.", ADRESSE: "La commande n'a pas d'adresse.", TAILLE: "Taille inconnue pour cet article.", INCONNUE: "Commande ou demande introuvable." };

@@ -14,7 +14,8 @@
   const euro = (n) => (Number(n) || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
   const pct = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "—");
   // b71 — minutes d'utilisation → « 1 h 05 » / « 12 min »
-  const minutesTxt = (m) => { m = Number(m) || 0; if (!m) return "—"; if (m < 60) return m + " min"; return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
+  // b200 — arrondi (avant : « 12.5 min » ou « 1 h 15.5 »)
+  const minutesTxt = (m) => { m = Math.round(Number(m) || 0); if (!m) return "—"; if (m < 60) return m + " min"; return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
   const depuis = (d) => { if (!d) return "jamais"; const h = (Date.now() - new Date(d)) / 36e5; return h < 1 ? "il y a " + Math.round(h * 60) + " min" : h < 48 ? "il y a " + Math.round(h) + " h" : "il y a " + Math.round(h / 24) + " j"; };
   const heures = (d) => (d ? (Date.now() - new Date(d)) / 36e5 : Infinity);
   // b158 — historique des réglages lisible : une ligne par rubrique (« cd67 : Loisir 18 · U11-U13 20 … ») au lieu du JSON brut
@@ -54,13 +55,18 @@
   const session = () => { try { return JSON.parse(localStorage.getItem(cleSession()) || "null"); } catch (e) { return null; } };
   const sauver = (s, cle) => { try { localStorage.setItem(cle || cleSession(), JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600) })); } catch (e) {} };
   const claims = (t) => { try { let b = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "="; return JSON.parse(atob(b)); } catch (e) { return {}; } };
+  // b200 — un seul renouvellement de session à la fois : les lectures parties ensemble attendent le même (avant : chacune renouvelait)
+  let renouvellement = null;
   async function jeton() {
     const s = session();
     if (!s || !s.refresh_token) throw new Error("AUTH_REQUIRED");
     if (s.expires_at - Math.floor(Date.now() / 1000) > 60) return s.access_token;
-    const r = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
-    const j = await r.json(); if (!r.ok) throw new Error("AUTH_REQUIRED");
-    sauver(j); return j.access_token;
+    if (!renouvellement) renouvellement = (async () => {
+      const r = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error("AUTH_REQUIRED");
+      sauver(j); return j.access_token;
+    })().finally(() => { renouvellement = null; });
+    return renouvellement;
   }
   async function auth(chemin, methode, corps) {
     const t = await jeton();
@@ -107,8 +113,11 @@
     }
     return false;
   }
+  let mfaEnCours = false;   // b200 — le code part une seule fois (validation automatique au 6e chiffre puis Entrée l'envoyaient deux fois)
   $("btnCode").addEventListener("click", async () => {
+    if (mfaEnCours) return;
     $("mfaMsg").textContent = "";
+    mfaEnCours = true; $("btnCode").disabled = true;
     try {
       const code = $("code").value.replace(/\D/g, "");
       if (code.length !== 6) throw new Error("6 chiffres attendus");
@@ -117,6 +126,7 @@
       sauver(s);
       demarrer();
     } catch (e) { $("mfaMsg").textContent = e.message; }
+    finally { mfaEnCours = false; $("btnCode").disabled = false; }
   });
   $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnCode").click(); });
   $("code").addEventListener("input", (e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); e.target.value = v; if (v.length === 6) $("btnCode").click(); });   // b157 — validé tout seul au 6e chiffre
@@ -241,7 +251,7 @@
   }
   window.addEventListener("hashchange", () => naviguer(false));
   $("btnRefresh").addEventListener("click", () => naviguer(true));
-  const recherches = {}; let tableCourante = null;
+  const recherches = {};
   // b200 — la recherche filtre tous les tableaux de la page affichée (avant : seulement le dernier dessiné, parfois celui d'une autre page)
   $("recherche").addEventListener("input", () => { recherches[courant] = $("recherche").value; const sec = $("sec-" + courant);
     tablesVues.forEach((t) => { if (!t.cible.isConnected) { tablesVues.delete(t); return; } if (sec && sec.contains(t.cible)) t.rendre(); }); });
@@ -270,7 +280,7 @@
       ["actif", "moteur_pret", "inscrit", "suspendu"].map((s) => '<span class="pill' + (filtreStatut === s ? " on" : "") + '" data-f="' + s + '">' + esc(s.replace("_", " ")) + " (" + l.filter((u) => statut(u) === s).length + ")</span>").join("") +
       '<span class="sp"></span><input id="invEmail" type="email" placeholder="E-mail d\'un nouvel arbitre" style="width:240px"><button class="btn sm" id="btnCreate">Créer sans mail</button><button class="btn sm" id="btnInvite">Inviter</button><button class="btn sm" id="btnCsvArb">CSV</button></div><p class="mut tiny" style="margin:0 0 6px">Clique sur une ligne pour ouvrir la fiche (profil, matchs, alertes, tickets, compte).</p><div id="tblArb"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreStatut = p.dataset.f; rendus.arbitres(false); }));
-    tableCourante = tableau($("tblArb"), [
+    tableau($("tblArb"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil || {}, ""), cl: "nw", r: (u) => "<strong>" + esc((u.profil || {}).prenom || "—") + "</strong> " + esc(nomFamille(u.profil || {})) + (u.admin ? " " + badge("admin", "navy") : "") + (u.mfa ? " " + badge("2FA") : "") },
       { t: "E-mail", k: "email", cl: "nw", r: (u) => '<span class="ellip" title="' + esc(u.email) + '">' + esc(u.email) + "</span>" },
       { t: "Réception", k: (u) => (u.profil || {}).adresse_reception || "", cl: "nw", r: (u) => { const a = (u.profil || {}).adresse_reception; return a ? '<span class="mono" title="' + esc(a) + '">' + esc(a.split("@")[0]) + '<span class="mut">@…</span></span>' : "—"; } },
@@ -508,7 +518,7 @@
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreInsc = p.dataset.f; rendus.inscriptions(false); }));
     $("btnCmdFile").addEventListener("click", () => copier("zsh rt-beta.sh --file-attente"));
     $("btnCsvInsc").addEventListener("click", () => csv([["date", "email", "prenom", "nom_ffbb", "zones", "niveau", "fichiers", "fichiers_ok", "statut", "erreur", "api_url", "adresse_reception"]].concat(l.map((i) => [i.created_at, i.email, i.prenom, i.nom_ffbb, zonesTxt(i.zones), i.niveau, i.fichiers, i.fichiers_ok ? "oui" : "non", i.statut, i.erreur, i.api_url, i.adresse_reception])), "inscriptions.csv"));
-    tableCourante = tableau($("tblInsc"), [
+    tableau($("tblInsc"), [
       { t: "Date", k: "created_at", r: (i) => fmt(i.created_at) },
       { t: "E-mail", k: "email", r: (i) => '<span class="ellip" title="' + esc(i.email) + '">' + esc(i.email) + "</span>" },
       { t: "Prénom", k: "prenom", r: (i) => "<strong>" + esc(i.prenom || "—") + "</strong>" },
@@ -590,17 +600,17 @@
       cache.cockpit = Object.assign(ck || {}, { stock, pubApp }); }
     const C = cache.cockpit, S = C.series || [], col = (k) => S.map((d) => d[k]), som = (k, n) => col(k).slice(-n).reduce((t, x) => t + (Number(x) || 0), 0);
     const M = C.moteurs || [], F = C.file || {}, B = C.base || {}, E = C.env || {}, P = {}; (C.perf || []).forEach((p) => (P[p.metrique] = p));
-    const vRef = M.map((m) => m.version).filter(Boolean).sort().pop() || "";
+    const vNum = (v) => Number((String(v || "").match(/b(\d+)/i) || [])[1]) || 0;   // b200 : « b184 » est plus récent que « b98 » (avant : tri alphabétique)
+    const vRef = M.map((m) => m.version).filter(Boolean).sort((a, b) => vNum(a) - vNum(b) || String(a).localeCompare(String(b))).pop() || "";
     const enLigne = M.filter((m) => m.minutes != null && m.minutes <= 90), horsLigne = M.filter((m) => !(m.minutes != null && m.minutes <= 90));
     const dispo = M.length ? Math.round(M.reduce((t, m) => t + (m.dispo_7j ?? 0), 0) / M.length) : null;
     const err7 = som("erreurs", 7), fin = C.finances || {}, reste = (fin.du || 0) - (fin.recu || 0), recouv = fin.du ? Math.round((100 * fin.recu) / fin.du) : null;
-    const moy = (k) => { const v = col(k).filter((x) => x != null); return v.length ? Math.round(v.slice(-7).reduce((t, x) => t + Number(x), 0) / Math.min(7, v.length)) : null; };
     const eur = (v) => Math.round(v || 0).toLocaleString("fr-FR");
     const nNotifOk = (E.notifications || {}).granted || 0, kpiActifs = S.length ? S[S.length - 1].actifs : 0;
     // ---- moniteur d'alertes (règles)
     const AL = [];
     horsLigne.forEach((m) => AL.push({ s: m.minutes == null || m.minutes > 360 ? 1 : 2, d: "Moteurs", m: "Moteur sans nouvelles depuis " + (m.minutes == null ? "toujours" : hm(m.minutes)), o: m.prenom, l: "#moteurs" }));
-    { const vieux = M.filter((m) => vRef && m.version && m.version !== vRef);   // b150 — une seule ligne au lieu d'une par moteur
+    { const vieux = M.filter((m) => vRef && m.version && vNum(m.version) < vNum(vRef));   // b150 — une seule ligne au lieu d'une par moteur
       if (vieux.length) AL.push({ s: 3, d: "Moteurs", m: vieux.length + " moteur" + (vieux.length > 1 ? "s" : "") + " pas à jour (dernière version : " + vRef + ")", o: vieux.map((m) => m.prenom).filter(Boolean).slice(0, 4).join(", ") + (vieux.length > 4 ? "…" : ""), l: "#moteurs" }); }
     if (err7) AL.push({ s: err7 > 50 ? 2 : 3, d: "Application", m: err7 + " erreur(s) JavaScript sur 7 jours", o: (C.erreurs || []).length + " type(s)", l: "#cockpit" });
     if (F.tickets_bloquants) AL.push({ s: 1, d: "Support", m: F.tickets_bloquants + " ticket(s) bloquant(s) ouvert(s)", o: "Tickets", l: "#tickets" });
@@ -676,12 +686,12 @@
     tableau($("ckAl"), [
       { t: "Sévérité", k: "s", r: (a) => badge(SEV[a.s][0], SEV[a.s][1]) }, { t: "Domaine", k: "d", r: (a) => esc(a.d) },
       { t: "Alerte", k: "m", r: (a) => "<strong>" + esc(a.m) + "</strong>" }, { t: "Objet", k: "o", r: (a) => esc(a.o || "") },
-      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="go">Ouvrir →</button>' }], AL, { action: (act, a) => (location.hash = a.l) });
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="go">Ouvrir →</button>' }], AL, { action: (act, a) => { if (location.hash === a.l) naviguer(true); else location.hash = a.l; } });   // b200 : même page = on la rafraîchit (avant : rien ne se passait)
     const bande = (m) => { const h = new Date().getHours(), mk = Number(m.heures_masque) || 0; return '<span class="ck-h" title="' + (m.heures_24h || 0) + ' heure(s) couvertes aujourd\'hui">' + Array.from({ length: 24 }, (_, i) => '<i class="' + (i > h ? "f" : (mk >> i) & 1 ? "on" : "") + '" title="' + i + 'h"></i>').join("") + "</span>"; };
     tableau($("ckMo"), [
       { t: "", k: "minutes", r: (m) => '<span class="sema ' + (m.minutes != null && m.minutes <= 90 ? "green" : m.minutes != null && m.minutes <= 360 ? "orange" : "red") + '"></span>' },
       { t: "Arbitre", k: "prenom", r: (m) => "<strong>" + esc(m.prenom) + "</strong>" },
-      { t: "Version", k: "version", r: (m) => esc(m.version || "—") + (vRef && m.version && m.version !== vRef ? " " + badge("ancienne", "orange") : "") },
+      { t: "Version", k: "version", r: (m) => esc(m.version || "—") + (vRef && m.version && vNum(m.version) < vNum(vRef) ? " " + badge("ancienne", "orange") : "") },
       { t: "Dernier passage", k: (m) => m.minutes ?? 1e9, r: (m) => (m.minutes == null ? "—" : "il y a " + hm(m.minutes)) },
       { t: "Aujourd'hui", k: "heures_24h", r: bande },
       { t: "Dispo 7 j", k: (m) => m.dispo_7j ?? -1, cl: "num right", r: (m) => (m.dispo_7j == null ? "—" : m.dispo_7j + " %") },
@@ -787,7 +797,7 @@
       '<div class="card"><div class="card-head"><h2>Profils</h2></div>' + hbarres(Object.entries(U.reduce((m, u) => { const k = (u.comite || "?") + (u.cf ? " · CF" : ""); m[k] = (m[k] || 0) + 1; return m; }, {})).map(([l, v]) => ({ l, v }))) + "</div></div>" +
       '<div class="card"><div class="card-head"><h2>Détail par arbitre</h2><span class="sub">clique sur une colonne pour trier</span></div><div id="usT"></div></div>';
     const fv = (v) => (v === true ? "oui" : v === false ? "non" : v == null || v === "" ? '<span class="mut">—</span>' : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? fmt(v) : esc(v));
-    tableCourante = tableau($("usT"), Object.keys(US_COLS).map((k) => ({ t: US_COLS[k], k, r: (u) => (k === "onglet_prefere" && u[k] ? esc(libO(u[k])) : k === "niveau" && u[k] ? esc(libN(u[k])) : fv(u[k])) })), U, { recherche: rechercheCourante });
+    tableau($("usT"), Object.keys(US_COLS).map((k) => ({ t: US_COLS[k], k, r: (u) => (k === "onglet_prefere" && u[k] ? esc(libO(u[k])) : k === "niveau" && u[k] ? esc(libN(u[k])) : fv(u[k])) })), U, { recherche: rechercheCourante });
     $("usXlsx").onclick = () => { window.rtXlsx("Referee-Tracker-arbitres-" + new Date().toISOString().slice(0, 10), [{ nom: "Arbitres " + String(cache.userstats.saison || "").replace("/", "-"), lignes: [Object.values(US_COLS)].concat(U.map((u) => Object.keys(US_COLS).map((k) => (k === "onglet_prefere" && u[k] ? libO(u[k]) : k === "niveau" && u[k] ? libN(u[k]) : u[k])))) }]); toast("Export Excel téléchargé", "ok"); };
   };
 
@@ -858,12 +868,12 @@
     const actifsJ = Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / usageJours * 10) / 10;   // b200 : moyenne sur toute la période (le serveur ne renvoie que les jours avec activité)
     el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
       '<div class="tiles">' + tuileB(hm(tot), "Temps d'écran total", "", usageJours + " jours") + tuileB(pct(tel, tel + pc + tab), "Sur téléphone", "", hm(tel)) + tuileB(pct(pc, tel + pc + tab), "Sur ordinateur", "", hm(pc)) + tuileB(pct(tab, tel + pc + tab), "Sur tablette", "", hm(tab)) +
-        tuileB(U.length, "Arbitres connectés", "", "sur la période") + tuileB(actifsJ, "Arbitres actifs / jour", "", "moyenne") + tuileB(U.length ? hm(tot / U.length) : "—", "Temps moyen / arbitre", "", "sur la période") + "</div>" +
+        tuileB(U.length, "Arbitres connectés", "", "sur la période") + tuileB(actifsJ.toLocaleString("fr-FR"), "Arbitres actifs / jour", "", "moyenne") + tuileB(U.length ? hm(tot / U.length) : "—", "Temps moyen / arbitre", "", "sur la période") + "</div>" +
       '<div class="grid-2"><div class="card"><div class="card-head"><h3>Minutes par jour</h3><span class="sub">toutes plateformes</span></div>' + barres(Jp.slice(-31).map((x) => ({ l: x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7), v: x.minutes }))) + "</div>" +
       '<div class="card"><div class="card-head"><h3>Par jour de la semaine</h3><span class="sub">minutes cumulées</span></div>' + barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i) => ({ l, v: (d.semaine || [])[i] || 0 }))) + "</div></div>" +
       '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usgT"></div></div>';
     el.querySelector("#usJ").onchange = (e) => { usageJours = Number(e.target.value); rendus.usage(true); };
-    tableCourante = tableau(el.querySelector("#usgT"), [
+    tableau(el.querySelector("#usgT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Total", k: "minutes", cl: "num right", r: (x) => hm(x.minutes) },
       { t: "Téléphone", k: "tel", cl: "num right", r: (x) => hm(x.tel) }, { t: "Ordinateur", k: "pc", cl: "num right", r: (x) => hm(x.pc) }, { t: "Tablette", k: "tab", cl: "num right", r: (x) => hm(x.tab) },
       { t: "Jours actifs", k: "jours", cl: "num right", r: (x) => esc(x.jours) }, { t: "Moyenne / jour actif", k: (x) => x.minutes / Math.max(1, x.jours), cl: "num right", r: (x) => hm(x.minutes / Math.max(1, x.jours)) },
@@ -1201,11 +1211,19 @@
       '<div class="tiles">' + tuileB(l.length, "Moteurs", "") + tuileB(n("ok"), "En marche", "green") + tuileB(n("lent"), "En retard", "orange") + tuileB(n("arrete"), "Arrêtés", "red") + tuileB(n("inconnu"), "État inconnu", "") +
         tuileB(l.reduce((t, x) => t + x.commandes.attente, 0), "Commandes en attente", "") + tuileB(l.reduce((t, x) => t + x.commandes.erreur, 0), "Commandes en erreur (7 j)", "") + "</div>" +
       '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button><button class="btn sm" id="moSync">Synchroniser tous les moteurs</button></div><div id="moT"></div>';
-    const tous = async (act, lib) => { if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + l.length + " moteur(s) ? Exécution dans les 5 minutes.", "Envoyer"))) return; let ok = 0; for (const m of l) { try { await admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} }); ok++; } catch (e) {} } toast(ok + " commande(s) envoyée(s)", "ok"); rendus.moteurs(true); };
+    // b200 — envoi en parallèle, boutons bloqués pendant l'envoi, échecs signalés (avant : un par un, échecs muets, message vert même à 0)
+    const tous = async (act, lib) => { const bts = el.querySelectorAll("#moDiag, #moSync"); if ([...bts].some((b) => b.disabled)) return;
+      if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + l.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
+      bts.forEach((b) => (b.disabled = true));
+      try { const res = await Promise.allSettled(l.map((m) => admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} })));
+        const ok = res.filter((x) => x.status === "fulfilled").length, ko = res.length - ok;
+        toast(ok + " commande(s) envoyée(s)" + (ko ? " · " + ko + " échec(s) : " + ((res.find((x) => x.status === "rejected").reason || {}).message || "") : ""), ko ? "err" : "ok"); }
+      finally { bts.forEach((b) => (b.disabled = false)); }
+      cache.journal = null; rendus.moteurs(true); };
     el.querySelector("#moDiag").onclick = () => tous("diagnostic", "Diagnostic complet");
     el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
     const S = { ok: badge("en marche", "green"), lent: badge("en retard", "orange"), arrete: badge("arrêté", "red"), inconnu: badge("inconnu", "gray") };
-    tableCourante = tableau(el.querySelector("#moT"), [
+    tableau(el.querySelector("#moT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + '<br><span class="mut tiny mono">' + esc(x.reception || "") + "</span>" },
       { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
       { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") },
@@ -1247,7 +1265,11 @@
   }
   rendus.journal = async function (force) {
     const el = $("sec-journal");
-    if (force || !cache.journal || cache.journal.p !== jrPage || cache.journal.f !== jrFiltre) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.journal = { p: jrPage, f: jrFiltre, d: await admin("journal.liste", { page: jrPage, filtre_action: jrFiltre || undefined }) }; }
+    if (force || !cache.journal || cache.journal.p !== jrPage || cache.journal.f !== jrFiltre) { el.innerHTML = '<p class="mut">Chargement…</p>';
+      // b200 — noms des arbitres chargés en même temps s'ils manquent (avant : noms vides à l'ouverture directe) ; page ou filtre changés pendant le chargement = réponse ignorée
+      const p = jrPage, f = jrFiltre, [d] = await Promise.all([admin("journal.liste", { page: p, filtre_action: f || undefined }), cache.arbitres ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }, () => {})]);
+      if (p !== jrPage || f !== jrFiltre || courant !== "journal") return;
+      cache.journal = { p, f, d }; }
     const d = cache.journal.d, tout = d.data || [];
     const nomU = (id) => { const a = (cache.arbitres || []).find((x) => x.id === id); return a ? nomDe(a.profil, a.email) : ""; };
     const l = tout.map((x) => Object.assign({}, x, jrPhrase(x))).filter((x) => jrConsult || x.type !== "voir");
@@ -1274,19 +1296,20 @@
     el.querySelector("#jrV").onchange = (e) => { jrConsult = e.target.checked; rendus.journal(false); };
     el.querySelector("#jrP").onclick = () => { jrPage = Math.max(0, jrPage - 1); rendus.journal(true); };
     el.querySelector("#jrN").onclick = () => { jrPage++; rendus.journal(true); };
-    tableCourante = null;
   };
 
   // ---- Matchs à venir (tous les arbitres)
   let agJours = 14;
   rendus.agenda = async function (force) {
     const el = $("sec-agenda");
-    if (force || !cache.agenda || cache.agenda.j !== agJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.agenda = { j: agJours, d: (await admin("matchs.avenir", { jours: agJours })).data || [] }; }
+    if (force || !cache.agenda || cache.agenda.j !== agJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; const j = agJours, d = (await admin("matchs.avenir", { jours: j })).data || [];
+      if (j !== agJours || courant !== "agenda") return;   // b200 — horizon changé pendant le chargement : la réponse la plus récente gagne
+      cache.agenda = { j, d }; }
     const l = cache.agenda.d;
     el.innerHTML = '<div class="card ag-carte"><div class="card-head"><h3>Carte des matchs</h3><span class="sub" id="agCarteEtat">une épingle par salle · clic = détails</span></div><div id="agMap" class="ag-map"></div></div>' +
       '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Horizon <select id="agJ">' + [7, 14, 30, 60].map((n) => '<option value="' + n + '"' + (n === agJours ? " selected" : "") + ">" + n + " jours</option>").join("") + '</select></label><span class="sp"></span><span class="mut tiny">' + l.length + " match(s) · " + euro(l.reduce((t, x) => t + (Number(x.indemnite_totale) || 0), 0)) + " d'indemnités · " + Math.round(l.reduce((t, x) => t + (Number(x.km_a_r_stats) || 0), 0)) + ' km A/R</span></div><div id="agT"></div>';
     el.querySelector("#agJ").onchange = (e) => { agJours = Number(e.target.value); rendus.agenda(true); };
-    tableCourante = tableau(el.querySelector("#agT"), [
+    tableau(el.querySelector("#agT"), [
       { t: "Date", k: "date_match", r: (x) => esc(fmtD(x.date_match)) + ' <span class="mut tiny">' + esc(x.heure_rdv || "") + "</span>" }, { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") },
       { t: "Compétition", k: "libelle_competition", r: (x) => esc(x.libelle_competition || "") + '<br><span class="mut tiny">' + esc(x.niveau_administratif || x.format || "") + "</span>" },
       { t: "Rencontre", k: "recevant", r: (x) => esc([x.recevant, x.visiteur_evenement].filter(Boolean).map(casseNom).join(" – ")) + '<br><span class="mut tiny">' + esc(casseNom(x.salle ? x.salle + " · " + (x.ville || "") : x.ville || "")) + "</span>" },
@@ -1328,7 +1351,8 @@
     for (const g of groupes) {
       const p = await geoSalle(g[0]); faits++;
       if (etat) etat.textContent = faits < groupes.length ? "Placement des salles… " + faits + " / " + groupes.length : groupes.length + " salle(s) · clic = détails";
-      if (!p || !box.isConnected) continue;
+      if (!box.isConnected) { carte.remove(); return; }   // b200 — carte retirée (page quittée ou redessinée) : on arrête de chercher les adresses
+      if (!p) continue;
       points.push(p);
       const html = "<b>" + esc(casseNom(g[0].salle || g[0].ville || "")) + "</b><br><span>" + esc(casseNom(g[0].ville || "")) + "</span><hr style=\"border:0;border-top:1px solid #ddd;margin:6px 0\">" +
         g.map((m) => "<div style=\"margin:4px 0\"><b>" + esc(fmtD(m.date_match)) + "</b> " + esc(m.heure_rdv || "") + " · <b>" + esc(m.prenom || "") + "</b>" + (m.collegue_nom ? " avec " + esc(casseNom(m.collegue_nom)) : "") + "<br>" + esc([m.recevant, m.visiteur_evenement].filter(Boolean).map(casseNom).join(" – ")) + (m.mon_role ? " <i>(" + esc(m.mon_role) + ")</i>" : "") + "</div>").join("");
@@ -1352,7 +1376,7 @@
       { t: "À recevoir", k: "attendu", cl: "num right", r: (x) => euro(x.attendu) + ' <span class="mut tiny">(' + x.n_attendu + ")</span>" }, { t: "En retard", k: "retard", cl: "num right", r: (x) => (x.retard ? '<b class="err">' + euro(x.retard) + "</b>" : euro(0)) + ' <span class="mut tiny">(' + x.n_retard + ")</span>" },
       { t: "Bénévole", k: "benevole", cl: "num right", r: (x) => esc(x.benevole) }, { t: "Saisons en retard", k: (x) => Object.keys(x.saisons).filter((k) => x.saisons[k].retard).length, r: (x) => esc(Object.keys(x.saisons).filter((k) => x.saisons[k].retard).sort().join(", ") || "—") },
     ], l, { tri: "En retard", sens: -1, clic: (x) => ficheDe(x.user_id) });
-    tableCourante = tableau(el.querySelector("#paR"), [
+    tableau(el.querySelector("#paR"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Match", k: "date", r: (x) => esc(fmtD(x.date)) }, { t: "Prévu le", k: "attendue", r: (x) => esc(x.attendue ? fmtD(x.attendue) : "—") },
       { t: "Compétition", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Payeur", k: "payeur", r: (x) => esc(x.payeur || "—") }, { t: "Montant", k: "montant", cl: "num right", r: (x) => esc(x.montant) + " €" },
     ], d.retards || [], { recherche: rechercheCourante, clic: (x) => ficheDe(x.user_id) });
@@ -1375,7 +1399,7 @@
       { t: "Avant le match", k: "avant", cl: "num right", r: (x) => (x.avant ? badge(x.avant, "orange") : "0") }, { t: "Infos", k: "infos", cl: "num right", r: (x) => esc(x.infos) }, { t: "Traitées", k: "traitees", cl: "num right", r: (x) => esc(x.traitees) },
     ], P, { tri: "À régler", sens: -1, clic: (x) => ficheDe(x.user_id) });
     const vue = I.filter((x) => alSec === "tout" || (alSec === "action" ? x.section !== "infos" : x.section === alSec));
-    tableCourante = tableau(el.querySelector("#alI"), [
+    tableau(el.querySelector("#alI"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Date", k: "date", r: (x) => esc(fmtD(x.date)) },
       { t: "Type", k: "section", r: (x) => ({ regler: badge("À régler", "red"), avant: badge("Avant le match", "orange"), infos: badge("Info", "gray") }[x.section] || "") + '<br><span class="tiny">' + esc(x.titre) + "</span>" },
       { t: "Mission", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Détail", k: (x) => (x.alertes || []).join(" "), r: (x) => '<span class="warn tiny">' + (x.alertes || []).map(esc).join("<br>") + "</span>" },
@@ -1442,9 +1466,10 @@
         setTimeout(async () => { F.appendChild(bpBox);
           try { if (!cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || []; bpBox.innerHTML = bpHtml(cache.bp); } catch (e) { bpBox.innerHTML = '<p class="err tiny">' + esc(e.message) + "</p>"; }
           bpBox.addEventListener("click", async (ev) => { const bt = ev.target.closest("[data-bpv],[data-bpr]"); if (!bt) return; const id = Number(bt.dataset.bpv || bt.dataset.bpr), statut = bt.dataset.bpv ? "valide" : "rejete";
-            if (statut === "valide" && !confirm("Copier ce barème dans la configuration ?")) return;
+            // b200 — confirmation pour les deux choix (Refuser n'en avait pas) ; prévient que le formulaire est rechargé
+            if (!(await confirmer(statut === "valide" ? "Valider la proposition" : "Refuser la proposition", (statut === "valide" ? "Copier ce barème dans la configuration ? " : "Refuser ce barème ? Le moteur de l'arbitre repassera au montant de la convocation. ") + "Les modifications non enregistrées de ce formulaire seront perdues.", statut === "valide" ? "Valider" : "Refuser", statut !== "valide"))) return;
             bt.disabled = true; try { await admin("bareme_propose.statut", { id, statut }); cache.bp = null; cache.config = null; toast(statut === "valide" ? "Barème validé et copié" : "Proposition refusée", "ok"); rendus.config(true); } catch (e) { bt.disabled = false; toast(e.message, "err"); } }); }, 0);
-        lireForm = () => Object.assign({}, v, { indemnite_km: Math.min(2, Math.max(0, Number(F.querySelector("#bKm").value) || 0.4)), [k]: { designe: lireKv("bDe"), qr: lireKv("bQr"), interdepartemental: lireKv("bIn"), amicaux: lireKv("bAm") } });
+        lireForm = () => Object.assign({}, v, { indemnite_km: Math.min(2, Math.max(0, Number(F.querySelector("#bKm").value) || 0.4)), [k]: Object.assign({}, v[k] || {}, { designe: lireKv("bDe"), qr: lireKv("bQr"), interdepartemental: lireKv("bIn"), amicaux: lireKv("bAm") }) });   // b200 : garde les autres réglages du comité (dont delai_jours)
         setTimeout(() => {
           const sel = F.querySelector("#bCd"); if (sel) sel.addEventListener("change", () => { const o = lireForm(); formulaire._cd = sel.value; formulaire(o); });
           const add = F.querySelector("#bCdAdd"); if (add) add.addEventListener("click", () => { const n = F.querySelector("#bCdNew").value.trim().toLowerCase(); if (!/^cd\d{2,3}[ab]?$/.test(n)) return toast("Format attendu : CD75, CD2A…", "err"); const o = lireForm(); o[n] = o[n] || { designe: {}, qr: {}, interdepartemental: {}, amicaux: {} }; formulaire._cd = n; formulaire(o); });
@@ -1584,7 +1609,7 @@
     $("tkUser").addEventListener("change", (e) => { filtreTkUser = e.target.value; rendus.tickets(false); });
     $("btnCsvTk").addEventListener("click", () => csv([["date", "arbitre", "categorie", "gravite", "onglet", "description", "statut", "reponse"]].concat(l.map((t) => { const a = arb(t.user_id); return [t.created_at, a ? nomDe(a.profil, a.email) : t.user_id, t.categorie, t.gravite, t.onglet, t.description, t.statut, t.reponse]; })), "tickets.csv"));
     const grav = (g) => badge(g || "—", /bloquant|critique|haute/i.test(g || "") ? "red" : /moyen|gênant/i.test(g || "") ? "orange" : "");
-    tableCourante = tableau($("tblTk"), [
+    tableau($("tblTk"), [
       { t: "Date", k: "created_at", r: (t) => fmt(t.created_at) + (t.id_ref ? '<br><span class="mono mut tiny">' + esc(t.id_ref) + "</span>" : "") },
       { t: "Arbitre", k: (t) => { const a = arb(t.user_id); return a ? nomDe(a.profil, a.email) : t.user_id; }, r: (t) => { const a = arb(t.user_id); return a ? '<a href="#arbitres/' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</a>" : '<span class="mono tiny">' + esc(t.user_id) + "</span>"; } },
       { t: "Type", k: "categorie", r: (t) => esc(t.categorie || "—") + (t.onglet ? '<br><span class="mut tiny">' + esc(t.onglet) + "</span>" : "") },
@@ -1782,7 +1807,7 @@
     el.innerHTML = '<div class="card"><div class="card-head"><h2>Moteurs & synchronisation</h2><span class="sub">ping depuis l\'Edge (délai 10 s) · synchro = max(updated_at) · push = échecs consécutifs</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
       '<div class="card"><div class="card-head"><h2>Journal administrateur</h2><input id="jrnAct" placeholder="Filtrer par action (ex. profil.set)" style="width:220px"><select id="jrnUser"><option value="">Tous les arbitres</option>' + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><button class="btn sm" id="btnJournal">Afficher</button><button class="btn sm" id="btnJrnCsv">Export CSV</button></div><div id="jrn"><p class="mut tiny">Clique « Afficher » pour charger le journal (paginé par 100).</p></div></div>';
     const moteur = (u) => !!(u.profil || {}).api_url;
-    tableCourante = tableau($("tblSante"), [
+    const tblSante = tableau($("tblSante"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil, u.email), r: (u) => "<strong>" + esc(nomDe(u.profil, u.email)) + '</strong><br><span class="mut tiny">' + esc(u.email) + "</span>" },
       { t: "Moteur", k: (u) => (moteur(u) ? 1 : 0), r: (u) => (moteur(u) ? '<span class="mono tiny" title="' + esc(u.profil.api_url) + '">…' + esc(u.profil.api_url.slice(-28)) + "</span>" : badge("aucun", "gray")) },
       { t: "Ping", k: (u) => (pings[u.id] ? pings[u.id].latence_ms : null), r: (u) => { const p = pings[u.id]; return (p ? (p.erreur ? badge(p.erreur, "red") : p.ping ? badge("OK · " + p.latence_ms + " ms", p.latence_ms > 5000 ? "orange" : "green") : badge("KO · HTTP " + (p.http || "—") + (p.detail ? " · " + p.detail : ""), "red")) : "") + (moteur(u) ? ' <button class="btn sm" data-act="ping">Tester</button>' : ""); } },
@@ -1792,8 +1817,10 @@
       { t: "Push", k: (u) => (u.push || {}).echecs || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " appareil(s)", "green") + " " + (u.push.echecs ? badge(u.push.echecs + " échec(s)", u.push.echecs >= 5 ? "red" : "orange") : "") + (u.push.last_ok ? ' <span class="mut tiny">ok ' + depuis(u.push.last_ok) + "</span>" : "") : badge("—", "gray")) },
       { t: "Consentement", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("v" + u.consentement.version, "green") + ' <span class="mut tiny">' + fmtD(u.consentement.accepte_le) + "</span>" : badge("aucun", "red")) },
     ], l, { recherche: rechercheCourante, tri: "Dernière synchro", action: (a, u, b) => ping(u.id, b) });
-    async function ping(id, b) { if (b) b.disabled = true; try { pings[id] = await admin("sante.ping", { user_id: id }); } catch (e) { pings[id] = { erreur: e.message }; } tableCourante.rendre(); }
-    $("btnPingAll").addEventListener("click", async () => { for (const u of l.filter(moteur)) await ping(u.id); toast("Tests terminés", "ok"); });
+    // b200 — le tableau de CETTE page est redessiné (avant : la variable globale, qui change quand on change de page) ; tests par 5 en parallèle
+    async function ping(id, b) { if (b) b.disabled = true; try { pings[id] = await admin("sante.ping", { user_id: id }); } catch (e) { pings[id] = { erreur: e.message }; } if (tblSante.cible.isConnected) tblSante.rendre(); }
+    $("btnPingAll").addEventListener("click", async (ev) => { const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true;
+      try { const L = l.filter(moteur); for (let i = 0; i < L.length; i += 5) await Promise.all(L.slice(i, i + 5).map((u) => ping(u.id))); toast("Tests terminés", "ok"); } finally { bt.disabled = false; } });
     let page = 0;
     async function journal(p) {
       page = p || 0; $("jrn").innerHTML = '<p class="mut">Chargement…</p>';
@@ -1872,7 +1899,8 @@
     aire(series, labels, opts) {   // series [{nom, v:[...], c}] → courbes lissées avec aire dégradée
       // b157 — échelle « ronde » avec de la marge (avant : max = valeur max, courbe collée en haut ou écrasée), 5 lignes de fond,
       // courbes lissées, et dessin sans déformation (avant : preserveAspectRatio="none" écrasait textes et points).
-      opts = opts || {}; const W = 400, H = opts.h || 200, P = 30, n = labels.length;   // b157 — format moins allongé : plus haut et lisible dans une demi-carte if (!n) return '<p class="vide">Pas encore de données</p>';
+      opts = opts || {}; const W = 400, H = opts.h || 200, P = 30, n = labels.length;   // b157 — format moins allongé : plus haut et lisible dans une demi-carte
+      if (!n) return '<p class="vide">Pas encore de données</p>';   // b200 : cette garde était restée dans le commentaire ci-dessus
       const brut = Math.max(1, ...series.flatMap((s) => s.v)), ordre = Math.pow(10, Math.floor(Math.log10(brut))), pasY = [1, 2, 2.5, 5, 10].map((k) => k * ordre / 4).find((p) => p * 4 >= brut * 1.1) || ordre * 2.5;
       const max = pasY * 4, x = (i) => P + 8 + (n > 1 ? i * (W - 2 * P - 8) / (n - 1) : (W - 2 * P) / 2), y = (v) => H - P - (v / max) * (H - 2 * P);
       const lisse = (pts) => pts.reduce((acc, p, i) => { if (!i) return "M" + p[0].toFixed(1) + " " + p[1].toFixed(1); const q = pts[i - 1], mx = ((q[0] + p[0]) / 2).toFixed(1); return acc + " C" + mx + " " + q[1].toFixed(1) + " " + mx + " " + p[1].toFixed(1) + " " + p[0].toFixed(1) + " " + p[1].toFixed(1); }, "");
@@ -1910,7 +1938,9 @@
   rendus.appstats = async function (force) {
     await _appstatsAncien(force);   // garde l'export Excel et les tableaux détaillés (repliés plus bas)
     const el = $("sec-appstats"), S = cache.appstats || {}, K = S.kpi || {}, J = S.jours || [], W = S.semaines || [], A = S.appareils || {}, O = S.onglets || [], H = S.heures || [], AC = S.actions || [];
-    const avant = J.slice(-14, -7).reduce((t, d) => t + (d.actifs || 0), 0), apres = J.slice(-7).reduce((t, d) => t + (d.actifs || 0), 0);
+    // b200 — la journée en cours (incomplète) n'entre pas dans la comparaison (sinon la tendance est négative chaque matin)
+    const Jc = J.length && String(J[J.length - 1].jour).slice(0, 10) === jourIso() ? J.slice(0, -1) : J;
+    const avant = Jc.slice(-14, -7).reduce((t, d) => t + (d.actifs || 0), 0), apres = Jc.slice(-7).reduce((t, d) => t + (d.actifs || 0), 0);
     const tr = avant ? Math.round((apres - avant) * 100 / avant) : null;
     const frag = document.createDocumentFragment(); while (el.firstChild) frag.appendChild(el.firstChild);   // nœuds déplacés : tris et boutons conservés
     el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Saison ' + esc(S.saison) + " · données du " + fmt(S.genere) + '</span><button class="btn pri" id="appXlsx2">⬇ Exporter en Excel</button></div>' +
@@ -1926,7 +1956,7 @@
       VZ.carte("Appareils", "part du temps (30 j)", VZ.anneau([{ l: "Téléphone", v: A.telephone || 0, c: "#2563EB" }, { l: "Ordinateur", v: A.ordinateur || 0, c: "#F2B705" }, { l: "Tablette", v: A.tablette || 0, c: "#16A34A" }], minutesTxt((A.telephone || 0) + (A.ordinateur || 0) + (A.tablette || 0)), "30 jours")) +
       "</div><div class=\"vz-g2\">" +
       VZ.carte("Matchs importés", "par jour, 60 jours", VZ.aire([{ nom: "Matchs", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }, { nom: "Mails non reconnus", v: J.map((d) => d.alertes || 0), c: "#E0313C" }], J.map((d) => jj(d.jour)))) +
-      VZ.carte("Heures d'utilisation", "30 jours", H.some((h) => h.minutes) ? VZ.chaleur(H.map((h) => h.minutes || 0), minutesTxt) : '<p class="vide">Mesure en cours</p>') +
+      VZ.carte("Heures d'utilisation", "30 jours", H.some((h) => h.minutes) ? VZ.chaleur(Array.from({ length: 24 }, (_, k) => Number((H.find((h) => Number(h.heure) === k) || {}).minutes) || 0), minutesTxt) : '<p class="vide">Mesure en cours</p>') +
       "</div><div class=\"vz-g2\">" +
       VZ.carte("Onglets les plus utilisés", "temps passé, 30 jours", VZ.barresH(O.slice(0, 10).map((o) => ({ l: libO(o.onglet), v: o.minutes || 0 })), minutesTxt)) +
       VZ.carte("Matchs de la saison par niveau", "", VZ.barresH((S.niveaux || []).slice(0, 10).map((n) => ({ l: n.niveau || "—", v: n.matchs })))) +
@@ -1997,19 +2027,27 @@
   async function iaDonnees() {
     const sur = async (f) => { try { return await f(); } catch (e) { return { erreur: e.message }; } };
     const [ck, ap, us, st] = await Promise.all([sur(() => rpcAdmin("rt_cockpit")), sur(() => rpcAdmin("rt_stats_app")), sur(() => rpcAdmin("rt_stats_users")), sur(() => rpcAdmin("rt_stock_etat"))]);   // b200 : ensemble
-    const allege = (o, n) => JSON.stringify(o, (k, v) => (Array.isArray(v) && v.length > n ? v.slice(-n) : v));
+    const allege = (o, n) => JSON.stringify(o, (k, v) => (Array.isArray(v) && k !== "moteurs" && v.length > n ? v.slice(-n) : v));   // b200 : la liste des moteurs reste complète
     iaDonnees.noms = {}; iaDonnees.qui = {};   // pseudonymes : l'IA ne voit que ARB-1, ARB-2… ; les prénoms sont remis à l'affichage
     const arb = ((us && us.arbitres) || []).map((u, i) => { iaDonnees.noms["ARB-" + (i + 1)] = u.prenom || "?"; iaDonnees.qui["ARB-" + (i + 1)] = { prenom: u.prenom || "", nom: u.nom || "" }; return { id: "ARB-" + (i + 1), statut: u.statut, niveau: u.niveau, comite: u.comite, inscrit: u.inscrit_le, derniere_activite: u.derniere_activite, jours_actifs_30j: u.jours_actifs_30j, matchs_saison: u.matchs_saison, a_venir: u.a_venir, reste: u.reste_a_recevoir, en_retard: u.en_retard, dernier_import: u.dernier_match_importe }; });
-    let txt = JSON.stringify({ date: new Date().toISOString().slice(0, 16), cockpit: JSON.parse(allege(ck, 14)), usage: { kpi: ap && ap.kpi, jours_14: ((ap && ap.jours) || []).slice(-14), onglets: ((ap && ap.onglets) || []).slice(0, 8) }, arbitres: arb, stock_moteurs: st });
+    let txt = JSON.stringify({ date: jourIso() + " " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " (heure de Paris)", cockpit: JSON.parse(allege(ck, 14)), usage: { kpi: ap && ap.kpi, jours_14: ((ap && ap.jours) || []).slice(-14), onglets: ((ap && ap.onglets) || []).slice(0, 8) }, arbitres: arb, stock_moteurs: st });
     // b102 — chiffres clés du jour (gardés en historique) et ceux de la veille (comparaison par l'IA)
     const U = (us && us.arbitres) || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), K = (ap && ap.kpi) || {}, M = (ck && ck.moteurs) || [], F = (ck && ck.file) || {};
     iaDonnees.chiffres = { arbitres_actifs_7j: K.actifs_7j ?? null, comptes: K.comptes ?? U.length, matchs_saison: som("matchs_saison"), a_venir: som("a_venir"), reste_a_recevoir: Math.round(som("reste_a_recevoir")),
       paiements_en_retard: som("en_retard"), moteurs_en_ligne: M.filter((m) => m.minutes != null && m.minutes <= 90).length, moteurs: M.length, demandes_inscription: F.inscriptions_attente || 0, tickets_ouverts: F.tickets_ouverts || 0, minutes_utilisation_30j: K.minutes_30j ?? null };
-    try { const v = await synthLire(1); iaDonnees.veille = v.find((x) => x.jour < jourIso()) || null; } catch (e) { iaDonnees.veille = null; }
+    try { const v = await synthLire(3); iaDonnees.veille = v.find((x) => x.jour < jourIso()) || null; } catch (e) { iaDonnees.veille = null; }
     if (iaDonnees.veille) txt = txt.replace(/\}$/, ',"VEILLE":' + JSON.stringify({ jour: iaDonnees.veille.jour, chiffres: iaDonnees.veille.chiffres }) + ',"AUJOURDHUI":' + JSON.stringify(iaDonnees.chiffres) + "}");
     Object.entries(iaDonnees.noms).forEach(([id, p]) => { if (p && p.length > 2) txt = txt.split('"' + p + '"').join('"' + id + '"'); });   // prénoms restants (cockpit, stock) → pseudonymes
     txt = txt.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[e-mail]");
-    return txt.slice(0, 24000);
+    // b200 — trop long : on allège (détail par jour, puis liste des arbitres, puis stock) au lieu de couper le texte (JSON invalide, comparaison avec la veille perdue)
+    let o2 = null;
+    while (txt.length > 24000) { o2 = o2 || JSON.parse(txt);
+      if (o2.cockpit && Array.isArray(o2.cockpit.series) && o2.cockpit.series.length > 7) o2.cockpit.series = o2.cockpit.series.slice(-7);
+      else if (Array.isArray(o2.arbitres) && o2.arbitres.length > 10) o2.arbitres = o2.arbitres.slice(0, Math.floor(o2.arbitres.length * 0.8));
+      else if (Array.isArray(o2.stock_moteurs) && o2.stock_moteurs.length > 10) o2.stock_moteurs = o2.stock_moteurs.slice(-10);
+      else return txt.slice(0, 24000);
+      txt = JSON.stringify(o2); }
+    return txt;
   }
   async function iaAppel(question) {
     // b126 — fonction Supabase admin-ia (le moteur principal n'accepte que son propriétaire, pas le compte admin dédié)
@@ -2017,7 +2055,9 @@
     const r = await fetch(SB_URL + "/functions/v1/admin-ia", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ donnees, question: question || "" }) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
+    if (!r.ok) throw new Error((j && (j.error || j.message)) || "Erreur " + r.status + " (délai dépassé ou service indisponible)");   // b200 : avant, une panne donnait une réponse vide
     if (!j || j.success === false) throw new Error((j && j.error) || "Réponse illisible du moteur");
+    if (!String((j.result || {}).texte || "").trim()) throw new Error("Réponse vide de l'assistant : réessaie dans un moment");
     let rep = (j.result || {}).texte || "", actions = [];
     // b99 — bloc ```actions [...]``` proposé par l'IA : extrait AVANT de remettre les prénoms (les ARB-n servent à retrouver l'arbitre)
     const mb = rep.match(/```actions\s*([\s\S]*?)```/);
@@ -2044,8 +2084,9 @@
     if (!a || typeof a !== "object") return false;
     const qui = a.arbitre === "tous" || /^ARB-\d+$/.test(a.arbitre || "");
     if (a.type === "annonce") return qui && typeof a.texte === "string" && a.texte.trim().length >= 5 && a.texte.length <= 400;
-    if (a.type === "commande") return qui && !!IA_CMD_OK[a.commande];
-    if (a.type === "ouvrir") return !!SECTIONS[a.page];
+    const a_soi = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);   // b200 : « toString », « __proto__ »… refusés
+    if (a.type === "commande") return qui && a_soi(IA_CMD_OK, a.commande);
+    if (a.type === "ouvrir") return a_soi(SECTIONS, a.page);
     return false;
   }
   function iaRendActions(box, actions) {
@@ -2076,9 +2117,13 @@
           } else {
             const m = cibles.filter((c) => (c.profil || {}).api_url);
             if (!m.length) throw new Error("Aucun moteur rattaché à cet arbitre");
-            if (!(await confirmer(IA_CMD_OK[a.commande], "Envoyer « " + esc(IA_CMD_OK[a.commande]) + " » à " + m.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) { btn.disabled = false; return; }
-            for (const c of m) await admin("commande.creer", { user_id: c.id, action_moteur: a.commande, params: {} });
-            fin("Commande envoyée à " + m.length + " moteur(s)", "ok");
+            // b200 — envoi en parallèle ; après un échec partiel, un nouveau clic ne renvoie qu'aux moteurs pas encore servis
+            const servis = a._servis || (a._servis = new Set()), reste = m.filter((c) => !servis.has(c.id));
+            if (!(await confirmer(IA_CMD_OK[a.commande], "Envoyer « " + esc(IA_CMD_OK[a.commande]) + " » à " + reste.length + " moteur(s)" + (servis.size ? " (déjà envoyé à " + servis.size + ")" : "") + " ? Exécution dans les 10 minutes.", "Envoyer"))) { btn.disabled = false; return; }
+            const res = await Promise.allSettled(reste.map((c) => admin("commande.creer", { user_id: c.id, action_moteur: a.commande, params: {} }).then(() => servis.add(c.id))));
+            const ko = res.filter((x) => x.status === "rejected").length;
+            if (ko) { btn.disabled = false; toast("Envoyé à " + servis.size + " moteur(s), échec pour " + ko + " : reclique pour réessayer seulement ceux-là", "err"); return; }
+            fin("Commande envoyée à " + servis.size + " moteur(s)", "ok");
           }
         } catch (e) { btn.disabled = false; toast(e.message, "err"); }
       };
@@ -2101,7 +2146,15 @@
       return { k, l: SY_LIB[k][0], v: a.toLocaleString("fr-FR"), d, sens };
     });
   }
+  // b200 — une synthèse mal formée (listes reçues en texte) ne fait plus planter l'Assistant ni l'Accueil
+  function synthNorm(o) {
+    o = o && typeof o === "object" ? Object.assign({}, o) : {}; const L = (x) => (Array.isArray(x) ? x : []);
+    o.a_faire = L(o.a_faire); o.idees = L(o.idees); o.blocs = L(o.blocs).map((b) => Object.assign({}, b, { points: L(b && b.points) }));
+    if (!o.meteo || typeof o.meteo !== "object") o.meteo = {};
+    return o;
+  }
   function synthHtml(o, chiffres, veille, quand) {
+    o = synthNorm(o);
     const P = iaAppel.prenoms || ((t) => t), NIV = { ok: ["Tout va bien", "#16A34A", "✓"], attention: ["À surveiller", "#EA580C", "!"], critique: ["Critique", "#DC2626", "✕"] }, n = NIV[o.meteo && o.meteo.niveau] || NIV.attention;
     const D = synthDeltas(chiffres, veille && veille.chiffres);
     const delta = (x) => x.d == null ? '<span class="sy-d">—</span>' : '<span class="sy-d sy-' + x.sens + '">' + (x.d > 0 ? "▲ +" : x.d < 0 ? "▼ " : "= ") + (x.d ? Math.abs(x.d).toLocaleString("fr-FR") : "") + "</span>";
@@ -2131,7 +2184,13 @@
         return L;
       };
       const montrer = (o, ch, v, quand, acts) => { const box = $("iaRep"); box.innerHTML = '<div class="card ia-r">' + synthHtml(o, ch, v, quand) + "</div>"; if (acts && acts.length) iaRendActions(box.firstElementChild, acts); };
+      let iaOccupe = false;   // b200 — une seule demande à la fois (un double clic lançait deux appels payants)
       const go = async (q) => {
+        if (iaOccupe) return toast("L'assistant travaille déjà : attends sa réponse", "err");
+        iaOccupe = true; ["iaSynth", "iaGo"].forEach((id) => { if ($(id)) $(id).disabled = true; });
+        try { await goUne(q); } finally { iaOccupe = false; ["iaSynth", "iaGo"].forEach((id) => { if ($(id)) $(id).disabled = false; }); }
+      };
+      const goUne = async (q) => {
         const rep = $("iaRep");
         if (q) rep.insertAdjacentHTML("afterbegin", '<div class="card ia-r ia-load"><p class="mut">Question : ' + esc(q) + " · analyse en cours…</p></div>");
         else rep.innerHTML = '<div class="card ia-r ia-load"><p class="mut">Synthèse du jour · lecture des indicateurs et comparaison avec la veille (30 s à 1 min 30)…</p></div>';
@@ -2140,7 +2199,7 @@
           const t = await iaAppel(q), acts = iaAppel.actions || [];
           if (!q && iaAppel.synth) {
             const P = iaAppel.prenoms || ((x) => x), lisible = JSON.parse(P(JSON.stringify(Object.assign({}, iaAppel.synth, { actions: undefined }))));
-            try { await synthEcrire(iaDonnees.chiffres, lisible); } catch (e) { toast(e.message, "err"); }
+            try { await synthEcrire(iaDonnees.chiffres, lisible); cache.acSynth = null; } catch (e) { toast(e.message, "err"); }   // b200 : l'accueil relit la synthèse
             montrer(iaAppel.synth, iaDonnees.chiffres, iaDonnees.veille, "Aujourd'hui " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), acts); histo(jourIso()); return;
           }
           box.classList.remove("ia-load"); box.innerHTML = '<p class="mut tiny">' + (q ? "Question : " + esc(q) + " · " : "") + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p>" + mdVersHtml(t); iaRendActions(box, acts);
@@ -2201,7 +2260,7 @@
     // b102 — synthèse IA du jour en tête (ou bouton pour la lancer) + entonnoir d'activation des comptes
     const SY = (cache.acSynth || []).find((x) => x.jour === jourIso() && x.synthese), SYv = (cache.acSynth || []).find((x) => x.jour < jourIso());
     const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
-    const carteSy = SY ? (() => { const o = SY.synthese, n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, D = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
+    const carteSy = SY ? (() => { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, D = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
         return '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "") + '</b><a class="btn sm" href="#assistant">Voir la synthèse ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
           ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
           (D.length ? '<div class="ac-sy-d">' + D.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; })()
@@ -2272,7 +2331,9 @@
     const iaArb = A.map((a) => ({ l: a.prenom, v: Object.keys(POSTES).reduce((t, k) => t + (Number((a.ia_mois || {})[k]) || 0), 0), j30: Number(a.ia_30j) || 0 })).filter((x) => x.v || x.j30).sort((a, b) => b.v - a.v);
     // 6. stock
     const S = D.stock || {}, libres = Number(S.libre) || 0, IS = D.inscriptions_sem || [];
-    const rythme = IS.length ? IS.slice(-4).reduce((t, w) => t + w.n, 0) / 4 : 0, semaines = rythme ? libres / rythme : null;
+    // b200 — rythme = inscriptions des 4 dernières semaines COMPLÈTES ÷ 4 (le serveur ne renvoie que les semaines avec inscriptions ; la semaine en cours est exclue)
+    const ceLundi = (() => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return jourIso(x); })(), debut4 = jourIso(new Date(ceLundi + "T12:00:00").getTime() - 28 * 864e5);
+    const rythme = IS.filter((w) => String(w.sem) >= debut4 && String(w.sem) < ceLundi).reduce((t, w) => t + (Number(w.n) || 0), 0) / 4, semaines = rythme ? libres / rythme : null;
     el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Calculé le ' + fmt(D.genere) + " · saison depuis le " + fmtD(D.debut_saison) + "</span></div>" +
       VZ.hero([
         { v: anEur(totDu), l: "Reste à recevoir (saison)", s: "dont " + anEur(totRet) + " en retard", c: totRet ? "gold" : "green", ic: "€" },
@@ -2328,9 +2389,10 @@
     const el = $("sec-services");
     if (force || !cache.services) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.services = await rpcAdmin("rt_services_etat"); }
     const D = cache.services || {}, n1 = (v) => (Number(v) || 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-    const jauge = (v, max) => { const p = max ? Math.min(100, (v / max) * 100) : 0; const c = p >= 80 ? "#E0313C" : p >= 50 ? "#EA580C" : "#16A34A"; return { p, c, html: '<div class="sv-j"><i style="width:' + Math.max(1.5, p).toFixed(1) + "%;background:" + c + '"></i></div>' }; };
+    // b200 — une valeur absente compte pour 0 (avant : « NaN % »)
+    const jauge = (v, max) => { v = Number(v) || 0; const p = max ? Math.min(100, (v / max) * 100) : 0; const c = p >= 80 ? "#E0313C" : p >= 50 ? "#EA580C" : "#16A34A"; return { p, c, html: '<div class="sv-j"><i style="width:' + Math.max(1.5, p).toFixed(1) + "%;background:" + c + '"></i></div>' }; };
     const ligne = (lib, v, max, unite) => { const j = jauge(v, max); return '<div class="sv-l"><div class="sv-lh"><span>' + esc(lib) + "</span><b>" + n1(v) + " / " + n1(max) + " " + esc(unite) + ' <small style="color:' + j.c + '">' + Math.round(j.p) + " %</small></b></div>" + j.html + "</div>"; };
-    const etat = (pcts) => { const m = Math.max(0, ...pcts); return m >= 80 ? ["Passer en pro bientôt", "red"] : m >= 50 ? ["À surveiller", "orange"] : ["Large marge", "green"]; };
+    const etat = (pcts) => { if (!pcts) return ["Non mesuré ici", "gray"]; const m = Math.max(0, ...pcts.map((x) => Number(x) || 0)); return m >= 80 ? ["Passer en pro bientôt", "red"] : m >= 50 ? ["À surveiller", "orange"] : ["Large marge", "green"]; };
     const carte = (nom, offre, couleur, lignes, pcts, quand, lien) => { const e = etat(pcts); return '<div class="card sv-c"><div class="sv-h"><span class="sv-logo" style="background:' + couleur + '">' + esc(nom.slice(0, 1)) + '</span><div><b>' + esc(nom) + '</b><span class="mut tiny">' + esc(offre) + '</span></div><span class="badge ' + e[1] + '">' + e[0] + "</span></div>" + lignes + '<p class="sv-q"><b>Passer en payant quand :</b> ' + quand + "</p>" + (lien ? '<a class="tiny" href="' + lien + '" target="_blank" rel="noopener">Ouvrir la console ›</a>' : "") + "</div>"; };
     const sb = [D.db_mo / 500 * 100, D.storage_mo / 1024 * 100, D.mau_30j / 50000 * 100];
     const cf = [D.adresses_reception / 200 * 100];
@@ -2355,9 +2417,12 @@
         ligne("Moteurs actifs (1 par arbitre)", D.moteurs_actifs, 20, "repère") +
         '<ul class="sv-lim"><li>Exécutions déclenchées : <b>90 min par jour</b> pour TOUT le compte</li><li>Appels web (UrlFetch) : <b>20 000 / jour</b></li><li>Lecture Gmail : <b>20 000 / jour</b> · envoi : <b>100 destinataires / jour</b></li><li>Stockage Drive + Gmail : <b>15 Go</b></li></ul>',
         [D.moteurs_actifs / 20 * 100], "plus de 15 à 20 arbitres actifs, ou si des moteurs s'arrêtent avec « quota dépassé » : passer à Google Workspace (≈ 7 €/mois, quotas ×3 à ×10) ou répartir les moteurs sur 2 comptes.", "https://script.google.com/home/executions") +
-      carte("GitHub (Pages)", "Hébergement gratuit du site et de l'app", "#24292F",
-        '<ul class="sv-lim"><li>Taille du dépôt : <b>1 Go</b> conseillé (l\'app pèse quelques Mo)</li><li>Trafic : <b>100 Go / mois</b> (limite souple)</li><li>Publications : <b>10 / heure</b></li></ul>',
-        [5], "jamais à ton échelle. Seulement si tu veux un dépôt privé avec Pages pour le site vitrine (Pro : 4 $/mois).", "https://github.com/mysteriousreb1") +
+      // b200 — hébergement chez Cloudflare depuis le 24/11/2026 (l'ancienne carte « GitHub Pages » était périmée)
+      carte("Cloudflare Workers", "Hébergement de l'app, du site et de REF CLIPS (offre gratuite)", "#F38020",
+        '<ul class="sv-lim"><li>Requêtes : <b>100 000 par jour</b> pour tout le compte. L\'app passe par son programme pour chaque fichier (en-têtes de sécurité), donc chaque fichier compte.</li>' +
+        '<li>Publications automatiques (Workers Builds) : <b>3 000 minutes par mois</b>, une à la fois</li><li>Au-delà de la limite du jour : les adresses restent servies par GitHub Pages (secours)</li></ul>' +
+        '<p class="mut tiny">Pas mesuré ici : le nombre de requêtes du jour se lit dans le tableau de bord Cloudflare (Workers › referee-tracker-app › Métriques).</p>',
+        null, "les requêtes approchent 80 000 par jour (vers plusieurs centaines d'arbitres actifs) : Workers Paid à 5 $/mois.", "https://dash.cloudflare.com") +
       carte("Anthropic (IA Claude)", "Paiement à l'usage", "#D97757",
         (IJ.length ? VZ.aire([{ nom: "Coût IA par jour (centimes de $)", v: IJ.map((d) => Math.round((Number(d.cout) || 0) * 100)), c: "#D97757" }], IJ.map((d) => jj(d.jour)), { h: 150 }) : "") +
         '<p class="mut tiny">Ce mois-ci : ' + ia.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $ · mois dernier : " + iaP.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $. Plafonds par fonction : Réglages › IA.</p>",
@@ -2396,17 +2461,17 @@
   async function rcDonnees(force) {
     cache.rc = cache.rc || {};
     if (force || !cache.rc[rcJours]) {
-      const d = new Date(Date.now() - rcJours * 864e5).toISOString().slice(0, 10);
+      const d = jourIso(Date.now() - rcJours * 864e5);   // b200 : date de Paris (avant : UTC, décalée après minuit)
       cache.rc[rcJours] = Object.assign(await rpcP("refclips_stats_admin", { p_depuis: d }), { genere: new Date().toISOString() });
     }
     return cache.rc[rcJours];
   }
-  function rcEntete(id) {   // période + export Excel, identiques sur les 6 pages
+  function rcEntete(id, S) {   // période + export Excel, identiques sur les 6 pages
     return '<div class="row tech-actions rc-ent"><div class="rc-per">' + [[7, "7 jours"], [30, "30 jours"], [90, "90 jours"], [365, "12 mois"]].map(([n, l]) =>
-      '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">REF CLIPS · données du ' + fmt(new Date()) + '</span><button class="btn pri" data-rcx="' + id + '">⬇ Exporter en Excel</button></div>';
+      '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">REF CLIPS · données du ' + fmt((S && S.genere) || new Date()) + '</span><button class="btn pri" data-rcx="' + id + '">⬇ Exporter en Excel</button></div>';
   }
   function rcBrancher(el, sec, S) {
-    el.querySelectorAll("[data-rcj]").forEach((b) => b.onclick = async () => { rcJours = Number(b.dataset.rcj); await rendus[sec](false); });
+    el.querySelectorAll("[data-rcj]").forEach((b) => b.onclick = () => { rcJours = Number(b.dataset.rcj); rendus[sec](false).catch(erreur); });   // b200 : erreur affichée (avant : bloqué sur « Chargement… »)
     el.querySelectorAll("[data-rcx]").forEach((b) => b.onclick = () => { rcExcel(S); toast("Export Excel téléchargé", "ok"); });
   }
   function rcExcel(S) {
@@ -2428,8 +2493,9 @@
   async function rcPage(sec, corps, sansEntete) {
     const el = $("sec-" + sec);
     if (!cache.rc || !cache.rc[rcJours]) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const S = await rcDonnees(false);
-    el.innerHTML = (sansEntete ? "" : rcEntete(sec)) + corps(S, S.totaux || {});
+    const j = rcJours, S = await rcDonnees(false);
+    if (j !== rcJours || courant !== sec) return { el, S };   // b200 — période ou page changée pendant le chargement : on n'affiche pas une réponse périmée
+    el.innerHTML = (sansEntete ? "" : rcEntete(sec, S)) + corps(S, S.totaux || {});
     rcBrancher(el, sec, S);
     return { el, S };
   }
@@ -2437,7 +2503,8 @@
   // 1. Vue d'ensemble — b120 : même logique que l'accueil « Application » (en-tête d'état, « À faire », puis chiffres et courbes)
   rendus.rcaccueil = async function (force) {
     if (force) cache.rc = {};
-    if (force || !cache.rcsignal) { try { cache.rcsignal = await rpcP("refclips_signalements_admin", {}); } catch (e) { cache.rcsignal = cache.rcsignal || []; } }
+    // b200 — signalements et statistiques chargés ensemble
+    await Promise.all([force || !cache.rcsignal ? rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; }, () => { cache.rcsignal = cache.rcsignal || []; }) : null, rcDonnees(false).catch(() => null)]);
     await rcPage("rcaccueil", (S, T) => {
       const cats = Object.keys(RC_CAT).map((k) => ({ l: RC_CAT[k][0], v: Number((S.compteurs || {})["cat:" + k]) || 0, c: RC_CAT[k][1] }));
       const mth = rcFam(S, "methode"), tot = mth.reduce((t, x) => t + x.v, 0);
@@ -2509,7 +2576,8 @@
         VZ.carte("Temps d'utilisation par arbitre", "", A.length ? VZ.barresH(A.slice().sort((a, b) => b.minutes - a.minutes).map((a) => ({ l: nomSansDoublon(a.nom) || "—", v: a.minutes })), minutesTxt) : rcVide) +
         '</div><div class="card"><div class="card-head"><h2>Tous les arbitres</h2><span class="sub">' + A.length + ' sur la période · clique sur une colonne pour trier</span></div><div id="rcTab"></div></div>';
     });
-    tableCourante = tableau($("rcTab"), [
+    if (!$("rcTab") || courant !== "rcarbitres") return;   // b200 : page quittée pendant le chargement
+    tableau($("rcTab"), [
       { t: "Arbitre", k: "nom", r: (a) => "<b>" + esc(nomSansDoublon(a.nom) || "—") + "</b>" },
       { t: "Niveau", k: "niveau", r: (a) => esc(libN(a.niveau || "") || "—") },
       { t: "1re fois", k: "premier", r: (a) => fmtD(a.premier) },
@@ -2586,6 +2654,7 @@
           Object.entries(P).map(([k, p]) => "<tr><td>" + esc(RC_PERF[k] || k) + '</td><td class="right">' + VZ.n(p.n) + '</td><td class="right">' + rcMs(p.moyenne_ms) + '</td><td class="right">' + rcMs(p.max_ms) + "</td></tr>").join("") + "</table>" : rcVide) +
         '<div class="card"><div class="card-head"><h2>Erreurs techniques</h2><span class="sub">messages nettoyés : ni nom de fichier, ni e-mail</span></div><div id="rcErr"></div></div>';
     });
+    if (!$("rcErr") || courant !== "rctech") return;   // b200 : page quittée pendant le chargement
     if ((S.erreurs || []).length) tableau($("rcErr"), [{ t: "Message", k: "message", r: (e) => esc(e.message) }, { t: "Où", k: "lieu", r: (e) => '<span class="mut tiny">' + esc(e.lieu || "") + "</span>" },
       colN("Fois", "n"), colN("Arbitres", "arbitres"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }, { t: "Version", k: "version", r: (e) => esc(e.version || "") }, { t: "Système", k: "os", r: (e) => esc(rcOs(e.os)) }], S.erreurs, {});
     else $("rcErr").innerHTML = '<p class="vide">Aucune erreur sur la période</p>';
@@ -2604,7 +2673,7 @@
       '<span class="mut tiny">Messages envoyés depuis REF CLIPS › Signaler un problème · 12 derniers mois</span></div><div class="card"><div id="rcSigT"></div></div>';
     el.querySelectorAll("[data-rcs]").forEach((b) => b.onclick = () => { rcTous = b.dataset.rcs === "1"; rendus.rcsignal(false); });
     const ctx = (c) => Object.entries(c || {}).map(([k, v]) => esc(k.replace(/_/g, " ")) + " : " + esc(v)).join(" · ");
-    tableCourante = tableau($("rcSigT"), [
+    tableau($("rcSigT"), [
       { t: "Reçu", k: "cree_le", r: (s) => fmt(s.cree_le) },
       { t: "Arbitre", k: "nom", r: (s) => "<b>" + esc(nomSansDoublon(s.nom) || "—") + "</b>" + (s.email ? '<br><a class="tiny" href="mailto:' + esc(s.email) + "?subject=" + encodeURIComponent("REF CLIPS — ton message") + '">' + esc(s.email) + "</a>" : "") },
       { t: "Type", k: "type", r: (s) => badge(...(RC_TYPE[s.type] || [s.type])) },
@@ -2619,7 +2688,9 @@
       } });
   };
   function rcCompteur() {   // compteur « nouveaux » dans le menu, chargé après la connexion sans bloquer
-    return rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; $("navRcSignal").textContent = L.filter((s) => s.statut === "nouveau").length || ""; });
+    const maj = (L) => { $("navRcSignal").textContent = (L || []).filter((s) => s.statut === "nouveau").length || ""; };
+    if (cache.rcsignal) { maj(cache.rcsignal); return Promise.resolve(); }   // b200 : déjà chargés par la page affichée (avant : chargés deux fois)
+    return rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; maj(L); });
   }
 
   Object.assign(SECTIONS, { rcsignal: "REF CLIPS · Signalements", rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rcvideos: "REF CLIPS · Vidéos et exports", rctech: "REF CLIPS · Technique" });

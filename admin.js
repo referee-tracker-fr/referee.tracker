@@ -1540,7 +1540,7 @@
   // Lignes de stock proposées d'office (sifflets et cordons achetés d'avance) ; celles enregistrées en base s'y ajoutent.
   const BQ_STOCK = [["fox40-classic", "noir", "Fox 40 Classic édition RT · Noir"], ["fox40-classic", "bleu", "Fox 40 Classic édition RT · Bleu"], ["fox40-classic", "rose", "Fox 40 Classic édition RT · Rose (sur demande)"],
     ["sonik-blast", "noir", "Sonik Blast · Noir"], ["dolfin-b", "noir", "Dolfin B · Noir"], ["dolfin-b", "grisclair", "Dolfin B · Gris"], ["blazza", "noir", "Blazza · Noir"],
-    ["cordon-breakaway", "", "Cordon Fox 40 Break-away (packs Match)"], ["mini-cordon", "", "Mini cordon Smitty 9\" (packs Maillot)"], ["cordon-pts", "", "Cordon Fox 40 P.T. System (packs PT)"]];
+    ["cordon-breakaway", "noir", "Cordon Fox 40 Break-away (seul et packs Match)"], ["mini-cordon", "noir", "Mini cordon Smitty 9\" (seul et packs Maillot)"], ["cordon-pts", "", "Cordon Fox 40 P.T. System (packs PT)"]];
   // Noms des designs (mêmes listes que le site et la fonction boutique) : affichés pour l'atelier de marquage.
   const BQ_DESIGNS = { "hoodie-arch": { A: "Wave", B: "Third Team / Courtside Film" }, "crewneck-varsity": { A: "Wave", B: "Signals / Third Team" }, "tee-whistle": { A: "Third Team / Courtside Film", B: "Make the Call" },
     "jogger-travel": { A: "Third Team", B: "Signals" }, "tee-everyday": { A: "Wave", B: "Signals" }, "tee-long-sleeve": { D01: "Read the Game", D02: "Signature RT", D03: "Third Team" },

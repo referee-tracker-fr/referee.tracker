@@ -1,7 +1,7 @@
 /* Referee Tracker — interface d'administration « super admin » (b69).
    Accès : compte présent dans la table `admins` + double authentification (TOTP, session aal2).
    Toutes les lectures et écritures passent par l'Edge Function « admin » (clé service côté serveur), qui journalise chaque action.
-   Vanilla JS, aucune dépendance. Sections : #dashboard #arbitres #inscriptions #config #tickets #sante #stats. */
+   Vanilla JS, aucune dépendance. Trois espaces (Application, Arbitres, REF CLIPS) : voir SECTIONS et le menu de admin.html. Banc local : tests/banc-admin/. */
 "use strict";
 (function () {
   const SB_URL = "https://jlstedchnmdteazuqbly.supabase.co";
@@ -187,13 +187,12 @@
     const max = Math.max(1, ...serie.map((s) => s.v));
     return '<div class="hbars">' + serie.map((s) => '<span class="lbl" title="' + esc(s.l) + '">' + esc(s.l) + '</span><span class="trk"><i class="' + (s.cl || cl || "") + '" style="width:' + Math.round((s.v / max) * 100) + '%"></i></span><span class="val">' + esc(fmtV ? fmtV(s.v) : s.v) + "</span>").join("") + "</div>";
   }
-  function moisLbl(ym) { const [y, m] = ym.split("-"); return ["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][Number(m) - 1] + " " + y.slice(2); }
 
   // ---------- navigation ----------
-  const SECTIONS = { accueil: "Accueil", services: "Services & quotas", pilotage: "Pilotage", kpiapp: "Indicateurs application", dashboard: "Tableau de bord", usage: "Connexions & usage", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Configuration", tickets: "Tickets", sante: "Santé technique", moteurs: "Moteurs", journal: "Journal d'audit",
-    kpiarb: "Indicateurs arbitres", arbitres: "Arbitres", inscriptions: "Inscriptions", stats: "Statistiques arbitres", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Statistiques techniques", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA" };   // b86 : 2 espaces
-  // b97 — tout dans la barre de gauche (plus de sous-onglets) ; anciennes sections encore joignables par leur adresse.
-  const ESPACE_DE = { analyses: "app", accueil: "app", services: "app", assistant: "app", cockpit: "app", appstats: "app", usage: "app", tech: "app", sante: "app", moteurs: "app", config: "app", journal: "app", pilotage: "app", dashboard: "app", kpiapp: "app" };
+  const SECTIONS = { accueil: "Accueil", services: "Services & quotas", usage: "Connexions", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Réglages", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
+    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA" };   // b86 : 2 espaces
+  // b97 — tout dans la barre de gauche ; b200 : les anciennes pages (tableau de bord, pilotage, indicateurs, statistiques) sont retirées.
+  const ESPACE_DE = { analyses: "app", accueil: "app", services: "app", assistant: "app", cockpit: "app", appstats: "app", usage: "app", tech: "app", sante: "app", moteurs: "app", config: "app", journal: "app" };
   const PAGES = Object.keys(SECTIONS).map((k) => ({ id: (ESPACE_DE[k] || "arb") + "-" + k, secs: [k] }));
   function espace(e) {
     document.querySelectorAll("#espaces button").forEach((b, i) => { const on = b.dataset.esp === e; b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false"); if (on) $("espaces").style.setProperty("--i", i); });
@@ -248,92 +247,6 @@
   function ouvrirDrawer(titre, html) { $("drawerTitre").textContent = titre; $("drawerBody").innerHTML = html; $("drawer").classList.remove("hidden"); $("voile").classList.remove("hidden"); $("drawer").setAttribute("aria-hidden", "false"); }
   function fermerDrawer() { $("drawer").classList.add("hidden"); $("voile").classList.add("hidden"); $("drawer").setAttribute("aria-hidden", "true"); }
   $("drawerClose").addEventListener("click", fermerDrawer); $("voile").addEventListener("click", fermerDrawer);
-
-  // =====================================================================
-  // 1. TABLEAU DE BORD
-  // =====================================================================
-  rendus.dashboard = async function (force) {
-    const el = $("sec-dashboard");
-    if (force || !cache.stats) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.stats = await admin("stats"); }
-    const s = cache.stats, t = s.tuiles || {};
-    const tuile = (v, l, cl, sub, lien) => '<div class="tile ' + cl + (lien ? " clic" : "") + '"' + (lien ? ' data-lien="' + lien + '"' : "") + "><b>" + esc(v) + "</b><span>" + l + "</span>" + (sub ? "<small>" + sub + "</small>" : "") + "</div>";
-    const sante = (s.sante || []).slice();
-    const rouge = (x) => x.moteur && heures(x.derniere_synchro) > 48;
-    // b77 — « À traiter » : la liste d'actions du jour, cliquable, avant les chiffres.
-    const aFaire = [];
-    if (t.inscrits_attente) aFaire.push(["orange", t.inscrits_attente + " inscription(s) en attente", "Accepter ou rejeter", "#inscriptions"]);
-    if (t.tickets_ouverts) aFaire.push(["red", t.tickets_ouverts + " ticket(s) ouvert(s)", "Répondre (l'arbitre est prévenu)", "#tickets"]);
-    const muets = sante.filter(rouge); if (muets.length) aFaire.push(["red", muets.length + " moteur(s) sans synchro depuis 48 h", muets.map((x) => x.prenom || x.email).slice(0, 3).join(", "), "#sante"]);
-    if (t.moteurs_prets) aFaire.push(["gold", t.moteurs_prets + " compte(s) prêt(s), jamais connecté(s)", "Renvoyer le code de 1re connexion depuis la fiche", "#arbitres"]);
-    // b78e — un arbitre d'un comité / d'une ligue sans barème ni échéancier : dates de paiement seulement estimées.
-    try {
-      if (!cache.config) cache.config = await admin("config.get");
-      if (!cache.arbitres) cache.arbitres = (await admin("arbitres.liste")).data || [];
-      const cfgV = (k) => ((cache.config.data || []).find((r) => r.cle === k) || {}).valeur || {};
-      const bar = cfgV("pub.baremes"), per = cfgV("pub.periodes_paiement"), sais = Object.values(per);
-      const manque = new Set();
-      cache.arbitres.filter((a) => (a.profil || {}).statut === "actif" || (a.profil || {}).statut === "inscrit").forEach((a) => { const z = (a.profil || {}).zones || {};
-        const cd = String(z.cd || "").toLowerCase(), lg = String(z.ligue || "").toLowerCase();
-        if (cd && cd !== "cd67" && (!bar[cd] || !sais.some((x) => x && x[cd]))) manque.add(cd.toUpperCase());
-        if (lg && lg !== "lrgeb" && !sais.some((x) => x && x[lg])) manque.add(lg.toUpperCase()); });
-      // b78f — barèmes saisis par des arbitres (comité inconnu), en attente de validation.
-      if (!cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || [];
-      const nbp = cache.bp.filter((x) => x.statut === "a_valider").length;
-      if (nbp) aFaire.push(["orange", nbp + " barème(s) proposé(s) par des arbitres", "À vérifier puis valider : Configuration → Barèmes des comités", "#config"]);
-      if (manque.size) aFaire.push(["gold", "Barème / échéancier à renseigner : " + [...manque].join(", "), "Sans eux, les dates de paiement de ces arbitres sont estimées. Configuration → Barèmes / Échéanciers", "#config"]);
-    } catch (e) {}
-    if (t.alertes_non_traitees) aFaire.push(["orange", t.alertes_non_traitees + " alerte(s) à traiter (« À régler » / « Avant le match »)", (t.alertes_infos ? t.alertes_infos + " info(s) en plus · " : "") + "même tri que dans l'app des arbitres", "#alertes"]);
-    const aFaireHtml = '<div class="card afaire"><div class="card-head"><h2>À traiter</h2><span class="sub">' + (aFaire.length ? aFaire.length + " point(s)" : "rien en attente") + "</span></div>" +
-      (aFaire.length ? '<ul class="afaire-l">' + aFaire.map((a) => '<li class="clic" data-lien="' + a[3] + '"><span class="dot ' + a[0] + '"></span><div><strong>' + esc(a[1]) + '</strong><span class="mut tiny">' + esc(a[2]) + '</span></div><span class="afaire-go">→</span></li>').join("") + "</ul>" : '<p class="vide">Tout est à jour. ✓</p>') + "</div>";
-    el.innerHTML = aFaireHtml +
-      '<div class="tiles">' +
-      tuile(t.arbitres_actifs ?? 0, "Arbitres actifs", "green", (t.comptes ?? 0) + " comptes", "#arbitres") + tuile(t.inscrits_attente ?? 0, "Inscrits en attente", "orange", "", "#inscriptions") +
-      tuile(t.moteurs_prets ?? 0, "Moteurs prêts", "gold", "en attente de 1re connexion", "#arbitres") + tuile(t.suspendus ?? 0, "Suspendus", "red", "", "#arbitres") +
-      tuile(t.matchs_total ?? 0, "Matchs total", "", (t.matchs_30j ?? 0) + " sur 30 j") + tuile(t.convocations_7j ?? 0, "Convocations 7 j", "", "reçues toutes instances") +
-      tuile(t.connexions_7j ?? 0, "Connexions 7 j", "green", "comptes vus") + tuile(t.actifs_7j ?? 0, "Utilisateurs actifs 7 j", "green", (t.minutes_7j ?? 0) >= 60 ? Math.round((t.minutes_7j || 0) / 60) + " h d'utilisation cumulée" : (t.minutes_7j ?? 0) + " min cumulées") +
-      tuile(minutesTxt(t.minutes_30j || 0), "Temps d'écran 30 j", "", "téléphone " + minutesTxt(t.minutes_tel_30j || 0) + " · ordinateur " + minutesTxt(t.minutes_pc_30j || 0)) + tuile(t.tickets_ouverts ?? 0, "Tickets ouverts", t.tickets_ouverts ? "red" : "gray", "", "#tickets") +
-      tuile(t.push_actifs ?? 0, "Appareils push", "", "actifs (< 5 échecs)", "#sante") + tuile(t.alertes_non_traitees ?? 0, "Alertes non traitées", t.alertes_non_traitees ? "orange" : "gray", "warnings hors INFO") +
-      "</div>" +
-      '<div class="grid-3">' +
-      '<div class="card"><div class="card-head"><h2>Matchs reçus par semaine</h2><span class="sub">12 dernières semaines · toutes instances</span></div>' + barres((s.semaines || []).map((w) => ({ l: fmtD(w.debut).slice(0, 5), v: w.n }))) + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Derniers événements</h2></div><ul class="events">' + ((s.evenements || []).map((e) => "<li><time>" + fmt(e.at) + "</time><span>" + badge(e.type, { inscription: "gold", ticket: "red", suspension: "red" }[e.type]) + " " + esc(e.libelle) + (e.detail ? ' <span class="err tiny">' + esc(e.detail) + "</span>" : "") + "</span></li>").join("") || '<li class="vide">Rien à signaler</li>') + "</ul></div>" +
-      "</div>" +
-      '<div class="card"><div class="card-head"><h2>État de santé par arbitre</h2><span class="sub">rouge = moteur prêt mais aucune synchro depuis 48 h</span></div><div id="dashSante"></div></div>';
-    el.querySelectorAll(".tile.clic, .afaire-l li.clic").forEach((x) => x.addEventListener("click", () => (location.hash = x.dataset.lien)));
-    tableCourante = tableau($("dashSante"), [
-      { t: "Arbitre", k: (r) => r.prenom || r.email, r: (r) => '<span class="dot ' + (rouge(r) ? "red" : r.moteur ? "green" : "") + '"></span><strong>' + esc(r.prenom || "—") + '</strong> <span class="mut">' + esc(r.email) + "</span>" },
-      { t: "Statut", k: "statut", r: (r) => badgeStatut(r.statut) },
-      { t: "Moteur", k: (r) => (r.moteur ? 1 : 0), r: (r) => ouiNon(r.moteur) },
-      { t: "Dernier match reçu", k: (r) => r.dernier_match || "", r: (r) => fmt(r.dernier_match) + ' <span class="mut tiny">' + depuis(r.dernier_match) + "</span>" },
-      { t: "Dernière synchro", k: (r) => r.derniere_synchro || "", r: (r) => '<span class="' + (rouge(r) ? "err" : "") + '">' + fmt(r.derniere_synchro) + ' <span class="tiny">' + depuis(r.derniere_synchro) + "</span></span>" },
-      { t: "Convoc. 7 j / 30 j", k: (r) => (r.convocations || {}).j30 || 0, cl: "num right", r: (r) => ((r.convocations || {}).j7 || 0) + " / " + ((r.convocations || {}).j30 || 0) },
-      { t: "Utilisation 7 j", k: (r) => (r.usage || {}).minutes_7j || 0, cl: "num right", r: (r) => minutesTxt((r.usage || {}).minutes_7j) + ' <span class="mut tiny">' + ((r.usage || {}).jours_actifs_30j || 0) + " j actifs / 30</span>" },
-      // b84 — répartition de l'écran : téléphone / ordinateur, et durée moyenne par jour d'utilisation
-      { t: "Téléphone / PC 30 j", k: (r) => (r.usage || {}).minutes_30j || 0, cl: "num right", r: (r) => { const u = r.usage || {}; const tot = (u.tel_30j || 0) + (u.pc_30j || 0) + (u.tab_30j || 0); const pct = tot ? Math.round((u.tel_30j || 0) * 100 / tot) : 0; return tot ? "Tél. " + minutesTxt(u.tel_30j) + " · PC " + minutesTxt(u.pc_30j) + (u.tab_30j ? " · tab. " + minutesTxt(u.tab_30j) : "") + '<br><span class="mut tiny">' + pct + " % sur téléphone · " + minutesTxt(u.moy_jour_actif) + " / jour actif</span>" : '<span class="mut">—</span>'; } },
-      { t: "Dernière activité", k: (r) => (r.usage || {}).derniere_activite || "", cl: "nw", r: (r) => esc(depuis((r.usage || {}).derniere_activite)) },
-    ], sante, { recherche: rechercheCourante, tri: "Dernière synchro", sens: 1, clic: (r) => (location.hash = "#arbitres/" + r.user_id) });
-  };
-
-  // =====================================================================
-  // 0. PILOTAGE (b74) — tableau de bord type Power BI (admin-pilotage.js)
-  // =====================================================================
-  rendus.pilotage = async function (force) {
-    const el = $("sec-pilotage");
-    if (force || !cache.pilotage) {
-      el.innerHTML = '<p class="mut">Chargement…</p>';
-      enCours++; $("chargement").classList.remove("hidden");
-      try {
-        const t = await jeton();
-        const r = await fetch(SB_URL + "/functions/v1/admin-pilotage", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: "{}" });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.ok === false) throw new Error(j.error || "Erreur " + r.status);
-        cache.pilotage = j;
-      } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
-    }
-    if (!window.RT_PILOTAGE) throw new Error("Module de pilotage non chargé");
-    window.RT_PILOTAGE.render(el, cache.pilotage, { fiche: (u) => (location.hash = "#arbitres/" + u) });
-    tableCourante = null;
-  };
 
   // =====================================================================
   // 2. ARBITRES
@@ -552,19 +465,19 @@
       msg.textContent = "Enregistrement…"; msg.className = "mut";
       try {
         const rProf = await admin("profil.set", { user_id: userId, prenom: v("pPrenom"), nom_ffbb: v("pNom"), email_ffbb: v("pEmailF"), telephone: v("pTel"), niveau: v("pNiveau"), statut: v("pStatut"), zones: { cd: v("pCd"), ligue: v("pLigue"), cf: body.querySelector("#pCf").checked }, adresse_reception: recep, api_url: api, fonctions });
-        msg.textContent = "Enregistré ✓"; msg.className = "ok"; toast("Profil enregistré" + (rProf && rProf.moteur ? " · envoyé au moteur (appliqué sous 10 min)" : ""), "ok"); cache.arbitres = null; cache.stats = null; if (courant === "arbitres") rendus.arbitres(true);
+        msg.textContent = "Enregistré ✓"; msg.className = "ok"; toast("Profil enregistré" + (rProf && rProf.moteur ? " · envoyé au moteur (appliqué sous 10 min)" : ""), "ok"); cache.arbitres = null; if (courant === "arbitres") rendus.arbitres(true);
       } catch (e) { msg.textContent = e.message; msg.className = "err"; }
     });
     body.querySelector("#fLien").addEventListener("click", async () => { if (!(await confirmer("Lien mot de passe", "Envoyer à <strong>" + esc(u.email) + "</strong> le mail « définis ton mot de passe » ?", "Envoyer"))) return; try { await admin("user.lien", { user_id: userId }); toast("Lien envoyé", "ok"); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fCode").addEventListener("click", async () => { if (!(await confirmer("Code de première connexion", "Régénérer le code (l'ancien devient invalide) et l'envoyer par mail à <strong>" + esc(p.email_connexion || u.email) + "</strong> ?", "Régénérer et envoyer"))) return; try { await admin("code.regenerer", { user_id: userId }); toast("Code envoyé", "ok"); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
-    body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); cache.arbitres = null; cache.stats = null; ouvrirFiche(userId, saison); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); } });
+    body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); cache.arbitres = null; ouvrirFiche(userId, saison); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fPing").addEventListener("click", async () => { const r = body.querySelector("#fPingRes"); r.textContent = "Test en cours…"; try { const j = await admin("sante.ping", { user_id: userId }); r.innerHTML = j.ping ? badge("OK · " + j.latence_ms + " ms", "green") : badge("KO · HTTP " + (j.http || "—") + " · " + (j.detail || "") , "red"); } catch (e) { r.innerHTML = badge(e.message, "red"); } });
     body.querySelector("#fSuppr").addEventListener("click", async () => {
       const attendu = "SUPPRIMER " + (p.prenom || u.email || "").trim();
       if (!(await confirmer("Supprimer le compte", "Tu vas supprimer <strong>" + esc(nomDe(p, u.email)) + "</strong> (" + esc(u.email) + ") et <u>toutes</u> ses données. Cette action est irréversible et journalisée.", "Continuer", true))) return;
       const v = await saisir("Confirmation finale", "Saisis exactement <code>" + esc(attendu) + "</code> pour confirmer.", attendu, (x) => (x === attendu ? null : "Texte incorrect"), "Supprimer définitivement");
       if (v == null) return;
-      try { const j = await admin("user.supprimer", { user_id: userId, confirmation: v }); toast("Compte supprimé", "ok"); fermerDrawer(); cache.arbitres = null; cache.stats = null; cache.inscriptions = null; dialogue("Compte supprimé", '<pre class="code">' + esc(JSON.stringify(j.supprime || {}, null, 1)) + "</pre>"); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); }
+      try { const j = await admin("user.supprimer", { user_id: userId, confirmation: v }); toast("Compte supprimé", "ok"); fermerDrawer(); cache.arbitres = null; cache.inscriptions = null; dialogue("Compte supprimé", '<pre class="code">' + esc(JSON.stringify(j.supprime || {}, null, 1)) + "</pre>"); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); }
     });
   }
 
@@ -635,84 +548,7 @@
   const pc1 = (v) => (v == null ? "—" : String(v).replace(".", ",") + " %");
   const etat = (v, bon, moyen, inverse) => { if (v == null) return "gray"; return inverse ? (v <= bon ? "green" : v <= moyen ? "orange" : "red") : (v >= bon ? "green" : v >= moyen ? "orange" : "red"); };
   const carte = (t, sub, html, cl) => '<div class="card' + (cl ? " " + cl : "") + '"><div class="card-head"><h3>' + t + "</h3>" + (sub ? '<span class="sub">' + sub + "</span>" : "") + "</div>" + html + "</div>";
-  const listeKN = (l, fmtV) => (l && l.length ? hbarres(l.map((x) => ({ l: x.k, v: x.n })), fmtV) : '<p class="vide">Aucune donnée</p>');
   const entete = (d, id) => '<div class="toolbar"><span class="mut tiny">Calculé ' + esc(depuis(d.genere)) + " · saison " + esc(d.saison) + ' · recalcul automatique toutes les 5 min</span><span class="sp"></span><button class="btn sm" id="' + id + 'Csv">Export CSV</button><button class="btn sm" id="' + id + 'Maj">↻ Recalculer</button></div>';
-  const lignesCsv = (o, pre, out) => { Object.entries(o || {}).forEach(([k, v]) => { if (v && typeof v === "object" && !Array.isArray(v)) lignesCsv(v, pre + k + ".", out); else if (!Array.isArray(v)) out.push([pre + k, v]); }); return out; };
-
-  rendus.kpiapp = async function (force) {
-    const el = $("sec-kpiapp"); if (force || !cache.kpi) el.innerHTML = '<p class="mut">Calcul des indicateurs…</p>';
-    const d = await kpiCharger(force), A = d.app, M = A.moteurs, T = A.tickets, P = A.push;
-    const S = A.serie_60j || [], app = A.appareils_30j || {}, totApp = (app.tel || 0) + (app.pc || 0) + (app.tab || 0);
-    el.innerHTML = entete(d, "ka") +
-      '<div class="subtab">Audience</div><div class="tiles">' +
-        tuileB(A.dau, "Actifs aujourd'hui (DAU)", "", "sur " + A.comptes + " comptes") + tuileB(A.wau, "Actifs 7 j (WAU)", "", pct(A.wau, A.comptes) + " des comptes") + tuileB(A.mau, "Actifs 30 j (MAU)", etat(A.mau / Math.max(1, A.comptes) * 100, 70, 40), pct(A.mau, A.comptes) + " des comptes") +
-        tuileB(pc1(A.stickiness), "Fidélité DAU / MAU", etat(A.stickiness, 30, 15), "≥ 30 % = usage quotidien") + tuileB(pc1(A.wau_mau), "WAU / MAU", etat(A.wau_mau, 60, 35), "usage hebdomadaire") + tuileB(A.actifs_90j, "Actifs 90 j", "", "au moins 1 connexion") +
-        tuileB(hm(A.minutes_moy_actif_30j), "Temps moyen / actif", "", "30 jours") + tuileB(String(A.jours_actifs_moy).replace(".", ","), "Jours actifs / arbitre", "", "sur 30 jours") + tuileB(ent(A.sessions_30j), "Sessions (≈5 min)", "", "30 jours") +
-        tuileB(A.decrocheurs, "Décrocheurs", A.decrocheurs ? "orange" : "green", "actifs il y a 15-30 j, plus depuis") + tuileB(A.jamais_connectes, "Jamais connectés", A.jamais_connectes ? "orange" : "green", "compte créé, aucune connexion") + tuileB(A.comptes_30j, "Nouveaux comptes", "", "30 derniers jours") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Arbitres actifs par jour", "60 derniers jours", barres(S.slice(-45).map((x) => ({ l: x.jour.slice(8, 10), v: x.actifs })))) +
-        carte("Temps d'écran par jour", "minutes, 60 j", barres(S.slice(-45).map((x) => ({ l: x.jour.slice(8, 10), v: x.minutes })), "gold")) + "</div>" +
-      '<div class="grid-2">' + carte("Appareils", "part du temps d'écran (30 j)", hbarres([{ l: "Téléphone", v: app.tel || 0 }, { l: "Ordinateur", v: app.pc || 0 }, { l: "Tablette", v: app.tab || 0 }], (v) => hm(v) + " · " + pct(v, totApp))) +
-        carte("Jour de la semaine", "minutes cumulées (90 j)", barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i) => ({ l, v: (A.jours_semaine || [])[i] || 0 })))) + "</div>" +
-      '<div class="grid-2">' + carte("Heure de dernière activité", "heure de Paris (90 j)", barres((A.heures_derniere_activite || []).map((v, h) => ({ l: String(h), v })))) +
-        carte("Rétention par cohorte", "mois de création du compte → part active sur 30 j", (A.cohortes || []).length ? hbarres(A.cohortes.map((c) => ({ l: c.mois + " (" + c.n + ")", v: c.pct, cl: c.pct >= 60 ? "green" : c.pct >= 30 ? "orange" : "red" })), (v) => v + " %") : '<p class="vide">—</p>') + "</div>" +
-      '<div class="subtab">Acquisition & activation</div><div class="grid-2">' + carte("Entonnoir d'activation", "du compte créé à l'usage régulier", hbarres((A.entonnoir || []).map((e) => ({ l: e.k, v: e.n })), (v) => v + " · " + pct(v, (A.entonnoir[0] || {}).n))) +
-        carte("Inscriptions", "statuts", listeKN(A.inscriptions) + '<dl class="kv-mini"><dt>Délai d\'activation</dt><dd>' + (A.activation_h.mediane == null ? "—" : "médiane " + A.activation_h.mediane + " h · moyenne " + String(A.activation_h.moyenne).replace(".", ",") + " h (" + A.activation_h.n + ")") + "</dd><dt>Inscriptions en erreur</dt><dd>" + (A.inscriptions_erreur ? badge(A.inscriptions_erreur, "red") : badge("0", "green")) + "</dd><dt>Comptes confirmés</dt><dd>" + A.confirmes + " / " + A.comptes + "</dd><dt>Comptes suspendus</dt><dd>" + A.suspendus + "</dd></dl>") + "</div>" +
-      '<div class="subtab">Fonctions utilisées</div>' + carte("Adoption des fonctions", "arbitres ayant au moins 1 élément", (A.adoption || []).length ? hbarres(A.adoption.map((a) => ({ l: a.k, v: a.utilisateurs, cl: a.pct >= 50 ? "green" : a.pct >= 20 ? "orange" : "red" })), (v) => v + " arbitre(s) · " + pct(v, A.comptes)) + '<p class="mut tiny">Lignes enregistrées : ' + A.adoption.map((a) => esc(a.k) + " " + ent(a.lignes)).join(" · ") + "</p>" : '<p class="vide">—</p>') +
-      '<div class="subtab">Support & communication</div><div class="tiles">' +
-        tuileB(T.ouverts, "Tickets ouverts", T.ouverts ? "orange" : "green", T.ouverts_7j + " nouveau(x) en 7 j") + tuileB(T.resolution_h_mediane == null ? "—" : T.resolution_h_mediane + " h", "Résolution (médiane)", etat(T.resolution_h_mediane, 24, 72, true), T.fermes + " ticket(s) fermé(s)") + tuileB(T.age_ouverts_j_max + " j", "Plus vieux ticket ouvert", etat(T.age_ouverts_j_max, 3, 7, true), "") +
-        tuileB(P.arbitres, "Arbitres avec notifications", etat(P.taux, 60, 30), pc1(P.taux) + " des comptes") + tuileB(P.actifs + " / " + P.abonnements, "Abonnements push valides", "", P.livres_30j + " livré(s) en 30 j") + tuileB(A.optout_communications, "Désinscrits des communications", "", "RGPD") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Tickets par catégorie", "", listeKN(T.par_categorie)) + carte("Tickets par gravité", "", listeKN(T.par_gravite)) + "</div>" +
-      '<div class="grid-2">' + carte("Consentements", A.consentements.arbitres + " arbitre(s) ont accepté", listeKN(A.consentements.versions)) + carte("Actions de l'administration", A.journal_30j.total + " entrée(s) au journal en 30 j", listeKN(A.journal_30j.top)) + "</div>" +
-      '<div class="subtab">Moteurs (Google Apps Script)</div><div class="tiles">' +
-        tuileB(M.installes, "Moteurs installés", "", "") + tuileB(M.sante.ok, "En bonne santé", "green", "nouvelles < 75 min (calcul serveur : < 30 min)") + tuileB(M.sante.lent, "Lents", M.sante.lent ? "orange" : "green", "calcul serveur : 30 min à 3 h") + tuileB(M.sante.arrete, "Arrêtés", M.sante.arrete ? "red" : "green", "> 3 h sans passage") + tuileB(M.sante.inconnu, "État inconnu", M.sante.inconnu ? "orange" : "green", "pas encore publié (b86)") +
-        tuileB(M.latence_min_mediane == null ? "—" : M.latence_min_mediane + " min", "Dernier passage (médiane)", etat(M.latence_min_mediane, 15, 60, true), "") +
-        tuileB(M.commandes_30j, "Commandes envoyées", "", "30 jours") + tuileB(pc1(M.taux_succes), "Commandes réussies", etat(M.taux_succes, 95, 80), M.commandes_erreur + " en erreur") + tuileB(M.delai_cmd_min_median == null ? "—" : M.delai_cmd_min_median + " min", "Délai d'exécution", etat(M.delai_cmd_min_median, 10, 30, true), "médiane") +
-        tuileB(M.adresse_non_localisee, "Adresse non localisée", M.adresse_non_localisee ? "red" : "green", "km et carburant faux") + tuileB(M.synchro_ancienne_48h, "Sans synchro depuis 48 h", M.synchro_ancienne_48h ? "orange" : "green", "") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Versions des moteurs", "à jour = b86 ou plus", listeKN(M.versions)) + carte("Commandes par type", "30 jours", listeKN(M.par_action)) + "</div>";
-    el.querySelector("#kaMaj").onclick = () => rendus.kpiapp(true);
-    el.querySelector("#kaCsv").onclick = () => csv([["Indicateur", "Valeur"], ...lignesCsv(A, "", [])], "indicateurs-application-" + new Date().toISOString().slice(0, 10) + ".csv");
-  };
-
-  rendus.kpiarb = async function (force) {
-    const el = $("sec-kpiarb"); if (force || !cache.kpi) el.innerHTML = '<p class="mut">Calcul des indicateurs…</p>';
-    const d = await kpiCharger(force), R = d.arbitres, F = d.franchise;
-    el.innerHTML = entete(d, "kr") +
-      '<div class="subtab">Activité</div><div class="tiles">' +
-        tuileB(ent(R.matchs_total), "Matchs enregistrés", "", ent(R.matchs_passes) + " joués") + tuileB(R.a_venir_7j, "Matchs dans les 7 j", "", R.a_venir_30j + " sur 30 j · " + R.a_venir + " au total") + tuileB(euro(R.indemnite_moy_match), "Indemnité moyenne", "", "par match") +
-        tuileB(ent(R.km_total) + " km", "Km parcourus", "", "moyenne " + R.km_moyen_match + " km A/R") + tuileB(ent(R.km_conduits) + " km", "Km conduits", "", "hors covoiturage / transport") + tuileB(ent(R.co2_kg_estime) + " kg", "CO₂ estimé", "", "5,5 L/100 · 2,25 kg/L") +
-        tuileB(R.sans_convocation_30j, "Sans convocation 30 j", R.sans_convocation_30j ? "orange" : "green", "moteur installé") + tuileB(R.franchise_proches, "Proches du plafond fiscal", R.franchise_proches ? "orange" : "green", "≥ 70 % de " + euro(F.plafond) + " (" + F.annee + ")") + tuileB(R.benevoles, "Matchs bénévoles", "", "") + (R.equipement ? tuileB(euro(R.equipement.saison), "Équipement acheté", "", "saison · " + R.equipement.achats + " achat(s), " + euro(R.equipement.total) + " au total") : "") +
-      "</div>" +
-      '<div class="subtab">Argent</div><div class="tiles">' +
-        tuileB(euro(R.montant_total), "Indemnités totales", "", "tous matchs") + tuileB(euro(R.recu), "Encaissé", "green", "") + tuileB(euro(R.a_recevoir), "À recevoir", "gold", "matchs joués, dans les délais") +
-        tuileB(euro(R.en_retard), "En retard", R.en_retard ? "red" : "green", R.n_retard + " match(s)") + tuileB(pc1(R.taux_encaissement), "Taux d'encaissement", etat(R.taux_encaissement, 80, 50), "matchs joués payés") + tuileB(R.delai_paiement_j.mediane == null ? "—" : R.delai_paiement_j.mediane + " j", "Délai de paiement", etat(R.delai_paiement_j.mediane, 30, 60, true), "médiane · " + R.delai_paiement_j.n + " paiement(s) daté(s)") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Matchs par mois", "12 mois glissants", barres((R.mois || []).map((m) => ({ l: moisLbl(m.mois), v: m.matchs })))) + carte("Indemnités par mois", "€ — dû et encaissé", barres((R.mois || []).map((m) => ({ l: moisLbl(m.mois), v: Math.round(m.montant) })), "gold")) + "</div>" +
-      '<div class="grid-2">' + carte("Convocations reçues par semaine", "12 semaines", barres((R.convocations_semaines || []).map((x) => ({ l: x.debut.slice(8, 10) + "/" + x.debut.slice(5, 7), v: x.n })))) + carte("Payeurs", "montant, retard, délai médian", (R.payeurs || []).length ? '<div class="tbl"><table><thead><tr><th>Payeur</th><th class="num right">Matchs</th><th class="num right">Montant</th><th class="num right">En retard</th><th class="num right">Délai</th></tr></thead><tbody>' + R.payeurs.map((x) => "<tr><td>" + esc(x.k) + '</td><td class="num right">' + x.n + '</td><td class="num right">' + euro(x.montant) + '</td><td class="num right">' + (x.retard ? '<span class="neg">' + euro(x.retard) + "</span>" : "—") + '</td><td class="num right">' + (x.delai_median_j == null ? "—" : x.delai_median_j + " j") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">—</p>') + "</div>" +
-      '<div class="grid-2">' + carte("Saisons", "", (R.saisons || []).length ? '<div class="tbl"><table><thead><tr><th>Saison</th><th class="num right">Matchs</th><th class="num right">Indemnités</th><th class="num right">Km</th><th class="num right">Arbitres</th></tr></thead><tbody>' + R.saisons.map((x) => "<tr><td>" + esc(x.saison) + '</td><td class="num right">' + x.matchs + '</td><td class="num right">' + euro(x.montant) + '</td><td class="num right">' + ent(x.km) + '</td><td class="num right">' + x.arbitres + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">—</p>') +
-        carte("Mode de trajet", "", listeKN((R.transport || []).map((x) => ({ k: { voiture: "Je conduis", passager: "Covoiturage (passager)", transport: "Train / bus / tram" }[x.k] || x.k, n: x.n })))) + "</div>" +
-      '<div class="grid-2">' + carte("Niveaux des matchs", "", listeKN(R.niveaux)) + carte("Formats", "", listeKN(R.formats)) + "</div>" +
-      '<div class="grid-2">' + carte("Jour des matchs", "", listeKN(R.jours_match)) + carte("Heure des matchs", "", barres(Object.entries((R.heures_match || []).reduce((o, x) => { const h = parseInt(x.k, 10); if (!isNaN(h)) { const k = String(h).padStart(2, "0") + "h"; o[k] = (o[k] || 0) + x.n; } return o; }, {})).sort((a, c) => a[0].localeCompare(c[0])).map(([l, v]) => ({ l, v })))) + "</div>" +
-      '<div class="grid-2">' + carte("Compétitions les plus arbitrées", "top 10", listeKN(R.competitions)) + carte("Clubs recevants les plus fréquents", "top 10", listeKN(R.clubs)) + "</div>" +
-      '<div class="grid-2">' + carte("Niveau des arbitres", "profil", listeKN(R.niveaux_profils)) + carte("Comités", "profil", listeKN(R.comites)) + "</div>" +
-      carte("Tableau de bord par arbitre", "saison " + esc(d.saison) + " · clic = fiche", '<div id="krT"></div>');
-    tableCourante = tableau(el.querySelector("#krT"), [
-      { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + (x.moteur ? "" : " " + badge("sans moteur", "")) },
-      { t: "Niveau", k: "niveau", r: (x) => '<span class="tiny">' + esc(x.niveau || "—") + "</span>" },
-      { t: "Matchs saison", k: "matchs_saison", cl: "num right", r: (x) => esc(x.matchs_saison) }, { t: "À venir", k: "a_venir", cl: "num right", r: (x) => esc(x.a_venir) },
-      { t: "Indemnités saison", k: "montant_saison", cl: "num right", r: (x) => euro(x.montant_saison) }, { t: "Encaissé", k: "recu_saison", cl: "num right", r: (x) => euro(x.recu_saison) },
-      { t: "En retard", k: "retard", cl: "num right", r: (x) => (x.retard ? '<span class="neg">' + euro(x.retard) + "</span>" : "—") }, { t: "Km saison", k: "km_saison", cl: "num right", r: (x) => ent(x.km_saison) },
-      { t: "Plafond fiscal " + F.annee, k: "franchise_pct", cl: "num right", r: (x) => badge(x.franchise_pct + " %", x.franchise_pct >= 90 ? "red" : x.franchise_pct >= 70 ? "orange" : "green") + '<br><span class="tiny mut">' + euro(x.franchise_annee) + "</span>" },
-      { t: "Équipement saison", k: "equipement_saison", cl: "num right", r: (x) => (x.equipement_saison ? euro(x.equipement_saison) : "—") },
-      { t: "Usage 30 j", k: "minutes_30j", cl: "num right", r: (x) => hm(x.minutes_30j) + '<br><span class="tiny mut">' + x.jours_actifs_30j + " j actif(s)</span>" },
-      { t: "Alertes", k: "alertes", cl: "num right", r: (x) => (x.alertes ? badge(x.alertes, "orange") : "—") },
-      { t: "Dernière convocation", k: "derniere_convocation", r: (x) => (x.sans_convocation_30j && x.moteur ? badge(depuis(x.derniere_convocation), "orange") : esc(depuis(x.derniere_convocation))) },
-    ], R.par_arbitre || [], { recherche: rechercheCourante, tri: "Matchs saison", sens: -1, clic: (x) => ficheDe(x.user_id) });
-    el.querySelector("#krMaj").onclick = () => rendus.kpiarb(true);
-    el.querySelector("#krCsv").onclick = () => { const L = R.par_arbitre || []; csv([["Prénom", "Nom", "Niveau", "Matchs saison", "À venir", "Indemnités saison", "Encaissé", "En retard", "Km saison", "Plafond fiscal %", "Minutes 30 j", "Jours actifs 30 j", "Alertes", "Dernière convocation"], ...L.map((x) => [x.prenom, x.nom, x.niveau, x.matchs_saison, x.a_venir, x.montant_saison, x.recu_saison, x.retard, x.km_saison, x.franchise_pct, x.minutes_30j, x.jours_actifs_30j, x.alertes, x.derniere_convocation])], "indicateurs-arbitres-" + new Date().toISOString().slice(0, 10) + ".csv"); };
-  };
 
   // =====================================================================
   // b91 — COCKPIT D'EXPLOITATION (inspiré des consoles SAP : tuiles KPI, moniteur d'alertes, vue système)
@@ -734,7 +570,11 @@
   const SEV = { 1: ["Critique", "red"], 2: ["Élevée", "orange"], 3: ["Moyenne", "gold"], 4: ["Info", "gray"] };
   rendus.cockpit = async function (force) {
     const el = $("sec-cockpit");
-    if (force || !cache.cockpit) { if (!cache.cockpit) el.innerHTML = '<p class="mut">Chargement du cockpit…</p>'; cache.cockpit = await rpcAdmin("rt_cockpit"); try { cache.cockpit.stock = await rpcAdmin("rt_stock_etat"); } catch (e) { cache.cockpit.stock = null; } try { const l = await sbRest("config_globale?select=valeur&cle=eq.pub.app"); cache.cockpit.pubApp = (l && l[0] && l[0].valeur) || {}; } catch (e) { cache.cockpit.pubApp = {}; } }
+    if (force || !cache.cockpit) { if (!cache.cockpit) el.innerHTML = '<p class="mut">Chargement du cockpit…</p>';
+      // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
+      const [ck, stock, pubApp] = await Promise.all([rpcAdmin("rt_cockpit"), rpcAdmin("rt_stock_etat").catch(() => null),
+        sbRest("config_globale?select=valeur&cle=eq.pub.app").then((l) => (l && l[0] && l[0].valeur) || {}, () => ({}))]);
+      cache.cockpit = Object.assign(ck || {}, { stock, pubApp }); }
     const C = cache.cockpit, S = C.series || [], col = (k) => S.map((d) => d[k]), som = (k, n) => col(k).slice(-n).reduce((t, x) => t + (Number(x) || 0), 0);
     const M = C.moteurs || [], F = C.file || {}, B = C.base || {}, E = C.env || {}, P = {}; (C.perf || []).forEach((p) => (P[p.metrique] = p));
     const vRef = M.map((m) => m.version).filter(Boolean).sort().pop() || "";
@@ -1565,7 +1405,7 @@
           try { if (!cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || []; bpBox.innerHTML = bpHtml(cache.bp); } catch (e) { bpBox.innerHTML = '<p class="err tiny">' + esc(e.message) + "</p>"; }
           bpBox.addEventListener("click", async (ev) => { const bt = ev.target.closest("[data-bpv],[data-bpr]"); if (!bt) return; const id = Number(bt.dataset.bpv || bt.dataset.bpr), statut = bt.dataset.bpv ? "valide" : "rejete";
             if (statut === "valide" && !confirm("Copier ce barème dans la configuration ?")) return;
-            bt.disabled = true; try { await admin("bareme_propose.statut", { id, statut }); cache.bp = null; cache.config = null; cache.stats = null; toast(statut === "valide" ? "Barème validé et copié" : "Proposition refusée", "ok"); rendus.config(true); } catch (e) { bt.disabled = false; toast(e.message, "err"); } }); }, 0);
+            bt.disabled = true; try { await admin("bareme_propose.statut", { id, statut }); cache.bp = null; cache.config = null; toast(statut === "valide" ? "Barème validé et copié" : "Proposition refusée", "ok"); rendus.config(true); } catch (e) { bt.disabled = false; toast(e.message, "err"); } }); }, 0);
         lireForm = () => Object.assign({}, v, { indemnite_km: Math.min(2, Math.max(0, Number(F.querySelector("#bKm").value) || 0.4)), [k]: { designe: lireKv("bDe"), qr: lireKv("bQr"), interdepartemental: lireKv("bIn"), amicaux: lireKv("bAm") } });
         setTimeout(() => {
           const sel = F.querySelector("#bCd"); if (sel) sel.addEventListener("change", () => { const o = lireForm(); formulaire._cd = sel.value; formulaire(o); });
@@ -1717,12 +1557,12 @@
           if (act === "rep") {
             dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="5" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif" checked>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
               b.querySelector("#tkNon").onclick = fermerDlg;
-              b.querySelector("#tkOui").onclick = async () => { try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; cache.stats = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); } };
+              b.querySelector("#tkOui").onclick = async () => { try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); } };
             });
           } else if (act === "fermer" || act === "rouvrir") {
             const st = act === "fermer" ? "Fermé" : "Ouvert";
             if (!(await confirmer(act === "fermer" ? "Fermer le ticket" : "Rouvrir le ticket", "Passer le ticket #" + t.id + " en « " + st + " » ?", st))) return;
-            await admin("ticket.repondre", { id: t.id, statut: st }); toast("Ticket " + st.toLowerCase(), "ok"); cache.tickets = null; cache.stats = null; rendus.tickets(true);
+            await admin("ticket.repondre", { id: t.id, statut: st }); toast("Ticket " + st.toLowerCase(), "ok"); cache.tickets = null; rendus.tickets(true);
           }
         } catch (e) { toast(e.message, "err"); }
       } });
@@ -1902,36 +1742,6 @@
     $("btnJournal").addEventListener("click", () => journal(0));
     $("btnJrnCsv").onclick = () => toast("Affiche d'abord le journal", "err");
     $("jrnAct").addEventListener("keydown", (e) => { if (e.key === "Enter") journal(0); });
-  };
-
-  // =====================================================================
-  // 7. STATISTIQUES
-  // =====================================================================
-  let statsUser = "";
-  rendus.stats = async function (force) {
-    const el = $("sec-stats");
-    if (force || !cache.statsDetail) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.statsDetail = await admin("stats.detail"); }
-    const s = cache.statsDetail, g = s.global || {}, arb = s.arbitres || [];
-    const sel = statsUser ? arb.find((a) => a.user_id === statsUser) : null, d = sel || g;
-    const bloc = (titre, html, sub) => '<div class="card"><div class="card-head"><h2>' + titre + "</h2>" + (sub ? '<span class="sub">' + sub + "</span>" : "") + "</div>" + html + "</div>";
-    const nom = (a) => nomDe(a, a.email || a.user_id.slice(0, 8));
-    el.innerHTML = '<div class="toolbar"><span class="pill' + (!statsUser ? " on" : "") + '" data-u="">Global</span>' + arb.map((a) => '<span class="pill' + (a.user_id === statsUser ? " on" : "") + '" data-u="' + a.user_id + '">' + esc(nom(a)) + "</span>").join("") + "</div>" +
-      '<div class="tiles"><div class="tile"><b>' + (d.matchs || 0) + '</b><span>Matchs</span><small>hors annulés, 12 mois glissants et plus</small></div><div class="tile gold"><b>' + euro(d.indemnites) + '</b><span>Indemnités</span><small>somme indemnite_totale</small></div><div class="tile green"><b>' + pct(d.payes, d.payables) + '</b><span>Taux payé</span><small>' + (d.payes || 0) + " reçus / " + (d.payables || 0) + ' payables</small></div><div class="tile"><b>' + (d.f5 || 0) + ' <span style="font-size:13px;color:var(--muted)">/ ' + (d.f3 || 0) + '</span></b><span>5x5 / 3x3</span><small>' + (d.autres || 0) + ' autre(s)</small></div><div class="tile red"><b>' + (d.evaluations || 0) + '</b><span>Évaluations</span></div><div class="tile gray"><b>' + (sel ? 1 : arb.length) + "</b><span>Arbitre(s)</span></div></div>" +
-      '<div class="grid-2">' + bloc("Matchs par mois", barres((s.mois || []).map((m) => ({ l: moisLbl(m), v: (d.par_mois || {})[m] || 0 }))), "12 derniers mois · date du match") +
-      bloc("Répartition 5x5 / 3x3 et paiement", '<div class="subtab">Format</div><div class="ratio"><i class="a" style="width:' + pct(d.f5, d.matchs).replace(" %", "%").replace("—", "0%") + '"></i><i class="b" style="width:' + pct(d.f3, d.matchs).replace(" %", "%").replace("—", "0%") + '"></i></div><div class="legend"><span><i style="background:var(--navy-600)"></i>5x5 ' + (d.f5 || 0) + "</span><span><i style=\"background:var(--gold)\"></i>3x3 " + (d.f3 || 0) + "</span><span><i style=\"background:var(--line)\"></i>autres " + (d.autres || 0) + "</span></div>" +
-        '<div class="subtab">Paiement</div><div class="ratio"><i class="a" style="width:' + pct(d.payes, d.payables).replace(" %", "%").replace("—", "0%") + '"></i></div><div class="legend"><span><i style="background:var(--navy-600)"></i>Reçu ' + (d.payes || 0) + "</span><span><i style=\"background:var(--surface-2);border:1px solid var(--line)\"></i>En attente " + ((d.payables || 0) - (d.payes || 0)) + "</span><span>Bénévole/annulé exclus</span></div>") + "</div>" +
-      (sel ? "" : bloc("Par arbitre", arb.length ? '<div class="grid-2">' + '<div><div class="subtab">Matchs</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: a.matchs }))) + "</div>" + '<div><div class="subtab">Indemnités</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: Math.round(a.indemnites) })), euro, "gold") + "</div>" + '<div><div class="subtab">Taux payé</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: a.payables ? Math.round((a.payes / a.payables) * 100) : 0 })), (v) => v + " %", "green") + "</div>" + '<div><div class="subtab">Évaluations</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: a.evaluations })), null, "red") + "</div></div>" : '<p class="vide">Aucune donnée</p>')) +
-      (sel ? "" : '<div class="card"><div class="card-head"><h2>Tableau récapitulatif</h2><button class="btn sm" id="btnCsvStats">CSV</button></div><div id="tblStats"></div></div>');
-    el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { statsUser = p.dataset.u; rendus.stats(false); }));
-    if (!sel) {
-      tableCourante = tableau($("tblStats"), [
-        { t: "Arbitre", k: nom, r: (a) => '<a href="#arbitres/' + a.user_id + '">' + esc(nom(a)) + "</a>" },
-        { t: "Matchs", k: "matchs", cl: "num right", r: (a) => a.matchs }, { t: "5x5", k: "f5", cl: "num right", r: (a) => a.f5 }, { t: "3x3", k: "f3", cl: "num right", r: (a) => a.f3 },
-        { t: "Indemnités", k: "indemnites", cl: "num right", r: (a) => euro(a.indemnites) }, { t: "Reçus", k: "payes", cl: "num right", r: (a) => a.payes + " / " + a.payables }, { t: "Taux payé", k: (a) => (a.payables ? a.payes / a.payables : 0), cl: "num right", r: (a) => pct(a.payes, a.payables) },
-        { t: "Évaluations", k: "evaluations", cl: "num right", r: (a) => a.evaluations },
-      ], arb, { recherche: rechercheCourante, tri: "Matchs", sens: -1, texte: (a) => nom(a).toLowerCase() });
-      $("btnCsvStats").addEventListener("click", () => csv([["arbitre", "email", "matchs", "5x5", "3x3", "autres", "indemnites", "recus", "payables", "evaluations"].concat(s.mois)].concat(arb.map((a) => [nom(a), a.email, a.matchs, a.f5, a.f3, a.autres, a.indemnites, a.payes, a.payables, a.evaluations].concat(s.mois.map((m) => a.par_mois[m] || 0)))), "stats_arbitres.csv"));
-    } else tableCourante = null;
   };
 
   // b121 — connexion directe à l'admin (e-mail + mot de passe), puis code à 6 chiffres comme avant.
@@ -2116,7 +1926,7 @@
   }
   async function iaDonnees() {
     const sur = async (f) => { try { return await f(); } catch (e) { return { erreur: e.message }; } };
-    const ck = await sur(() => rpcAdmin("rt_cockpit")), ap = await sur(() => rpcAdmin("rt_stats_app")), us = await sur(() => rpcAdmin("rt_stats_users")), st = await sur(() => rpcAdmin("rt_stock_etat"));
+    const [ck, ap, us, st] = await Promise.all([sur(() => rpcAdmin("rt_cockpit")), sur(() => rpcAdmin("rt_stats_app")), sur(() => rpcAdmin("rt_stats_users")), sur(() => rpcAdmin("rt_stock_etat"))]);   // b200 : ensemble
     const allege = (o, n) => JSON.stringify(o, (k, v) => (Array.isArray(v) && v.length > n ? v.slice(-n) : v));
     iaDonnees.noms = {}; iaDonnees.qui = {};   // pseudonymes : l'IA ne voit que ARB-1, ARB-2… ; les prénoms sont remis à l'affichage
     const arb = ((us && us.arbitres) || []).map((u, i) => { iaDonnees.noms["ARB-" + (i + 1)] = u.prenom || "?"; iaDonnees.qui["ARB-" + (i + 1)] = { prenom: u.prenom || "", nom: u.nom || "" }; return { id: "ARB-" + (i + 1), statut: u.statut, niveau: u.niveau, comite: u.comite, inscrit: u.inscrit_le, derniere_activite: u.derniere_activite, jours_actifs_30j: u.jours_actifs_30j, matchs_saison: u.matchs_saison, a_venir: u.a_venir, reste: u.reste_a_recevoir, en_retard: u.en_retard, dernier_import: u.dernier_match_importe }; });
@@ -2284,13 +2094,18 @@
     const el = $("sec-accueil");
     if (!el.dataset.pret || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     const sur = async (f) => { try { return await f(); } catch (e) { return null; } };
-    if (force || !cache.cockpit || !cache.cockpitAL) await sur(() => rendus.cockpit(force));   // calcule le moniteur d'alertes (section cachée)
-    if (force || !cache.acApp) cache.acApp = await sur(() => rpcAdmin("rt_stats_app"));
-    if (force || !cache.acUsers) cache.acUsers = await sur(() => rpcAdmin("rt_stats_users"));
-    if (force || !cache.acSynth) cache.acSynth = (await sur(() => synthLire(2))) || [];
+    // b200 — les 4 chargements partent ensemble (avant : l'un après l'autre, ~6 allers-retours avant d'afficher) ;
+    // les chiffres d'usage et des arbitres sont partagés avec les pages Utilisation et Tableau des arbitres (plus chargés deux fois).
+    await Promise.all([
+      force || !cache.cockpit || !cache.cockpitAL ? sur(() => rendus.cockpit(force)) : null,   // calcule le moniteur d'alertes (section cachée)
+      force || !cache.appstats ? sur(async () => { cache.appstats = await rpcAdmin("rt_stats_app"); }) : null,
+      force || !cache.userstats ? sur(async () => { cache.userstats = await rpcAdmin("rt_stats_users"); }) : null,
+      force || !cache.acSynth ? sur(async () => { cache.acSynth = (await synthLire(2)) || []; }) : null,
+    ]);
+    if (courant !== "accueil") return;   // on a changé de page pendant le chargement
     el.dataset.pret = "1";
-    const C = cache.cockpit || {}, AL = cache.cockpitAL || [], E = cache.cockpitEtat || ["—", "gray"], S = cache.acApp || {}, K = S.kpi || {}, J = (S.jours || []).slice(-30);
-    const U = (cache.acUsers || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + " €";
+    const C = cache.cockpit || {}, AL = cache.cockpitAL || [], E = cache.cockpitEtat || ["—", "gray"], S = cache.appstats || {}, K = S.kpi || {}, J = (S.jours || []).slice(-30);
+    const U = (cache.userstats || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + " €";
     const M = C.moteurs || [], enLigne = M.filter((m) => m.minutes != null && m.minutes <= 90).length, ST = C.stock || [], libres = ST.filter((x) => x.statut === "libre").length;
     const F = C.file || {}, h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
     const coulEtat = { red: "#E0313C", orange: "#EA580C", green: "#16A34A", gray: "#64748B" }[E[1]] || "#64748B";
@@ -2357,10 +2172,19 @@
       '<p class="mut tiny">Rapports du ' + esc(jr(D.du)) + " au " + esc(jr(D.au)) + (P.length ? " · " + P.map((x) => esc(x.org) + " : " + N(x.total)).join(" · ") : "") + ". Un mail non authentifié est soit une usurpation (la refuser est le but du réglage), soit un de nos envois mal configuré : à regarder si le serveur est l'un des nôtres.</p></div>"; };
   rendus.analyses = async function (force) {
     const el = $("sec-analyses");
-    if (force || !cache.analyses) { el.innerHTML = '<p class="mut">Chargement des analyses…</p>'; try { cache.analyses = await rpcAdmin("rt_analyses"); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; } }
-    if (force || cache.auditBoite === undefined) { try { const r = await sbRest("config_globale?select=valeur&cle=eq.admin.audit_boite"); cache.auditBoite = (r && r[0] && r[0].valeur) || null; } catch (e) { cache.auditBoite = null; } }
+    // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
+    const cfgVal = (cle) => sbRest("config_globale?select=valeur&cle=eq." + cle).then((r) => (r && r[0] && r[0].valeur) || null, () => null);
+    if (force || !cache.analyses) el.innerHTML = '<p class="mut">Chargement des analyses…</p>';
+    const [an, ab, dm] = await Promise.all([
+      force || !cache.analyses ? rpcAdmin("rt_analyses").then((x) => ({ ok: x }), (e) => ({ err: e })) : null,
+      force || cache.auditBoite === undefined ? cfgVal("admin.audit_boite") : cache.auditBoite,
+      force || cache.dmarc === undefined ? cfgVal("admin.dmarc") : cache.dmarc,   // b170
+    ]);
+    cache.auditBoite = ab; cache.dmarc = dm;
+    if (an && an.err) { el.innerHTML = '<p class="err">' + esc(an.err.message) + "</p>"; return; }
+    if (an) cache.analyses = an.ok;
+    if (courant !== "analyses") return;
     const AB = cache.auditBoite;
-    if (force || cache.dmarc === undefined) { try { const r = await sbRest("config_globale?select=valeur&cle=eq.admin.dmarc"); cache.dmarc = (r && r[0] && r[0].valeur) || null; } catch (e) { cache.dmarc = null; } }   // b170
     const D = cache.analyses || {}, A = (D.arbitres || []).filter((a) => a.statut !== "supprime"), PY = D.payeurs || [];
     const enSaison = (() => { const m = new Date().getMonth(); return m >= 8 || m <= 5; })();   // septembre → juin
     // 1. retards par payeur
@@ -2415,7 +2239,7 @@
       "</div>" +
       // boîte mail
       '<div class="card an-c"><div class="an-h"><h3>Boîte mail (audit quotidien)</h3>' + (AB ? '<span class="mut tiny">' + fmt(AB.le) + "</span>" : "") + "</div>" +
-      (AB ? '<div class="an-stock"><div><b>' + AB.inbox_total + '</b><span>en boîte de réception</span></div><div><b>' + AB.inbox_sans_libelle + '</b><span>sans libellé</span></div><div><b>' + (AB.libelles["Referee Tracker/À vérifier"] || 0) + '</b><span>à vérifier</span></div><div><b>' + (AB.libelles["Referee Tracker/Anomalie"] || 0) + '</b><span>anomalies</span></div><div><b>' + AB.verifier_bascules + '</b><span>rangées ce jour</span></div></div>' +
+      (AB ? '<div class="an-stock"><div><b>' + AB.inbox_total + '</b><span>en boîte de réception</span></div><div><b>' + AB.inbox_sans_libelle + '</b><span>sans libellé</span></div><div><b>' + ((AB.libelles || {})["Referee Tracker/À vérifier"] || 0) + '</b><span>à vérifier</span></div><div><b>' + ((AB.libelles || {})["Referee Tracker/Anomalie"] || 0) + '</b><span>anomalies</span></div><div><b>' + AB.verifier_bascules + '</b><span>rangées ce jour</span></div></div>' +
         (AB.problemes && AB.problemes.length ? '<ul class="an-l">' + AB.problemes.map((x) => '<li><span class="an-dot orange"></span>' + esc(x) + "</li>").join("") + "</ul>" : '<p class="ok-l">✓ Aucun mail mal classé détecté.</p>')
         : '<p class="mut">Premier audit au prochain passage du moteur principal (une fois par jour).</p>') + "</div>" +
       dmarcCarteHtml(cache.dmarc) +

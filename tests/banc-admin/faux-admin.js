@@ -200,7 +200,9 @@
       case "baremes_proposes.liste": return ok({ data: VIDE ? [] : [{ id: 4, user_id: A[2].id, zone: "cd57", bareme: { Loisir: 19 }, statut: "propose", maj: iso(now - 3 * J), profil: { user_id: A[2].id, prenom: A[2].prenom, nom_ffbb: A[2].nom } }] });
       case "tickets.liste": return ok({ data: TICKETS.filter((t) => !uid || t.user_id === uid) });
       case "ticket.repondre": return ok({ prevenu: true });
-      case "message.envoyer": { const cibles = b.a === "tous" ? A : b.a === "actifs" ? A.filter((x) => x.statut === "actif") : A.filter((x) => x.id === b.user_id);
+      case "message.envoyer": { let cibles = (b.cible === "tous" ? A : b.cible === "actifs" ? A.filter((x) => x.statut === "actif") : A.filter((x) => x.id === b.cible)).filter((x) => x.statut !== "suspendu");
+        if (b.type === "promo") cibles = cibles.filter((x) => (profil(x, A.indexOf(x)).communications || {}).offres === true);
+        if (!cibles.length) return { ok: false, error: "Aucun destinataire", _status: 404 };
         if (b.compter) return ok({ destinataires: cibles.length, noms: cibles.map((x) => x.prenom) });
         if (b.test) return ok({ test: true, a: "admin@example.com", destinataires_reels: cibles.length });
         envois.push(b); return ok({ destinataires: cibles.length, mails: cibles.length, pushs: 1 }); }

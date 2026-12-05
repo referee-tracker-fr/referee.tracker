@@ -866,9 +866,11 @@
     dispo: { t: "{prenom}, pense à mettre à jour tes indisponibilités pour les prochaines semaines : ça évite les désignations impossibles.", a: "", l: "" },
     profil: { t: "{prenom}, ton profil est incomplet (adresse de départ, véhicule) : sans lui, les km et les frais ne peuvent pas être calculés.", a: "profil", l: "Compléter mon profil" } };
   async function bannieres(box) {
-    if (!cache.arbitres) cache.arbitres = (await admin("arbitres.liste")).data || [];
-    const A = cache.arbitres.filter((a) => a.profil && a.profil.statut !== "suspendu");
-    const ann = (await sbRest("annonces?select=id,user_id,texte,action,lib_action,style,cree_le,expire_le,masque_le&order=cree_le.desc&limit=200")) || [];
+    const [, annL] = await Promise.all([   // b200 — ensemble
+      cache.arbitres ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }),
+      sbRest("annonces?select=id,user_id,texte,action,lib_action,style,cree_le,expire_le,masque_le&order=cree_le.desc&limit=200")]);
+    const A = cache.arbitres.filter((a) => a.profil && a.profil.statut !== "suspendu" && !a.banni);
+    const ann = annL || [];
     const nom = (id) => { const a = cache.arbitres.find((x) => x.id === id); return a ? nomDe(a.profil, a.email) : id.slice(0, 8); };
     box.innerHTML = '<div class="card-head"><h3>Bannières dans l\'app</h3><span class="sub">un message affiché en haut de l\'accueil de chaque arbitre ciblé, jusqu\'à ce qu\'il clique « OK »</span></div>' +
       '<div class="ann-f"><label>Destinataires<select id="annCible"><option value="tous">Tous les arbitres (' + A.length + ')</option><option value="sans">Sans aucun match (' + A.filter((a) => !a.matchs).length + ')</option><option value="choix">Choisir…</option></select></label>' +
@@ -892,13 +894,14 @@
       if (!(await confirmer("Publier la bannière", "Afficher ce message à <strong>" + cibles.length + "</strong> arbitre(s) ?<br><br><em>" + esc(txt.slice(0, 200)) + "</em>", "Publier"))) return;
       const fin = $b("annFin").value ? new Date($b("annFin").value + "T23:59:00").toISOString() : null, act = $b("annAct").value;
       const lignes = cibles.map((a) => ({ user_id: a.id, texte: txt.replace(/\{prenom\}/g, a.profil.prenom || "").replace(/\{adresse\}/g, a.profil.adresse_reception || "ton adresse Referee Tracker"), action: act || null, lib_action: act ? ($b("annLib").value.trim() || "Ouvrir") : null, style: $b("annStyle").value, expire_le: fin }));
-      try { await sbRest("annonces", "POST", lignes); toast(lignes.length + " bannière(s) publiée(s)", "ok"); bannieres(box); } catch (e) { erreur(e); }
+      const bt = $b("annGo"); if (bt.disabled) return; bt.disabled = true;   // b200 — pas de double publication
+      try { await sbRest("annonces", "POST", lignes); toast(lignes.length + " bannière(s) publiée(s)", "ok"); bannieres(box); } catch (e) { erreur(e); bt.disabled = false; }
     };
     tableau($b("annT"), [
       { t: "Arbitre", k: (x) => nom(x.user_id), r: (x) => esc(nom(x.user_id)) },
       { t: "Message", k: "texte", r: (x) => '<span class="tiny">' + esc(x.texte.slice(0, 140)) + (x.texte.length > 140 ? "…" : "") + "</span>" },
       { t: "Publiée", k: "cree_le", r: (x) => fmt(x.cree_le) },
-      { t: "État", k: (x) => (x.masque_le ? 2 : x.expire_le && new Date(x.expire_le) < new Date() ? 1 : 0), r: (x) => (x.masque_le ? badge("lue le " + fmt(x.masque_le).slice(0, 8), "green") : x.expire_le && new Date(x.expire_le) < new Date() ? badge("expirée", "gray") : badge("affichée", "gold")) },
+      { t: "État", k: (x) => (x.masque_le ? 2 : x.expire_le && new Date(x.expire_le) < new Date() ? 1 : 0), r: (x) => (x.masque_le ? badge("lue le " + fmtD(x.masque_le), "green") : x.expire_le && new Date(x.expire_le) < new Date() ? badge("expirée", "gray") : badge("affichée", "gold")) },
       { t: "", cl: "actions", r: () => '<button class="btn sm danger" data-act="suppr">Retirer</button>' },
     ], ann, { action: async (act, x) => { if (act !== "suppr") return; if (!(await confirmer("Retirer la bannière", "Retirer la bannière de " + esc(nom(x.user_id)) + " ?", "Retirer"))) return; try { await sbRest("annonces?id=eq." + x.id, "DELETE"); toast("Bannière retirée", "ok"); bannieres(box); } catch (e) { erreur(e); } } });
   }
@@ -925,18 +928,24 @@
         if (e && (e.statut === "ok" || e.statut === "erreur")) {
           const lignes = String(e.resultat || "").replace(/^[^:]*:\s*/, "").split(" · ").filter(Boolean);
           res.innerHTML = '<p><b>' + esc(String(e.resultat || "").split(" — ")[0]) + "</b> · " + lignes.length + ' e-mail(s)</p><ul class="ca-l">' + lignes.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>";
-          if (e.statut === "ok" && !(e.params && e.params.envoyer)) box.querySelector("#caEnv").disabled = false;
+          // b200 — « Envoyer » ne s'ouvre qu'après une simulation réussie, et seulement si aucun envoi n'a déjà eu lieu depuis cette carte
+          if (e.statut === "ok" && !(e.params && e.params.envoyer) && !caEnvoye && caSimule === id) box.querySelector("#caEnv").disabled = false;
           return;
         }
         if (Date.now() - t0 < 20 * 60000) setTimeout(tour, 20000); else res.innerHTML += '<p class="err">Pas de réponse du moteur principal après 20 min.</p>';
       };
       tour();
     };
-    box.querySelector("#caSim").onclick = async () => { const s = segs(); if (!s.length) return toast("Coche au moins un groupe", "err");
-      try { const id = await rpcP("rt_campagne", { segments: s, envoyer: false }); box.querySelector("#caEnv").disabled = true; suivre(id, "Simulation"); } catch (e) { toast(e.message, "err"); } };
-    box.querySelector("#caEnv").onclick = async () => { const s = segs(); if (!s.length) return toast("Coche au moins un groupe", "err");
-      if (!(await confirmer("Envoyer la campagne", "Envoyer l'e-mail aux arbitres des groupes " + s.join(", ") + " (liste de la simulation) ? Cette action est définitive.", "Envoyer"))) return;
-      try { const id = await rpcP("rt_campagne", { segments: s, envoyer: true }); box.querySelector("#caEnv").disabled = true; suivre(id, "Envoi"); } catch (e) { toast(e.message, "err"); } };
+    // b200 — l'envoi part vers les groupes SIMULÉS (et non ceux cochés au moment du clic) ; changer une case referme « Envoyer »
+    let caSimule = null, caSegs = [], caEnvoye = false;
+    box.querySelectorAll(".ca-s input").forEach((i) => i.addEventListener("change", () => { caSimule = null; box.querySelector("#caEnv").disabled = true; }));
+    box.querySelector("#caSim").onclick = async (ev) => { const s = segs(); if (!s.length) return toast("Coche au moins un groupe", "err");
+      const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true;
+      try { box.querySelector("#caEnv").disabled = true; const id = await rpcP("rt_campagne", { segments: s, envoyer: false }); caSimule = id; caSegs = s; suivre(id, "Simulation"); } catch (e) { toast(e.message, "err"); } finally { bt.disabled = false; } };
+    box.querySelector("#caEnv").onclick = async (ev) => { const s = caSegs; if (!s.length || !caSimule || caEnvoye) return toast("Refais une simulation avant d'envoyer", "err");
+      const bt = ev.currentTarget; bt.disabled = true;
+      if (!(await confirmer("Envoyer la campagne", "Envoyer l'e-mail aux arbitres des groupes " + esc(s.join(", ")) + " (liste de la simulation n° " + esc(caSimule) + ") ? Cette action est définitive.", "Envoyer"))) { bt.disabled = false; return; }
+      try { const id = await rpcP("rt_campagne", { segments: s, envoyer: true }); caEnvoye = true; suivre(id, "Envoi"); } catch (e) { toast(e.message, "err"); bt.disabled = false; } };
   }
   // b132 — MAIL « LES GRANDES NOUVEAUTÉS » : rédaction, aperçu, simulation, test à soi, puis envoi (2 par mois maximum).
   // Envoi par la fonction Supabase admin-nouveautes (désinscription en un clic dans chaque mail). Brouillon gardé sur cet appareil.
@@ -1101,9 +1110,12 @@
     box.querySelector("#nmTest").onclick = async () => { const a = to.value.trim(); try { localStorage.setItem(CLE + "_to", a); } catch (e) {}
       if (!(await confirmer("Envoyer un test", "Envoyer le mail marqué [TEST] à <strong>" + esc(a || "l'adresse admin") + "</strong> seulement ?", "Envoyer le test"))) return;
       try { const j = await nvMail("test", lire(), a); toast("Test envoyé à " + j.envoye_a, "ok"); } catch (e) { erreur(e); } };
-    env.onclick = async () => { const c = lire();
-      try { const j = await nvMail("simuler", c); quota(j); nbDest = j.destinataires.length; if (j.envois_ce_mois >= j.max) return toast("Limite de " + j.max + " envois atteinte ce mois-ci", "err"); if (!nbDest) return toast("Aucun arbitre n'accepte les nouveautés", "err"); } catch (e) { return erreur(e); }
-      if (!(await confirmer("Envoyer le mail", "Envoyer « " + esc(c.sujet) + " » maintenant à <strong>" + nbDest + " arbitre(s)</strong> ? Cette action est définitive et compte pour un des 2 envois du mois.", "Envoyer"))) return;
+    env.onclick = async () => { const c = lire(); if (env.disabled) return; let prevus = 0;
+      try { const j = await nvMail("simuler", c); quota(j); nbDest = j.destinataires.length; prevus = Number(j.prevus_ce_mois) || 0; if (j.envois_ce_mois >= j.max) return toast("Limite de " + j.max + " envois atteinte ce mois-ci", "err"); if (!nbDest) return toast("Aucun arbitre n'accepte les nouveautés", "err"); } catch (e) { return erreur(e); }
+      // b200 — un envoi programmé ce mois-ci compte aussi : prévenir s'il sera refusé à cause de cet envoi immédiat
+      const j0 = { envois: 0 }; try { const et = await nvMail("etat"); j0.envois = Number(et.envois_ce_mois) || 0; j0.max = Number(et.max) || 2; prevus = prevus || Number(et.prevus_ce_mois) || 0; } catch (e) { j0.max = 2; }
+      const bloquePrevu = prevus && j0.envois + 1 + prevus > j0.max;
+      if (!(await confirmer("Envoyer le mail", "Envoyer « " + esc(c.sujet) + " » maintenant à <strong>" + nbDest + " arbitre(s)</strong> ? Cette action est définitive et compte pour un des " + j0.max + " envois du mois." + (bloquePrevu ? "<br><strong>Attention :</strong> " + prevus + " envoi(s) déjà programmé(s) ce mois-ci ne pourra(ont) plus partir (limite atteinte). Annule-le(s) d'abord si tu préfères les garder." : ""), "Envoyer"))) return;
       env.disabled = true; const lib = env.textContent; env.textContent = "Envoi en cours…"; res.innerHTML = '<p class="nm-cours"><span class="nm-spin"></span>Envoi en cours, 4 arbitres à la fois : ne ferme pas la page (environ 30 s).</p>';
       try { const j = await nvMail("envoyer", c); quota(j); res.innerHTML = '<p class="nm-ok"><b>Envoyé à ' + j.envoyes + " arbitre(s)</b>" + (j.echecs.length ? " · échec : " + j.echecs.map(esc).join(", ") : "") + "</p>"; toast("Mail envoyé", "ok"); viderForm(); }
       catch (e) { res.innerHTML = '<p class="err">Envoi impossible : ' + esc(e.message) + "</p>"; erreur(e); } finally { env.textContent = lib; env.disabled = false; } };
@@ -1113,7 +1125,9 @@
   // b134 — sortie de « Messages » : vit maintenant dans « Dans l'app », avec les autres affichages dans l'app.
   async function bandeauCarte(z) {
     if (!z) return; const rendBandeau = () => bandeauCarte(z);
-    let v = {}; try { if (!cache.config) cache.config = await admin("config.get"); v = ((cache.config.data || []).find((r) => r.cle === "pub.textes") || {}).valeur || {}; } catch (e) {}
+    // b200 — si les réglages ne se lisent pas, on n'affiche pas le formulaire : republier aurait effacé les autres textes (dont la maintenance)
+    let v = {}; try { if (!cache.config) cache.config = await admin("config.get"); v = ((cache.config.data || []).find((r) => r.cle === "pub.textes") || {}).valeur || {}; }
+    catch (e) { z.innerHTML = '<div class="card-head"><h2>Bandeau dans l\'app</h2></div><p class="err">Réglages illisibles pour l\'instant (' + esc(e.message) + ') : rien n\'est modifiable ici. Clique sur « Actualiser » dans un moment.</p>'; return; }
     const actif = String(v.bandeau || "").trim(), dt = (x) => (x ? String(x).slice(0, 16) : "");
     z.innerHTML = '<div class="card-head"><h2>Bandeau dans l\'app</h2><span class="sub">' + (() => { if (!actif) return "aucun bandeau affiché";   // b135 — état réel selon les dates (un bandeau expiré n'est plus « en ligne »)
       const txt = "« " + esc(actif.slice(0, 80)) + (actif.length > 80 ? "…" : "") + " »", deb = Date.parse(v.bandeau_debut || ""), fin = Date.parse(v.bandeau_fin || ""), now = Date.now();
@@ -1129,8 +1143,15 @@
     z.querySelector(".card-head").insertAdjacentHTML("afterend", '<div class="bd-ia"></div>');   // b136
     assistantIA(z.querySelector(".bd-ia"), { format: "bandeau", max: 3, appliquer: (r) => { if (r.texte) z.querySelector("#bdTxt").value = r.texte; } });
     z.querySelector("#bdMod").addEventListener("change", (e) => { const m = MODELES_BANDEAU[Number(e.target.value)]; if (m && m[0]) { z.querySelector("#bdTxt").value = m[1]; z.querySelector("#bdSty").value = m[2]; } });
-    const ecrire = async (nv) => { try { await admin("config.set", { cle: "pub.textes", valeur: Object.assign({}, v, nv) }); cache.config = null; toast(nv.bandeau ? "Bandeau publié" : "Bandeau retiré", "ok"); rendBandeau(); } catch (e) { toast(e.message, "err"); } };
-    z.querySelector("#bdPub").addEventListener("click", () => { const t = z.querySelector("#bdTxt").value.trim(); if (t.length < 5) return toast("Texte trop court", "err"); ecrire({ bandeau: t, bandeau_style: z.querySelector("#bdSty").value, bandeau_debut: z.querySelector("#bdDeb").value || "", bandeau_fin: z.querySelector("#bdFin").value || "" }); });
+    const ecrire = async (nv) => { const bts = z.querySelectorAll("#bdPub, #bdOff"); if ([...bts].some((b) => b.disabled)) return; bts.forEach((b) => (b.disabled = true));
+      try { await admin("config.set", { cle: "pub.textes", valeur: Object.assign({}, v, nv) }); cache.config = null; cache.journal = null; toast(nv.bandeau ? "Bandeau publié" : "Bandeau retiré", "ok"); rendBandeau(); } catch (e) { toast(e.message, "err"); bts.forEach((b) => (b.disabled = false)); } };
+    // b200 — confirmation avant de publier (comme pour retirer)
+    z.querySelector("#bdPub").addEventListener("click", async () => { const t = z.querySelector("#bdTxt").value.trim(); if (t.length < 5) return toast("Texte trop court", "err");
+      const deb = z.querySelector("#bdDeb").value || "", fin = z.querySelector("#bdFin").value || "";
+      if (fin && deb && fin <= deb) return toast("La fin doit être après le début", "err");
+      const quand = deb ? "à partir du " + new Date(deb).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "tout de suite";
+      if (!(await confirmer("Publier le bandeau", "Afficher ce bandeau dans l'app de <strong>tous les arbitres</strong> " + esc(quand) + (fin ? " jusqu'au " + esc(new Date(fin).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })) : "") + " ?<br><em>« " + esc(t) + " »</em>", "Publier"))) return;
+      ecrire({ bandeau: t, bandeau_style: z.querySelector("#bdSty").value, bandeau_debut: deb, bandeau_fin: fin }); });
     const off = z.querySelector("#bdOff"); if (off) off.addEventListener("click", async () => { if (!(await confirmer("Retirer le bandeau", "Retirer le bandeau de l'app de <strong>tous les arbitres</strong> maintenant ?", "Retirer pour tous"))) return; ecrire({ bandeau: "", bandeau_debut: "", bandeau_fin: "" }); });
   }
 
@@ -1521,7 +1542,8 @@
       const v = avance && ta.value.trim() ? lireJson() : fromForm; if (!v) return;
       if (JSON.stringify(v) !== JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Le JSON brut diffère du formulaire : c'est le <strong>JSON</strong> qui sera enregistré. Continuer ?", "Enregistrer"))) return;
       else if (JSON.stringify(v) === JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Enregistrer <code>" + esc(cfgCle) + "</code> ? La valeur actuelle est conservée dans l'historique et l'app lira la nouvelle immédiatement.", "Enregistrer"))) return;
-      try { await admin("config.set", { cle: cfgCle, valeur: v }); toast("Configuration enregistrée", "ok"); cache.config = null; rendus.config(true); } catch (e) { toast(e.message, "err"); }
+      const bt = $("cfgSave"); if (bt.disabled) return; bt.disabled = true;   // b200 — pas de double enregistrement
+      try { await admin("config.set", { cle: cfgCle, valeur: v }); toast("Configuration enregistrée", "ok"); cache.config = null; cache.journal = null; rendus.config(true); } catch (e) { toast(e.message, "err"); bt.disabled = false; }
     });
   };
 
@@ -1532,12 +1554,15 @@
   rendus.tickets = async function (force, params) {
     const el = $("sec-tickets");
     if (params && params[0]) { filtreTkUser = params[0]; history.replaceState(null, "", "#tickets"); }
-    if (force || !cache.tickets) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.tickets = (await admin("tickets.liste")).data || []; }
-    if (!cache.arbitres) { try { cache.arbitres = (await admin("arbitres.liste")).data || []; } catch (e) { cache.arbitres = []; } }
-    const l = cache.tickets, arb = (id) => cache.arbitres.find((a) => a.id === id);
+    if (force || !cache.tickets) el.innerHTML = '<p class="mut">Chargement…</p>';
+    await Promise.all([   // b200 — ensemble
+      force || !cache.tickets ? admin("tickets.liste").then((j) => { cache.tickets = j.data || []; }) : null,
+      !cache.arbitres ? admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }, () => {}) : null,
+    ]);
+    const l = cache.tickets, arb = (id) => (cache.arbitres || []).find((a) => a.id === id);
     $("navTickets").textContent = l.filter((t) => t.statut !== "Fermé").length || "";
     el.innerHTML = '<div class="toolbar"><span class="pill' + (!filtreTk ? " on" : "") + '" data-f="">Tous (' + l.length + ")</span>" + ["Ouvert", "En cours", "Fermé"].map((s) => '<span class="pill' + (filtreTk === s ? " on" : "") + '" data-f="' + s + '">' + s + " (" + l.filter((t) => (t.statut || "Ouvert") === s).length + ")</span>").join("") +
-      '<select id="tkUser"><option value="">Tous les arbitres</option>' + cache.arbitres.map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
+      '<select id="tkUser"><option value="">Tous les arbitres</option>' + (cache.arbitres || []).map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreTk = p.dataset.f; rendus.tickets(false); }));
     $("tkUser").addEventListener("change", (e) => { filtreTkUser = e.target.value; rendus.tickets(false); });
     $("btnCsvTk").addEventListener("click", () => csv([["date", "arbitre", "categorie", "gravite", "onglet", "description", "statut", "reponse"]].concat(l.map((t) => { const a = arb(t.user_id); return [t.created_at, a ? nomDe(a.profil, a.email) : t.user_id, t.categorie, t.gravite, t.onglet, t.description, t.statut, t.reponse]; })), "tickets.csv"));
@@ -1555,9 +1580,11 @@
       action: async (act, t) => {
         try {
           if (act === "rep") {
-            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="5" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif" checked>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
+            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="5" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif"' + (t.reponse ? "" : " checked") + '>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
               b.querySelector("#tkNon").onclick = fermerDlg;
-              b.querySelector("#tkOui").onclick = async () => { try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); } };
+              // b200 — « Prévenir » coché d'office seulement pour une 1re réponse ou quand le texte change ; bouton bloqué pendant l'envoi
+              b.querySelector("#tkRep").addEventListener("input", (e) => { b.querySelector("#tkNotif").checked = e.target.value.trim() !== String(t.reponse || "").trim(); });
+              b.querySelector("#tkOui").onclick = async (ev) => { const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true; try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; cache.journal = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); bt.disabled = false; } };
             });
           } else if (act === "fermer" || act === "rouvrir") {
             const st = act === "fermer" ? "Fermé" : "Ouvert";
@@ -1653,7 +1680,9 @@
       z.querySelectorAll("[data-drein]").forEach((b) => b.addEventListener("click", async () => { const a = l.find((x) => x.id === b.dataset.drein);
         const motif = await saisir("Réinscrire à la demande de l'arbitre", "Uniquement si <strong>" + esc(nomDe(a.profil, a.email)) + "</strong> l'a demandé. Indique comment et quand (journalisé).", "Ex. : demande par e-mail du 09/11", (v) => v.length < 5 ? "Motif obligatoire" : null, "Réinscrire");
         if (!motif) return;
-        try { const j = await admin("communications.reinscrire", { user_id: a.id, canal: (a.profil || {}).telephone ? "tout" : "offres", motif }); a.profil.communications = j.communications; toast("Réinscrit aux offres", "ok"); rendDiff(); majCompte(); } catch (e) { toast(e.message, "err"); } }));
+        // b200 — WhatsApp n'est plus réactivé d'office : seulement si l'arbitre l'a aussi demandé (question séparée)
+        const wa = !!waNum((a.profil || {}).telephone) && (await confirmer("WhatsApp aussi ?", "<strong>" + esc(nomDe(a.profil, a.email)) + "</strong> a-t-il aussi demandé à recevoir les offres par WhatsApp ? Réponds « Non » s'il n'a parlé que des e-mails.", "Oui, WhatsApp aussi"));
+        try { const j = await admin("communications.reinscrire", { user_id: a.id, canal: wa ? "tout" : "offres", motif }); a.profil.communications = j.communications; toast(wa ? "Réinscrit aux offres (e-mail et WhatsApp)" : "Réinscrit aux offres par e-mail", "ok"); rendDiff(); majCompte(); } catch (e) { toast(e.message, "err"); } }));
     };
     setTimeout(rendDiff, 0);
     $("msModele").addEventListener("change", (e) => { const m = MODELES_MSG[Number(e.target.value)]; if (m && m[0] && Number(e.target.value)) { $("msSujet").value = m[0]; $("msTxt").value = m[1]; } });
@@ -1680,11 +1709,25 @@
     ["msCible", "msType", "msCanal", "msCd", "msLg", "msNiv"].forEach((id) => $(id).addEventListener("change", majWa)); ["msSujet", "msTxt"].forEach((id) => $(id).addEventListener("input", () => { if ($("msCanal").value === "wa") majWa(); }));
     $("msEnv").addEventListener("click", async () => {
       const cible = $("msCible").value, sujet = $("msSujet").value.trim(), texte = $("msTxt").value.trim(), canal = $("msCanal").value, type = $("msType").value;
+      if (canal === "wa") return toast("WhatsApp : utilise les boutons de la liste, un par arbitre", "err");   // b200 — jamais d'envoi groupé pour WhatsApp
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");
-      const lib = $("msCible").selectedOptions[0].textContent;
-      if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » à <strong>" + esc(lib) + "</strong> (" + destinataires().length + " destinataire(s) après filtres)" + (type === "promo" ? " (sauf ceux qui se sont opposés aux offres : " + destinataires().length + ")" : "") + " ? Chaque arbitre reçoit son propre e-mail (aucune adresse visible des autres).", "Envoyer"))) return;
-      try { const j = await admin("message.envoyer", { cible, sujet, texte, canal, type, filtres: filtres() }); try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) {} toast(j.destinataires + " destinataire(s) · " + j.mails + " e-mail(s) · " + j.pushs + " notification(s)", "ok");
-        $("msTxt").value = ""; $("msSujet").value = ""; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */ } catch (e) { toast(e.message, "err"); }
+      const bt = $("msEnv"), btT = $("msTest"); if (bt.disabled) return;
+      bt.disabled = true; btT.disabled = true;   // b200 — un double clic n'envoie plus deux fois
+      try {
+        const corps = { cible, sujet, texte, canal, type, filtres: filtres() };
+        // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus, 200 au plus)
+        const n = await admin("message.envoyer", Object.assign({ compter: true }, corps));
+        if (type === "promo") { const et = await nvMail("etat").catch(() => null); if (et && window.majCompteurEnvois) window.majCompteurEnvois(et);
+          if (et && et.envois_ce_mois >= et.max) return toast("Limite atteinte : " + et.envois_ce_mois + " communications commerciales ce mois-ci (" + et.max + " au plus). Prochain envoi possible le 1er du mois.", "err"); }
+        const lib = $("msCible").selectedOptions[0].textContent;
+        const canalLib = { les2: "par e-mail et notification", mail: "par e-mail", push: "par notification" }[canal] || "";
+        if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » " + canalLib + " à <strong>" + esc(lib) + "</strong> : <strong>" + n.destinataires + " destinataire(s)</strong>" + (type === "promo" ? " (ceux qui ont accepté les offres)" : "") + (n.destinataires >= 200 ? " — 200 au plus par envoi" : "") + ". Chaque arbitre reçoit son propre message (aucune adresse visible des autres). L'envoi peut prendre une minute : ne ferme pas la page.", "Envoyer"))) return;
+        bt.textContent = "Envoi en cours…";
+        const j = await admin("message.envoyer", corps); try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) {} toast(j.destinataires + " destinataire(s) · " + j.mails + " e-mail(s) · " + j.pushs + " notification(s)", "ok");
+        $("msTxt").value = ""; $("msSujet").value = ""; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */
+        cache.journal = null; if (type === "promo") nvMail("etat").then((et) => window.majCompteurEnvois && window.majCompteurEnvois(et), () => {});
+      } catch (e) { toast(e.message, "err"); }
+      finally { bt.disabled = false; btT.disabled = false; bt.textContent = "Envoyer"; }
     });
     // b136 — assistant IA : mail ou notification selon le canal choisi
     const iaMs = assistantIA($("msIa"), { format: () => ($("msCanal").value === "push" ? "notification" : "mail"), max: 5,
@@ -1692,10 +1735,17 @@
     // b80 — test à soi-même, brouillon (gardé dans ce navigateur)
     $("msTest").addEventListener("click", async () => { const sujet = $("msSujet").value.trim(), texte = $("msTxt").value.trim();
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");
-      try { const j = await admin("message.envoyer", { cible: $("msCible").value, sujet, texte, canal: "mail", type: $("msType").value, filtres: filtres(), test: true }); toast(j.ok ? "Test envoyé à " + j.a + " (" + j.destinataires_reels + " destinataire(s) réel(s))" : "Envoi du test impossible", j.ok ? "ok" : "err"); } catch (e) { toast(e.message, "err"); } });
-    $("msBrSave").addEventListener("click", () => { try { localStorage.setItem("rt-msg-brouillon", JSON.stringify({ sujet: $("msSujet").value, texte: $("msTxt").value, type: $("msType").value, canal: $("msCanal").value, cd: $("msCd").value, lg: $("msLg").value, nv: $("msNiv").value, le: Date.now() })); toast("Brouillon enregistré (dans ce navigateur)", "ok"); } catch (e) { toast("Impossible d'enregistrer", "err"); } });
+      const bt = $("msTest"); if (bt.disabled) return; bt.disabled = true;
+      try { const j = await admin("message.envoyer", { cible: $("msCible").value, sujet, texte, canal: "mail", type: $("msType").value, filtres: filtres(), test: true }); toast(j.ok ? "Test envoyé à " + j.a + " (" + j.destinataires_reels + " destinataire(s) réel(s))" : "Envoi du test impossible", j.ok ? "ok" : "err"); } catch (e) { toast(e.message, "err"); }
+      finally { bt.disabled = false; } });
+    // b200 — le brouillon garde aussi les destinataires, et sa reprise remet l'écran d'accord (bouton WhatsApp / Envoyer, compte)
+    $("msBrSave").addEventListener("click", () => { try { localStorage.setItem("rt-msg-brouillon", JSON.stringify({ sujet: $("msSujet").value, texte: $("msTxt").value, type: $("msType").value, canal: $("msCanal").value, cible: $("msCible").value, cd: $("msCd").value, lg: $("msLg").value, nv: $("msNiv").value, le: Date.now() })); toast("Brouillon enregistré (dans ce navigateur)", "ok"); } catch (e) { toast("Impossible d'enregistrer", "err"); } });
     $("msBrLoad").addEventListener("click", () => { let b = null; try { b = JSON.parse(localStorage.getItem("rt-msg-brouillon") || "null"); } catch (e) {} if (!b) return toast("Aucun brouillon", "err");
-      $("msSujet").value = b.sujet || ""; $("msTxt").value = b.texte || ""; $("msType").value = b.type || "service"; $("msCanal").value = b.canal || "les2"; $("msCd").value = b.cd || ""; $("msLg").value = b.lg || ""; $("msNiv").value = b.nv || ""; majCompte(); apercu(); toast("Brouillon repris", "ok"); });
+      const choix = (id, v, defaut) => { const s = $(id); s.value = v || defaut; if (s.value !== (v || defaut)) s.value = defaut; return s.value === (v || defaut); };
+      $("msSujet").value = b.sujet || ""; $("msTxt").value = b.texte || ""; choix("msType", b.type, "service"); choix("msCanal", b.canal, "les2");
+      const cibleOk = choix("msCible", b.cible, "actifs"); choix("msCd", b.cd, ""); choix("msLg", b.lg, ""); choix("msNiv", b.nv, "");
+      majCompte(); majWa(); apercu();
+      toast(b.cible && !cibleOk ? "Brouillon repris : le destinataire d'origine n'existe plus, vérifie les destinataires" : "Brouillon repris : vérifie les destinataires avant d'envoyer", b.cible && !cibleOk ? "err" : "ok"); });
     $("msHist").addEventListener("click", async () => {
       $("msHistZ").innerHTML = '<p class="mut">Chargement…</p>';
       try { const j = await admin("journal.liste", { page: 0, filtre_action: "message.envoyer" }); const d = j.data || [];

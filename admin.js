@@ -1623,7 +1623,7 @@
     const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
     const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
     $("navBoutique").textContent = (recues.length + savATraiter.length) || "";
-    el.innerHTML = '<p class="mut tiny">' + (cfg.actif === true ? "Boutique OUVERTE (réglage pub.boutique)." : "Boutique fermée (réglage pub.boutique) : aucune vente possible.") +
+    el.innerHTML = '<p class="mut tiny">' + (cfg.actif === true ? "Boutique OUVERTE (Réglages de la boutique, plus bas)." : "Boutique fermée : aucune vente possible (Réglages de la boutique, plus bas).") +
       " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
       '<div class="tiles">' + tuileB(recues.length, "Reçues (à commander)", recues.length ? "orange" : "gray") + tuileB(prep.length, "En préparation", prep.length ? "gold" : "gray") +
       tuileB(C.filter((x) => x.statut === "expediee").length, "Expédiées", "green") + tuileB(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0)), "Encaissé (hors remboursées)", "green") +
@@ -1634,6 +1634,7 @@
       '<div class="card"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
       '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
       '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">ouverture, frais de port, vendeur affiché, dons · lus par le site au chargement</span></div><div id="bqCfg"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Automatisations</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois · tout est éteint tant que tu ne l\'allumes pas</span></div><div id="bqAuto"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
@@ -1646,7 +1647,7 @@
       '<div class="card"><div class="card-head"><h3>Dons solidaires</h3><span class="sub">1 € par sifflet rose ou bleu vendu, toute l\'année · montant et preuve publiés chaque trimestre</span></div><div id="bqD"></div></div>';
     // --- commandes
     el.querySelector("#bqF").value = bqFiltre; el.querySelector("#bqF").onchange = (e) => { bqFiltre = e.target.value; rendus.boutique(false); };
-    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) : x.statut === bqFiltre);
+    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x) : x.statut === bqFiltre);
     const avancer = async (x) => {
       const s = BQ_SUIVANT[x.statut]; if (!s) return;
       let exp = null;
@@ -1701,7 +1702,7 @@
       const tout = !R.size || R.size === (x.lignes || []).length;
       const deja = Number(x.rembourse) || 0, reste = x.total - deja;   // déjà remboursé en partie : jamais plus que ce qui reste
       // 05/12 : rétractation partielle = prix PAYÉ des pièces (remise du code promo répartie), moins ce qui est déjà remboursé.
-      const propose = Math.max(0, Math.min(reste, (tout ? x.total : valeurRetractee(x)) - deja));
+      const propose = R.size ? Math.max(0, Math.min(reste, valeurRetractee(x) - rembourseDepuisRetractation(x))) : reste;
       // Commande pas encore partie : les pièces remboursées peuvent sortir de la préparation (ni achetées, ni floquées, ni envoyées).
       const L = lignesAt(x), prepa = BQ_ENCOURS.includes(x.statut);
       const cases = prepa && (x.lignes || []).length > 1 ? '<p class="tiny" style="margin:10px 0 4px"><b>Pièces qui ne partiront pas</b> (retirées de la préparation) :</p>' +
@@ -1790,6 +1791,43 @@
             };
           }
         });
+    }
+    // --- réglages de base (pub.boutique : actif, livraison, vendeur, dons) → action boutique.config.set
+    {
+      const G0 = { seuil: 5900, relais: [449, 0], domicile: [749, 399] };   // grille de départ (doc LIVRAISON du 29/11)
+      const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {};
+      const e2 = (c) => ((Number(c) || 0) / 100).toFixed(2).replace(".", ",");
+      const champE = (id, v, lib) => '<label class="mut tiny bq-cfg-c">' + lib + '<br><input id="' + id + '" inputmode="decimal" value="' + e2(v) + '" style="width:80px"> €</label>';
+      el.querySelector("#bqCfg").innerHTML =
+        '<label class="chk"><input type="checkbox" id="bqCfgActif"' + (cfg.actif === true ? " checked" : "") + "> <span><b>Boutique ouverte</b> : les clients peuvent payer (sinon le site affiche les articles sans bouton d'achat)</span></label>" +
+        '<h4 style="margin:12px 0 4px">Frais de port' + (g ? "" : ' <span class="badge orange">pas encore réglés : sans grille, aucune commande possible</span>') + "</h4>" +
+        '<div class="row" style="flex-wrap:wrap;gap:12px">' + champE("bqCfgSeuil", gg.seuil, "Port réduit dès") +
+        champE("bqCfgR0", gg.relais[0], "Point relais, sous le seuil") + champE("bqCfgR1", gg.relais[1], "Point relais, dès le seuil") +
+        champE("bqCfgD0", gg.domicile[0], "Domicile, sous le seuil") + champE("bqCfgD1", gg.domicile[1], "Domicile, dès le seuil") + "</div>" +
+        '<h4 style="margin:12px 0 4px">Vendeur (mentions légales, bons de livraison)</h4>' +
+        '<input id="bqCfgVend" maxlength="200" style="width:100%" placeholder="Prénom Nom EI, adresse complète, SIRET" value="' + esc(cfg.vendeur || "") + '">' +
+        '<h4 style="margin:12px 0 4px">Dons (1 € par pièce rose ou bleue)</h4>' +
+        '<div class="row" style="flex-wrap:wrap;gap:12px"><label class="mut tiny">Organisme « rose »<br><input id="bqCfgRose" maxlength="120" style="width:260px" value="' + esc(dons.rose || "") + '"></label>' +
+        '<label class="mut tiny">Organisme « bleu »<br><input id="bqCfgBleu" maxlength="120" style="width:260px" value="' + esc(dons.bleu || "") + '"></label></div>' +
+        '<p class="mut tiny">La loi demande de nommer l\'organisme qui reçoit le don. Tant qu\'il est vide, la fiche dit seulement « 1 € reversé à… » sans nom.</p>' +
+        '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
+      const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
+      el.querySelector("#bqCfgOk").onclick = async (ev) => {
+        const bt = ev.currentTarget;   // à lire avant tout await : currentTarget redevient null après
+        const actif = el.querySelector("#bqCfgActif").checked, vendeur = el.querySelector("#bqCfgVend").value.trim();
+        const L = { seuil: cents("bqCfgSeuil"), relais: [cents("bqCfgR0"), cents("bqCfgR1")], domicile: [cents("bqCfgD0"), cents("bqCfgD1")] };
+        if ([L.seuil, ...L.relais, ...L.domicile].some((x) => x == null)) return toast("Montant mal écrit : chiffres seulement, ex. 4,49", "err");
+        if (L.relais.concat(L.domicile).some((x) => x > 5000)) return toast("Frais de port : 50 € au plus", "err");
+        if (L.relais[1] > L.relais[0] || L.domicile[1] > L.domicile[0]) return toast("Au-dessus du seuil, le port ne peut pas être plus cher qu'en dessous", "err");
+        if (actif && vendeur.length < 10) return toast("Pour ouvrir, remplis d'abord le vendeur (Prénom Nom EI, adresse)", "err");
+        if (actif && cfg.actif !== true && !(await confirmer("Ouvrir la boutique", "Les clients pourront <strong>payer pour de vrai</strong> dès maintenant. Vérifie que Stripe est en mode réel et que les fiches sont prêtes.", "Ouvrir"))) return;
+        if (!actif && cfg.actif === true && !(await confirmer("Fermer la boutique", "Plus aucun achat possible. Les commandes déjà payées continuent normalement.", "Fermer", true))) return;
+        bt.disabled = true;
+        try {
+          await admin("boutique.config.set", { actif, livraison: L, vendeur, dons: { rose: el.querySelector("#bqCfgRose").value.trim(), bleu: el.querySelector("#bqCfgBleu").value.trim() } });
+          toast("Réglages enregistrés ✓ (le site les prend au prochain chargement)", "ok"); rendus.boutique(true);
+        } catch (e) { toast(e.message, "err"); bt.disabled = false; }
+      };
     }
     // --- automatisations (interrupteurs pub.boutique.auto, aperçu des textes, tâche du matin)
     const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
@@ -1912,7 +1950,10 @@
     const L = c.lignes || []; if (!R.size) return 0; if (R.size === L.length) return Number(c.total) || 0;
     const st = L.reduce((t, l) => t + (Number(l.prix) || 0) * (Number(l.qte) || 1), 0), part = st > 0 ? 1 - (Number(c.remise) || 0) / st : 1;
     return Math.round([...R].reduce((t, i) => t + (Number((L[i] || {}).prix) || 0) * (Number((L[i] || {}).qte) || 1), 0) * part); };
-  const retractationATraiter = (c) => { const rt = (c.retractations || []).at(-1); return !!rt && !rt.hors_delai && (Number(c.rembourse) || 0) < valeurRetractee(c); };
+  // Remboursé APRÈS la première rétractation (un geste fait avant, pour un retard, ne la règle pas) : même calcul que le serveur.
+  const rembourseDepuisRetractation = (c) => { const R = (c.retractations || []).filter((r) => !r.hors_delai); if (!R.length) return 0;
+    const debut = R.map((r) => String(r.le)).sort()[0]; return (c.remboursements || []).filter((x) => String(x.le) >= debut).reduce((t, x) => t + (Number(x.montant) || 0), 0); };
+  const retractationATraiter = (c) => { const rt = (c.retractations || []).at(-1); return !!rt && !rt.hors_delai && rembourseDepuisRetractation(c) < valeurRetractee(c); };
   const joursAvant = (c) => { if (!c.expedition) return null; const a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(c.expedition + "T00:00:00").getTime() - a.getTime()) / JOUR_MS); };
   const badgeDelai = (j) => (j == null ? "" : j < 0 ? badge("en retard de " + -j + " j", "red") : j <= 3 ? badge("J-" + j, "red") : j <= 7 ? badge("J-" + j, "orange") : badge("J-" + j, "gray"));
   const refCmd = (s) => "TT-" + String(s || "").slice(-6).toUpperCase();
@@ -1923,7 +1964,7 @@
   const alerteCmd = (c) => {
     const L = lignesAt(c).filter((x) => !x.x), age = ageCmd(c), j = joursAvant(c), rt = retractionDe(c);
     // Rétractation pas encore remboursée : en premier ; remboursée : l'alerte disparaît et les autres (date promise…) reviennent.
-    if (rt && retractationATraiter(c)) return ["rétractation reçue le " + new Date(rt.le).toLocaleDateString("fr-FR") + (rt.articles === "tout" ? " (toute la commande)" : " (en partie)") + " : pièce(s) retirée(s) de la préparation, rembourse " + eurC(valeurRetractee(c) - (Number(c.rembourse) || 0)), "red"];
+    if (rt && retractationATraiter(c)) return ["rétractation reçue le " + new Date(rt.le).toLocaleDateString("fr-FR") + (rt.articles === "tout" ? " (toute la commande)" : " (en partie)") + " : rembourse " + eurC(valeurRetractee(c) - rembourseDepuisRetractation(c)), "red"];
     if (!L.length) return null;
     if (j != null && j <= 3) return [j < 0 ? "date d'expédition promise dépassée" : "date promise dans " + j + " j", "red"];
     if (age >= 15) return ["pas encore expédiée à J+" + age, "red"];
@@ -1934,7 +1975,8 @@
   // Prix d'étiquette estimé (TTC, tarifs publics relevés le 03/12/2026) : Boxtal → Mondial Relay en point relais ; Colissimo en ligne à domicile.
   const ETIQUETTE = { relais: [[250, 365], [500, 377], [1000, 421]], domicile: [[250, 549], [500, 759], [1000, 959], [2000, 1099]] };
   const etiquetteEstimee = (c) => { const p = poidsCmd(c).p, g = ETIQUETTE[c.livraison === "domicile" ? "domicile" : "relais"].find((x) => p <= x[0]); return g ? g[1] : null; };
-  const poidsCmd = (c) => { let p = EMBALLAGE_G, inconnu = false; (c.lignes || []).forEach((l) => { const g = ((ficheBq(l.id) || {}).atelier || {}).poids; if (g) p += g * (l.qte || 1); else inconnu = true; }); return { p, inconnu }; };
+  // Poids du colis : sans les pièces retirées de la préparation (elles ne partent pas).
+  const poidsCmd = (c) => { let p = EMBALLAGE_G, inconnu = false; const X = lignesAt(c); (c.lignes || []).forEach((l, i) => { if (X[i].x) return; const g = ((ficheBq(l.id) || {}).atelier || {}).poids; if (g) p += g * (l.qte || 1); else inconnu = true; }); return { p, inconnu }; };
   // Marge estimée : prix payé − vierge et marquage (fiches du catalogue) − frais Stripe (1,5 % + 0,25 €) − cotisations URSSAF
   // (12,4 % du chiffre d'affaires en vente de marchandises) − étiquette (saisie à l'expédition).
   const coutsCmd = (c) => {
@@ -2053,8 +2095,9 @@
             const c = bo.querySelector("#atCout").value.trim().replace(",", ".");
             if (c && !(Number(c) >= 0)) { bo.querySelector("#atErr").textContent = "Montant invalide"; return; }
             const r = await appel("boutique.achat.creer", { fournisseur: g.f, ref: bo.querySelector("#atRef").value.trim(), cout: c ? Math.round(Number(c) * 100) : null, note: bo.querySelector("#atNote").value.trim(),
-              lignes: g.rangs.flatMap((x) => x.items), resume: resumeDe(g) }, "Achat enregistré ✓ · commandes « Chez le fournisseur »");
-            if (r) { fermerDlg(); recharger(); }
+              lignes: g.rangs.flatMap((x) => x.items), resume: resumeDe(g) }, null);
+            // 05/12 : une commande remboursée ou modifiée entre l'affichage et le clic est signalée (pièce à ne pas acheter pour elle).
+            if (r) { fermerDlg(); if (r.ignorees && r.ignorees.length) toast("Achat enregistré, mais " + r.ignorees.map(refCmd).join(", ") + " a changé entre-temps (remboursée ou pièce retirée) : n'achète pas sa pièce, ou retire-la de ta commande fournisseur.", "err"); else toast("Achat enregistré ✓ · commandes « Chez le fournisseur »", "ok"); recharger(); }
           };
         });
     }));
@@ -2138,7 +2181,8 @@
       { t: "Poids", r: (c) => { const p = poidsCmd(c); return "≈ " + esc(p.p) + " g" + (p.inconnu ? '<br><span class="mut tiny">poids incomplet</span>' : ""); } },
       // État de l'étiquette (05/12) : aucune ; demandée (en cours d'achat) ; incertaine (Boxtal n'a pas répondu : vérifier avant de refaire) ; prête.
       { t: "", cl: "actions", r: (c) => '<button class="btn sm" data-act="bl">Bon de livraison</button> ' +
-        (transporteurOn ? (c.etiquette?.incertain ? '<span class="tiny" style="color:#b45309">étiquette incertaine : vérifie dans Boxtal</span> <button class="btn sm" data-act="refaire">Refaire l\'étiquette…</button>'
+        // « en cours » depuis plus de 10 minutes : traitée comme incertaine (la fonction a pu être coupée après l'achat chez Boxtal).
+        (transporteurOn ? (c.etiquette?.incertain || (c.etiquette?.en_cours && !c.etiquette?.id && Date.now() - new Date(c.etiquette.en_cours).getTime() > 600000) ? '<span class="tiny" style="color:#b45309">étiquette incertaine : vérifie dans Boxtal</span> <button class="btn sm" data-act="refaire">Refaire ou rattacher…</button>'
           : !c.etiquette?.id && !c.etiquette?.en_cours ? '<button class="btn sm pri" data-act="etiq">Créer l\'étiquette</button>'
           : c.etiquette?.document ? '<button class="btn sm pri" data-act="pdf">Imprimer l\'étiquette</button>' : '<span class="mut tiny">étiquette demandée, elle arrive…</span>') +
           ' <button class="btn sm" data-act="exp">Expédier à la main…</button>'
@@ -2146,9 +2190,13 @@
     ], aExpedier, { action: async (act, c, bouton) => {
       if (act === "bl") return imprimer("Bon de livraison " + refCmd(c.session), bonLivraison(c));
       if (act === "refaire") {
-        if (!(await confirmer("Refaire l'étiquette de " + refCmd(c.session), "Fais-le seulement si l'expédition " + refCmd(c.session) + " n'existe PAS dans ton espace Boxtal (sinon tu paierais deux étiquettes).", "Refaire"))) return;
+        // Si l'expédition existe chez Boxtal : on colle son numéro (rattachée, rien n'est racheté) ; sinon on en achète une nouvelle.
+        const num = await saisir("Étiquette de " + refCmd(c.session), "Regarde dans ton espace Boxtal si l'expédition " + esc(refCmd(c.session)) + " existe.<br><b>Elle existe</b> : colle son numéro ici (rien n'est racheté).<br><b>Elle n'existe pas</b> : laisse vide pour acheter une nouvelle étiquette.",
+          "numéro d'expédition Boxtal (facultatif)", (v) => (!v || /^[A-Za-z0-9_-]{6,60}$/.test(v) ? null : "Numéro invalide"), "Valider");
+        if (num === null || num === undefined) return;
+        if (!num && !(await confirmer("Acheter une nouvelle étiquette", "Tu as bien vérifié que l'expédition " + refCmd(c.session) + " n'existe PAS dans Boxtal ? Sinon tu paierais deux étiquettes.", "Acheter"))) return;
         if (bouton) bouton.disabled = true;
-        try { await boutiqueFn("admin.etiquette", { session: c.session, refaire: true }); toast("Nouvelle étiquette demandée ✓", "ok"); recharger(); }
+        try { await boutiqueFn("admin.etiquette", num ? { session: c.session, rattacher: num } : { session: c.session, refaire: true }); toast(num ? "Étiquette rattachée ✓" : "Nouvelle étiquette demandée ✓", "ok"); recharger(); }
         catch (e) { if (bouton) bouton.disabled = false; toast(e.message, "err"); }
         return;
       }
@@ -2177,7 +2225,7 @@
     } });
     el.querySelector("#atPrint4").onclick = () => imprimer("Bons de livraison", aExpedier.map(bonLivraison).join(""));
     el.querySelector("#atCsv4").onclick = () => csv([["Référence", "Nom", "Adresse 1", "Adresse 2", "Code postal", "Ville", "Pays", "Téléphone", "E-mail", "Livraison", "Point relais", "Poids (g)", "Contenu"]]
-      .concat(aExpedier.map((c) => { const a = c.adresse || {}; return [refCmd(c.session), c.nom || "", a.line1 || "", a.line2 || "", a.postal_code || "", a.city || "", a.country || "FR", c.telephone || "", c.email || "", c.livraison === "relais" ? "Point relais" : "Domicile", c.point_relais || "", poidsCmd(c).p, (c.lignes || []).map(bqLigneTxt).join(" / ")]; })),
+      .concat(aExpedier.map((c) => { const a = c.adresse || {}; return [refCmd(c.session), c.nom || "", a.line1 || "", a.line2 || "", a.postal_code || "", a.city || "", a.country || "FR", c.telephone || "", c.email || "", c.livraison === "relais" ? "Point relais" : "Domicile", c.point_relais || "", poidsCmd(c).p, (c.lignes || []).filter((_, i) => !lignesAt(c)[i].x).map(bqLigneTxt).join(" / ")]; })),
       "colis-third-team-" + new Date().toISOString().slice(0, 10) + ".csv");
   };
   // Bon de livraison glissé dans le colis : destinataire, contenu, retours. Aucune donnée de paiement.
@@ -2191,8 +2239,10 @@
       (c.lignes || []).filter((_, i) => !L[i].x).map((l) => "<tr><td>" + esc(l.nom || l.id) + "</td><td>" + esc(bqDesign(l)) + "</td><td>" + esc(bqCouleur(l)) + "</td><td>" + esc(bqCoupe(l)) + "</td><td>" + esc(l.taille || "—") + "</td><td>" + esc(l.qte) + "</td></tr>").join("") + "</table>" +
       '<p class="mut">Personnalisé et vendu par Referee Tracker' + (vend ? " (" + esc(vend) + ")" : "") + " · boutique@referee-tracker.fr · Lot : " + esc(refCmd(c.session)) + "</p>" +
       "<p>Merci d'avoir choisi Third Team, la tenue de la troisième équipe.</p>" +
-      '<p class="mut">Une taille ne va pas, tu changes d\'avis ? Tu as 14 jours après réception pour te rétracter : écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) +
-      ", puis renvoie l'article dans les 14 jours suivants (retour à tes frais). L'adresse de retour et le formulaire sont dans le mail de confirmation de ta commande. Sifflets : repris seulement si le sachet est encore scellé (hygiène). " +
+      // Échange de taille (0 €) : pas de rétractation à proposer (05/12).
+      (String(c.session).startsWith("cs_ech_") ? '<p class="mut">C\'est ton échange de taille : on espère que la nouvelle te va parfaitement. Un souci ? Écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) + ". "
+      : '<p class="mut">Une taille ne va pas, tu changes d\'avis ? Tu as 14 jours après réception pour te rétracter : écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) +
+      ", puis renvoie l'article dans les 14 jours suivants (retour à tes frais). L'adresse de retour et le formulaire sont dans le mail de confirmation de ta commande. Sifflets : repris seulement si le sachet est encore scellé (hygiène). ") +
       "Entretien du marquage : lavage à l'envers à 30 °C, pas de sèche-linge, pas de fer à repasser sur le marquage.</p></div>";
   }
 

@@ -2044,11 +2044,14 @@ const RT_TERRITOIRES_ = [
   ["NAQ", "Nouvelle-Aquitaine", [["16", "Charente"], ["17", "Charente-Maritime"], ["19", "Corrèze"], ["23", "Creuse"], ["24", "Dordogne"], ["33", "Gironde"], ["40", "Landes"], ["47", "Lot-et-Garonne"], ["64", "Pyrénées-Atlantiques"], ["79", "Deux-Sèvres"], ["86", "Vienne"], ["87", "Haute-Vienne"]]],
   ["OCC", "Occitanie", [["09", "Ariège"], ["11", "Aude"], ["12", "Aveyron"], ["30", "Gard"], ["31", "Haute-Garonne"], ["32", "Gers"], ["34", "Hérault"], ["46", "Lot"], ["48", "Lozère"], ["65", "Hautes-Pyrénées"], ["66", "Pyrénées-Orientales"], ["81", "Tarn"], ["82", "Tarn-et-Garonne"]]],
   ["PDL", "Pays de la Loire", [["44", "Loire-Atlantique"], ["49", "Maine-et-Loire"], ["53", "Mayenne"], ["72", "Sarthe"], ["85", "Vendée"]]],
-  ["PACA", "Provence-Alpes-Côte d'Azur", [["04", "Alpes-de-Haute-Provence"], ["05", "Hautes-Alpes"], ["06", "Alpes-Maritimes"], ["13", "Bouches-du-Rhône"], ["83", "Var"], ["84", "Vaucluse"]]]
+  ["PACA", "Provence-Alpes-Côte d'Azur", [["04", "Alpes-de-Haute-Provence"], ["05", "Hautes-Alpes"], ["06", "Alpes-Maritimes"], ["13", "Bouches-du-Rhône"], ["83", "Var"], ["84", "Vaucluse"]]],
+  // b199 — outre-mer : chaque territoire est sa propre ligue (3e valeur = code de la ligue)
+  ["OM", "Outre-mer", [["971", "Guadeloupe", "GUA"], ["972", "Martinique", "MAR"], ["973", "Guyane", "GUY"], ["974", "La Réunion", "REU"], ["976", "Mayotte", "MAY"], ["987", "Polynésie française", "POLY"], ["988", "Nouvelle-Calédonie", "NCAL"]]]
 ];
-const RT_LIGUE_DU_CD_ = {}; RT_TERRITOIRES_.forEach(([lg, , cds]) => cds.forEach(([n]) => { RT_LIGUE_DU_CD_["CD" + n] = lg; }));
+const RT_LIGUE_DU_CD_ = {}, RT_NOM_LIGUE_ = {};
+RT_TERRITOIRES_.forEach(([lg, nom, cds]) => cds.forEach(([n, d, propre]) => { RT_LIGUE_DU_CD_["CD" + n] = propre || lg; RT_NOM_LIGUE_[propre || lg] = propre ? d : nom; }));
 function rtLigueDuCd_(cd) { return RT_LIGUE_DU_CD_[String(cd || "").toUpperCase()] || ""; }
-function rtNomLigue_(lg) { const t = RT_TERRITOIRES_.find(x => x[0] === lg); return t ? t[1] : ""; }
+function rtNomLigue_(lg) { return RT_NOM_LIGUE_[lg] || ""; }
 /* Menu des comités rangés par ligue (une ancienne valeur hors liste, ex. « AUTRE », oblige à choisir). */
 function rtOptionsCd_(cur) {
   const c = String(cur || "").toUpperCase();
@@ -2097,7 +2100,7 @@ const ONBOARD = {
   etape: 0, data: { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false }, sug: null, reception: "",
   N_ETAPES: 7,   // b77 : 0 identité · 1 adresse · 2 véhicule · 3 zones de paiement · 4 convocations · 5 historique · 6 notifications
   COMITES: RT_TERRITOIRES_.flatMap(([, , cds]) => cds.map(([n, d]) => ["CD" + n, n + " – " + d])),
-  LIGUES: RT_TERRITOIRES_.map(([lg, nom]) => [lg, nom]),
+  LIGUES: Object.entries(RT_NOM_LIGUE_),
   // b84 — liste complétée (retour de Clément) ; les anciennes valeurs restent valables pour les profils existants.
   // b93 — filière arbitre FFBB (schéma Ligue Grand Est 2026-2027) : grade → plafond. Saisie libre conservée (anciens profils).
   NIVEAUX: ["Arbitre club", "Départemental groupe 3", "Départemental groupe 2", "Départemental groupe 1", "EAR (année de formation)",

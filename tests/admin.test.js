@@ -44,6 +44,10 @@
   ok(site, "adresse du site vitrine (SITE_VITRINE) introuvable dans admin.js");
   ok(site && connect.split(/\s+/).includes(site), "connect-src d'admin.html n'autorise pas " + site + " (fiche de référencement bloquée)");
   ok(/admin\("seo\.google"/.test(js), "appel des chiffres Google (seo.google) absent");
+  // 4 ter. b202 — Rapport automatique : la carte existe, elle demande une confirmation avant d'allumer ou d'envoyer,
+  // et la page n'envoie jamais elle-même le rapport (c'est le serveur qui le fait).
+  ok(/functions\/v1\/rapport-ia/.test(js) && /rapportAutoCarte\(\$\("iaAuto"\)/.test(js), "carte « Rapport automatique » absente de la page Assistant IA");
+  ok(/confirmer\("Envoyer un rapport maintenant"/.test(js) && /confirmer\(v \? "Allumer le rapport automatique"/.test(js), "confirmation absente avant d'allumer ou d'envoyer le rapport");
   // 5. Aucun identifiant de section en double dans admin.html.
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]), doublons = ids.filter((x, i) => ids.indexOf(x) !== i);
   ok(!doublons.length, "identifiants en double dans admin.html : " + [...new Set(doublons)].join(", "));

@@ -268,6 +268,42 @@
     const site = SEO === "pb" ? ["Plan du site : 1 adresse en double", "Redirection <i>manquante</i> du domaine nu"] : [];
     return { format: 1, controle: iso(now - 5 * 36e5), site: "https://www.referee-tracker.fr", resume: { pages: pages.length, problemes: pages.reduce((t, p) => t + p.problemes.length, site.length) }, pages, problemes_site: site, a_venir: [{ lot: "Lot A", pages: 14 }, { lot: "Lot B", pages: 10 }] };
   }
+  /* ---------- Rapport automatique de l'assistant (b202) : fonction serveur « rapport-ia » simulée. ?rapport=absent (pas installée),
+     ?rapport=panne (elle répond une erreur), ?rapport=incomplet (installée mais il manque la base, la clé de l'IA, le mail, le minuteur),
+     ?rapport=sansia (l'IA ne répond pas : chiffres seuls), ?rapport=echec (le mail ne part pas). Rien n'est jamais envoyé. ---------- */
+  const RAPPORT = P.get("rapport") || "";
+  const raEtat = { reglages: { actif: false, heure: 23, destinataire: "contact@example.com" },
+    derniers: VIDE ? [] : [
+      { at: iso(now - 14 * 36e5), action: "rapport_ia.envoye", details: { jour: jour(1), declencheur: "minuteur", niveau: "attention", titre: "Un moteur lent, <b>deux</b> retards", envoye_a: "contact@example.com", mail: true } },
+      { at: iso(now - 38 * 36e5), action: "rapport_ia.sans_ia", details: { jour: jour(2), declencheur: "minuteur", envoye_a: "contact@example.com", mail: true, erreur_ia: "l'IA n'a pas répondu à temps" } },
+      { at: iso(now - 62 * 36e5), action: "rapport_ia.echec", details: { jour: jour(3), declencheur: "admin", erreur_mail: "envoi refusé (Resend 403)" } }] };
+  function rapportIa(b) {
+    if (RAPPORT === "absent") return { code: "NOT_FOUND", message: "Requested function was not found", _status: 404 };
+    if (RAPPORT === "panne") return { ok: false, error: "Erreur du banc : base injoignable", _status: 400 };
+    const incomplet = RAPPORT === "incomplet";
+    if (b.action === "etat") return ok({ reglages: raEtat.reglages, derniers: raEtat.derniers, pret: { ia: !incomplet, mail: !incomplet, base: !incomplet, minuteur: !incomplet }, minuteur: incomplet ? null : { nom: "rt-rapport-ia", horaire: "59 * * * *", actif: true } });
+    if (b.action === "regler") {
+      const n = Object.assign({}, raEtat.reglages);
+      if ("actif" in b) n.actif = b.actif === true;
+      if ("heure" in b) { if (!Number.isInteger(b.heure) || b.heure < 0 || b.heure > 23) return { ok: false, error: "Heure invalide (0 à 23)", _status: 400 }; n.heure = b.heure; }
+      if ("destinataire" in b) { if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i.test(b.destinataire)) return { ok: false, error: "Adresse e-mail invalide", _status: 400 }; n.destinataire = b.destinataire.toLowerCase(); }
+      raEtat.reglages = n; return ok({ reglages: n });
+    }
+    if (b.action === "lancer") {
+      const d = { jour: jour(0), declencheur: "admin", mail: true, duree_s: 1 };
+      let action = "rapport_ia.envoye";
+      if (RAPPORT === "echec") { action = "rapport_ia.echec"; d.erreur_mail = "envoi refusé (Resend 403)"; }
+      else if (RAPPORT === "sansia") { action = "rapport_ia.sans_ia"; d.erreur_ia = "l'IA n'a pas répondu à temps"; d.envoye_a = raEtat.reglages.destinataire; }
+      else { d.niveau = "ok"; d.titre = "Journée calme (banc)"; d.envoye_a = raEtat.reglages.destinataire;
+        // comme le vrai serveur : le rapport du jour est gardé dans l'historique (prénoms déjà remis)
+        const s = { meteo: { niveau: "ok", titre: "Journée calme (banc)", resume: "Rapport inventé par le banc." }, a_faire: [{ titre: "Regarder le moteur de Lou", pourquoi: "en retard de 2 h", page: "moteurs", urgence: 2 }], arbitres: [], blocs: [{ titre: "Usage", points: ["3 arbitres actifs cette semaine"] }], idees: ["<i>idée à échapper</i>"], bonne_nouvelle: "Aucun paiement en retard de plus." };
+        const deja = SYNTH.find((x) => x.jour === jour(0)), ligne = { jour: jour(0), chiffres: Object.assign({}, (SYNTH[0] || {}).chiffres), synthese: s, cree_le: iso(Date.now()) };
+        if (deja) Object.assign(deja, ligne); else SYNTH.unshift(ligne); }
+      raEtat.derniers.unshift({ at: iso(Date.now()), action, details: d });
+      return Object.assign({ ok: action !== "rapport_ia.echec", action }, d);
+    }
+    return { ok: false, error: "ACTION", _status: 400 };
+  }
   function rest(chemin, methode) {
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");
     if (methode !== "GET") return methode === "PATCH" || methode === "DELETE" ? { _status: 204 } : { _status: 201 };
@@ -297,6 +333,7 @@
     if (/\/auth\/v1\/factors/.test(u)) return repondre({ id: "c1" });
     if (/\/functions\/v1\/admin$/.test(u)) { const r = actionAdmin(corps); const st = r._status; delete r._status; return repondre(r, st); }
     if (/\/functions\/v1\/admin-ia/.test(u)) return repondre({ success: true, result: { texte: corps.question ? "**Réponse du banc** : 3 arbitres actifs cette semaine.\n\n- point 1\n- point <img src=x onerror=alert(1)>" : '{"meteo":"Calme","titre":"Rien d\'urgent","points":["Un moteur lent (ARB-3)."],"actions":[]}', objet: "Objet du banc", corps: "Texte du banc" } });
+    if (/\/functions\/v1\/rapport-ia/.test(u)) { const r = rapportIa(corps); const st = r._status; delete r._status; return repondre(r, st); }   // b202
     if (/\/functions\/v1\/admin-nouveautes/.test(u)) return repondre({ ok: true, envoyes: 0, liste: [] });
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) return repondre({ ok: true, apercu: "<p>Bilan du banc</p>", envoyes: 0 });
     if (/\/functions\/v1\/admin-pilotage/.test(u)) return repondre({ ok: true });

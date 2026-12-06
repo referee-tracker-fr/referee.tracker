@@ -867,3 +867,14 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .seo-desc { max-width: 260px; }
 .seo-guide ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.55; }
 .seo-guide li { margin-bottom: 6px; }
+
+/* b202 — Rapport automatique de l'assistant (page Assistant IA) */
+.ra { margin: 16px 0; }
+.ra-info { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 1.55; }
+.ra-manque { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--danger); font-size: 13.5px; line-height: 1.5; }
+.ra-manque ul { margin: 6px 0 0; padding-left: 18px; }
+.ra-to { flex: 1 1 240px; } .ra-to input { width: 100%; }
+.ra-t { margin: 20px 0 8px; font-size: 13px; }
+.ra-l { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; }
+.ra-l li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.ra-l li:first-child { border-top: 0; }

@@ -1247,7 +1247,10 @@
     "tickets.liste": ["voir", "A consulté les tickets"], "moteurs.liste": ["voir", "A consulté les moteurs"], "journal.liste": ["voir", "A consulté le journal"], "matchs.avenir": ["voir", "A consulté les matchs à venir"],
     "sante.ping": ["tech", "A testé un moteur"], "commande.creer": ["tech", "A envoyé une commande au moteur"],
     "message.envoyer": ["envoi", "A envoyé un message"], "ticket.repondre": ["envoi", "A répondu à un ticket"], "code.regenerer": ["envoi", "A renvoyé un code de connexion"],
-    "config.set": ["modif", "A modifié un réglage"], "profil.set": ["modif", "A modifié un profil"], "paiements.solder": ["modif", "A soldé des paiements"]
+    "config.set": ["modif", "A modifié un réglage"], "profil.set": ["modif", "A modifié un profil"], "paiements.solder": ["modif", "A soldé des paiements"],
+    // b202 — rapport automatique de l'assistant (fait par le serveur, ou lancé à la main)
+    "rapport_ia.envoye": ["envoi", "Rapport de l'assistant fait"], "rapport_ia.sans_ia": ["envoi", "Rapport de l'assistant fait sans l'analyse de l'IA"],
+    "rapport_ia.echec": ["tech", "Rapport de l'assistant en échec"], "rapport_ia.regler": ["modif", "A modifié le rapport automatique"]
   };
   const JR_TYPE = { voir: ["Consultation", "#64748B"], tech: ["Technique", "#2563EB"], envoi: ["Envoi", "#7C3AED"], modif: ["Modification", "#EA580C"], autre: ["Action", "#0B1F3B"] };
   const JR_CANAL = { les2: "mail + notification", mail: "mail", push: "notification" };
@@ -1260,6 +1263,8 @@
     else if (x.action === "config.set" && d.cle) plus = " : " + d.cle;
     else if (x.action === "paiements.solder" && d.paiements_soldes) plus = " : " + d.paiements_soldes + " match(s)" + (d.motif ? " · " + d.motif : "");
     else if (x.action === "code.regenerer") plus = d.envoye ? " (envoyé)" : d.erreur ? " (échec)" : "";
+    else if (x.action === "rapport_ia.envoye" || x.action === "rapport_ia.sans_ia") plus = (d.envoye_a ? ", envoyé à " + d.envoye_a : "") + (d.declencheur === "minuteur" ? " (automatique)" : "");
+    else if (x.action === "rapport_ia.echec") plus = " : " + (d.erreur || d.erreur_mail || "raison inconnue") + (d.declencheur === "minuteur" ? " (automatique)" : "");
     else if (x.action === "sante.ping" && d.http) plus = d.http === 200 ? " : répond (" + (d.latence_ms ? Math.round(d.latence_ms / 100) / 10 + " s" : "ok") + ")" : " : ne répond pas";
     return { type: lib[0], texte: lib[1] + plus };
   }
@@ -2170,11 +2175,84 @@
       ((o.idees || []).length || o.bonne_nouvelle ? '<div class="sy-blocs">' + ((o.idees || []).length ? '<div class="sy-b"><h4>Idées d\'amélioration</h4><ul>' + o.idees.map((x) => "<li>" + esc(P(x)) + "</li>").join("") + "</ul></div>" : "") +
         (o.bonne_nouvelle ? '<div class="sy-b sy-bn"><h4>Bonne nouvelle</h4><p>' + esc(P(o.bonne_nouvelle)) + "</p></div>" : "") + "</div>" : "") + "</div>";
   }
+  // b202 — RAPPORT AUTOMATIQUE : chaque soir, le serveur fait le rapport et l'envoie par e-mail, sans ouvrir l'admin
+  // (fonction serveur « rapport-ia »). Ici : allumer / éteindre, heure, adresse, derniers passages, ce qui manque pour que ça marche.
+  async function rapportApi(action, extra) {
+    let r;
+    try { r = await fetch(SB_URL + "/functions/v1/rapport-ia", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, extra || {})) }); }
+    catch (e) { if (/AUTH_REQUIRED/.test(e.message)) throw e; throw Object.assign(new Error("serveur injoignable"), { absent: true }); }   // fonction pas installée : la réponse n'est même pas lisible par la page
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404) throw Object.assign(new Error("pas encore installé"), { absent: true });
+    if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
+    if (!r.ok || j.error) throw new Error(j.error || "Erreur " + r.status);
+    return j;
+  }
+  const RA_NIV = { ok: "Tout va bien", attention: "À surveiller", critique: "Critique" };
+  function rapportPassage(x) {   // une ligne du journal → une phrase
+    const d = x.details || {}, main = d.declencheur === "admin" ? " · lancé à la main" : "";
+    if (x.action === "rapport_ia.envoye") return [d.envoye_a ? "green" : "gray", (d.envoye_a ? "Envoyé à " + d.envoye_a : "Fait sans envoi") + " · " + (RA_NIV[d.niveau] || "") + (d.titre ? " : " + d.titre : "") + main];
+    if (x.action === "rapport_ia.sans_ia") return ["orange", (d.envoye_a ? "Envoyé à " + d.envoye_a : "Fait sans envoi") + " · chiffres seuls" + (d.erreur_ia ? " (IA : " + d.erreur_ia + ")" : "") + main];
+    return ["red", "Échec : " + (d.erreur || d.erreur_mail || "raison inconnue") + main];
+  }
+  function rapportAutoCarte(box, apres) {
+    box.innerHTML = '<div class="card ra"><div class="card-head"><h3>Rapport automatique</h3><span class="sub" id="raEtat">lecture…</span></div>' +
+      '<p class="mut tiny">Chaque soir, le serveur lit les chiffres du jour, demande l\'analyse à l\'IA et t\'envoie le rapport par e-mail, sans que tu ouvres l\'admin. L\'IA ne reçoit aucun nom. Si elle ne répond pas, le mail part quand même avec les chiffres du jour.</p>' +
+      '<div id="raCorps"></div></div>';
+    const z = (id) => box.querySelector("#" + id), h59 = (h) => String(h).padStart(2, "0") + " h 59";
+    let etat = null, occupe = false;
+    const rendre = () => {
+      if (!etat || etat.absent) {
+        z("raEtat").innerHTML = badge("pas installé", "gray");
+        z("raCorps").innerHTML = '<p class="ra-info">Le rapport automatique n\'est pas encore installé sur le serveur' + (etat && etat.raison && etat.raison !== "pas encore installé" ? " (" + esc(etat.raison) + ")" : "") + ". Les fichiers sont prêts : l\'installation se fait avec ton accord. D\'ici là, le bouton « Synthèse du jour » continue de marcher quand l\'admin est ouverte.</p>";
+        return;
+      }
+      if (etat.panne) {
+        z("raEtat").innerHTML = badge("état illisible", "orange");
+        z("raCorps").innerHTML = '<p class="err">Lecture de l\'état impossible : ' + esc(etat.raison || "") + '</p><div class="bm-l"><button class="btn" id="raRelire">Réessayer</button></div>';
+        z("raRelire").onclick = charger;
+        return;
+      }
+      const R = etat.reglages || {}, P = etat.pret || {}, manque = [];
+      if (!P.base) manque.push("la base n'autorise pas encore le serveur à lire les chiffres");
+      if (!P.ia) manque.push("la clé de l'IA est absente du serveur");
+      if (!P.mail) manque.push("l'envoi de mail n'est pas configuré sur le serveur");
+      if (!P.minuteur) manque.push("le minuteur n'est pas installé : le rapport ne partira pas tout seul");
+      z("raEtat").innerHTML = (R.actif ? badge("allumé", P.minuteur && P.base ? "green" : "orange") : badge("éteint", "gray")) + " · chaque soir à " + h59(R.heure) + " · à " + esc(R.destinataire || "");
+      z("raCorps").innerHTML =
+        (manque.length ? '<div class="ra-manque"><b>À régler avant que ça marche :</b><ul>' + manque.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>" : "") +
+        '<div class="bm-l"><label class="f">Heure d\'envoi<select id="raHeure">' + Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === R.heure ? " selected" : "") + ">" + h59(h) + "</option>").join("") + "</select></label>" +
+        '<label class="f ra-to">Adresse qui reçoit le rapport<input id="raTo" type="email" autocomplete="off" value="' + esc(R.destinataire || "") + '"></label><button class="btn" id="raSauver">Enregistrer</button></div>' +
+        '<div class="bm-l"><button class="btn ' + (R.actif ? "bd-off" : "pri") + '" id="raAct">' + (R.actif ? "Éteindre le rapport automatique" : "Allumer le rapport automatique") + '</button><button class="btn" id="raGo">Envoyer un rapport maintenant</button></div>' +
+        '<h4 class="ra-t">Derniers passages</h4>' +
+        ((etat.derniers || []).length ? '<ul class="ra-l">' + etat.derniers.map((x) => { const p = rapportPassage(x); return "<li>" + badge(fmt(x.at), p[0]) + " " + esc(p[1]) + "</li>"; }).join("") + "</ul>" : '<p class="mut tiny">Aucun rapport automatique pour l\'instant.</p>');
+      const bloque = (v) => { occupe = v; box.querySelectorAll("button, select, input").forEach((b) => (b.disabled = v)); };
+      const faire = async (f) => { if (occupe) return; bloque(true); try { await f(); } catch (e) { if (/AUTH_REQUIRED/.test(e.message)) erreur(e); else toast(e.message, "err"); } finally { bloque(false); } };
+      z("raSauver").onclick = () => faire(async () => { const j = await rapportApi("regler", { heure: Number(z("raHeure").value), destinataire: z("raTo").value.trim() }); etat.reglages = j.reglages; cache.journal = null; toast("Réglages du rapport enregistrés", "ok"); rendre(); });
+      z("raAct").onclick = async () => { const v = !R.actif;
+        if (!(await confirmer(v ? "Allumer le rapport automatique" : "Éteindre le rapport automatique", v ? "Chaque soir à <strong>" + h59(R.heure) + "</strong>, le rapport du jour sera envoyé à <strong>" + esc(R.destinataire) + "</strong>, sans validation. Un rapport = un appel à l'IA. Allumer ?" : "Plus aucun rapport ne partira tout seul tant que tu ne le rallumes pas. Éteindre ?", v ? "Allumer" : "Éteindre"))) return;
+        faire(async () => { const j = await rapportApi("regler", { actif: v }); etat.reglages = j.reglages; cache.journal = null; toast(v ? "Rapport automatique allumé" : "Rapport automatique éteint", "ok"); rendre(); }); };
+      z("raGo").onclick = async () => {
+        if (!(await confirmer("Envoyer un rapport maintenant", "Le rapport du jour va être fait et envoyé à <strong>" + esc(R.destinataire) + "</strong>. Compte 1 à 2 minutes (un appel à l'IA).", "Envoyer"))) return;
+        faire(async () => { z("raGo").textContent = "Rapport en cours (1 à 2 min)…";
+          const j = await rapportApi("lancer", {});
+          if (j.ok && j.envoye_a) toast(j.action === "rapport_ia.sans_ia" ? "Rapport envoyé avec les chiffres seuls (IA : " + (j.erreur_ia || "indisponible") + ")" : "Rapport envoyé à " + j.envoye_a, j.action === "rapport_ia.sans_ia" ? "err" : "ok");
+          else toast("Rapport en échec : " + (j.erreur || j.erreur_mail || "raison inconnue"), "err");
+          cache.journal = null; cache.acSynth = null; await charger(); if (apres) await apres(); });
+      };
+    };
+    const charger = async () => {
+      try { etat = await rapportApi("etat"); }
+      catch (e) { if (/AUTH_REQUIRED/.test(e.message)) return erreur(e); etat = { absent: !!e.absent, panne: !e.absent, raison: e.message }; }
+      rendre();
+    };
+    charger();
+  }
   rendus.assistant = async function () {
     const el = $("sec-assistant");
     if (!el.dataset.pret) {
       el.dataset.pret = "1";
       el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse du jour lit tous les indicateurs, les compare avec la veille et te propose des actions. Rien ne part sans ta validation.</p></div><button class="btn pri" id="iaSynth">✦ Synthèse du jour</button></div>' +
+        '<div id="iaAuto"></div>' +
         '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>' +
         '<div class="card ia-q"><textarea id="iaQ" rows="2" placeholder="Pose une question sur l\'application ou les arbitres…"></textarea><div class="row"><button class="btn" id="iaGo">Demander</button>' + IA_EX.map((x) => '<button class="btn sm ia-ex" type="button">' + esc(x) + "</button>").join("") + "</div></div>";
       const histo = async (choisi) => {
@@ -2209,8 +2287,10 @@
       $("iaGo").onclick = () => { const q = $("iaQ").value.trim(); if (q) go(q); };
       el.querySelectorAll(".ia-ex").forEach((b) => (b.onclick = () => { $("iaQ").value = b.textContent; go(b.textContent); }));
       // à l'ouverture : la dernière synthèse enregistrée (celle du jour si elle existe)
-      const L = await histo(jourIso()), d = L.find((x) => x.synthese);
-      if (d) { const v = L.find((y) => y.jour < d.jour); montrer(d.synthese, d.chiffres, v, (d.jour === jourIso() ? "Aujourd'hui " : "Synthèse du " + new Date(d.jour).toLocaleDateString("fr-FR") + " ") + new Date(d.cree_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })); }
+      const derniere = async () => { const L = await histo(jourIso()), d = L.find((x) => x.synthese);
+        if (d) { const v = L.find((y) => y.jour < d.jour); montrer(d.synthese, d.chiffres, v, (d.jour === jourIso() ? "Aujourd'hui " : "Synthèse du " + new Date(d.jour).toLocaleDateString("fr-FR") + " ") + new Date(d.cree_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })); } };
+      rapportAutoCarte($("iaAuto"), derniere);   // b202 — après un rapport lancé à la main, on montre le nouveau rapport
+      await derniere();
     }
   };
 

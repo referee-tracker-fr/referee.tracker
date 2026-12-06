@@ -15,6 +15,9 @@ Puis ouvrir :
   Page Référencement (`#seo`, b201), chiffres inventés : `?seo=non` (pas relié à Google), `?seo=erreur` (Google refuse,
   derniers chiffres affichés), `?seo=inconnue` (fonction serveur pas encore déployée), `?seo=absent` (le site ne publie
   pas sa fiche), `?seo=pb` (fiche avec des problèmes).
+  Rapport automatique (`#assistant`, b202), serveur simulé, rien n'est envoyé : `?rapport=absent` (fonction pas installée),
+  `?rapport=panne` (elle répond une erreur), `?rapport=incomplet` (installée mais il manque la base, la clé de l'IA, le mail, le
+  minuteur), `?rapport=sansia` (l'IA ne répond pas : chiffres seuls), `?rapport=echec` (le mail ne part pas).
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;
   protections des envois présentes). En cas de faute de syntaxe, la page indique les lignes en cause.

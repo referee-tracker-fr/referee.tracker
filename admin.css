@@ -878,3 +878,27 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .ra-l { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; }
 .ra-l li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .ra-l li:first-child { border-top: 0; }
+
+/* b203 — Menu par modules : une entrée par module ; les pages du module sont des onglets en haut de l'écran */
+.nav a span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sous-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.sous-nav a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sous-nav .nav-count { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); font-size: 11px; font-weight: 800; text-align: center; }
+.sous-nav .nav-count:empty { display: none; }
+
+/* b203 — Page Automatismes */
+.au-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-top: 16px; }
+.au { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.au-h { display: flex; align-items: center; gap: 10px; }
+.au-h > div { flex: 1 1 auto; min-width: 0; }
+.au-h h3 { margin: 0; font-size: 15px; }
+.au-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-2); font-size: 16px; }
+.au-d { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.au-f { margin: 0; display: grid; gap: 6px; font-size: 13px; }
+.au-f > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; }
+.au-f dt { color: var(--muted); font-weight: 700; }
+.au-f dd { margin: 0; overflow-wrap: anywhere; }
+.au-r.au-green { color: var(--green); } .au-r.au-orange { color: var(--orange); } .au-r.au-red { color: var(--danger); }
+.au-a { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+.au-note { margin: 12px 0; border: 1px solid var(--orange); font-size: 13.5px; line-height: 1.5; }
+@media (max-width: 700px) { .au-g { grid-template-columns: minmax(0, 1fr); } .au-f > div { grid-template-columns: 96px minmax(0, 1fr); } }

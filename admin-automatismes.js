@@ -1,0 +1,115 @@
+/* Page « Automatismes » de l'admin (b203) — tout ce qui tourne tout seul, au même endroit :
+   ce que fait chaque tâche, quand, à qui elle écrit, si elle est allumée, son dernier passage et son résultat.
+   Chargé avant admin.js, qui lui passe ses outils (voir RT_ADMIN_PAGES à la fin de admin.js).
+   Règle : rien ne s'allume sans une confirmation ; une tâche qui écrit aux arbitres le dit en toutes lettres. */
+"use strict";
+(window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
+  const { $, esc, badge, fmt, depuis, toast, erreur, confirmer, VZ } = A;
+  const nb = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+  const h59 = (h) => String(h).padStart(2, "0") + " h 59";
+  const ech = (d) => (Array.isArray(d.echecs) ? d.echecs.length : Number(d.echecs) || 0);   // les échecs sont notés en liste de prénoms ou en nombre, selon la tâche
+
+  // ---- Le catalogue. tache = nom du minuteur sur le serveur ; journal = actions écrites dans le journal d'audit ;
+  //      cle = réglage qui porte l'interrupteur « actif » ; arbitres = la tâche écrit aux arbitres (confirmation renforcée).
+  const AUTOS = [
+    { id: "rapport_ia", ic: "✦", nom: "Rapport de l'assistant", module: "Assistant IA", page: "assistant", pour: "toi",
+      desc: "Le rapport du jour par e-mail : ce qui s'est passé, ce qui ne va pas, ce qu'il y a à faire demain. L'IA ne reçoit aucun nom.",
+      quand: (r) => "chaque soir à " + h59(r && Number.isInteger(r.heure) ? r.heure : 23), tache: "rt-rapport-ia", cle: "admin.rapport_ia",
+      journal: ["rapport_ia.envoye", "rapport_ia.sans_ia", "rapport_ia.echec"],
+      allumer: (v) => A.rapportApi("regler", { actif: v }), lancer: () => A.rapportApi("lancer", {}),
+      resultat: (x) => { const d = x.details || {}; return x.action === "rapport_ia.echec" ? ["red", "échec : " + (d.erreur || d.erreur_mail || "raison inconnue")]
+        : x.action === "rapport_ia.sans_ia" ? ["orange", "envoyé avec les chiffres seuls (IA : " + (d.erreur_ia || "indisponible") + ")"] : ["green", (d.envoye_a ? "envoyé à " + d.envoye_a : "fait sans envoi") + (d.titre ? " · " + d.titre : "")]; } },
+    { id: "envois", ic: "✉", nom: "Envois programmés", module: "Échanges", page: "messages", pour: "les arbitres que tu as choisis", arbitres: true,
+      desc: "Fait partir à l'heure prévue les mails que tu as programmés (nouveautés, offres). Sans envoi programmé, il ne fait rien.",
+      quand: () => "toutes les 10 minutes", tache: "rt-envois-programmes", journal: ["nouveautes.envoyer"],
+      resultat: (x) => { const d = x.details || {}; return [ech(d) ? "orange" : "green", nb(Number(d.envoyes) || 0, "mail") + " envoyé" + (d.envoyes > 1 ? "s" : "") + (d.sujet ? " · « " + d.sujet + " »" : "") + (ech(d) ? " · " + nb(ech(d), "échec") : "")]; } },
+    { id: "bilan_mensuel", ic: "€", nom: "Bilan mensuel des arbitres", module: "Échanges", page: "messages", pour: "les arbitres actifs", arbitres: true,
+      desc: "Chaque arbitre qui a eu de l'activité reçoit le bilan de son mois : matchs, indemnités, reçu, reste à percevoir. Il peut l'arrêter en un clic.",
+      quand: () => "le 1er du mois à 8 h", tache: "rt-bilan-mensuel", cle: "pub.bilan_mensuel", journal: ["bilan.envoye"],
+      allumer: (v) => A.bilanApi("activer", { actif: v }),
+      resultat: (x) => { const d = x.details || {}; return [ech(d) ? "orange" : "green", nb(Number(d.envoyes) || 0, "bilan") + " envoyé" + (d.envoyes > 1 ? "s" : "") + (d.mois ? " pour " + d.mois : "") + (ech(d) ? " · " + nb(ech(d), "échec") : "")]; } },
+    { id: "rappel_convoc", ic: "▦", nom: "Rappel « aucune convocation »", module: "Matchs & argent", page: "analyses", pour: "les arbitres concernés", arbitres: true,
+      desc: "Écrit à un arbitre qui n'a reçu aucune convocation depuis 21 jours, pour qu'il vérifie le transfert de ses mails. Jamais pendant l'été, un rappel au plus toutes les 3 semaines.",
+      quand: () => "le lundi à 8 h", tache: "rt-rappel-convocs", cle: "pub.rappel_convoc", journal: ["rappel_convoc.envoye"],
+      allumer: (v) => A.admin("auto.regler", { id: "rappel_convoc", actif: v }),
+      resultat: (x) => { const d = x.details || {}; return [ech(d) ? "orange" : "green", nb(Number(d.envoyes) || 0, "rappel") + " envoyé" + (d.envoyes > 1 ? "s" : "") + (ech(d) ? " · " + nb(ech(d), "échec") : "")]; } },
+    { id: "surveillance", ic: "♥", nom: "Surveillance des moteurs", module: "Technique", page: "moteurs", pour: "toi",
+      desc: "Te prévient par e-mail quand le moteur d'un arbitre ne donne plus de nouvelles depuis 2 h 30 (une alerte par moteur et par jour).",
+      quand: () => "chaque heure", tache: "rt-surveillance", journal: ["surveillance.moteur_muet"],
+      resultat: () => ["orange", "un moteur muet signalé"] }
+  ];
+  const ACTIONS = AUTOS.flatMap((a) => a.journal), CLES = AUTOS.map((a) => a.cle).filter(Boolean);
+
+  // ---- État lu sur le serveur. Avant l'installation de la base (fonction rt_automatismes absente), on lit au moins
+  //      les interrupteurs ; les minuteurs et les derniers passages restent inconnus et la page le dit.
+  async function lire() {
+    try { const e = await A.rpcAdmin("rt_automatismes", { actions: ACTIONS, cles: CLES }); if (e && Array.isArray(e.taches)) return { complet: true, taches: e.taches, journal: e.journal || {}, reglages: e.reglages || {} }; throw new Error("réponse inattendue"); }
+    catch (e) {
+      if (/AUTH_REQUIRED/.test(e.message)) throw e;
+      let reglages = {};
+      try { ((await A.sbRest("config_globale?select=cle,valeur&cle=in.(" + CLES.map(encodeURIComponent).join(",") + ")")) || []).forEach((c) => { reglages[c.cle] = c.valeur; }); } catch (e2) { if (/AUTH_REQUIRED/.test(e2.message)) throw e2; }
+      return { complet: false, taches: [], journal: {}, reglages };
+    }
+  }
+  // Un automatisme → son état : [couleur, libellé], dernier travail, minuteur.
+  function etatDe(a, E) {
+    const r = a.cle ? E.reglages[a.cle] : null, T = a.tache ? E.taches.find((t) => t.nom === a.tache) : null;
+    const allume = a.cle ? !!(r && r.actif === true) : true, installe = a.tache ? !!(T && T.actif) : true;
+    const dernier = a.journal.map((k) => (E.journal[k] ? Object.assign({ action: k }, E.journal[k]) : null)).filter(Boolean).sort((x, y) => new Date(y.at) - new Date(x.at))[0] || null;
+    const res = dernier ? a.resultat(dernier) : null;
+    let etat;
+    if (a.tache && !E.complet) etat = ["gray", "état inconnu", "inconnu"];
+    else if (!installe) etat = allume && a.cle ? ["orange", "allumé, minuteur absent", "absent"] : ["gray", "pas installé", "absent"];
+    else if (!allume) etat = ["gray", "éteint", "eteint"];
+    else if (res && res[0] === "red") etat = ["red", "dernier passage en échec", "echec"];
+    else etat = ["green", "en marche", "marche"];
+    return { r, T, allume, installe, dernier, res, etat };
+  }
+  function carteAuto(a, E) {
+    const s = etatDe(a, E), peutRegler = !!a.allumer && (E.complet || !!a.cle);
+    return '<article class="card au" data-auto="' + esc(a.id) + '"><div class="au-h"><span class="au-ic" aria-hidden="true">' + esc(a.ic) + "</span><div><h3>" + esc(a.nom) + '</h3><span class="mut tiny">' + esc(a.module) + "</span></div>" + badge(s.etat[1], s.etat[0]) + "</div>" +
+      '<p class="au-d">' + esc(a.desc) + "</p>" +
+      '<dl class="au-f"><div><dt>Quand</dt><dd>' + esc(a.quand(s.r)) + "</dd></div><div><dt>Écrit à</dt><dd>" + esc(a.pour) + "</dd></div>" +
+      "<div><dt>Dernier travail</dt><dd>" + (s.dernier ? esc(fmt(s.dernier.at)) + " · " + '<span class="au-r au-' + s.res[0] + '">' + esc(s.res[1]) + "</span>" : E.complet ? "aucun pour l'instant" : "inconnu") + "</dd></div>" +
+      (a.tache ? "<div><dt>Minuteur</dt><dd>" + (!E.complet ? "inconnu" : !s.T ? "pas installé sur le serveur" : !s.T.actif ? "installé mais arrêté" : s.T.dernier ? "dernier passage " + esc(depuis(s.T.dernier)) + (s.T.statut === "failed" ? ' · <span class="au-r au-red">en erreur</span>' : "") : "installé, pas encore passé") + "</dd></div>" : "") + "</dl>" +
+      '<div class="au-a">' + (peutRegler ? '<button class="btn sm ' + (s.allume ? "bd-off" : "pri") + '" data-act="' + (s.allume ? "eteindre" : "allumer") + '">' + (s.allume ? "Éteindre" : "Allumer") + "</button>" : "") +
+      (a.lancer && s.installe && E.complet ? '<button class="btn sm" data-act="lancer">Lancer maintenant</button>' : "") +
+      '<a class="btn sm" href="#' + esc(a.page) + '">Ouvrir ' + esc(A.SECTIONS[a.page] || a.module) + " ›</a></div></article>";
+  }
+
+  A.SECTIONS.auto = "Automatismes";
+  A.rendus.auto = async function (force) {
+    const el = $("sec-auto");
+    if (force || !A.cache.auto) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Lecture des automatismes…</p>'; A.cache.auto = await lire(); }
+    if (A.courant() !== "auto") return;
+    const E = A.cache.auto, S = AUTOS.map((a) => etatDe(a, E).etat[2]), n = (k) => S.filter((x) => x === k).length;
+    el.innerHTML = '<div class="toolbar"><span class="mut tiny">Tout ce qui tourne tout seul. Rien ne s\'allume sans ta confirmation.</span><span class="sp"></span><button class="btn sm" id="auRelire">↻ Relire</button></div>' +
+      (E.complet ? "" : '<div class="card au-note"><b>État des minuteurs pas encore lisible.</b> La base n\'a pas reçu sa mise à jour (elle se fait avec ton accord, en même temps que l\'installation du rapport automatique). Les interrupteurs ci-dessous sont justes ; les derniers passages s\'afficheront ensuite.</div>') +
+      VZ.hero([
+        { v: VZ.n(n("marche")), l: "En marche", s: "allumés et installés", c: "green", ic: "✓" },
+        { v: VZ.n(n("eteint")), l: "Éteints", s: "installés, à allumer quand tu veux", c: "navy", ic: "◼" },
+        { v: VZ.n(n("absent") + n("inconnu")), l: E.complet ? "Pas installés" : "État inconnu", s: E.complet ? "prêts, à installer avec ton accord" : "en attente de la mise à jour de la base", c: "gold", ic: "⏳" },
+        { v: VZ.n(n("echec")), l: "En échec", s: n("echec") ? "dernier passage raté : voir la carte" : "aucun passage raté", c: n("echec") ? "red" : "cyan", ic: n("echec") ? "!" : "♥" }]) +
+      '<div class="au-g">' + AUTOS.map((a) => carteAuto(a, E)).join("") + "</div>";
+    $("auRelire").onclick = () => A.rendus.auto(true).catch(erreur);
+    let occupe = false;
+    el.querySelectorAll(".au [data-act]").forEach((b) => (b.onclick = async () => {
+      const a = AUTOS.find((x) => x.id === b.closest(".au").dataset.auto), act = b.dataset.act;
+      if (occupe || !a) return;
+      const txt = act === "allumer" ? (a.arbitres ? "Cette tâche <strong>écrit aux arbitres</strong> (" + esc(a.pour) + "), " + esc(a.quand(etatDe(a, E).r)) + ", sans validation de ta part. Allumer ?" : "« " + esc(a.nom) + " » partira tout seul, " + esc(a.quand(etatDe(a, E).r)) + ". Allumer ?")
+        : act === "eteindre" ? "« " + esc(a.nom) + " » ne partira plus tout seul tant que tu ne le rallumes pas. Éteindre ?"
+        : "« " + esc(a.nom) + " » va partir tout de suite (écrit à : " + esc(a.pour) + "). Compte 1 à 2 minutes. Lancer ?";
+      if (!(await confirmer((act === "allumer" ? "Allumer : " : act === "eteindre" ? "Éteindre : " : "Lancer : ") + a.nom, txt, act === "allumer" ? "Allumer" : act === "eteindre" ? "Éteindre" : "Lancer"))) return;
+      occupe = true; el.querySelectorAll(".au button").forEach((x) => (x.disabled = true)); if (act === "lancer") b.textContent = "En cours…";
+      try {
+        if (act === "lancer") { const j = await a.lancer(); toast(j && j.ok === false ? a.nom + " : échec (" + (j.erreur || j.erreur_mail || "raison inconnue") + ")" : a.nom + " : fait", j && j.ok === false ? "err" : "ok"); A.cache.acSynth = null; }
+        else { await a.allumer(act === "allumer"); toast(a.nom + " : " + (act === "allumer" ? "allumé" : "éteint"), "ok"); }
+        A.cache.journal = null; A.cache.config = null;
+      } catch (e) {
+        if (/AUTH_REQUIRED/.test(e.message)) { erreur(e); return; }
+        toast(/Action inconnue|pas encore installé|injoignable/.test(e.message) ? "Pas encore possible : la partie serveur n'est pas installée" : e.message, "err");
+      } finally { occupe = false; }
+      A.rendus.auto(true).catch(erreur);
+    }));
+  };
+});

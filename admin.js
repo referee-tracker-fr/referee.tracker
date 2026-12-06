@@ -200,16 +200,48 @@
   }
 
   // ---------- navigation ----------
-  const SECTIONS = { accueil: "Accueil", services: "Services & quotas", usage: "Connexions", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Réglages", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
-    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA" };   // b86 : 2 espaces
-  // b97 — tout dans la barre de gauche ; b200 : les anciennes pages (tableau de bord, pilotage, indicateurs, statistiques) sont retirées.
-  const ESPACE_DE = { analyses: "app", accueil: "app", services: "app", seo: "app", assistant: "app", cockpit: "app", appstats: "app", usage: "app", tech: "app", sante: "app", moteurs: "app", config: "app", journal: "app" };
-  const PAGES = Object.keys(SECTIONS).map((k) => ({ id: (ESPACE_DE[k] || "arb") + "-" + k, secs: [k] }));
-  function espace(e) {
-    document.querySelectorAll("#espaces button").forEach((b, i) => { const on = b.dataset.esp === e; b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false"); if (on) $("espaces").style.setProperty("--i", i); });
-    document.querySelectorAll("#nav > div[data-esp]").forEach((d) => d.classList.toggle("hidden", d.dataset.esp !== e));
+  // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
+  const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
+    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA" };
+  // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
+  // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
+  const MODULES = [
+    { g: "Pilotage" },
+    { id: "accueil", ic: "⌂", nom: "Accueil", pages: ["accueil", "cockpit", "analyses"] },
+    { id: "assistant", ic: "✦", nom: "Assistant IA", pages: ["assistant"] },
+    { g: "Arbitres" },
+    { id: "arbitres", ic: "◉", nom: "Arbitres", pages: ["arbitres", "inscriptions", "userstats", "qualite"] },
+    { id: "utilisation", ic: "◷", nom: "Utilisation", pages: ["appstats", "usage"] },
+    { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
+    { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
+    { g: "Technique" },
+    { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
+    { id: "seo", ic: "◎", nom: "Référencement", pages: ["seo"] },
+    { id: "refclips", ic: "▶", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
+    { g: "Réglages" },
+    { id: "auto", ic: "↻", nom: "Automatismes", pages: ["auto"] },
+    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config"] },
+    { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
+  ];
+  // Nom court de chaque page dans les onglets de son module.
+  const ONGLETS = { accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+    agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
+    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
+  const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
+  const moduleDe = (sec) => MODULES.find((m) => m.pages && m.pages.includes(sec)) || MODULES.find((m) => m.pages);
+  // Pastilles du menu : ce qui attend une action, page par page. Le module affiche le total de ses pages.
+  // « arbitres » est un simple effectif : il reste sur son onglet et ne gonfle pas la pastille du module.
+  const compteurs = {}, COMPTE_INFO = { arbitres: true };
+  function compter(page, n) { compteurs[page] = n || ""; majCompteurs(); }
+  function majCompteurs() {
+    MODULES.forEach((m) => { if (!m.pages) return; const b = document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (!b) return;
+      b.textContent = m.pages.reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : Number(compteurs[p]) || 0), 0) || ""; });
+    document.querySelectorAll("#sousNav a[data-page]").forEach((a) => { a.querySelector(".nav-count").textContent = compteurs[a.dataset.page] || ""; });
   }
-  document.querySelectorAll("#espaces button").forEach((b) => b.addEventListener("click", () => { location.hash = { app: "#accueil", arb: "#userstats", rcl: "#rcaccueil" }[b.dataset.esp] || "#accueil"; }));   // REF CLIPS : 3e espace
+  function dessinerMenu() {
+    $("nav").innerHTML = MODULES.map((m) => (m.g ? '<p class="nav-g">' + esc(m.g) + "</p>"
+      : '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '"><i aria-hidden="true">' + esc(m.ic) + "</i><span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>')).join("");
+  }
   const cache = {}; let courant = null;
   /* b200 — après une modification d'un compte (fiche, inscription, suspension, alertes…) : toutes les listes qui peuvent
      en dépendre sont relues à la prochaine visite, et la page affichée est rafraîchie (la fiche ouverte reste ouverte). */
@@ -219,14 +251,18 @@
   };
   const rendus = {};
   async function naviguer(force) {
-    const h = (location.hash || "#accueil").slice(1).split("/"); const sec = SECTIONS[h[0]] ? h[0] : "accueil";
+    const h = (location.hash || "#accueil").slice(1).split("/"); const sec = estPage(h[0]) && rendus[h[0]] ? h[0] : "accueil";   // b203 : une adresse inconnue (« #toString »…) ramène à l'accueil
     const avant = courant; courant = sec; effacerMsg(); if (!$("drawer").classList.contains("hidden")) fermerDrawer();   // b86 : changer de section ferme la fiche
-    // b89 — 2 espaces (Application / Arbitres), des pages, et des onglets dans chaque page
-    const pg = PAGES.find((x) => x.secs.includes(sec)) || PAGES[0];
-    document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + sec));
-    espace(pg.id.slice(0, 3));
+    // b203 — le module de la page est allumé dans le menu ; ses pages s'affichent en onglets (rien si le module n'a qu'une page)
+    const mod = moduleDe(sec), sn = $("sousNav");
+    document.querySelectorAll("#nav a").forEach((a) => { const on = a.dataset.mod === mod.id; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    sn.innerHTML = mod.pages.length > 1 ? mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + ">" + esc(ONGLETS[p] || SECTIONS[p]) + '<b class="nav-count"></b></a>').join("") : "";
+    sn.classList.toggle("hidden", mod.pages.length < 2);
+    const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
+    if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
+    majCompteurs();
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = SECTIONS[sec];
+    $("topTitre").textContent = mod.pages.length > 1 ? mod.nom : SECTIONS[sec];
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
     if (avant !== sec && courant === sec) animerSection($("sec-" + sec));
@@ -274,7 +310,7 @@
   rendus.arbitres = async function (force, params) {
     const el = $("sec-arbitres");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
-    const l = cache.arbitres; $("navArbitres").textContent = l.length;
+    const l = cache.arbitres; compter("arbitres", l.length);
     const statut = (u) => (u.banni ? "suspendu" : (u.profil || {}).statut || (u.invite ? "inscrit" : "actif"));   // b200 : même règle pour les compteurs et le filtre
     el.innerHTML = '<div class="toolbar"><span class="pill' + (filtreStatut === "" ? " on" : "") + '" data-f="">Tous</span>' +
       ["actif", "moteur_pret", "inscrit", "suspendu"].map((s) => '<span class="pill' + (filtreStatut === s ? " on" : "") + '" data-f="' + s + '">' + esc(s.replace("_", " ")) + " (" + l.filter((u) => statut(u) === s).length + ")</span>").join("") +
@@ -511,7 +547,7 @@
   rendus.inscriptions = async function (force) {
     const el = $("sec-inscriptions");
     if (force || !cache.inscriptions) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.inscriptions = (await admin("inscriptions.liste")).data || []; }
-    const l = cache.inscriptions; $("navInscriptions").textContent = l.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || "";
+    const l = cache.inscriptions; compter("inscriptions", l.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || "");
     el.innerHTML = '<div class="toolbar"><span class="pill' + (!filtreInsc ? " on" : "") + '" data-f="">Toutes (' + l.length + ")</span>" + ["attente", "recue", "moteur_attribue", "moteur_cree", "prete", "erreur"].map((s) => '<span class="pill' + (filtreInsc === s ? " on" : "") + '" data-f="' + s + '">' + esc(({ attente: "En attente", recue: "Reçues", moteur_attribue: "Moteur en route", moteur_cree: "Moteur créé", prete: "Prêtes", erreur: "En erreur" })[s] || s) + " (" + l.filter((i) => i.statut === s).length + ")</span>").join("") +
       '<span class="sp"></span><button class="btn sm" id="btnCmdFile">Copier la commande file d\'attente</button><button class="btn sm" id="btnCsvInsc">Export CSV</button></div>' +
       '<p class="mut tiny">Places : <code>pub.beta</code> (Configuration) — au-delà de <em>max</em>, les demandes arrivent en « attente » et tu les acceptes ici une par une. Parcours : inscription reçue → <code>zsh rt-beta.sh --file-attente</code> crée le moteur → « Marquer moteur créé » (api_url) → « Envoyer le code » (statut prête). Une erreur de route Cloudflare se lève avec « Route faite ».</p><div id="tblInsc"></div>';
@@ -718,8 +754,8 @@
   // =====================================================================
   // b90 — UTILISATION DE L'APPLICATION (rt_stats_app) et STATISTIQUES PAR ARBITRE (rt_stats_users)
   // =====================================================================
-  async function rpcAdmin(nom) {
-    const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: "{}" });
+  async function rpcAdmin(nom, args) {
+    const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify(args || {}) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(/acces_refuse/.test(JSON.stringify(j)) ? "AUTH_REQUIRED" : (j.message || "Erreur " + r.status));
     return j;
@@ -1206,7 +1242,7 @@
     const el = $("sec-moteurs");
     if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.moteurs = moteursNorm((await admin("moteurs.liste")).data); }
     const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length;
-    $("navMoteurs").textContent = (n("arrete") + n("lent")) || "";
+    compter("moteurs", (n("arrete") + n("lent")) || "");
     el.innerHTML = '<p class="mut tiny">Chaque arbitre a son moteur (Google Apps Script) qui lit ses convocations toutes les 5 min. Vert : nouvelles il y a moins de 75 min (chaque moteur se signale une fois par heure) · orange : moins de 3 h · rouge : arrêté. « Inconnu » : moteur antérieur à b86 (pas encore d\'état publié).</p>' +
       '<div class="tiles">' + tuileB(l.length, "Moteurs", "") + tuileB(n("ok"), "En marche", "green") + tuileB(n("lent"), "En retard", "orange") + tuileB(n("arrete"), "Arrêtés", "red") + tuileB(n("inconnu"), "État inconnu", "") +
         tuileB(l.reduce((t, x) => t + x.commandes.attente, 0), "Commandes en attente", "") + tuileB(l.reduce((t, x) => t + x.commandes.erreur, 0), "Commandes en erreur (7 j)", "") + "</div>" +
@@ -1250,7 +1286,10 @@
     "config.set": ["modif", "A modifié un réglage"], "profil.set": ["modif", "A modifié un profil"], "paiements.solder": ["modif", "A soldé des paiements"],
     // b202 — rapport automatique de l'assistant (fait par le serveur, ou lancé à la main)
     "rapport_ia.envoye": ["envoi", "Rapport de l'assistant fait"], "rapport_ia.sans_ia": ["envoi", "Rapport de l'assistant fait sans l'analyse de l'IA"],
-    "rapport_ia.echec": ["tech", "Rapport de l'assistant en échec"], "rapport_ia.regler": ["modif", "A modifié le rapport automatique"]
+    "rapport_ia.echec": ["tech", "Rapport de l'assistant en échec"], "rapport_ia.regler": ["modif", "A modifié le rapport automatique"],
+    // b203 — automatismes : interrupteurs et passages automatiques
+    "auto.regler": ["modif", "A allumé ou éteint un automatisme"], "bilan.activer": ["modif", "A allumé le bilan mensuel"], "bilan.couper": ["modif", "A éteint le bilan mensuel"],
+    "bilan.envoye": ["envoi", "Bilan mensuel envoyé (automatique)"], "rappel_convoc.envoye": ["envoi", "Rappel « aucune convocation » envoyé (automatique)"], "surveillance.moteur_muet": ["tech", "Moteur muet signalé (automatique)"]
   };
   const JR_TYPE = { voir: ["Consultation", "#64748B"], tech: ["Technique", "#2563EB"], envoi: ["Envoi", "#7C3AED"], modif: ["Modification", "#EA580C"], autre: ["Action", "#0B1F3B"] };
   const JR_CANAL = { les2: "mail + notification", mail: "mail", push: "notification" };
@@ -1265,6 +1304,8 @@
     else if (x.action === "code.regenerer") plus = d.envoye ? " (envoyé)" : d.erreur ? " (échec)" : "";
     else if (x.action === "rapport_ia.envoye" || x.action === "rapport_ia.sans_ia") plus = (d.envoye_a ? ", envoyé à " + d.envoye_a : "") + (d.declencheur === "minuteur" ? " (automatique)" : "");
     else if (x.action === "rapport_ia.echec") plus = " : " + (d.erreur || d.erreur_mail || "raison inconnue") + (d.declencheur === "minuteur" ? " (automatique)" : "");
+    else if (x.action === "auto.regler" && d.automatisme) plus = " : " + String(d.automatisme).replace(/_/g, " ") + (d.actif ? " allumé" : " éteint");
+    else if ((x.action === "bilan.envoye" || x.action === "rappel_convoc.envoye") && d.envoyes != null) plus = " : " + d.envoyes + " mail(s)" + ((d.echecs || []).length ? ", " + d.echecs.length + " échec(s)" : "");
     else if (x.action === "sante.ping" && d.http) plus = d.http === 200 ? " : répond (" + (d.latence_ms ? Math.round(d.latence_ms / 100) / 10 + " s" : "ok") + ")" : " : ne répond pas";
     return { type: lib[0], texte: lib[1] + plus };
   }
@@ -1394,7 +1435,7 @@
     if (force || !cache.alertesG) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.alertesG = await admin("alertes.global"); }
     const d = cache.alertesG, P = d.par_arbitre || [], I = d.items || [];
     const nR = P.reduce((t, x) => t + x.regler, 0), nA = P.reduce((t, x) => t + x.avant, 0), nI = P.reduce((t, x) => t + x.infos, 0);
-    $("navAlertes").textContent = (nR + nA) || "";
+    compter("alertes", (nR + nA) || "");
     el.innerHTML = '<p class="mut tiny">Même tri que l\'onglet Alertes de l\'app : <b>À régler</b> (badge rouge chez l\'arbitre), <b>Avant le match</b> (match à venir incomplet), <b>Infos</b> (rien d\'obligatoire). Traiter / rétablir : fiche de l\'arbitre → Alertes.</p>' +
       '<div class="tiles">' + tuileB(nR, "À régler", "red") + tuileB(nA, "Avant le match", "orange") + tuileB(nI, "Infos", "") + tuileB(P.reduce((t, x) => t + x.traitees, 0), "Traitées", "green") + "</div>" +
       '<div class="card"><div class="card-head"><h3>Par arbitre</h3></div><div id="alP"></div></div><div class="card"><div class="card-head"><h3>Détail</h3><select id="alS"><option value="action">À régler + avant le match</option><option value="regler">À régler</option><option value="avant">Avant le match</option><option value="infos">Infos</option><option value="tout">Tout</option></select></div><div id="alI"></div></div>';
@@ -1607,7 +1648,7 @@
       !cache.arbitres ? admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }, () => {}) : null,
     ]);
     const l = cache.tickets, arb = (id) => (cache.arbitres || []).find((a) => a.id === id);
-    $("navTickets").textContent = l.filter((t) => t.statut !== "Fermé").length || "";
+    compter("tickets", l.filter((t) => t.statut !== "Fermé").length || "");
     el.innerHTML = '<div class="toolbar"><span class="pill' + (!filtreTk ? " on" : "") + '" data-f="">Tous (' + l.length + ")</span>" + ["Ouvert", "En cours", "Fermé"].map((s) => '<span class="pill' + (filtreTk === s ? " on" : "") + '" data-f="' + s + '">' + s + " (" + l.filter((t) => (t.statut || "Ouvert") === s).length + ")</span>").join("") +
       '<select id="tkUser"><option value="">Tous les arbitres</option>' + (cache.arbitres || []).map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreTk = p.dataset.f; rendus.tickets(false); }));
@@ -1877,12 +1918,12 @@
       await naviguer(true);
       // compteurs de navigation en arrière-plan (ne bloquent pas la section affichée)
       Promise.allSettled([
-        courant === "arbitres" ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; $("navArbitres").textContent = cache.arbitres.length; }),
-        courant === "inscriptions" ? null : admin("inscriptions.liste").then((j) => { cache.inscriptions = j.data || []; $("navInscriptions").textContent = cache.inscriptions.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || ""; }),
-        courant === "tickets" ? null : admin("tickets.liste").then((j) => { cache.tickets = j.data || []; $("navTickets").textContent = cache.tickets.filter((t) => t.statut !== "Fermé").length || ""; }),
-        courant === "alertes" ? null : admin("alertes.global").then((j) => { cache.alertesG = j; const P = j.par_arbitre || []; $("navAlertes").textContent = P.reduce((t, x) => t + x.regler + x.avant, 0) || ""; }),
+        courant === "arbitres" ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; compter("arbitres", cache.arbitres.length); }),
+        courant === "inscriptions" ? null : admin("inscriptions.liste").then((j) => { cache.inscriptions = j.data || []; compter("inscriptions", cache.inscriptions.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || ""); }),
+        courant === "tickets" ? null : admin("tickets.liste").then((j) => { cache.tickets = j.data || []; compter("tickets", cache.tickets.filter((t) => t.statut !== "Fermé").length || ""); }),
+        courant === "alertes" ? null : admin("alertes.global").then((j) => { cache.alertesG = j; const P = j.par_arbitre || []; compter("alertes", P.reduce((t, x) => t + x.regler + x.avant, 0) || ""); }),
         courant === "rcsignal" ? null : rcCompteur(),
-        courant === "moteurs" ? null : admin("moteurs.liste").then((j) => { cache.moteurs = moteursNorm(j.data); $("navMoteurs").textContent = cache.moteurs.filter((x) => x.sante === "arrete" || x.sante === "lent").length || ""; }),
+        courant === "moteurs" ? null : admin("moteurs.liste").then((j) => { cache.moteurs = moteursNorm(j.data); compter("moteurs", cache.moteurs.filter((x) => x.sante === "arrete" || x.sante === "lent").length || ""); }),
       ].filter(Boolean));
     } catch (e) {
       if (/AUTH_REQUIRED/.test(e.message)) return sortir(session() ? "Ce compte n'a pas accès à l'administration : connecte-toi avec le compte admin." : "");
@@ -2851,7 +2892,7 @@
     const el = $("sec-rcsignal");
     if (force || !cache.rcsignal) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.rcsignal = await rpcP("refclips_signalements_admin", {}); }
     const L = cache.rcsignal || [], ouverts = L.filter((s) => s.statut !== "regle");
-    $("navRcSignal").textContent = L.filter((s) => s.statut === "nouveau").length || "";
+    compter("rcsignal", L.filter((s) => s.statut === "nouveau").length || "");
     el.innerHTML = '<div class="row tech-actions rc-ent"><div class="rc-per"><button class="btn sm' + (rcTous ? "" : " pri") + '" data-rcs="0">À traiter (' + ouverts.length + ')</button><button class="btn sm' + (rcTous ? " pri" : "") + '" data-rcs="1">Tous (' + L.length + ")</button></div>" +
       '<span class="mut tiny">Messages envoyés depuis REF CLIPS › Signaler un problème · 12 derniers mois</span></div><div class="card"><div id="rcSigT"></div></div>';
     el.querySelectorAll("[data-rcs]").forEach((b) => b.onclick = () => { rcTous = b.dataset.rcs === "1"; rendus.rcsignal(false); });
@@ -2871,13 +2912,19 @@
       } });
   };
   function rcCompteur() {   // compteur « nouveaux » dans le menu, chargé après la connexion sans bloquer
-    const maj = (L) => { $("navRcSignal").textContent = (L || []).filter((s) => s.statut === "nouveau").length || ""; };
+    const maj = (L) => { compter("rcsignal", (L || []).filter((s) => s.statut === "nouveau").length || ""); };
     if (cache.rcsignal) { maj(cache.rcsignal); return Promise.resolve(); }   // b200 : déjà chargés par la page affichée (avant : chargés deux fois)
     return rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; maj(L); });
   }
 
   Object.assign(SECTIONS, { rcsignal: "REF CLIPS · Signalements", rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rcvideos: "REF CLIPS · Vidéos et exports", rctech: "REF CLIPS · Technique" });
-  ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"].forEach((k) => { ESPACE_DE[k] = "rcl"; PAGES.push({ id: "rcl-" + k, secs: [k] }); });
+
+  // b203 — PAGES ÉCRITES DANS LEUR PROPRE FICHIER (admin-*.js, chargé avant admin.js) : chaque fichier ajoute une fonction à
+  // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
+  // au chargement n'empêche pas les autres de marcher.
+  const OUTILS = { $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant };
+  (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });
+  dessinerMenu();
 
   demarrer();
 })();

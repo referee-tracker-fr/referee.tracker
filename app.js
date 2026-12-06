@@ -11325,16 +11325,20 @@ function attachPersoListeners_(root) {
   document.addEventListener("touchstart", e => { if (!estTel_()) return; const card = e.target.closest(".match-card"); if (!card || e.target.closest("a, button, input, select, textarea, form")) return; lp = setTimeout(() => { lp = null; if (navigator.vibrate) navigator.vibrate(12); ouvrirSheet(card); }, 550); }, { passive: true });
   ["touchend", "touchmove", "touchcancel"].forEach(t => document.addEventListener(t, () => { if (lp) { clearTimeout(lp); lp = null; } }, { passive: true }));
 
-  /* Lien de notification « ?recu=UID » (push « Payé sur place ? ») : ouvre la mission sur son bloc paiement. */
+  /* Liens de notification :
+     « ?recu=UID » (push « Payé sur place ? ») : ouvre la mission sur son bloc paiement ;
+     b204 — « ?uid=UID » (push « Nouveau match ») : ouvre la mission (le lien existait dans la notification, l'app ne le lisait pas) ;
+     b204 — « ?brief=UID » (rappel de la veille du match) : ouvre le brief du match. */
   document.addEventListener("DOMContentLoaded", () => {
-    const uid = new URLSearchParams(location.search).get("recu");
-    if (!uid) return;
+    const q = new URLSearchParams(location.search), recu = q.get("recu"), brief = q.get("brief"), uid = recu || brief || q.get("uid");
+    if (!uid || uid.length > 120) return;
     let essais = 0;
     const t = setInterval(() => {
       if (!state.allRows.length && essais++ < 40) return;
       clearInterval(t);
       try { history.replaceState(null, "", location.pathname); } catch (e) {}
-      if (typeof ouvrirMatch === "function") { ouvrirMatch(uid); setTimeout(() => { const p = document.querySelector(`.match-card[data-uid="${CSS.escape(uid)}"] .payment-panel`); if (p) p.scrollIntoView({ behavior: "smooth", block: "center" }); }, 400); }
+      if (brief) { if (typeof ouvrirBrief_ === "function") ouvrirBrief_(brief); return; }
+      if (typeof ouvrirMatch === "function") { ouvrirMatch(uid); if (recu) setTimeout(() => { const p = document.querySelector(`.match-card[data-uid="${CSS.escape(uid)}"] .payment-panel`); if (p) p.scrollIntoView({ behavior: "smooth", block: "center" }); }, 400); }
     }, 250);
   });
 })();

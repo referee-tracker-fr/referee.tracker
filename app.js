@@ -4112,6 +4112,60 @@ function virHistorique_(z) {
   }));
 }
 
+/* b204 — la même carte, sans ses 3 limites :
+   1) montants à part (jeunes en qualification région, interdépartemental, amicaux et tournois) ;
+   2) vraie règle de paiement : X jours après le match, un jour fixe du mois suivant, ou le calendrier du comité (périodes datées) ;
+   3) vérifiée sur le banc avec un arbitre d'un autre comité (tests/banc/LISEZMOI.md).
+   Tout ce qui est nouveau voyage dans parts._plus : aucune colonne nouvelle dans la base, et un moteur pas encore mis à jour l'ignore. */
+const BAREME_CATS_JEUNES_ = ["U18", "U15", "U13"];
+const BAREME_CATS_AMICAUX_ = ["Séniors", "Jeunes"];
+function bpFr_(iso) { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
+function bpIso_(fr) { const m = String(fr || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; }
+function bpLendemain_(iso) { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return ""; const d = new Date(+m[1], +m[2] - 1, +m[3] + 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+/* Règle de paiement saisie : { mode: "mois", jour } ou { mode: "periodes", periodes: [[début, fin, payé le]] } (dates JJ/MM/AAAA) ; sinon un délai en jours. */
+function bpRegle_(r) {
+  if (!r || typeof r !== "object") return null;
+  if (r.mode === "mois") { const j = Math.round(Number(r.jour)); return j >= 1 && j <= 31 ? { mode: "mois", jour: j } : null; }
+  if (r.mode === "periodes" && Array.isArray(r.periodes)) { const l = r.periodes.filter(p => Array.isArray(p) && bpIso_(p[0]) && bpIso_(p[1]) && bpIso_(p[2])).map(p => [p[0], p[1], p[2]]); return l.length ? { mode: "periodes", periodes: l } : null; }
+  return null;
+}
+function bpLigne_(p) {
+  const v = i => escapeHtml(bpIso_(p && p[i]));
+  return `<div class="bp-prow"><label><span>Matchs du</span><input type="date" data-bp-d value="${v(0)}"></label><label><span>au</span><input type="date" data-bp-f value="${v(1)}"></label><label><span>payés le</span><input type="date" data-bp-p value="${v(2)}"></label><button type="button" class="bp-del" data-bp-delp aria-label="Supprimer cette période">×</button></div>`;
+}
+function bpPaieHtml_(qui, question, regle, delai) {
+  const r = bpRegle_(regle), mode = r ? r.mode : "jours";
+  const b = (m, t) => `<button type="button" class="bp-mode${mode === m ? " on" : ""}" data-bp-mode="${m}" aria-pressed="${mode === m}">${t}</button>`;
+  const lignes = r && r.mode === "periodes" ? r.periodes : [null];
+  return `<div class="bp-paie" data-bp-paie="${qui}" data-mode="${mode}">
+      <div class="bp-q">${question}</div>
+      <div class="bp-modes" role="group" aria-label="${question}">${b("jours", "Quelques jours après le match")}${b("mois", "Une fois par mois")}${b("periodes", "À des dates précises")}</div>
+      <div class="bp-m" data-bp-m="jours"${mode === "jours" ? "" : " hidden"}><label class="field"><span>Combien de jours après le match, en moyenne ?</span><input type="number" min="0" max="180" inputmode="numeric" data-bp-jours value="${delai != null ? escapeHtml(String(delai)) : ""}" placeholder="ex. 40"></label></div>
+      <div class="bp-m" data-bp-m="mois"${mode === "mois" ? "" : " hidden"}><label class="field"><span>Quel jour du mois suivant ?</span><input type="number" min="1" max="31" inputmode="numeric" data-bp-jour value="${r && r.mode === "mois" ? r.jour : ""}" placeholder="ex. 10"></label><p class="card-sub">Exemple : un match d'octobre, payé le <span data-bp-ex>${r && r.mode === "mois" ? Math.min(r.jour, 30) : 10}</span> novembre.</p></div>
+      <div class="bp-m" data-bp-m="periodes"${mode === "periodes" ? "" : " hidden"}><p class="card-sub">Recopie le calendrier de paiement que tu as reçu : une ligne par période.</p><div class="bp-per">${lignes.map(bpLigne_).join("")}</div><button type="button" class="small-btn secondary" data-bp-addp>+ Ajouter une période</button></div>
+    </div>`;
+}
+/* Lit un bloc « Quand … te paie ? ». Bloc absent : { absent: true } (on ne touche pas à ce qui est déjà enregistré). */
+function bpPaieLire_(z, qui) {
+  const b = z.querySelector(`[data-bp-paie="${qui}"]`); if (!b) return { absent: true };
+  const mode = b.dataset.mode || "jours";
+  if (mode === "mois") { const e = b.querySelector("[data-bp-jour]"), j = Math.round(Number(e.value)); return e.value !== "" && j >= 1 && j <= 31 ? { delai: null, regle: { mode: "mois", jour: j } } : { erreur: "Indique le jour du mois, entre 1 et 31." }; }
+  if (mode === "periodes") {
+    const l = []; let ko = "";
+    b.querySelectorAll(".bp-prow").forEach(r => { const d = r.querySelector("[data-bp-d]").value, f = r.querySelector("[data-bp-f]").value, p = r.querySelector("[data-bp-p]").value;
+      if (!d && !f && !p) return;
+      if (!d || !f || !p) { ko = "Une période est incomplète : il faut ses 3 dates."; return; }
+      if (f < d || p < d) { ko = "Une période a ses dates dans le désordre."; return; }
+      l.push([d, f, p]); });
+    if (ko) return { erreur: ko };
+    if (!l.length) return { erreur: "Ajoute au moins une période, ou choisis une autre réponse." };
+    l.sort((x, y) => x[0] < y[0] ? -1 : 1);
+    for (let i = 1; i < l.length; i++) if (l[i][0] <= l[i - 1][1]) return { erreur: "Deux périodes se chevauchent." };
+    return { delai: null, regle: { mode: "periodes", periodes: l.slice(0, 24).map(p => p.map(bpFr_)) } };
+  }
+  const e = b.querySelector("[data-bp-jours]"); if (e.value === "") return { delai: null, regle: null };
+  const v = Math.round(Number(e.value)); return isFinite(v) && v >= 0 && v <= 180 ? { delai: v, regle: null } : { erreur: "Le délai doit être entre 0 et 180 jours." };
+}
 async function baremeZone_(root) {
   try {
     if (!root || !SB.actif) return;
@@ -4121,28 +4175,65 @@ async function baremeZone_(root) {
     const val = k => ((cfg || []).find(r => r.cle === k) || {}).valeur || {};
     const bar = val("pub.baremes"), per = val("pub.periodes_paiement");
     const cdConnu = cdK === "cd67" || !!bar[cdK];
-    const lgConnue = lgK === "lrgeb" || !lgK || Object.values(per).some(x => x && Array.isArray(x[lgK]) && x[lgK].length) || (bar.delais && bar.delais[lgK] != null);
+    const lgConnue = lgK === "lrgeb" || !lgK || Object.values(per).some(x => x && Array.isArray(x[lgK]) && x[lgK].length) || (bar.delais && bar.delais[lgK] != null) || (bar.jours_mois && bar.jours_mois[lgK] != null);
     if (cdConnu && lgConnue) return;
     const l = await SB.get("baremes_proposes?select=*&limit=1"); const bp = (l && l[0]) || null;
-    const parts = (bp && bp.parts) || {};
+    const parts = (bp && bp.parts) || {}, plus = (parts._plus && typeof parts._plus === "object" ? parts._plus : {});
+    const nomLigue = (typeof rtNomLigue_ === "function" && rtNomLigue_(Z.ligue)) || Z.ligue;
     let z = root.querySelector("#payBareme"); if (!z) { z = document.createElement("div"); z.id = "payBareme"; const h = root.querySelector(".section-title"); if (h && h.nextSibling) h.parentNode.insertBefore(z, h.nextSibling); else root.prepend(z); }
     const etat = bp ? (bp.statut === "valide" ? "Validé par l'équipe ✓" : bp.statut === "rejete" ? "Refusé : vérifie les montants et renvoie" : "Envoyé · en cours de vérification (déjà utilisé pour tes calculs)") : "";
+    const champ = (attr, c, o) => `<label class="field"><span>${c}</span><input type="number" min="0" max="300" step="0.5" inputmode="decimal" ${attr}="${c}" value="${o && o[c] != null && typeof o[c] !== "object" ? escapeHtml(String(o[c])) : ""}" placeholder="€"></label>`;
+    const aPart = !!(plus.qr || plus.inter || plus.amicaux);
     z.innerHTML = `<div class="table-card bp-card">
-      <div class="bp-head"><div><h3>${cdConnu ? "Ta ligue" : "Ton comité"} : montants à renseigner</h3>
-        <p class="card-sub">Nous ne connaissons pas encore ${!cdConnu ? "le barème du <b>" + escapeHtml(Z.cd) + "</b>" : ""}${!cdConnu && !lgConnue ? " ni " : ""}${!lgConnue ? "les délais de paiement de la <b>" + escapeHtml(Z.ligue) + "</b>" : ""}. Les kilomètres (aller-retour × 0,40 €) sont toujours calculés depuis ton adresse : il ne manque que la part fixe du match.</p></div>
+      <div class="bp-head"><div><h3>${cdConnu ? "Ta ligue : paiements à renseigner" : "Ton comité : montants à renseigner"}</h3>
+        <p class="card-sub">Nous ne connaissons pas encore ${!cdConnu ? "le barème du <b>" + escapeHtml(Z.cd) + "</b>" : ""}${!cdConnu && !lgConnue ? " ni " : ""}${!lgConnue ? "les dates de paiement de la ligue <b>" + escapeHtml(nomLigue) + "</b>" : ""}. ${!cdConnu ? "Tes kilomètres sont déjà comptés : il ne manque que le montant fixe du match." : "Tes montants ne changent pas : c'est seulement pour savoir quand tu seras payé."}</p></div>
         ${etat ? `<span class="bp-etat">${escapeHtml(etat)}</span>` : ""}</div>
-      ${!cdConnu ? `<div class="bp-grid">${BAREME_CATS_.map(c => `<label class="field"><span>${c}</span><input type="number" min="0" max="300" step="0.5" inputmode="decimal" data-bp-cat="${c}" value="${parts[c] != null ? escapeHtml(String(parts[c])) : ""}" placeholder="€"></label>`).join("")}</div>
-        <label class="field"><span>Le comité paie combien de jours après le match (en moyenne) ?</span><input type="number" min="0" max="180" id="bpDelaiCd" value="${bp && bp.delai_cd != null ? bp.delai_cd : ""}" placeholder="ex. 40"></label>` : ""}
-      ${!lgConnue ? `<label class="field"><span>La ligue paie combien de jours après le match (en moyenne) ?</span><input type="number" min="0" max="180" id="bpDelaiLg" value="${bp && bp.delai_ligue != null ? bp.delai_ligue : ""}" placeholder="ex. 35"></label>` : ""}
+      ${!cdConnu ? `<div class="bp-q">Montant fixe d'un match, par catégorie</div>
+        <div class="bp-grid">${BAREME_CATS_.map(c => champ("data-bp-cat", c, parts)).join("")}</div>
+        <details class="bp-plus"${aPart ? " open" : ""}><summary>Des montants différents pour certains matchs ? <span class="card-sub">(facultatif)</span></summary>
+          <p class="card-sub">À remplir seulement si ton comité a un montant à part. Sinon laisse vide : le montant ci-dessus s'applique.</p>
+          <div class="bp-q">Jeunes en qualification région</div><div class="bp-grid">${BAREME_CATS_JEUNES_.map(c => champ("data-bp-qr", c, plus.qr)).join("")}</div>
+          <div class="bp-q">Championnat interdépartemental</div><div class="bp-grid">${BAREME_CATS_JEUNES_.map(c => champ("data-bp-inter", c, plus.inter)).join("")}</div>
+          <div class="bp-q">Matchs amicaux et tournois</div><div class="bp-grid">${BAREME_CATS_AMICAUX_.map(c => champ("data-bp-ami", c, plus.amicaux)).join("")}</div>
+        </details>
+        ${bpPaieHtml_("cd", "Quand ton comité te paie ?", plus.paie_cd, bp ? bp.delai_cd : null)}` : ""}
+      ${!lgConnue ? bpPaieHtml_("lg", "Quand ta ligue te paie ?", plus.paie_ligue, bp ? bp.delai_ligue : null) : ""}
       <label class="field"><span>Précision (facultatif)</span><input type="text" maxlength="300" id="bpCom" value="${bp ? escapeHtml(bp.commentaire || "") : ""}" placeholder="ex. barème 2026/2027 envoyé par le comité"></label>
-      <div class="bp-actions"><button type="button" class="small-btn" id="bpSave">${bp ? "Mettre à jour" : "Envoyer"}</button><span class="card-sub" id="bpMsg">Part fixe seule, hors kilomètres. Laisse vide une catégorie que tu n'arbitres pas.</span></div>
+      <div class="bp-actions"><button type="button" class="small-btn" id="bpSave">${bp ? "Mettre à jour" : "Envoyer"}</button><span class="card-sub" id="bpMsg" role="status">${!cdConnu ? "Montant fixe seul, sans les kilomètres. Laisse vide une catégorie que tu n'arbitres pas." : ""}</span></div>
     </div>`;
+    // Choix de la règle de paiement, lignes de périodes.
+    z.querySelector(".bp-card").addEventListener("click", ev => {
+      const m = ev.target.closest("[data-bp-mode]");
+      if (m) { const b = m.closest(".bp-paie"); b.dataset.mode = m.dataset.bpMode;
+        b.querySelectorAll("[data-bp-mode]").forEach(x => { const on = x === m; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); });
+        b.querySelectorAll("[data-bp-m]").forEach(x => { x.hidden = x.dataset.bpM !== b.dataset.mode; }); return; }
+      const a = ev.target.closest("[data-bp-addp]");
+      if (a) { const box = a.closest(".bp-m").querySelector(".bp-per"), der = box.querySelector(".bp-prow:last-child"), fin = der ? der.querySelector("[data-bp-f]").value : "";
+        box.insertAdjacentHTML("beforeend", bpLigne_(null)); const nv = box.querySelector(".bp-prow:last-child [data-bp-d]"); if (fin) nv.value = bpLendemain_(fin); nv.focus(); return; }
+      const d = ev.target.closest("[data-bp-delp]");
+      if (d) { const box = d.closest(".bp-per"); d.closest(".bp-prow").remove(); if (!box.querySelector(".bp-prow")) box.insertAdjacentHTML("beforeend", bpLigne_(null)); }
+    });
+    // L'exemple suit le jour tapé (« payé le 15 novembre ») ; novembre a 30 jours.
+    z.querySelector(".bp-card").addEventListener("input", ev => { const j = ev.target.closest("[data-bp-jour]"); if (!j) return; const n = Math.round(Number(j.value)), ex = j.closest(".bp-m").querySelector("[data-bp-ex]"); if (ex) ex.textContent = n >= 1 && n <= 31 ? Math.min(n, 30) : 10; });
     z.querySelector("#bpSave").addEventListener("click", async () => {
-      const msg = z.querySelector("#bpMsg"), p = {};
-      z.querySelectorAll("[data-bp-cat]").forEach(i => { const v = Number(String(i.value).replace(",", ".")); if (i.value !== "" && isFinite(v) && v >= 0 && v <= 300) p[i.dataset.bpCat] = Math.round(v * 100) / 100; });
-      const num = id => { const e = z.querySelector("#" + id); if (!e || e.value === "") return null; const v = Math.round(Number(e.value)); return isFinite(v) && v >= 0 && v <= 180 ? v : null; };
+      const msg = z.querySelector("#bpMsg");
+      const grille = attr => { const o = {}; z.querySelectorAll("[" + attr + "]").forEach(i => { const v = Number(String(i.value).replace(",", ".")); if (i.value !== "" && isFinite(v) && v >= 0 && v <= 300) o[i.getAttribute(attr)] = Math.round(v * 100) / 100; }); return o; };
+      // Comité déjà connu : la grille n'est pas affichée, on garde les montants déjà enregistrés.
+      const p = {}; if (cdConnu) Object.keys(parts).forEach(k => { if (typeof parts[k] === "number") p[k] = parts[k]; }); else Object.assign(p, grille("data-bp-cat"));
       if (!cdConnu && !Object.keys(p).length) { msg.textContent = "Indique au moins un montant."; return; }
-      const corps = { cd: Z.cd, ligue: Z.ligue, parts: p, delai_cd: num("bpDelaiCd"), delai_ligue: num("bpDelaiLg"), commentaire: (z.querySelector("#bpCom").value || "").trim().slice(0, 300), statut: "a_valider", maj: new Date().toISOString() };
+      const nv = {};
+      if (cdConnu) ["qr", "inter", "amicaux"].forEach(k => { if (plus[k]) nv[k] = plus[k]; });
+      else {
+        const qr = grille("data-bp-qr"), inter = grille("data-bp-inter"), ami = grille("data-bp-ami");
+        if (Object.keys(ami).length === 1) { msg.textContent = "Amicaux et tournois : indique les deux montants, ou laisse les deux vides."; return; }
+        if (Object.keys(qr).length) nv.qr = qr; if (Object.keys(inter).length) nv.inter = inter; if (Object.keys(ami).length) nv.amicaux = ami;
+      }
+      const pc = bpPaieLire_(z, "cd"), pl = bpPaieLire_(z, "lg");
+      if (pc.erreur || pl.erreur) { const er = pc.erreur || pl.erreur; msg.textContent = (pc.erreur ? "Comité : " : "Ligue : ") + er.charAt(0).toLowerCase() + er.slice(1); return; }
+      const rc = pc.absent ? bpRegle_(plus.paie_cd) : pc.regle, rl = pl.absent ? bpRegle_(plus.paie_ligue) : pl.regle;
+      if (rc) nv.paie_cd = rc; if (rl) nv.paie_ligue = rl;
+      if (Object.keys(nv).length) p._plus = nv;
+      const corps = { cd: Z.cd, ligue: Z.ligue, parts: p, delai_cd: pc.absent ? (bp ? bp.delai_cd : null) : pc.delai, delai_ligue: pl.absent ? (bp ? bp.delai_ligue : null) : pl.delai, commentaire: (z.querySelector("#bpCom").value || "").trim().slice(0, 300), statut: "a_valider", maj: new Date().toISOString() };
       msg.textContent = "Envoi…";
       try {
         if (bp) await SB.write("PATCH", "baremes_proposes?user_id=eq." + encodeURIComponent(rtSubDuJeton_()), corps);

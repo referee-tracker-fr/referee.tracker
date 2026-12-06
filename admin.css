@@ -902,3 +902,47 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .au-a { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
 .au-note { margin: 12px 0; border: 1px solid var(--orange); font-size: 13.5px; line-height: 1.5; }
 @media (max-width: 700px) { .au-g { grid-template-columns: minmax(0, 1fr); } .au-f > div { grid-template-columns: 96px minmax(0, 1fr); } }
+
+/* b205 — liste « À faire » de l'accueil (admin-afaire.js) : tous les modules y versent leurs points */
+.af-f { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.af-m { all: unset; box-sizing: border-box; cursor: pointer; font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.af-m b { font-weight: 800; margin-left: 2px; }
+.af-m:hover { background: var(--surface-2); }
+.af-m.on { background: var(--navy-800); border-color: var(--navy-800); color: #fff; }
+.af-m:focus-visible, .af-lien:focus-visible, .af-i a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.af-l { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; gap: 6px; max-height: 430px; overflow: auto; }
+.af-i { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.af-i a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); color: inherit; text-decoration: none; transition: background .15s; }
+.af-i a:hover { background: var(--surface-2); }
+.af-i a > i { flex: none; width: 8px; align-self: stretch; min-height: 32px; border-radius: 4px; }
+.af-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.af-t b { font-size: 14px; overflow-wrap: anywhere; } .af-t small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.af-i em { font-style: normal; font-size: 20px; color: var(--muted); }
+.af-tard { align-self: center; white-space: nowrap; }
+.af-p { margin: 10px 0 0; line-height: 1.6; }
+.af-lien { all: unset; cursor: pointer; text-decoration: underline; color: inherit; }
+.af-0 { padding: 18px 0; text-align: center; }
+@media (max-width: 520px) { .af-i { flex-wrap: wrap; } .af-i a { flex-basis: 100%; } .af-tard { margin-left: auto; min-height: 30px; } }
+
+/* b205 — Paramètres : réglages rangés par rubrique à gauche (avec recherche), éditeur à droite ; l'un sous l'autre sur téléphone */
+.cfg3 { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.cfg3-nav { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 12px; max-height: calc(100vh - 130px); overflow: auto; padding: 2px 4px 2px 2px; }
+.cfg3-q { border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.cfg3-r { display: flex; flex-direction: column; gap: 6px; }
+.cfg3-r[hidden], .cfg3-nav .cfg2-t[hidden] { display: none; }
+.cfg3-r h3 { margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cfg3-nav .cfg2-t { grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 10px; border-radius: 12px; }
+.cfg3-nav .cfg2-ic { width: 34px; height: 34px; border-radius: 10px; font-size: 16px; }
+.cfg3-nav .cfg2-tx b { font-size: 13.5px; } .cfg3-nav .cfg2-tx small { font-size: 11.5px; }
+.cfg3 .cfg2-ed { min-width: 0; }
+.cfg-seuil { margin: 0 0 16px; } .cfg-seuil p { margin: 4px 0 0; } .cfg2-ed #cfgForm .cfg-seuil input { max-width: 170px; }
+@media (max-width: 900px) { .cfg3 { grid-template-columns: minmax(0, 1fr); } .cfg3-nav { position: static; max-height: none; overflow: visible; padding: 0; } .cfg3 .cfg2-ed { scroll-margin-top: 70px; } }
+.cfg-cles { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.cfg-cles li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.cfg-cles li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cfg-cles code { font-size: 12.5px; font-weight: 700; overflow-wrap: anywhere; }
+.cfg-cles small { font-size: 12.5px; color: var(--muted); }
+.cfg-cles .badge { flex: none; }
+.cfg3-haut { display: none; }
+.cfg3-nav { padding-bottom: 12px; scroll-margin-top: 70px; }
+@media (max-width: 900px) { .cfg3-haut { display: inline-flex; margin: 0 0 10px; } }

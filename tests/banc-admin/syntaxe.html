@@ -5,7 +5,7 @@
 /* Contrôle de syntaxe des scripts de l'admin sans Node : chaque fichier est analysé par le navigateur.
    En cas d'erreur, on cherche la première ligne qui casse l'analyse (en coupant le fichier ligne par ligne). */
 (async () => {
-  const fichiers = ["admin.js", "admin-automatismes.js", "rt-format.js", "rt-xlsx.js", "nouveautes.js", "rt-garde.js", "tests/banc-admin/faux-admin.js"];
+  const fichiers = ["admin.js", "admin-afaire.js", "admin-automatismes.js", "rt-format.js", "rt-xlsx.js", "nouveautes.js", "rt-garde.js", "tests/banc-admin/faux-admin.js"];
   const out = [];
   for (const f of fichiers) {
     const src = await (await fetch("/" + f + "?t=" + Date.now(), { cache: "no-store" })).text();

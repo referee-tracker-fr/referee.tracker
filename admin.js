@@ -627,25 +627,37 @@
   const fTuile = (o) => '<div class="ft ' + (o.etat ? "ft-" + o.etat : "") + (o.lien ? " clic" : "") + '"' + (o.lien ? ' data-lien="' + o.lien + '"' : "") + ' title="' + esc(o.aide || "") + '"><div class="ft-h"><b>' + esc(o.titre) + "</b><span>" + esc(o.sous || "") + '</span></div><div class="ft-k"><em>' + esc(o.val) + "</em>" + (o.unite ? "<small>" + esc(o.unite) + "</small>" : "") + "</div>" + (o.tdc || "") + (o.spark || "") + '<div class="ft-f">' + esc(o.pied || "") + "</div></div>";
   const fGroupe = (titre, tuiles) => '<section class="fg"><h3>' + esc(titre) + '</h3><div class="fg-t">' + tuiles.join("") + "</div></section>";
   const SEV = { 1: ["Critique", "red"], 2: ["Élevée", "orange"], 3: ["Moyenne", "gold"], 4: ["Info", "gray"] };
+  // b205 — SEUILS D'ALERTE de l'admin : avant écrits en dur un peu partout, maintenant réglables dans Paramètres › Technique
+  // (clé admin.seuils, lisible par un administrateur seulement). Sans réglage enregistré, ce sont les valeurs d'origine.
+  // Ils ne changent que ce que l'admin affiche : le rappel aux arbitres et la surveillance des moteurs gardent leurs délais sur le serveur.
+  const SEUILS_DEFAUT = { moteur_marche_min: 90, moteur_critique_min: 360, moteur_retard_min: 75, moteur_arrete_min: 180, sans_convoc_jours: 21 };
+  const SEUILS_BORNES = { moteur_marche_min: [30, 720], moteur_critique_min: [60, 2880], moteur_retard_min: [30, 720], moteur_arrete_min: [60, 2880], sans_convoc_jours: [7, 90] };
+  const SEUILS = Object.assign({}, SEUILS_DEFAUT);
+  function seuilsAppliquer(v) { Object.keys(SEUILS_DEFAUT).forEach((k) => { const n = Math.round(Number(v && v[k])), B = SEUILS_BORNES[k]; SEUILS[k] = Number.isFinite(n) && n >= B[0] && n <= B[1] ? n : SEUILS_DEFAUT[k]; });
+    if (SEUILS.moteur_critique_min <= SEUILS.moteur_marche_min) SEUILS.moteur_critique_min = SEUILS_DEFAUT.moteur_critique_min > SEUILS.moteur_marche_min ? SEUILS_DEFAUT.moteur_critique_min : SEUILS.moteur_marche_min * 2;
+    if (SEUILS.moteur_arrete_min <= SEUILS.moteur_retard_min) SEUILS.moteur_arrete_min = SEUILS_DEFAUT.moteur_arrete_min > SEUILS.moteur_retard_min ? SEUILS_DEFAUT.moteur_arrete_min : SEUILS.moteur_retard_min * 2; }
+  let seuilsLus = null;
+  const seuilsLire = (force) => (seuilsLus && !force ? seuilsLus : (seuilsLus = sbRest("config_globale?select=valeur&cle=eq.admin.seuils").then((l) => seuilsAppliquer(l && l[0] && l[0].valeur), () => { seuilsLus = null; })));
+  const enMarche = (m) => m.minutes != null && m.minutes <= SEUILS.moteur_marche_min;
   rendus.cockpit = async function (force) {
     const el = $("sec-cockpit");
     if (force || !cache.cockpit) { if (!cache.cockpit) el.innerHTML = '<p class="mut">Chargement du cockpit…</p>';
       // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
       const [ck, stock, pubApp] = await Promise.all([rpcAdmin("rt_cockpit"), rpcAdmin("rt_stock_etat").catch(() => null),
-        sbRest("config_globale?select=valeur&cle=eq.pub.app").then((l) => (l && l[0] && l[0].valeur) || {}, () => ({}))]);
+        sbRest("config_globale?select=valeur&cle=eq.pub.app").then((l) => (l && l[0] && l[0].valeur) || {}, () => ({})), seuilsLire()]);
       cache.cockpit = Object.assign(ck || {}, { stock, pubApp }); }
     const C = cache.cockpit, S = C.series || [], col = (k) => S.map((d) => d[k]), som = (k, n) => col(k).slice(-n).reduce((t, x) => t + (Number(x) || 0), 0);
     const M = C.moteurs || [], F = C.file || {}, B = C.base || {}, E = C.env || {}, P = {}; (C.perf || []).forEach((p) => (P[p.metrique] = p));
     const vNum = (v) => Number((String(v || "").match(/b(\d+)/i) || [])[1]) || 0;   // b200 : « b184 » est plus récent que « b98 » (avant : tri alphabétique)
     const vRef = M.map((m) => m.version).filter(Boolean).sort((a, b) => vNum(a) - vNum(b) || String(a).localeCompare(String(b))).pop() || "";
-    const enLigne = M.filter((m) => m.minutes != null && m.minutes <= 90), horsLigne = M.filter((m) => !(m.minutes != null && m.minutes <= 90));
+    const enLigne = M.filter(enMarche), horsLigne = M.filter((m) => !enMarche(m));   // b205 : seuil réglable (Paramètres › Technique)
     const dispo = M.length ? Math.round(M.reduce((t, m) => t + (m.dispo_7j ?? 0), 0) / M.length) : null;
     const err7 = som("erreurs", 7), fin = C.finances || {}, reste = (fin.du || 0) - (fin.recu || 0), recouv = fin.du ? Math.round((100 * fin.recu) / fin.du) : null;
     const eur = (v) => Math.round(v || 0).toLocaleString("fr-FR");
     const nNotifOk = (E.notifications || {}).granted || 0, kpiActifs = S.length ? S[S.length - 1].actifs : 0;
     // ---- moniteur d'alertes (règles)
     const AL = [];
-    horsLigne.forEach((m) => AL.push({ s: m.minutes == null || m.minutes > 360 ? 1 : 2, d: "Moteurs", m: "Moteur sans nouvelles depuis " + (m.minutes == null ? "toujours" : hm(m.minutes)), o: m.prenom, l: "#moteurs" }));
+    horsLigne.forEach((m) => AL.push({ s: m.minutes == null || m.minutes > SEUILS.moteur_critique_min ? 1 : 2, d: "Moteurs", m: "Moteur sans nouvelles depuis " + (m.minutes == null ? "toujours" : hm(m.minutes)), o: m.prenom, l: "#moteurs" }));
     { const vieux = M.filter((m) => vRef && m.version && vNum(m.version) < vNum(vRef));   // b150 — une seule ligne au lieu d'une par moteur
       if (vieux.length) AL.push({ s: 3, d: "Moteurs", m: vieux.length + " moteur" + (vieux.length > 1 ? "s" : "") + " pas à jour (dernière version : " + vRef + ")", o: vieux.map((m) => m.prenom).filter(Boolean).slice(0, 4).join(", ") + (vieux.length > 4 ? "…" : ""), l: "#moteurs" }); }
     if (err7) AL.push({ s: err7 > 50 ? 2 : 3, d: "Application", m: err7 + " erreur(s) JavaScript sur 7 jours", o: (C.erreurs || []).length + " type(s)", l: "#cockpit" });
@@ -674,7 +686,7 @@
     el.innerHTML =
       '<div class="ck-bar"><span class="sema ' + etatG[1] + '"></span><div><b>État global : ' + etatG[0] + '</b><span class="mut tiny">' + AL.filter((a) => a.s <= 2).length + " alerte(s) critique(s) ou élevée(s) · " + AL.length + " au total · saison " + esc(C.saison) + " · " + fmt(C.genere) + '</span></div><label class="ck-auto"><input type="checkbox" id="ckAuto"' + (cockpitAuto ? " checked" : "") + '> Actualisation auto (1 min)</label><button class="btn" id="ckXlsx">⬇ Excel</button></div>' +
       fGroupe("Santé du système", [
-        fTuile({ titre: "Moteurs en ligne", sous: "passage < 90 min", val: enLigne.length + " / " + M.length, etat: horsLigne.length ? (horsLigne.some((m) => m.minutes == null || m.minutes > 360) ? "err" : "warn") : "ok", pied: horsLigne.length ? "Hors ligne : " + horsLigne.map((m) => m.prenom).join(", ") : "Tous les moteurs répondent", lien: "#moteurs" }),
+        fTuile({ titre: "Moteurs en ligne", sous: "passage < " + hm(SEUILS.moteur_marche_min), val: enLigne.length + " / " + M.length, etat: horsLigne.length ? (horsLigne.some((m) => m.minutes == null || m.minutes > SEUILS.moteur_critique_min) ? "err" : "warn") : "ok", pied: horsLigne.length ? "Hors ligne : " + horsLigne.map((m) => m.prenom).join(", ") : "Tous les moteurs répondent", lien: "#moteurs" }),
         fTuile({ titre: "Disponibilité", sous: "moteurs, 7 jours", val: dispo == null ? "—" : dispo, unite: "%", etat: dispo == null ? "" : dispo >= 95 ? "ok" : dispo >= 80 ? "warn" : "err", pied: "heures couvertes / heures écoulées", lien: "#moteurs", aide: "Mesure démarrée en b91" }),
         fTuile({ titre: "Mails traités", sous: "24 h", val: som("mails", 1), tdc: tendance(col("mails"), 7), spark: spark(col("mails")), pied: "7 j : " + som("mails", 7), lien: "#moteurs" }),
         fTuile({ titre: "Erreurs application", sous: "7 jours", val: err7, etat: err7 > 50 ? "err" : err7 ? "warn" : "ok", tdc: tendance(col("erreurs"), 7), spark: spark(col("erreurs"), "red"), pied: (C.erreurs || []).length + " type(s) distinct(s)" }),
@@ -725,7 +737,7 @@
       { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="go">Ouvrir →</button>' }], AL, { action: (act, a) => { if (location.hash === a.l) naviguer(true); else location.hash = a.l; } });   // b200 : même page = on la rafraîchit (avant : rien ne se passait)
     const bande = (m) => { const h = new Date().getHours(), mk = Number(m.heures_masque) || 0; return '<span class="ck-h" title="' + (m.heures_24h || 0) + ' heure(s) couvertes aujourd\'hui">' + Array.from({ length: 24 }, (_, i) => '<i class="' + (i > h ? "f" : (mk >> i) & 1 ? "on" : "") + '" title="' + i + 'h"></i>').join("") + "</span>"; };
     tableau($("ckMo"), [
-      { t: "", k: "minutes", r: (m) => '<span class="sema ' + (m.minutes != null && m.minutes <= 90 ? "green" : m.minutes != null && m.minutes <= 360 ? "orange" : "red") + '"></span>' },
+      { t: "", k: "minutes", r: (m) => '<span class="sema ' + (enMarche(m) ? "green" : m.minutes != null && m.minutes <= SEUILS.moteur_critique_min ? "orange" : "red") + '"></span>' },
       { t: "Arbitre", k: "prenom", r: (m) => "<strong>" + esc(m.prenom) + "</strong>" },
       { t: "Version", k: "version", r: (m) => esc(m.version || "—") + (vRef && m.version && vNum(m.version) < vNum(vRef) ? " " + badge("ancienne", "orange") : "") },
       { t: "Dernier passage", k: (m) => m.minutes ?? 1e9, r: (m) => (m.minutes == null ? "—" : "il y a " + hm(m.minutes)) },
@@ -850,14 +862,14 @@
     ["journal", "Journal admin 30 j", { action: "Action", nombre_30j: "Nombre", derniere: "Dernière" }]];
   rendus.tech = async function (force) {
     const el = $("sec-tech");
-    if (force || !cache.tech) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.tech = await rpcAdmin("rt_stats_tech"); }
+    if (force || !cache.tech) { el.innerHTML = '<p class="mut">Chargement…</p>'; [cache.tech] = await Promise.all([rpcAdmin("rt_stats_tech"), seuilsLire()]); }
     const T = cache.tech, M = T.moteurs || [], somme = (l, k) => l.reduce((t, x) => t + (Number(x[k]) || 0), 0);
-    const actifs = M.filter((m) => m.moteur_relie), lents = actifs.filter((m) => !(m.minutes_depuis_battement < 90));
+    const actifs = M.filter((m) => m.moteur_relie), lents = actifs.filter((m) => !(m.minutes_depuis_battement < SEUILS.moteur_marche_min));
     const P = T.paiements || [], Mt = T.matchs || [], C = T.commandes || [];
     const echecsCmd = C.filter((c) => /erreur|echec|échec/i.test(c.statut)).reduce((t, c) => t + c.nombre, 0);
     el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Données du ' + fmt(T.genere) + '</span><button class="btn pri" id="techXlsx">⬇ Exporter en Excel</button></div>' +
       '<div class="tiles">' +
-      tuileB(actifs.length - lents.length + " / " + actifs.length, "Moteurs à l'heure", lents.length ? "orange" : "green", lents.length ? lents.map((m) => m.prenom).join(", ") + " en retard" : "battement < 90 min") +
+      tuileB(actifs.length - lents.length + " / " + actifs.length, "Moteurs à l'heure", lents.length ? "orange" : "green", lents.length ? lents.map((m) => m.prenom).join(", ") + " en retard" : "battement < " + hm(SEUILS.moteur_marche_min)) +
       tuileB(somme(M, "ia_cout_mois").toFixed(2) + " $", "Coût IA du mois", "", "tous moteurs") +
       tuileB(somme(Mt, "total"), "Lignes en base", "", somme(Mt, "crees_30j") + " créées sur 30 j") +
       tuileB(somme(Mt, "warning_finance") + somme(Mt, "warning_general"), "Avertissements ouverts", somme(Mt, "warning_finance") ? "orange" : "gray", somme(Mt, "sans_km") + " match(s) sans km") +
@@ -1236,14 +1248,14 @@
   // ---- Moteurs (tous les arbitres)
   // b122 — un moteur publie son état une fois par heure (Code.gs publierEtatMoteur_) : « en retard » seulement après 75 min
   // sans nouvelles, « arrêté » après 3 h (avant : 30 min → la moitié des moteurs paraissaient lents alors qu'ils tournaient).
-  const santeMoteur = (x) => { if (x.battement_min == null) return x.sante; return x.battement_min < 75 ? "ok" : x.battement_min < 180 ? "lent" : "arrete"; };
+  const santeMoteur = (x) => { if (x.battement_min == null) return x.sante; return x.battement_min < SEUILS.moteur_retard_min ? "ok" : x.battement_min < SEUILS.moteur_arrete_min ? "lent" : "arrete"; };
   const moteursNorm = (l) => { (l || []).forEach((x) => { x.sante = santeMoteur(x); }); return l || []; };
   rendus.moteurs = async function (force) {
     const el = $("sec-moteurs");
-    if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.moteurs = moteursNorm((await admin("moteurs.liste")).data); }
+    if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; const [j] = await Promise.all([admin("moteurs.liste"), seuilsLire()]); cache.moteurs = moteursNorm(j.data); }   // b205 : seuils lus avant de classer les moteurs
     const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length;
     compter("moteurs", (n("arrete") + n("lent")) || "");
-    el.innerHTML = '<p class="mut tiny">Chaque arbitre a son moteur (Google Apps Script) qui lit ses convocations toutes les 5 min. Vert : nouvelles il y a moins de 75 min (chaque moteur se signale une fois par heure) · orange : moins de 3 h · rouge : arrêté. « Inconnu » : moteur antérieur à b86 (pas encore d\'état publié).</p>' +
+    el.innerHTML = '<p class="mut tiny">Chaque arbitre a son moteur (Google Apps Script) qui lit ses convocations toutes les 5 min. Vert : nouvelles il y a moins de ' + hm(SEUILS.moteur_retard_min) + ' (chaque moteur se signale une fois par heure) · orange : moins de ' + hm(SEUILS.moteur_arrete_min) + ' · rouge : arrêté. Ces délais se règlent dans <a href="#config/admin.seuils">Paramètres › Seuils d\'alerte</a>. « Inconnu » : moteur antérieur à b86 (pas encore d\'état publié).</p>' +
       '<div class="tiles">' + tuileB(l.length, "Moteurs", "") + tuileB(n("ok"), "En marche", "green") + tuileB(n("lent"), "En retard", "orange") + tuileB(n("arrete"), "Arrêtés", "red") + tuileB(n("inconnu"), "État inconnu", "") +
         tuileB(l.reduce((t, x) => t + x.commandes.attente, 0), "Commandes en attente", "") + tuileB(l.reduce((t, x) => t + x.commandes.erreur, 0), "Commandes en erreur (7 j)", "") + "</div>" +
       '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button><button class="btn sm" id="moSync">Synchroniser tous les moteurs</button></div><div id="moT"></div>';
@@ -1468,21 +1480,74 @@
   };
   const CARBS_ADM = [["", "— non précisé (E10) —"], ["e10", "SP95-E10"], ["sp95", "SP95"], ["sp98", "SP98"], ["gazole", "Gazole"], ["e85", "E85"], ["gplc", "GPL"], ["electrique", "Électrique"]];   // b86
   const LIB_FN = { ia: "IA (budget : Configuration → IA)", evaluations: "Progression (évaluations)", elicence: "e-Licence", classements: "Classements et enjeux" };   // b80
-  let cfgCle = "pub.baremes";
-  rendus.config = async function (force) {
-    const el = $("sec-config");
+  let cfgCle = "pub.baremes", cfgQ = "", cfgVersEditeur = false;
+  // b205 — PARAMÈTRES : tous les réglages au même endroit, rangés par rubrique, avec une recherche et une adresse par réglage (#config/pub.ia).
+  // Deux sortes d'entrées : une valeur enregistrée (CFG : formulaire, historique, « restaurer ») ou un réglage « spécial »
+  // (CFG_SPECIAUX : il dessine lui-même son contenu, ou il renvoie vers la page où il se règle). Un module peut y ajouter
+  // les siens avec OUTILS.reglages.ajouter({ id, rub, ic, coul, titre, desc, mots, rendre(box) ou lien }).
+  CFG["admin.seuils"] = { titre: "Seuils d'alerte", desc: "À partir de quand l'admin signale un moteur en retard ou arrêté, et un arbitre sans convocation · appliqué dans l'admin tout de suite" };
+  const CFG_RUBRIQUES = [["general", "Général"], ["arbitres", "Arbitres"], ["argent", "Matchs & argent"], ["echanges", "Échanges"], ["boutique", "Boutique"], ["ia", "Assistant IA"], ["technique", "Technique"], ["secrets", "Clés secrètes"], ["autres", "Autres"]];
+  const CFG_RUB = { "pub.textes": "general", "pub.beta": "arbitres", "pub.app": "arbitres", "pub.fonctions_defaut": "arbitres", "pub.baremes": "argent", "pub.periodes_paiement": "argent", "pub.carburant": "argent", "pub.institutions": "argent", "pub.mails": "echanges", "pub.ia": "ia", "admin.seuils": "technique" };
+  const CFG_MOTS = { "pub.baremes": "indemnité km kilomètre tarif montant comité part fixe proposition", "pub.periodes_paiement": "paiement date virement délai saison ligue", "pub.carburant": "essence gazole prix litre station électrique kwh trajet",
+    "pub.ia": "plafond budget dollar coût anthropic claude", "pub.textes": "maintenance pause fermer écran attente", "pub.beta": "inscription testeur ouvrir fermer places", "pub.mails": "mail e-mail texte sujet message bienvenue code",
+    "pub.app": "fiche obligatoire revalider saison import historique pdf stock moteurs réserve observations support brouillon réponse", "pub.fonctions_defaut": "modules progression évaluations e-licence classements",
+    "pub.institutions": "domaine ligue comité expéditeur officiel annulation", "admin.seuils": "moteur retard arrêté minutes heures 21 jours convocation alerte délai" };
+  const CFG_SPECIAUX = [
+    { id: "bandeau", rub: "general", ic: "⚑", coul: "#EA580C", titre: "Bandeau dans l'app", desc: "Message affiché en haut de l'app des arbitres, avec date de début et de fin", mots: "annonce message information", lien: "communication" },
+    { id: "automatismes", rub: "general", ic: "↻", coul: "#0B1F4D", titre: "Tâches automatiques", desc: "Allumer, éteindre ou lancer ce qui tourne tout seul", mots: "automatisme minuteur interrupteur bilan mensuel rappel envoi programmé surveillance", lien: "auto" },
+    { id: "rapport", rub: "ia", ic: "✉", coul: "#7C3AED", titre: "Rapport du soir", desc: "Heure d'envoi, adresse qui le reçoit, allumé ou éteint", mots: "rapport automatique 23h59 synthèse e-mail quotidien", nu: true, rendre: (box) => rapportAutoCarte(box, null) },
+    { id: "secrets", rub: "secrets", ic: "◈", coul: "#475569", titre: "Clés du serveur", desc: "Présentes ou absentes. Leur valeur n'est jamais affichée", mots: "secret clé token mot de passe api stripe resend anthropic", rendre: cfgSecrets },
+  ];
+  const CFG_HAUT = '<button type="button" class="btn sm cfg3-haut">↑ Tous les réglages</button>';   // sur téléphone seulement : l'éditeur est sous la liste
+  const cfgConnu = (k) => typeof k === "string" && (Object.prototype.hasOwnProperty.call(CFG, k) || CFG_SPECIAUX.some((s) => s.id === k));
+  rendus.config = async function (force, params) {
+    const el = $("sec-config"), navHaut = (el.querySelector(".cfg3-nav") || {}).scrollTop || 0;   // position de la colonne des réglages, gardée d'un affichage à l'autre
     if (force || !cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.config = await admin("config.get"); }
+    { let k = params && params[0]; if (k) { try { k = decodeURIComponent(k); } catch (e) { k = ""; } if (cfgConnu(k) && !(CFG_SPECIAUX.find((s) => s.id === k) || {}).lien) cfgCle = k; } }   // adresse directe d'un réglage
+    if (!cfgConnu(cfgCle)) cfgCle = "pub.baremes";
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
     const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
+    CFG_IC["admin.seuils"] = ["♥", "#DC2626", "Technique"];
     const court = (d) => String(d || "").split(" · ")[0];
-    el.innerHTML = '<div class="cfg2"><div class="cfg2-tuiles">' + Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""]; const r = rows.find((x) => x.cle === k);
-        return '<button data-k="' + k + '" class="cfg2-t' + (k === cfgCle ? " on" : "") + '" style="--c:' + ic[1] + '"><span class="cfg2-ic">' + ic[0] + '</span><span class="cfg2-tx"><em>' + esc(ic[2]) + "</em><b>" + esc(CFG[k].titre) + "</b><small>" + esc(court(CFG[k].desc)) + "</small>" + (r ? '<small class="cfg2-maj">modifié ' + fmt(r.maj_le) + "</small>" : '<small class="cfg2-maj warn">valeurs par défaut</small>') + "</span></button>"; }).join("") + "</div>" +
-      '<div class="cfg2-ed"><div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + ((CFG_IC[cfgCle] || [])[1] || "#64748B") + '">' + ((CFG_IC[cfgCle] || [])[0] || "⚙") + '</span><div><h2>' + esc(CFG[cfgCle].titre) + '</h2><p class="mut">' + esc(CFG[cfgCle].desc) + '</p></div><span class="sub">' + (ligne.maj_le ? "modifié " + fmt(ligne.maj_le) : "") + '</span></div><div id="cfgForm"></div>' +
-      '<details class="cfg-avance"><summary class="mut tiny">Mode avancé (JSON brut)</summary><textarea id="cfgJson" rows="10"></textarea></details><p id="cfgErr" class="err tiny"></p><div class="row cfg2-save"><button class="btn pri" id="cfgSave">Enregistrer les modifications</button><button class="btn" id="cfgFormToJson">Formulaire → JSON</button><span class="mut tiny">Appliqué dans l\'app immédiatement, dans les moteurs sous 10 minutes. Chaque modification est journalisée.</span></div></div>' +
+    // b205 — colonne de gauche : la recherche, puis les réglages rangés par rubrique (une rubrique vide n'apparaît pas).
+    const entrees = Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""], r = rows.find((x) => x.cle === k);
+        return { id: k, rub: CFG_RUB[k] || "autres", ic: ic[0], coul: ic[1], titre: CFG[k].titre, desc: court(CFG[k].desc), mots: CFG[k].desc + " " + (CFG_MOTS[k] || ""), pied: r ? "modifié " + fmt(r.maj_le) : "valeurs par défaut", defaut: !r }; })
+      .concat(CFG_SPECIAUX.map((s) => ({ id: s.id, rub: CFG_RUBRIQUES.some((r) => r[0] === s.rub) ? s.rub : "autres", ic: s.ic || "⚙", coul: s.coul || "#64748B", titre: s.titre, desc: s.desc || "", mots: (s.desc || "") + " " + (s.mots || ""), pied: s.lien ? "ouvre « " + (ONGLETS[s.lien] || SECTIONS[s.lien] || s.lien) + " »" : "", lien: s.lien })));
+    const nav = '<div class="cfg3-nav"><input type="search" id="cfgQ" class="cfg3-q" placeholder="Chercher un réglage (km, maintenance, plafond…)" aria-label="Chercher un réglage" value="' + esc(cfgQ) + '">' +
+      CFG_RUBRIQUES.map(([rid, rnom]) => { const L = entrees.filter((e) => e.rub === rid);
+        return L.length ? '<section class="cfg3-r"><h3>' + esc(rnom) + "</h3>" + L.map((e) => '<button type="button" data-k="' + esc(e.id) + '" data-mots="' + esc(sansAcc_(e.titre + " " + e.mots + " " + rnom)) + '" class="cfg2-t' + (e.id === cfgCle ? " on" : "") + '"' + (e.id === cfgCle ? ' aria-current="true"' : "") + ' style="--c:' + esc(e.coul) + '"><span class="cfg2-ic">' + esc(e.ic) + '</span><span class="cfg2-tx"><b>' + esc(e.titre) + (e.lien ? ' <span aria-hidden="true">›</span>' : "") + "</b><small>" + esc(e.desc) + "</small>" + (e.pied ? '<small class="cfg2-maj' + (e.defaut ? " warn" : "") + '">' + esc(e.pied) + "</small>" : "") + "</span></button>").join("") + "</section>" : ""; }).join("") +
+      '<p class="vide cfg3-0" hidden>Aucun réglage ne correspond à cette recherche.</p></div>';
+    const brancherNav = () => {
+      const haut = el.querySelector(".cfg3-haut"); if (haut) haut.addEventListener("click", () => { el.querySelector(".cfg3-nav").scrollIntoView({ block: "start" }); });
+      el.querySelectorAll(".cfg3-nav button[data-k]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.k, s = CFG_SPECIAUX.find((x) => x.id === k);
+        if (s && s.lien) { location.hash = "#" + s.lien; return; }
+        cfgVersEditeur = true; const h = "#config/" + encodeURIComponent(k);
+        if (location.hash === h) { cfgCle = k; rendus.config(false).catch(erreur); } else location.hash = h; }));
+      const q = $("cfgQ"), filtrer = () => { cfgQ = q.value; const mots = sansAcc_(cfgQ).split(/\s+/).filter(Boolean); let vus = 0;
+        el.querySelectorAll(".cfg3-r").forEach((r) => { let n = 0; r.querySelectorAll("button[data-k]").forEach((b) => { const ok = mots.every((m) => b.dataset.mots.includes(m)); b.hidden = !ok; if (ok) n++; }); r.hidden = !n; vus += n; });
+        el.querySelector(".cfg3-0").hidden = vus > 0; };
+      q.addEventListener("input", filtrer); if (cfgQ) filtrer();
+      // la colonne garde sa position quand on change de réglage ; le réglage ouvert reste visible (arrivée par une adresse directe)
+      const col = el.querySelector(".cfg3-nav"), on = col.querySelector(".cfg2-t.on");
+      col.scrollTop = navHaut;
+      if (on && col.scrollHeight > col.clientHeight) { const h = on.getBoundingClientRect(), c = col.getBoundingClientRect(); if (h.top < c.top || h.bottom > c.bottom) col.scrollTop += h.top - c.top - 60; }
+      if (cfgVersEditeur) { cfgVersEditeur = false; const ed = el.querySelector(".cfg2-ed"); if (ed && matchMedia("(max-width: 900px)").matches) ed.scrollIntoView({ block: "start" }); }   // sur téléphone, l'éditeur est sous la liste
+    };
+    const special = CFG_SPECIAUX.find((s) => s.id === cfgCle && !s.lien);
+    if (special) {
+      el.innerHTML = '<div class="cfg3">' + nav + '<div class="cfg2-ed">' + CFG_HAUT + (special.nu ? '<div id="cfgSpecial"></div>' : '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + esc(special.coul || "#64748B") + '">' + esc(special.ic || "⚙") + '</span><div><h2>' + esc(special.titre) + '</h2><p class="mut">' + esc(special.desc || "") + '</p></div></div><div id="cfgSpecial"><p class="mut">Lecture…</p></div></div>') + "</div></div>";
+      brancherNav();
+      const box = $("cfgSpecial");
+      try { await special.rendre(box, OUTILS); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; if (box.isConnected) box.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
+      return;
+    }
+    el.innerHTML = '<div class="cfg3">' + nav +
+      '<div class="cfg2-ed">' + CFG_HAUT + '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + ((CFG_IC[cfgCle] || [])[1] || "#64748B") + '">' + ((CFG_IC[cfgCle] || [])[0] || "⚙") + '</span><div><h2>' + esc(CFG[cfgCle].titre) + '</h2><p class="mut">' + esc(CFG[cfgCle].desc) + '</p></div><span class="sub">' + (ligne.maj_le ? "modifié " + fmt(ligne.maj_le) : "") + '</span></div><div id="cfgForm"></div>' +
+      '<details class="cfg-avance"><summary class="mut tiny">Mode avancé (JSON brut)</summary><textarea id="cfgJson" rows="10"></textarea></details><p id="cfgErr" class="err tiny"></p><div class="row cfg2-save"><button class="btn pri" id="cfgSave">Enregistrer les modifications</button><button class="btn" id="cfgFormToJson">Formulaire → JSON</button><span class="mut tiny">' + (/^admin\./.test(cfgCle) ? "Appliqué dans l\'admin tout de suite." : "Appliqué dans l\'app immédiatement, dans les moteurs sous 10 minutes.") + ' Chaque modification est journalisée.</span></div></div>' +
       '<div class="card"><div class="card-head"><h3>Historique (10 dernières valeurs)</h3></div>' + ((hist[cfgCle] || []).length ? '<div class="tbl"><table><thead><tr><th>Remplacée le</th><th>Valeur précédente</th><th></th></tr></thead><tbody>' + hist[cfgCle].map((h, i) => "<tr><td>" + fmt(h.maj_le) + '</td><td class="cfg-hist-v" title="' + esc(JSON.stringify(h.valeur)) + '">' + resumeValeur(h.valeur) + '</td><td><button class="btn sm" data-h="' + i + '">Restaurer dans l\'éditeur</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune modification enregistrée</p>') + "</div></div></div>";
-    el.querySelectorAll(".cfg2-tuiles button").forEach((b) => b.addEventListener("click", () => { cfgCle = b.dataset.k; rendus.config(false); }));
+    brancherNav();
     const ta = $("cfgJson"); ta.value = JSON.stringify(ligne.valeur, null, 2);
     el.querySelectorAll("button[data-h]").forEach((b) => b.addEventListener("click", () => { ta.value = JSON.stringify(hist[cfgCle][Number(b.dataset.h)].valeur, null, 2); formulaire(JSON.parse(ta.value)); toast("Valeur chargée dans l'éditeur (non enregistrée)", ""); }));
     const lireJson = () => { try { const v = JSON.parse(ta.value); if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Un objet JSON { … } est attendu"); $("cfgErr").textContent = ""; return v; } catch (e) { $("cfgErr").textContent = "JSON invalide : " + e.message; return null; } };
@@ -1595,6 +1660,20 @@
           '<div class="row" style="margin-top:8px">' + chk("tMaint", "Mode maintenance (l'app affiche un écran d'attente à tous, l'admin reste accessible)", v.maintenance) + "</div>" +
           '<label class="f">Texte de l\'écran de maintenance (vide = texte standard)<textarea id="tMaintTxt" rows="2" maxlength="300" style="font-family:inherit">' + esc(v.maintenance_texte || "") + "</textarea></label>";
         lireForm = () => Object.assign({}, v, { maintenance: F.querySelector("#tMaint").checked, maintenance_texte: F.querySelector("#tMaintTxt").value.trim() });   // b157 — garde les réglages du bandeau
+      } else if (cfgCle === "admin.seuils") {
+        // b205 — délais d'alerte de l'admin (avant écrits en dur dans le code). Hors limites : refusé ici, et la valeur d'origine s'applique.
+        const S = [["moteur_retard_min", "Moteur « en retard » après", "minutes sans nouvelles", "Page Moteurs : le moteur passe à l'orange. Un moteur se signale une fois par heure, donc pas moins de 60 à 75 minutes."],
+          ["moteur_arrete_min", "Moteur « arrêté » après", "minutes sans nouvelles", "Page Moteurs : le moteur passe au rouge."],
+          ["moteur_marche_min", "Moteur compté « en marche » pendant", "minutes après son dernier passage", "Accueil et Indicateurs : nombre de moteurs en marche. Au-delà, un point « moteur sans nouvelles » arrive dans la liste « À faire »."],
+          ["moteur_critique_min", "Ce point devient « critique » après", "minutes sans nouvelles", "Liste « À faire » : il passe de « à faire vite » à « critique » (un point critique ne peut pas être remis à plus tard)."],
+          ["sans_convoc_jours", "Arbitre « sans convocation » après", "jours", "Page Analyses. Le rappel automatique envoyé aux arbitres garde son propre délai de 21 jours, sur le serveur."]];
+        F.innerHTML = '<p class="mut tiny">Ces délais règlent ce que l\'admin te signale. Ils ne changent rien pour les arbitres ni pour les moteurs.</p>' +
+          S.map(([k, lab, unite, aide]) => '<div class="cfg-seuil">' + num("se_" + k, esc(lab) + ' <span class="mut tiny">(' + esc(unite) + " · d\'origine : " + SEUILS_DEFAUT[k] + " · de " + SEUILS_BORNES[k][0] + " à " + SEUILS_BORNES[k][1] + ")</span>", v[k] ?? SEUILS_DEFAUT[k], "1") + '<p class="mut tiny">' + esc(aide) + "</p></div>").join("");
+        lireForm = () => { const o = {}; let pb = "";
+          S.forEach(([k, lab]) => { const e = F.querySelector("#se_" + k), n = Math.round(Number(e.value)), B = SEUILS_BORNES[k]; if (e.value.trim() === "" || !Number.isFinite(n) || n < B[0] || n > B[1]) pb = pb || lab + " : un nombre entre " + B[0] + " et " + B[1]; o[k] = n; });
+          if (!pb && o.moteur_arrete_min <= o.moteur_retard_min) pb = "« Arrêté » doit venir après « en retard »";
+          if (!pb && o.moteur_critique_min <= o.moteur_marche_min) pb = "« Critique » doit venir après la fin de « en marche »";
+          $("cfgErr").textContent = pb; return pb ? null : o; };
       } else {
         // b88l — formulaire AUTOMATIQUE pour toutes les autres clés : oui/non, nombres, textes, listes, sous-blocs (2 niveaux). Plus de JSON à taper.
         const lib = (k) => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -1629,11 +1708,26 @@
       const fromForm = lireForm(); const avance = el.querySelector(".cfg-avance") && el.querySelector(".cfg-avance").open;
       const v = avance && ta.value.trim() ? lireJson() : fromForm; if (!v) return;
       if (JSON.stringify(v) !== JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Le JSON brut diffère du formulaire : c'est le <strong>JSON</strong> qui sera enregistré. Continuer ?", "Enregistrer"))) return;
-      else if (JSON.stringify(v) === JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Enregistrer <code>" + esc(cfgCle) + "</code> ? La valeur actuelle est conservée dans l'historique et l'app lira la nouvelle immédiatement.", "Enregistrer"))) return;
+      else if (JSON.stringify(v) === JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Enregistrer « " + esc(CFG[cfgCle].titre) + " » ? La valeur actuelle est conservée dans l'historique" + (/^admin\./.test(cfgCle) ?" et l'admin applique la nouvelle tout de suite." : " et l'app lira la nouvelle immédiatement."), "Enregistrer"))) return;
       const bt = $("cfgSave"); if (bt.disabled) return; bt.disabled = true;   // b200 — pas de double enregistrement
-      try { await admin("config.set", { cle: cfgCle, valeur: v }); toast("Configuration enregistrée", "ok"); cache.config = null; cache.journal = null; rendus.config(true); } catch (e) { toast(e.message, "err"); bt.disabled = false; }
+      try { await admin("config.set", { cle: cfgCle, valeur: v }); toast("Configuration enregistrée", "ok");
+        if (cfgCle === "admin.seuils") { seuilsAppliquer(v); cache.cockpit = cache.cockpitAL = cache.moteurs = cache.tech = null; }   // b205 : les pages recalculent avec les nouveaux seuils
+        cache.config = null; cache.journal = null; rendus.config(true); }
+      catch (e) { toast(/Clé de configuration inconnue/.test(e.message) ? "Pas encore possible : le serveur ne connaît pas ce réglage. Il le connaîtra à la prochaine mise à jour du serveur." : e.message, "err"); bt.disabled = false; }
     });
   };
+  // b205 — Paramètres › Clés du serveur. Le serveur donne, pour une liste fermée, le nom de chaque clé, à quoi elle sert et
+  // « présente » ou « absente » : aucune valeur ne passe par le navigateur, et ce fichier (public) ne contient aucun nom de clé.
+  async function cfgSecrets(box) {
+    let j = null, raison = "";
+    try { j = await admin("secrets.etat"); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; raison = /Action inconnue/.test(e.message) ? "serveur" : e.message; }
+    if (!box.isConnected) return;
+    const L = j && Array.isArray(j.cles) ? j.cles : [], nAbs = L.filter((x) => x.present === false).length;
+    box.innerHTML = '<p class="mut tiny">Les clés restent sur le serveur (Supabase › Edge Functions › Secrets). Cette page dit seulement si elles y sont : leur valeur n\'est jamais lue ni affichée ici, et on ne peut pas les changer depuis l\'admin. Une clé absente n\'est un problème que si la fonction qu\'elle sert est en ligne.</p>' +
+      (raison === "serveur" ? '<div class="card au-note"><b>État pas encore lisible.</b> Le serveur de l\'admin doit d\'abord recevoir sa mise à jour (faite avec ton accord, à la publication). La liste des clés s\'affichera ensuite ici.</div>' : raison ? '<p class="err">Lecture impossible : ' + esc(raison) + "</p>" : "") +
+      (L.length ? '<ul class="cfg-cles">' + L.map((x) => "<li><div><code>" + esc(x.nom) + "</code><small>Pour " + esc(x.role || "une fonction du serveur") + "</small></div>" + (x.present === true ? badge("présente", "green") : x.present === false ? badge("absente", "orange") : badge("inconnu", "gray")) + "</li>").join("") + "</ul>" +
+        '<p class="mut tiny">' + (nAbs ? nAbs + " clé" + (nAbs > 1 ? "s absentes" : " absente") + " sur " + L.length + "." : "Les " + L.length + " clés sont présentes.") + " Lu à l\'instant sur le serveur.</p>" : "");
+  }
 
   // =====================================================================
   // 5. TICKETS
@@ -1923,7 +2017,7 @@
         courant === "tickets" ? null : admin("tickets.liste").then((j) => { cache.tickets = j.data || []; compter("tickets", cache.tickets.filter((t) => t.statut !== "Fermé").length || ""); }),
         courant === "alertes" ? null : admin("alertes.global").then((j) => { cache.alertesG = j; const P = j.par_arbitre || []; compter("alertes", P.reduce((t, x) => t + x.regler + x.avant, 0) || ""); }),
         courant === "rcsignal" ? null : rcCompteur(),
-        courant === "moteurs" ? null : admin("moteurs.liste").then((j) => { cache.moteurs = moteursNorm(j.data); compter("moteurs", cache.moteurs.filter((x) => x.sante === "arrete" || x.sante === "lent").length || ""); }),
+        courant === "moteurs" ? null : Promise.all([admin("moteurs.liste"), seuilsLire()]).then(([j]) => { cache.moteurs = moteursNorm(j.data); compter("moteurs", cache.moteurs.filter((x) => x.sante === "arrete" || x.sante === "lent").length || ""); }),
       ].filter(Boolean));
     } catch (e) {
       if (/AUTH_REQUIRED/.test(e.message)) return sortir(session() ? "Ce compte n'a pas accès à l'administration : connecte-toi avec le compte admin." : "");
@@ -2080,7 +2174,7 @@
     // b102 — chiffres clés du jour (gardés en historique) et ceux de la veille (comparaison par l'IA)
     const U = (us && us.arbitres) || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), K = (ap && ap.kpi) || {}, M = (ck && ck.moteurs) || [], F = (ck && ck.file) || {};
     iaDonnees.chiffres = { arbitres_actifs_7j: K.actifs_7j ?? null, comptes: K.comptes ?? U.length, matchs_saison: som("matchs_saison"), a_venir: som("a_venir"), reste_a_recevoir: Math.round(som("reste_a_recevoir")),
-      paiements_en_retard: som("en_retard"), moteurs_en_ligne: M.filter((m) => m.minutes != null && m.minutes <= 90).length, moteurs: M.length, demandes_inscription: F.inscriptions_attente || 0, tickets_ouverts: F.tickets_ouverts || 0, minutes_utilisation_30j: K.minutes_30j ?? null };
+      paiements_en_retard: som("en_retard"), moteurs_en_ligne: M.filter(enMarche).length, moteurs: M.length, demandes_inscription: F.inscriptions_attente || 0, tickets_ouverts: F.tickets_ouverts || 0, minutes_utilisation_30j: K.minutes_30j ?? null };
     try { const v = await synthLire(3); iaDonnees.veille = v.find((x) => x.jour < jourIso()) || null; } catch (e) { iaDonnees.veille = null; }
     if (iaDonnees.veille) txt = txt.replace(/\}$/, ',"VEILLE":' + JSON.stringify({ jour: iaDonnees.veille.jour, chiffres: iaDonnees.veille.chiffres }) + ',"AUJOURDHUI":' + JSON.stringify(iaDonnees.chiffres) + "}");
     Object.entries(iaDonnees.noms).forEach(([id, p]) => { if (p && p.length > 2) txt = txt.split('"' + p + '"').join('"' + id + '"'); });   // prénoms restants (cockpit, stock) → pseudonymes
@@ -2356,14 +2450,14 @@
     el.dataset.pret = "1";
     const C = cache.cockpit || {}, AL = cache.cockpitAL || [], E = cache.cockpitEtat || ["—", "gray"], S = cache.appstats || {}, K = S.kpi || {}, J = (S.jours || []).slice(-30);
     const U = (cache.userstats || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + " €";
-    const M = C.moteurs || [], enLigne = M.filter((m) => m.minutes != null && m.minutes <= 90).length, ST = C.stock || [], libres = ST.filter((x) => x.statut === "libre").length;
+    const M = C.moteurs || [], enLigne = M.filter(enMarche).length, ST = C.stock || [], libres = ST.filter((x) => x.statut === "libre").length;
     const F = C.file || {}, h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
     const coulEtat = { red: "#E0313C", orange: "#EA580C", green: "#16A34A", gray: "#64748B" }[E[1]] || "#64748B";
     const SEVC = { 1: "#E0313C", 2: "#EA580C", 3: "#F2B705", 4: "#64748B" };
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
       '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div>" +
-      '<div class="ac-hero-b"><a class="btn pri" href="#assistant">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; quotas</a></div></div>' +
+      '<div class="ac-hero-b"><a class="btn pri" href="#assistant">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; coûts</a></div></div>' +
       VZ.hero([
         { v: VZ.n(K.actifs_7j), l: "Arbitres actifs 7 j", s: VZ.n(K.comptes) + " comptes · " + pct(K.actifs_7j, K.comptes), c: "green", ic: "▲" },
         { v: VZ.n(som("a_venir")), l: "Matchs à venir", s: VZ.n(som("matchs_saison")) + " cette saison", c: "blue", ic: "⚑" },
@@ -2371,7 +2465,8 @@
         { v: enLigne + "/" + M.length, l: "Moteurs en marche", s: libres + " moteur(s) en réserve", c: enLigne < M.length ? "gold" : "navy", ic: "⚙" },
         { v: VZ.n((F.inscriptions_attente || 0) + (F.tickets_ouverts || 0)), l: "Demandes à traiter", s: (F.inscriptions_attente || 0) + " inscription(s) · " + (F.tickets_ouverts || 0) + " ticket(s)", c: "violet", ic: "✉" }]) +
       '<div class="vz-g2">' +
-      VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div><em>›</em></li>").join("") + "</ul>" : '<p class="ac-ok">✓ Rien d\'urgent. Tout tourne.</p>') +
+      // b205 — liste « À faire » unique : tous les modules y versent leurs points (admin-afaire.js). Sans ce fichier, on garde l'ancienne liste.
+      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div><em>›</em></li>").join("") + "</ul>" : '<p class="ac-ok">✓ Rien d\'urgent. Tout tourne.</p>')) +
       VZ.carte("Activité des arbitres", "30 derniers jours", VZ.aire([{ nom: "Actifs", v: J.map((d) => d.actifs || 0) }, { nom: "Matchs importés", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }], J.map((d) => jj(d.jour)), { h: 220 })) +
       "</div><div class=\"vz-g2\">" +
       VZ.carte("Argent de la saison", "tous arbitres", VZ.anneau([{ l: "Reçu", v: som("recu_saison"), c: "#16A34A" }, { l: "Reste à recevoir", v: Math.max(0, som("reste_a_recevoir")), c: "#E0313C" }], pct(som("recu_saison"), som("indemnites_saison")), "encaissé")) +
@@ -2391,6 +2486,7 @@
     el.querySelector(".ac-hero").insertAdjacentHTML("afterend", carteSy);
     el.insertAdjacentHTML("beforeend", '<div class="vz-g2">' + entonnoir + VZ.carte("Inscriptions", "30 derniers jours", VZ.aire([{ nom: "Nouveaux comptes", v: J.map((d) => d.nouveaux || 0), c: "#F2B705" }], J.map((d) => jj(d.jour)), { h: 200 })) + "</div>");
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
+    if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
   };
 
   // =====================================================================
@@ -2429,6 +2525,7 @@
       force || !cache.analyses ? rpcAdmin("rt_analyses").then((x) => ({ ok: x }), (e) => ({ err: e })) : null,
       force || cache.auditBoite === undefined ? cfgVal("admin.audit_boite") : cache.auditBoite,
       force || cache.dmarc === undefined ? cfgVal("admin.dmarc") : cache.dmarc,   // b170
+      seuilsLire(),   // b205
     ]);
     cache.auditBoite = ab; cache.dmarc = dm;
     if (an && an.err) { el.innerHTML = '<p class="err">' + esc(an.err.message) + "</p>"; return; }
@@ -2443,7 +2540,7 @@
     const delais = pyT.filter((p) => p.delai_saison != null), pire = delais.slice().sort((a, b) => b.delai_saison - a.delai_saison)[0];
     // 3. alerte 21 jours · 4. santé du transfert
     const actifs = A.filter((a) => a.statut === "actif");
-    const sans21 = actifs.filter((a) => { const j = anJours(a.dernier_ajout); return j == null || j > 21; });
+    const sans21 = actifs.filter((a) => { const j = anJours(a.dernier_ajout); return j == null || j > SEUILS.sans_convoc_jours; });
     const transfert = actifs.map((a) => ({ a, j: anJours(a.dernier_mail) })).sort((x, y) => (y.j ?? 1e9) - (x.j ?? 1e9));
     // 5. coût IA
     const POSTES = { convocations: "Lecture des convocations", reglement: "Règlement (chat)", evaluations: "Évaluations", rapports: "Rapports", autre: "Boîte mail, support, traduction" };
@@ -2459,7 +2556,7 @@
       VZ.hero([
         { v: anEur(totDu), l: "Reste à recevoir (saison)", s: "dont " + anEur(totRet) + " en retard", c: totRet ? "gold" : "green", ic: "€" },
         { v: pire ? pire.delai_saison + " j" : "—", l: "Payeur le plus lent", s: pire ? esc(pire.payeur) + " · délai moyen cette saison" : "pas encore de paiement reçu", c: "navy", ic: "⏱" },
-        { v: String(sans21.length), l: "Sans convocation 21 j", s: enSaison ? "arbitres actifs, en pleine saison" : "hors saison : normal", c: sans21.length && enSaison ? "red" : "green", ic: "!" },
+        { v: String(sans21.length), l: "Sans convocation " + SEUILS.sans_convoc_jours + " j", s: enSaison ? "arbitres actifs, en pleine saison" : "hors saison : normal", c: sans21.length && enSaison ? "red" : "green", ic: "!" },
         { v: iaTot.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $", l: "IA ce mois (moteurs)", s: Object.keys(parPoste).filter((k) => parPoste[k]).length + " fonction(s) utilisée(s)", c: "violet", ic: "✦" },
         { v: semaines == null ? libres + " libres" : semaines >= 52 ? "> 1 an" : semaines < 1 ? "< 1 sem." : Math.floor(semaines) + " sem.", l: "Stock de moteurs", s: libres + " libre(s) · " + rythme.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " inscription(s)/sem.", c: semaines != null && semaines < 3 ? "red" : semaines != null && semaines < 6 ? "gold" : "blue", ic: "⚙" }]) +
       // 1
@@ -2472,12 +2569,12 @@
       '<div class="an-g">' +
       // 4
       '<div class="card an-c"><div class="an-h"><h3>Santé du transfert</h3>' + anCsv("transfert", ["Arbitre", "Dernier mail reçu", "Jours", "Mails traités", "Version moteur"], transfert.map((x) => [x.a.prenom, x.a.dernier_mail || "", x.j ?? "", x.a.mails_traites ?? "", x.a.version_moteur || ""])) + "</div>" +
-      '<p class="mut tiny">Dernier mail reçu par le moteur de l\'arbitre. Vert ≤ 7 j · orange ≤ 21 j · rouge au-delà ou jamais.</p><ul class="an-l">' +
+      '<p class="mut tiny">Dernier mail reçu par le moteur de l\'arbitre. Vert ≤ 7 j · orange ≤ ' + SEUILS.sans_convoc_jours + ' j · rouge au-delà ou jamais.</p><ul class="an-l">' +
       transfert.map((x) => { const f = anFeu(x.j, 7, 21); return '<li><span class="an-dot ' + f[1] + '"></span><b>' + esc(x.a.prenom) + '</b><span class="mut tiny">' + (x.a.mails_traites ?? 0) + " mail(s) · moteur " + esc(x.a.version_moteur || "?") + '</span><span class="badge ' + f[1] + '">' + f[0] + "</span></li>"; }).join("") + "</ul></div>" +
       // 3
-      '<div class="card an-c"><div class="an-h"><h3>Aucune convocation depuis 21 jours</h3></div>' +
+      '<div class="card an-c"><div class="an-h"><h3>Aucune convocation depuis ' + SEUILS.sans_convoc_jours + ' jours</h3></div>' +
       (sans21.length ? '<ul class="an-l">' + sans21.map((a) => { const j = anJours(a.dernier_ajout); return '<li><span class="an-dot ' + (enSaison ? "red" : "orange") + '"></span><b>' + esc(a.prenom) + '</b><span class="mut tiny">' + (j == null ? "aucune convocation transférée depuis l'inscription" : "dernière il y a " + j + " j") + (a.prochain_match ? " · prochain match " + fmtD(a.prochain_match) : "") + '</span><a class="tiny" href="#arbitres">Fiche ›</a></li>'; }).join("") + "</ul>" +
-        '<p class="mut tiny">Cause probable : transfert automatique non configuré, ou arbitre pas désigné. Une relance par mail est prête dans Communication.</p>' : '<p class="ok-l">✓ Tous les arbitres actifs ont reçu une convocation dans les 21 derniers jours.</p>') + "</div>" +
+        '<p class="mut tiny">Cause probable : transfert automatique non configuré, ou arbitre pas désigné. Une relance par mail est prête dans Communication.</p>' : '<p class="ok-l">✓ Tous les arbitres actifs ont reçu une convocation dans les ' + SEUILS.sans_convoc_jours + ' derniers jours.</p>') + "</div>" +
       // 5
       '<div class="card an-c"><div class="an-h"><h3>Coût de l\'IA</h3>' + anCsv("ia", ["Arbitre", "Mois en cours ($)", "30 derniers jours ($)"], iaArb.map((x) => [x.l, x.v.toFixed(3), x.j30.toFixed(3)])) + "</div>" +
       '<h4 class="an-s">Par fonction (mois en cours)</h4>' + VZ.barresH(Object.keys(POSTES).map((k, i) => ({ l: POSTES[k], v: Math.round(parPoste[k] * 100) / 100, c: VZ.pal[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v), (v) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $") +
@@ -2506,6 +2603,9 @@
     $("anF").oninput = (e) => { const q = e.target.value.toLowerCase().trim(); el.querySelectorAll(".an-a").forEach((d) => (d.style.display = !q || d.dataset.n.includes(q) ? "" : "none")); };
   };
 
+  // b205 — part de l'offre gratuite consommée, service par service (mêmes limites que les cartes ci-dessous) : sert à la liste « À faire ».
+  const servicesNiveaux = (D) => [["Base de données (Supabase)", D.db_mo, 500], ["Fichiers (Supabase)", D.storage_mo, 1024], ["Comptes actifs (Supabase)", D.mau_30j, 50000], ["Adresses de réception (Cloudflare)", D.adresses_reception, 200]]
+    .map(([nom, v, max]) => ({ nom, pct: Math.round(((Number(v) || 0) / max) * 100) }));
   rendus.services = async function (force) {
     const el = $("sec-services");
     if (force || !cache.services) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.services = await rpcAdmin("rt_services_etat"); }
@@ -2922,8 +3022,29 @@
   // b203 — PAGES ÉCRITES DANS LEUR PROPRE FICHIER (admin-*.js, chargé avant admin.js) : chaque fichier ajoute une fonction à
   // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
   // au chargement n'empêche pas les autres de marcher.
-  const OUTILS = { $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant };
+  // b205 — reglages.ajouter(…) : un module range ses propres réglages dans la page Paramètres (voir CFG_SPECIAUX).
+  const OUTILS = { $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+    SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });
+
+  // b205 — ce que le cœur de l'admin verse dans la liste « À faire » (admin-afaire.js). Les autres modules s'y inscrivent eux-mêmes.
+  if (OUTILS.aFaire) {
+    const nbr = (n, un, plusieurs) => n + " " + (n > 1 ? plusieurs : un);
+    // Le moniteur des Indicateurs (moteurs, inscriptions, tickets, paiements, qualité, performances) : calculé par rendus.cockpit.
+    OUTILS.aFaire.ajouter({ id: "moniteur", nom: "Indicateurs", lire: () => { if (!cache.cockpitAL) throw new Error("indicateurs illisibles"); return cache.cockpitAL.map((a) => ({ s: a.s, t: a.m, d: a.o, l: a.l })); } });
+    OUTILS.aFaire.ajouter({ id: "baremes", nom: "Barèmes proposés", lire: async (force) => { if (force || !cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || [];
+      const n = cache.bp.filter((x) => x.statut === "a_valider").length;
+      return n ? [{ cle: "a_valider|" + n, s: 2, t: nbr(n, "barème proposé par un arbitre à valider", "barèmes proposés par des arbitres à valider"), d: "déjà utilisé par son moteur en attendant ta décision", l: "#config/pub.baremes", mod: "Matchs & argent" }] : []; } });
+    OUTILS.aFaire.ajouter({ id: "refclips", nom: "REF CLIPS", lire: async (force) => { if (force) cache.rcsignal = null; await rcCompteur();
+      const n = (cache.rcsignal || []).filter((x) => x.statut === "nouveau").length;
+      return n ? [{ cle: "signalements|" + n, s: 2, t: nbr(n, "signalement REF CLIPS à lire", "signalements REF CLIPS à lire"), d: "envoyés depuis le logiciel (Signaler un problème)", l: "#rcsignal" }] : []; } });
+    // Le contrôle automatique du site vitrine publie sa fiche ; pas de fiche = rien à dire (la rubrique Référencement l'explique).
+    OUTILS.aFaire.ajouter({ id: "site", nom: "Site vitrine", lire: async () => { const f = await seoFiche(); if (f.err) { if (f.err === "absente") return []; throw new Error(f.err); }
+      const n = Number((f.s.resume || {}).problemes) || 0;
+      return n ? [{ cle: "problemes|" + n, s: 3, t: nbr(n, "problème relevé sur le site vitrine", "problèmes relevés sur le site vitrine"), d: "titres, descriptions ou liens à corriger", l: "#seo" }] : []; } });
+    OUTILS.aFaire.ajouter({ id: "services", nom: "Services", lire: async (force) => { if (force || !cache.services) cache.services = await rpcAdmin("rt_services_etat");
+      return servicesNiveaux(cache.services || {}).filter((x) => x.pct >= 80).map((x) => ({ cle: x.nom + "|" + (x.pct >= 95 ? "95" : "80"), s: x.pct >= 95 ? 1 : 2, t: x.nom + " : " + x.pct + " % de l'offre gratuite", d: "prévoir l'offre payante avant le blocage", l: "#services" })); } });
+  }
   dessinerMenu();
 
   demarrer();

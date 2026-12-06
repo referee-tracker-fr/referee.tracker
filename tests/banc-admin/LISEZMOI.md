@@ -1,4 +1,4 @@
-# Banc local de l'administration (b200, menu par modules depuis b203)
+# Banc local de l'administration (b200, menu par modules depuis b203, « À faire » et Paramètres depuis b205)
 
 Faire tourner admin.html sans compte ni vraie base : 6 arbitres INVENTÉS (Alex, Sam, Lou, Jules, Eden, Camille),
 aucune donnée réelle, aucun appel à Supabase, Google ou Anthropic (tout est répondu par `faux-admin.js`).
@@ -20,6 +20,13 @@ Puis ouvrir :
   minuteur), `?rapport=sansia` (l'IA ne répond pas : chiffres seuls), `?rapport=echec` (le mail ne part pas).
   Automatismes (`#auto`, b203), état inventé : `?auto=ancien` (base pas à jour), `?auto=echec` (dernier rapport raté),
   `?auto=sansrapport` (minuteur du rapport pas installé), `?auto=sansserveur` (interrupteur serveur pas encore déployé).
+  Liste « À faire » (`#accueil`, b205) : elle rassemble les points de tous les modules ; `?services=plein` (un service gratuit à 86 %),
+  `?services=panne` (lecture des services en panne : « Non vérifié : Services »), `?seo=pb` (problèmes sur le site vitrine),
+  `?auto=echec` puis allumer le rapport dans `#auto` (un automatisme en échec). « Plus tard » se range dans le navigateur
+  (`localStorage.rt_admin_plus_tard`).
+  Paramètres (`#config`, b205) : les réglages s'enregistrent vraiment dans le banc (valeur et historique) ; `#config/admin.seuils`
+  ouvre un réglage précis ; `?cfg=ancien` = le serveur d'aujourd'hui (il refuse « Application des arbitres » et « Seuils d'alerte »,
+  état des clés inconnu) ; `?seuils=court` = des seuils déjà enregistrés (moteur en retard dès 40 min, 14 jours sans convocation).
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;
   protections des envois présentes). En cas de faute de syntaxe, la page indique les lignes en cause.

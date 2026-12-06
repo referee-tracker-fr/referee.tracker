@@ -77,6 +77,16 @@
       '<a class="btn sm" href="#' + esc(a.page) + '">Ouvrir ' + esc(A.SECTIONS[a.page] || a.module) + " ›</a></div></article>";
   }
 
+  // b205 — ce que les automatismes versent dans la liste « À faire » : un dernier passage raté, ou une tâche allumée
+  // dont le minuteur n'existe pas sur le serveur (elle ne partirait jamais). Tant que l'état n'est pas lisible : rien.
+  if (A.aFaire) A.aFaire.ajouter({ id: "auto", nom: "Automatismes", lire: async (force) => {
+    if (force || !A.cache.auto) A.cache.auto = await lire();
+    const E = A.cache.auto; if (!E.complet) return [];
+    return AUTOS.map((a) => { const s = etatDe(a, E);
+      return s.etat[2] === "echec" ? { cle: a.id + "|echec|" + (s.dernier ? s.dernier.at : ""), s: 2, t: a.nom + " : dernier passage en échec", d: s.res[1], l: "#auto" }
+        : s.etat[2] === "absent" && s.allume && a.cle ? { cle: a.id + "|absent", s: 3, t: a.nom + " : allumé, mais son minuteur n'est pas installé", d: "il ne partira pas tant que le serveur n'est pas mis à jour", l: "#auto" } : null; }).filter(Boolean);
+  } });
+
   A.SECTIONS.auto = "Automatismes";
   A.rendus.auto = async function (force) {
     const el = $("sec-auto");

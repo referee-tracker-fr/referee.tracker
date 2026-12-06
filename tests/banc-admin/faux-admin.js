@@ -82,6 +82,30 @@
     { cle: "admin.audit_boite", valeur: { le: iso(now - J), inbox_total: 42, inbox_sans_libelle: 3, traite_ranges: 120, traite_sans_dossier: 0, verifier_avant: 2, verifier_bascules: 1,
       libelles: { "Referee Tracker/À vérifier": 2, "Referee Tracker/Anomalie": 1, "Referee Tracker/À trier": 4, "Referee Tracker/Support/À traiter": 1, "Convocations 5x5/Alex": 30, "Paiements/Alex": 12 }, problemes: [] }, maj_le: iso(now - J) },
   ];
+  /* ---------- Paramètres (b205) : les réglages s'enregistrent vraiment dans le banc (valeur, historique), comme sur le serveur mis à jour.
+     ?cfg=ancien = le serveur d'aujourd'hui : il refuse « pub.app » et « admin.seuils », et ne connaît pas l'état des clés.
+     ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
+  const CFG_MODE = P.get("cfg") || "";
+  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils"]);
+  const CFG_HIST = { "pub.baremes": [{ id: 1, cle: "pub.baremes", valeur: { cd67: { Loisir: 17 } }, maj_le: iso(now - 40 * J), maj_par: "00000000-0000-4000-8000-0000000000ad" }] };
+  if (P.get("seuils") === "court") CONFIG.push({ cle: "admin.seuils", valeur: { moteur_retard_min: 40, moteur_arrete_min: 120, moteur_marche_min: 60, moteur_critique_min: 240, sans_convoc_jours: 14 }, maj_le: iso(now - 2 * J) });
+  function configSet(b) {
+    if (!CLES_CFG.includes(b.cle)) return { ok: false, error: "Clé de configuration inconnue", _status: 400 };
+    if (!b.valeur || typeof b.valeur !== "object" || Array.isArray(b.valeur)) return { ok: false, error: "Valeur JSON (objet) attendue", _status: 400 };
+    if (b.cle === "admin.seuils") { const B = { moteur_marche_min: [30, 720], moteur_critique_min: [60, 2880], moteur_retard_min: [30, 720], moteur_arrete_min: [60, 2880], sans_convoc_jours: [7, 90] };
+      for (const k of Object.keys(b.valeur)) { if (!B[k]) return { ok: false, error: "Seuil inconnu : " + k, _status: 400 }; const n = b.valeur[k]; if (!Number.isInteger(n) || n < B[k][0] || n > B[k][1]) return { ok: false, error: "Seuil hors limites : " + k, _status: 400 }; } }
+    const ex = CONFIG.find((c) => c.cle === b.cle);
+    if (ex) { (CFG_HIST[b.cle] = CFG_HIST[b.cle] || []).unshift({ id: Date.now(), cle: b.cle, valeur: ex.valeur, maj_le: ex.maj_le }); CFG_HIST[b.cle].length = Math.min(10, CFG_HIST[b.cle].length); ex.valeur = b.valeur; ex.maj_le = iso(Date.now()); }
+    else CONFIG.push({ cle: b.cle, valeur: b.valeur, maj_le: iso(Date.now()) });
+    return { ok: true };
+  }
+  function secretsEtat() {
+    if (CFG_MODE === "ancien") return { ok: false, error: "Action inconnue", _status: 400 };
+    // Noms INVENTÉS : les vrais noms ne sont écrits que sur le serveur (jamais dans ce dépôt).
+    return { ok: true, cles: [["CLE_EXEMPLE_IA", "l'IA : assistant, rapport du soir", true], ["CLE_EXEMPLE_MAILS", "l'envoi des e-mails", true], ["CLE_EXEMPLE_NOTIFS", "les notifications sur téléphone", true],
+      ["CLE_EXEMPLE_PAIEMENTS", "les paiements", true], ["CLE_EXEMPLE_GOOGLE", "les chiffres Google du référencement", false], ["CLE_EXEMPLE_COLIS", "le suivi des colis de la boutique", false], ["CLE_EXEMPLE_<b>BALISE</b>", "un rôle avec <i>balises</i> (contrôle de l'échappement)", true]]
+      .map(([nom, role, present]) => ({ nom, role, present })) };
+  }
   let JOURNAL = []; for (let i = 0; i < 230; i++) JOURNAL.push({ id: 5000 - i, at: iso(now - i * 37 * 6e4), action: ["arbitres.liste", "arbitre.fiche", "config.set", "message.envoyer", "inscription.accepter", "kpi.complet"][i % 6], admin_id: ADMIN, cible_user: i % 2 && A.length ? A[i % A.length].id : null, details: i % 6 === 3 ? { destinataires: 3, envoyes: 3 } : { n: i } });
   if (VIDE) JOURNAL = [];
   const NOTES = VIDE ? [] : [{ id: 1, user_id: A[0].id, texte: "Appelé le 02/12 : moteur relancé.", cree_le: iso(now - 3 * J), auteur: ADMIN }];
@@ -144,7 +168,7 @@
       derniere_convoc_match: mDe(a.id).length ? jour(3) : null, prochain_match: mDe(a.id).length ? jour(-4) : null, matchs_saison: mDe(a.id).length, derniere_connexion: a.min ? jour(1) : null, minutes_30j: a.min, dernier_mail: a.moteur ? jour(1) : null, dernier_battement: a.moteur ? iso(now - 6e5) : null,
       mails_traites: a.moteur ? 120 : null, version_moteur: a.moteur ? "b182" : null, ia_mois: a.moteur ? { mois: jour(0).slice(0, 7), reglement: 0.3 } : null, ia_30j: a.moteur ? 0.31 : 0, virements: i, dernier_virement: i ? iso(now - i * 5 * J) : null, tickets: i === 0 ? 1 : 0 })),
     stock: { libre: 12, attribue: A.length, erreur: 1 }, inscriptions_sem: [{ sem: jour(21), n: 1 }, { sem: jour(7), n: 2 }] });
-  const services = () => ({ genere: iso(now), db_mo: 41.2, storage_mo: 120.5, storage_fichiers: 310, storage_par_bucket: [{ bucket: "import", mo: 80.1, n: 200 }, { bucket: "boutique", mo: 40.4, n: 110 }], comptes: A.length + 1, mau_30j: 4, adresses_reception: 5,
+  const services = () => ({ genere: iso(now), db_mo: P.get("services") === "plein" ? 432 : 41.2, storage_mo: 120.5, storage_fichiers: 310, storage_par_bucket: [{ bucket: "import", mo: 80.1, n: 200 }, { bucket: "boutique", mo: 40.4, n: 110 }], comptes: A.length + 1, mau_30j: 4, adresses_reception: 5,
     moteurs_actifs: 4, battements_hier: 1500, ia_cout_mois: 1.92, ia_cout_mois_prec: 3.4, ia_jours: serie(30, (d, i) => ({ jour: d, cout: Math.round((i % 5) * 0.07 * 1000) / 1000 })), plus_grosses_tables: [{ table: "ffbb_rencontres", mo: 21 }, { table: "matchs", mo: 8.2 }] });
   const stock = () => (VIDE ? [] : [...A.filter((a) => a.moteur).map((a, i) => ({ nom: "RT-moteur-" + (10 + i), statut: "attribue", arbitre: a.prenom, attribue_le: iso(now - 30 * J), pret_le: iso(now - 31 * J), erreur: null, cree_le: iso(now - 32 * J) })),
     { nom: "RT-moteur-40", statut: "libre", arbitre: null, attribue_le: null, pret_le: iso(now - 9 * J), erreur: null, cree_le: iso(now - 10 * J) }, { nom: "RT-moteur-41", statut: "erreur", arbitre: null, attribue_le: null, pret_le: null, erreur: "Quota Google dépassé", cree_le: iso(now - 10 * J) }]);
@@ -189,15 +213,17 @@
       case "commandes.liste": return ok({ data: [{ id: 91, action: "synchro", params: {}, statut: "ok", resultat: { matchs: 2 }, cree: iso(now - 36e5), traite: iso(now - 35e5) }] });
       case "commande.creer": return ok({ id: 92 });
       case "commande.annuler": case "communications.reinscrire": case "user.suspendre": case "user.reactiver": case "user.lien": case "inscription.moteur": case "inscription.rejeter": case "inscription.route_ok":
-      case "note.supprimer": case "bareme_propose.statut": case "config.set": case "code.regenerer": return ok({ communications: { offres: true, whatsapp: true, bilan: true, rappel: true } });
+      case "note.supprimer": case "bareme_propose.statut": case "code.regenerer": return ok({ communications: { offres: true, whatsapp: true, bilan: true, rappel: true } });
       case "communications.retirer": return ok({ communications: { offres: false, whatsapp: false, bilan: true, rappel: true } });
       case "profil.set": case "fonctions.set": return ok({ moteur: true });
       case "user.creer": case "user.inviter": return ok({ user_id: "00000000-0000-4000-8000-0000000000ff" });
       case "user.supprimer": return ok({ supprime: { matchs: 10 } });
       case "inscriptions.liste": return ok({ data: INSCRIPTIONS });
       case "inscription.accepter": return ok();
-      case "config.get": return ok({ data: CONFIG.filter((c) => c.cle.startsWith("pub.")), historique: { "pub.baremes": [{ id: 1, cle: "pub.baremes", valeur: { cd67: { Loisir: 17 } }, maj_le: iso(now - 40 * J), maj_par: ADMIN }] }, cles: ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails"] });
-      case "baremes_proposes.liste": return ok({ data: VIDE ? [] : [{ id: 4, user_id: A[2].id, zone: "cd57", bareme: { Loisir: 19 }, statut: "propose", maj: iso(now - 3 * J), profil: { user_id: A[2].id, prenom: A[2].prenom, nom_ffbb: A[2].nom } }] });
+      case "config.get": return ok({ data: CONFIG, historique: CFG_HIST, cles: CLES_CFG });   // b205 : toutes les lignes, comme le vrai serveur
+      case "config.set": return configSet(b);
+      case "secrets.etat": return secretsEtat();
+      case "baremes_proposes.liste": return ok({ data: VIDE ? [] : [{ id: 4, user_id: A[2].id, cd: "cd57", ligue: "lrgeb", parts: { Loisir: 19, "U13": 21 }, delai_cd: 30, delai_ligue: 45, commentaire: "Barème voté en juin", statut: "a_valider", maj: iso(now - 3 * J), profil: { user_id: A[2].id, prenom: A[2].prenom, nom_ffbb: A[2].nom } }] });
       case "tickets.liste": return ok({ data: TICKETS.filter((t) => !uid || t.user_id === uid) });
       case "ticket.repondre": return ok({ prevenu: true });
       case "message.envoyer": { let cibles = (b.cible === "tous" ? A : b.cible === "actifs" ? A.filter((x) => x.statut === "actif") : A.filter((x) => x.id === b.cible)).filter((x) => x.statut !== "suspendu");
@@ -230,7 +256,7 @@
       case "rt_stats_users": return statsUsers();
       case "rt_stats_tech": return statsTech();
       case "rt_analyses": return analyses();
-      case "rt_services_etat": return services();
+      case "rt_services_etat": return P.get("services") === "panne" ? { _status: 500, message: "panne simulée" } : services();   // b205
       case "rt_automatismes": return automatismes(corps);   // b203
       case "rt_stats_mails": return { envois: [{ type: "message.envoyer", envois_30j: 2, mails_30j: 9, echecs_30j: 0, mails_total: 40, dernier: iso(now - 3 * J) }, { type: "bilan.envoye", envois_30j: 1, mails_30j: 4, echecs_30j: 1, mails_total: 4, dernier: iso(now - 4 * J) }], arbitres: A.length, refus: { nouveautes_offres: 2, bilan: 0, rappel: 1 }, calcule: iso(now) };
       case "rt_retours_beta": return VIDE ? [] : [{ prenom: "Alex", reponses: { note: 9, aime: "Les paiements", manque: "Le 3x3" }, temoignage_ok: true, maj_le: iso(now - 6 * J) }];

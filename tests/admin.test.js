@@ -70,6 +70,28 @@
   const auto = pages[fichiers.indexOf("admin-automatismes.js")] || "";
   ok(/if \(!\(await confirmer\(/.test(auto) && /écrit aux arbitres/.test(auto), "page Automatismes : confirmation avant d'allumer absente");
   ok(!/\.allumer\(/.test(auto.replace(/await a\.allumer\(act === "allumer"\)/, "")), "page Automatismes : un interrupteur est basculé ailleurs qu'après la confirmation");
+  // 4 quinquies. b205 — liste « À faire » : son fichier est chargé avant les autres pages (elles s'y inscrivent), l'accueil
+  // l'affiche, et le cœur y verse au moins le moniteur des indicateurs. Un point critique ne peut pas être remis à plus tard.
+  const afaire = pages[fichiers.indexOf("admin-afaire.js")] || "";
+  ok(fichiers[0] === "admin-afaire.js", "admin-afaire.js doit être la première page chargée (les autres s'y inscrivent)");
+  ok(/A\.aFaire = \{/.test(afaire) && /OUTILS\.aFaire\.monter\(\$\("acAFaire"\)/.test(coeur), "liste « À faire » absente de l'accueil");
+  for (const src of ["moniteur", "baremes", "refclips", "site", "services"]) ok(new RegExp('aFaire\\.ajouter\\(\\{ id: "' + src + '"').test(coeur), "source « " + src + " » de la liste « À faire » absente");
+  ok(/aFaire\.ajouter\(\{ id: "auto"/.test(auto), "les automatismes ne versent plus leurs échecs dans la liste « À faire »");
+  ok(/p\.s === 1 \|\| !tard\[p\.cle\]/.test(afaire) && /p\.s > 1 \? '<button/.test(afaire), "un point critique pourrait être remis à plus tard");
+  // 4 sexies. b205 — Paramètres : chaque réglage est rangé dans une rubrique ; un réglage spécial se dessine ou renvoie vers sa page ;
+  // les seuils ne sont plus écrits en dur ; l'état des clés du serveur ne passe que par l'action « secrets.etat ».
+  const clesCfg = [...((coeur.match(/const CFG = \{([\s\S]*?)\n  \};/) || [])[1] || "").matchAll(/"([a-z]+\.[a-z_]+)": \{ titre:/g)].map((m) => m[1]).concat([...coeur.matchAll(/CFG\["([a-z]+\.[a-z_]+)"\] = \{ titre:/g)].map((m) => m[1]));
+  const rubCfg = (coeur.match(/const CFG_RUB = \{([^}]*)\}/) || [])[1] || "", rubriques = [...((coeur.match(/const CFG_RUBRIQUES = \[(.*)\];/) || [])[1] || "").matchAll(/\["([a-z]+)", "/g)].map((m) => m[1]);
+  ok(clesCfg.length >= 9 && rubriques.length >= 6, "réglages ou rubriques introuvables (" + clesCfg.length + " réglages, " + rubriques.length + " rubriques)");
+  for (const k of clesCfg) { const r = (rubCfg.match(new RegExp('"' + k.replace(".", "\\.") + '": "([a-z]+)"')) || [])[1]; ok(r && rubriques.includes(r), "réglage « " + k + " » sans rubrique dans la page Paramètres"); }
+  const speciaux = ((coeur.match(/const CFG_SPECIAUX = \[([\s\S]*?)\n  \];/) || [])[1] || "").split("\n").filter((l) => /\{ id: "/.test(l));
+  ok(speciaux.length >= 3, "réglages spéciaux introuvables");
+  for (const l of speciaux) { const id = (l.match(/id: "([a-z]+)"/) || [])[1], r = (l.match(/rub: "([a-z]+)"/) || [])[1], lien = (l.match(/lien: "([a-z]+)"/) || [])[1];
+    ok(rubriques.includes(r), "réglage spécial « " + id + " » sans rubrique connue");
+    ok(/rendre: /.test(l) || (lien && liens.includes(lien)), "réglage spécial « " + id + " » : ni contenu, ni page existante où aller"); }
+  ok(!/minutes <= 90|minutes > 360|battement_min < 75|battement_min < 180|j > 21;/.test(coeur), "un seuil d'alerte est de nouveau écrit en dur (utiliser SEUILS)");
+  ok(/admin\("secrets\.etat"\)/.test(coeur) && !/Deno\.env|SERVICE_ROLE/.test(js), "état des clés : doit passer par l'action serveur « secrets.etat », sans rien lire d'autre");
+  ok(!/[A-Z][A-Z0-9]+_(API_KEY|SECRET|SECRET_KEY|TOKEN|PASS)\b/.test(js), "un nom de clé du serveur est écrit dans les scripts publics de l'admin (les noms viennent du serveur)");
   // 5. Aucun identifiant de section en double dans admin.html.
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]), doublons = ids.filter((x, i) => ids.indexOf(x) !== i);
   ok(!doublons.length, "identifiants en double dans admin.html : " + [...new Set(doublons)].join(", "));

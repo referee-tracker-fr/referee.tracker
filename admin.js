@@ -1552,10 +1552,12 @@
   const ficheBq = (id) => FICHES[id] || null;
   const nomDesignBq = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? d.nom : (BQ_DESIGNS[l.id] || {})[l.design] || "?"; };
   const bqDesign = (l) => (l.design ? l.design + " « " + nomDesignBq(l) + " »" : "");
+  // 06/12 : une pièce Table Crew porte le même nom que la pièce Third Team (même vêtement) : la collection est écrite devant, à l'atelier.
+  const collBq = (l) => { const f = ficheBq(l.id); return f && f.collection === "tc" ? "Table Crew · " : ""; };
   const bqCoupe = (l) => (l.coupe === "F" ? "femme" : l.coupe === "H" ? "homme" : "");
   // Nom français du coloris d'après la fiche du catalogue (repli : quelques codes connus).
   const bqCouleur = (l) => { const c = ((ficheBq(l.id) || {}).couleurs || []).find((x) => x.k === l.couleur); return c ? String(c.fr || c.k).toLowerCase() : (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"); };
-  const bqLigneTxt = (l) => l.qte + " × " + (l.nom || l.id) + [bqDesign(l), bqCouleur(l), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
+  const bqLigneTxt = (l) => l.qte + " × " + collBq(l) + (l.nom || l.id) + [bqDesign(l), bqCouleur(l), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
   // Références fournisseur (vérifiées le 03/12, ETUDES-2026-12-02/verification-fournisseurs.md) : le bon de commande dit quoi acheter et où.
   // F = modèle femme ; coul = nom du coloris chez le fournisseur.
   const BQ_REFS = {
@@ -2149,7 +2151,7 @@
     aFloquer.forEach((e) => { const k = e.l.id + "|" + (e.l.design || ""); const g = parD.get(k) || { l: e.l, items: [] }; g.items.push(e); parD.set(k, g); });
     const groupesD = [...parD.values()].sort((a, b) => String(a.l.nom).localeCompare(String(b.l.nom), "fr"));
     z3.innerHTML = groupesD.length ? groupesD.map((g, gi) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
-      return '<div class="at-f"><div class="at-f-tete"><b>' + esc(g.l.nom || g.l.id) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</b>" + (marquageTxt(g.l) ? '<br><span class="tiny">' + esc(marquageTxt(g.l)) + "</span>" : "") +
+      return '<div class="at-f"><div class="at-f-tete"><b>' + esc(collBq(g.l) + (g.l.nom || g.l.id)) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</b>" + (marquageTxt(g.l) ? '<br><span class="tiny">' + esc(marquageTxt(g.l)) + "</span>" : "") +
         '<br><span class="tiny">Presse : ' + (at.presse ? "<b>" + esc(at.presse) + "</b>" : '<span class="mut">réglages à noter dans la fiche du produit (Catalogue › Atelier et coûts)</span>') + "</span>" + (at.note ? '<br><span class="mut tiny">' + esc(at.note) + "</span>" : "") + "</div>" +
         g.items.map((e, k) => '<label class="chk at-ligne"><input type="checkbox" data-fl="' + gi + "-" + k + '"> ' + esc(e.l.qte) + " × " + esc([bqCouleur(e.l), bqCoupe(e.l), e.l.taille].filter(Boolean).join(" · ")) + ' <span class="mut tiny">' + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</span> " + badgeDelai(joursAvant(e.c)) + "</label>").join("") + "</div>";
     }).join("") : '<p class="vide">Rien à floquer.</p>';
@@ -2167,7 +2169,7 @@
     el.querySelector("#atPrint3").onclick = () => imprimer("Fiche atelier " + new Date().toLocaleDateString("fr-FR"),
       "<h1>Fiche atelier Third Team</h1><p class=\"mut\">" + esc(new Date().toLocaleString("fr-FR")) + " · " + pieces(aFloquer) + " pièce(s) à floquer. Avant chaque série : test sur une chute, pré-pressage 3-5 s pour sécher le textile, contrôle du centrage.</p>" +
       groupesD.map((g) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
-        return "<h2>" + esc(g.l.nom || g.l.id) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</h2><p>" + esc(marquageTxt(g.l) || "") + "<br><b>Presse :</b> " + esc(at.presse || "à renseigner") + (at.note ? "<br>" + esc(at.note) : "") + "</p>" +
+        return "<h2>" + esc(collBq(g.l) + (g.l.nom || g.l.id)) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</h2><p>" + esc(marquageTxt(g.l) || "") + "<br><b>Presse :</b> " + esc(at.presse || "à renseigner") + (at.note ? "<br>" + esc(at.note) : "") + "</p>" +
           "<table><tr><th></th><th>Qté</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Commande</th><th>Date limite</th></tr>" +
           g.items.map((e) => '<tr><td><span class="case"></span></td><td>' + esc(e.l.qte) + "</td><td>" + esc(bqCouleur(e.l)) + "</td><td>" + esc(bqCoupe(e.l)) + "</td><td>" + esc(e.l.taille || "—") + "</td><td>" + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</td><td>" + esc(e.c.expedition ? fmtD(e.c.expedition) : "") + "</td></tr>").join("") + "</table>"; }).join(""));
 
@@ -2236,7 +2238,7 @@
     return '<div class="page"><div class="ent"><div><h1>THIRD TEAM</h1><div class="mut">par Referee Tracker · www.referee-tracker.fr/boutique</div><h2>Bon de livraison ' + esc(refCmd(c.session)) + '</h2><div>Commande du ' + esc(new Date(c.cree_le).toLocaleDateString("fr-FR")) + "</div></div>" +
       '<div class="dest">' + esc(adresseTxt(c)) + (c.livraison === "relais" && c.point_relais ? "\nPoint relais : " + esc(c.point_relais) : "") + "</div></div>" +
       "<table><tr><th>Article</th><th>Design</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Qté</th></tr>" +
-      (c.lignes || []).filter((_, i) => !L[i].x).map((l) => "<tr><td>" + esc(l.nom || l.id) + "</td><td>" + esc(bqDesign(l)) + "</td><td>" + esc(bqCouleur(l)) + "</td><td>" + esc(bqCoupe(l)) + "</td><td>" + esc(l.taille || "—") + "</td><td>" + esc(l.qte) + "</td></tr>").join("") + "</table>" +
+      (c.lignes || []).filter((_, i) => !L[i].x).map((l) => "<tr><td>" + esc(collBq(l) + (l.nom || l.id)) + "</td><td>" + esc(bqDesign(l)) + "</td><td>" + esc(bqCouleur(l)) + "</td><td>" + esc(bqCoupe(l)) + "</td><td>" + esc(l.taille || "—") + "</td><td>" + esc(l.qte) + "</td></tr>").join("") + "</table>" +
       '<p class="mut">Personnalisé et vendu par Referee Tracker' + (vend ? " (" + esc(vend) + ")" : "") + " · boutique@referee-tracker.fr · Lot : " + esc(refCmd(c.session)) + "</p>" +
       "<p>Merci d'avoir choisi Third Team, la tenue de la troisième équipe.</p>" +
       // Échange de taille (0 €) : pas de rétractation à proposer (05/12).
@@ -2261,6 +2263,8 @@
     tailles: ["S", "M", "L", "XL", "XXL"], couleurs: [{ k: "noir", fr: "Noir", en: "Black", hex: "#111111", fournisseur: "" }], surDemande: [], designs: [], femme: null, mesures: null, images: {},
     fournisseur: { nom: "", ref: "" }, fabrique: true, equip: null });
   const premiereImage = (f) => { for (const c of f.couleurs || []) { const g = (f.images || {})[c.k]; if (g) { const l = g[Object.keys(g)[0]]; if (l && l[0]) return l[0][0]; } } return ""; };
+  // Collection d'un vêtement (06/12) : « tc » = Table Crew (page /boutique/table-crew/), sinon Third Team. Les sifflets n'en ont pas.
+  const nomCollection = (f) => (f.cat === "equip" ? "" : f.collection === "tc" ? "Table Crew" : "Third Team");
   let CAT = null;   // fiche en cours de modification : { f, nouveau, pour }
   rendus.catalogue = async function (force, sub) {
     const el = $("sec-catalogue");
@@ -2280,14 +2284,40 @@
   };
   function listeCatalogue(el, d) {
     const P = d.produits || [];
-    el.innerHTML = '<p class="mut tiny">Les produits de la boutique Third Team. Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. Achat à l\'unité : le coût saisi dans « Atelier » doit être le prix TTC d\'une pièce (port du fournisseur à part) ; une fiche vendue à perte est refusée.</p>' +
-      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' +
-      (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (27 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
+    // 06/12 : deux collections de vêtements. Table Crew (officiels de table de marque) s'ouvre et se ferme d'une seule case :
+    // elle affiche ou masque ses fiches d'un coup (champ « visible »), sans toucher à la mise en vente de chaque fiche.
+    const TC = P.filter((p) => p.fiche.collection === "tc"), tcMontrees = TC.filter((p) => p.fiche.visible !== false);
+    const carteTc = TC.length ? '<div class="card"><div class="card-head"><h3>Collection Table Crew (officiels de table de marque)</h3></div>' +
+      '<label class="cat-l cat-case"><input type="checkbox" id="tcOuverte"' + (tcMontrees.length ? " checked" : "") + "> Afficher la collection Table Crew dans la boutique</label>" +
+      '<p class="mut tiny">' + TC.length + " vêtements, dont " + tcMontrees.filter((p) => p.fiche.drop > 0).length + " affichés et en vente" + (tcMontrees.length && tcMontrees.length < TC.length ? " (" + (TC.length - tcMontrees.length) + " masqués à la main)" : "") +
+      ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></div>" : "";
+    el.innerHTML = '<p class="mut tiny">Les produits de la boutique, collections Third Team (arbitres) et Table Crew (officiels de table). Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. Achat à l\'unité : le coût saisi dans « Atelier » doit être le prix TTC d\'une pièce (port du fournisseur à part) ; une fiche vendue à perte est refusée.</p>' +
+      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' + carteTc +
+      (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
     if (!P.length) return;
+    const caseTc = el.querySelector("#tcOuverte");
+    if (caseTc) caseTc.onchange = async () => {
+      const montrer = caseTc.checked;
+      const ok = await confirmer(montrer ? "Afficher la collection Table Crew ?" : "Masquer la collection Table Crew ?",
+        montrer ? "Les " + TC.length + " vêtements Table Crew reviennent dans la boutique, avec leur mise en vente actuelle. En ligne dans la minute."
+          : "Les " + TC.length + " vêtements Table Crew disparaissent de la boutique et ne peuvent plus être commandés. Les commandes déjà payées ne changent pas.",
+        montrer ? "Afficher" : "Masquer", !montrer);
+      if (!ok) { caseTc.checked = !montrer; return; }
+      caseTc.disabled = true;
+      const rates = [];
+      for (const p of TC) {
+        if ((p.fiche.visible !== false) === montrer) continue;
+        try { await boutiqueFn("catalogue.set", { fiche: { ...p.fiche, visible: montrer }, nouveau: false }); }
+        catch (e) { rates.push(p.fiche.nom[0] + " : " + (e.erreurs ? e.erreurs.join(" ") : e.message)); }
+      }
+      toast(rates.length ? "Non enregistré pour " + rates.length + " fiche(s) : " + rates.join(" · ") : "Collection Table Crew " + (montrer ? "affichée" : "masquée") + " ✓", rates.length ? "err" : "ok");
+      cache.catalogue = null; rendus.catalogue(true);
+    };
     tableCourante = tableau(el.querySelector("#catT"), [
       { t: "", r: (p) => { const im = premiereImage(p.fiche); return im ? '<img src="' + esc(urlImg(im)) + '" alt="" width="52" height="52" class="cat-mini">' : ""; } },
       { t: "Produit", k: (p) => p.fiche.nom[0], r: (p) => "<strong>" + esc(p.fiche.nom[0]) + '</strong><br><span class="mut tiny">' + esc((p.fiche.type || [""])[0]) + " · " + esc(p.id) + "</span>" },
       { t: "Rayon", k: (p) => p.fiche.cat, r: (p) => esc(RAYONS_CAT[p.fiche.cat] || p.fiche.cat) },
+      { t: "Collection", k: (p) => nomCollection(p.fiche), r: (p) => esc(nomCollection(p.fiche)) },
       { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => esc(eurC(p.fiche.prix)) },
       { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
       { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
@@ -2356,6 +2386,7 @@
       '<div class="card"><div class="card-head"><h3>Produit et vente</h3></div><div class="cat-g">' +
         champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
         '<label class="cat-l">Rayon<select data-c="cat" data-refaire="1">' + Object.entries(RAYONS_CAT).map(([k, t]) => '<option value="' + k + '"' + (f.cat === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>" +
+        (f.cat === "equip" ? "" : '<label class="cat-l">Collection<select data-c="collection"><option value="">Third Team (arbitres)</option><option value="tc"' + (f.collection === "tc" ? " selected" : "") + '>Table Crew (officiels de table)</option></select><span class="mut tiny">La page de la boutique où le vêtement s\'affiche, et le nom écrit devant lui dans les mails.</span></label>') +
         '<label class="cat-l">Vente<select data-c="drop">' + Object.entries(VENTES).filter(([k]) => k !== "2").map(([k, t]) => '<option value="' + k + '"' + (String(f.drop) === k ? " selected" : "") + ">" + esc(t[0]) + "</option>").join("") + '</select><span class="mut tiny">En vente : commandable tout de suite. Pas en vente : la fiche n\'apparaît pas dans la boutique.</span></label>' +
         champ("prix", "Prix TTC (€)", (f.prix / 100).toFixed(2).replace(".", ","), { attr: ' inputmode="decimal"', max: 10 }) +
         champ("ordre", "Ordre d'affichage", f.ordre, { type: "number", attr: ' step="10" min="0" max="9999"', max: 6, aide: "Plus petit = plus haut dans la boutique." }) +

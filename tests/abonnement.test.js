@@ -12,7 +12,7 @@ const ouvertes = (pack) => { A._poser({ pack }); return pages.filter((p) => A.pe
 assert.deepStrictEqual(ouvertes("complet"), pages); assert.strictEqual(A.lectureSeule(), false);
 assert.deepStrictEqual(ouvertes("elite"), pages);
 assert.deepStrictEqual(ouvertes("essentiel"), ["accueil", "matchs", "troisx3", "paiements", "alertes"]);
-assert.deepStrictEqual(ouvertes("pro"), ["accueil", "matchs", "troisx3", "paiements", "alertes", "export", "stats", "estimation", "hotel", "monespace", "contacts", "elicence", "qcm"]);
+assert.deepStrictEqual(ouvertes("pro"), ["accueil", "matchs", "troisx3", "paiements", "alertes", "export", "stats", "estimation", "hotel", "monespace", "contacts", "elicence", "qcm", "reglement", "rapports", "equipement"]);   // b200 : Règlement, Rapports, Équipement en Pro ; Progression (coach) reste Élite
 assert.deepStrictEqual(ouvertes("lecture_seule"), ["accueil", "matchs", "troisx3", "paiements", "export"]); assert.strictEqual(A.lectureSeule(), true);
 assert.deepStrictEqual(ouvertes("inconnu"), [], "pack inattendu : rien d'ouvert par erreur côté Élite");
 // Toute page de la barre d'onglets doit avoir une règle connue (sinon elle tombe en Élite sans qu'on l'ait décidé).

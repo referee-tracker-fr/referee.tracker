@@ -6,7 +6,8 @@
    Ce fichier ne fait que l'affichage : les vraies barrières sont côté serveur (moteur pour les convocations et l'IA, Stripe pour l'argent).
    b200 — app des stores (App Store / Google Play) : aucun prix, aucun lien ni aucune invitation à payer sur le site
    (Apple 3.1.1 et 3.1.3, facturation Google Play). Seul l'état de la formule est affiché ; tout le reste se passe sur le site.
-   Pages sans formule listée = Élite : Règlement, Progression, Rapports, Équipement (Procédures suit Contacts). */
+   b200 (06/12) : Élite = « Progresser » (Progression et son coach, REF CLIPS inclus, Règlement sans limite) ; Règlement, Rapports et
+   Équipement passent en Pro. Page sans formule listée = Élite. Procédures suit Contacts. */
 (function () {
   "use strict";
   const COMPTE = "https://www.referee-tracker.fr/mon-compte.html";
@@ -15,6 +16,7 @@
   const PAGES = {
     accueil: "essentiel", matchs: "essentiel", troisx3: "essentiel", paiements: "essentiel", alertes: "essentiel",
     export: "pro", stats: "pro", estimation: "pro", hotel: "pro", monespace: "pro", contacts: "pro", elicence: "pro", qcm: "pro",
+    reglement: "pro", rapports: "pro", equipement: "pro",   // b200 (choix de Clément, 06/12) : outils pratiques en Pro ; Règlement limité en Pro (moteur)
   };
   // Lecture seule : les données et les exports restent visibles.
   const LECTURE_SEULE = { accueil: 1, matchs: 1, troisx3: 1, paiements: 1, export: 1 };

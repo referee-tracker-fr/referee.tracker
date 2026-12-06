@@ -286,7 +286,7 @@
     let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
     if (/^https:\/\/www\.referee-tracker\.fr\/seo-etat\.json/.test(u)) {   // b201 — fiche du site (jamais lue en vrai sur le banc)
       window.__banc.appels.push({ t: Date.now(), m, u: "seo-etat.json", action: null });
-      return VIDE || SEO === "absent" ? repondre({ message: "absent" }, 404) : repondre(seoFiche());
+      return VIDE || SEO === "absent" ? repondre({ erreur: "absente" }, 404) : repondre(seoFiche());   // même réponse que le Worker du site
     }
     if (!/supabase\.co|script\.google|nominatim/.test(u)) return vrai(url, init);
     window.__banc.appels.push({ t: Date.now(), m, u: u.replace(/^https:\/\/[^/]+/, ""), action: corps.action || corps.mode || null });

@@ -1512,6 +1512,7 @@
   const CFG = {
     "pub.baremes": { titre: "Barèmes des comités", desc: "Un barème par comité (CD67, CD75…) : part fixe par catégorie (désigné, QR, interdép., amicaux) · appliqué par les moteurs sous 10 min" },
     "pub.periodes_paiement": { titre: "Échéanciers de paiement", desc: "Par comité et par ligue, par saison · appliqué sous 10 min" },
+    "pub.institutions": { titre: "Expéditeurs officiels", desc: "Domaines des ligues et comités dont les mails sont reconnus (annulation d'un match sans confirmation) · appliqué sous 10 min" },
     "pub.ia": { titre: "IA", desc: "Plafond mensuel et répartition par fonction · appliqué sous 10 min" },
     "pub.textes": { titre: "Maintenance", desc: "Écran d'attente pour tous les arbitres · immédiat" },
     "pub.beta": { titre: "Bêta", desc: "Inscriptions ouvertes, nombre maximal" },
@@ -1529,7 +1530,7 @@
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
-    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
+    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
     const court = (d) => String(d || "").split(" · ")[0];
     el.innerHTML = '<div class="cfg2"><div class="cfg2-tuiles">' + Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""]; const r = rows.find((x) => x.cle === k);
         return '<button data-k="' + k + '" class="cfg2-t' + (k === cfgCle ? " on" : "") + '" style="--c:' + ic[1] + '"><span class="cfg2-ic">' + ic[0] + '</span><span class="cfg2-tx"><em>' + esc(ic[2]) + "</em><b>" + esc(CFG[k].titre) + "</b><small>" + esc(court(CFG[k].desc)) + "</small>" + (r ? '<small class="cfg2-maj">modifié ' + fmt(r.maj_le) + "</small>" : '<small class="cfg2-maj warn">valeurs par défaut</small>') + "</span></button>"; }).join("") + "</div>" +
@@ -1643,6 +1644,19 @@
       } else if (cfgCle === "pub.beta") {
         F.innerHTML = '<div class="form-grid">' + num("btMax", "Nombre maximal de testeurs", v.max ?? 10, "1") + '</div><div class="row">' + chk("btOuv", "Inscriptions ouvertes", v.ouvert) + "</div>";
         lireForm = () => ({ max: Number(F.querySelector("#btMax").value) || 0, ouvert: F.querySelector("#btOuv").checked });
+      } else if (cfgCle === "pub.institutions") {
+        // b204 — domaines officiels des autres ligues et comités, en plus des trois écrits dans le moteur. Jamais une messagerie grand public.
+        const GP = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|orange|wanadoo|free|sfr|neuf|club-internet|laposte|bbox|icloud|me|mac|gmx|proton|protonmail|pm|aol|numericable|cegetel|aliceadsl|alice|tutanota|zoho|mail|yandex)\.[a-z]{2,4}(\.[a-z]{2})?$/i;
+        const ligneDom = (d) => '<div class="row"><input value="' + esc(d || "") + '" placeholder="basket35.fr" autocapitalize="none" spellcheck="false"><button class="btn sm" data-del>✕</button></div>';
+        F.innerHTML = '<p class="mut tiny">Un mail authentifié venant d\'un de ces domaines peut annuler un match sans demander confirmation à l\'arbitre. Sont toujours reconnus, sans les ajouter : la fédération, la ligue du Grand Est et le comité du Bas-Rhin. N\'ajoute que le domaine officiel d\'une ligue ou d\'un comité (ce qui suit le @), jamais gmail, orange ou une autre messagerie grand public. Sans ajout, rien n\'est cassé : l\'arbitre confirme lui-même l\'annulation.</p>' +
+          '<div class="subtab">Domaines ajoutés</div><div class="liste-edit" id="inDom">' + (Array.isArray(v.domaines) ? v.domaines : []).map(ligneDom).join("") + '</div><button class="btn sm" id="inAdd">+ Domaine</button>';
+        setTimeout(() => { const b = F.querySelector("#inAdd"); if (b) b.addEventListener("click", () => F.querySelector("#inDom").insertAdjacentHTML("beforeend", ligneDom(""))); }, 0);
+        lireForm = () => { const l = []; let refus = "";
+          F.querySelectorAll("#inDom input").forEach((i) => { const d = String(i.value || "").trim().toLowerCase().replace(/^.*@/, ""); if (!d) return;
+            if (d.length > 60 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) refus = "« " + d + " » n'est pas un domaine valide (exemple : basket35.fr)";
+            else if (GP.test(d)) refus = "« " + d + " » est une messagerie grand public : refusé";
+            else if (l.indexOf(d) < 0) l.push(d); });
+          $("cfgErr").textContent = refus; return refus ? null : { domaines: l }; };
       } else if (cfgCle === "pub.mails") {
         // b85 — 4 modèles. Vide = texte d'origine. Le message s'ajoute sous « Bonjour Prénom, » ; code, liens et mode d'emploi restent automatiques.
         const MODS = [["attente", "Liste d'attente", "Referee Tracker — ta demande est sur liste d'attente", "Ta demande est sur liste d'attente", "{prenom}"],

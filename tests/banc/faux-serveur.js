@@ -61,7 +61,10 @@
     hotels: [], contacts: [], procedures: [], niveaux: [], formations: [], elicence: [], annonces: [], confirmations: [], reglement_favoris: [],
     push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
   };
-  window.__banc = { tables: T, appels: [] };
+  window.__banc = { tables: T, appels: [],
+    parrainage: { actif: true, code: "RT7K3M9P", saison: "2026/2027", max: 3, comptes: 2, valides: 1, ambassadeur: false,
+      filleuls: [{ prenom: "Marc", initiale: "D", etat: "paye" }, { prenom: "Julie", initiale: "L", etat: "valide" }] },
+    points: { actif: true, saison: "2026/2027", plafond: 1000, solde: 930, usage_saison: 530, mois_saison: 0, mouvements: [], recompenses: [] } };
   let favId = 100;
 
   const rep = (corps, statut, entetes) => new Response(typeof corps === "string" ? corps : JSON.stringify(corps), { status: statut || 200, headers: Object.assign({ "Content-Type": "application/json" }, entetes || {}) });
@@ -71,6 +74,16 @@
     const u = new URL(url), table = u.pathname.replace("/rest/v1/", ""), m = (opts && opts.method || "GET").toUpperCase(), q = u.searchParams;
     if (table.indexOf("rpc/") === 0) {
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
+      // b200 — parrainage et points : données inventées (le vrai calcul est dans la base, SUPABASE/parrainage-points)
+      if (table === "rpc/rt_mes_parrainages") return rep(window.__banc.parrainage);
+      if (table === "rpc/rt_mes_points") return rep(window.__banc.points);
+      if (table === "rpc/rt_points_depenser") {
+        const couts = { mois: 800, collector: 300, livraison: 400, bon10: 1000 }, P = window.__banc.points; let k = ""; try { k = JSON.parse(opts.body || "{}").p_type; } catch (e) {}
+        if (!couts[k]) return rep({ message: "type" }, 400);
+        if (P.solde < couts[k]) return rep({ message: "solde" }, 400);
+        P.solde -= couts[k]; P.recompenses.push({ type: k, etat: "a_appliquer", code: null }); if (k === "mois") P.mois_saison++;
+        return rep({ ok: true, solde: P.solde });
+      }
       return rep({ ok: true });
     }
     const rows = T[table] || [];

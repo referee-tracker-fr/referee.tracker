@@ -1898,6 +1898,15 @@ function briefRegles_(r) {
   for (const q of L) { const t = qcmTheme_(q); if (vus.has(t)) continue; vus.add(t); choix.push(q); if (choix.length === 3) break; }
   return choix;
 }
+/* b200 — parrainage : inviter le collègue du match. Le message part du téléphone de l'arbitre (partage ou SMS) :
+   l'app ne récupère ni n'enregistre aucune coordonnée du collègue. Visible seulement si le parrainage est ouvert. */
+function briefInviter_(col, tel) {
+  const F = window.FIDELITE; if (!F || !F.par) return "";
+  const prenom = String(col || "").trim().split(/\s+/).slice(-1)[0] || "ton collègue";
+  const sms = tel ? `<a class="small-btn secondary" href="sms:${tel}?&body=${encodeURIComponent(F.message(F.par.code))}">Par SMS</a>` : "";
+  return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore Referee Tracker ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
+}
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fid-inviter]"); if (b && window.FIDELITE) window.FIDELITE.partager(); });
 function briefHtml_(r) {
   if (window.rtAbonnement && typeof window.rtAbonnement.permisFonction === "function" && !window.rtAbonnement.permisFonction("brief"))
     return window.rtAbonnement.verrouFonction("brief", "Brief du match");
@@ -1924,7 +1933,7 @@ function briefHtml_(r) {
       ${salle || ville ? `<p class="brief-lieu">${escapeHtml([salle, ville].filter(Boolean).join(" · "))}</p>` : ""}
       ${addr ? `<a class="acc-btn acc-btn--gold brief-btn" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">Itinéraire Waze</a>` : ""}
     </section>
-    ${col ? `<section class="brief-bloc"><h4>Ton collègue</h4><div class="brief-l"><span>${escapeHtml(col)}</span>${tel ? `<a class="small-btn secondary" href="tel:${tel}">Appeler</a>` : ""}</div></section>` : ""}
+    ${col ? `<section class="brief-bloc"><h4>Ton collègue</h4><div class="brief-l"><span>${escapeHtml(col)}</span>${tel ? `<a class="small-btn secondary" href="tel:${tel}">Appeler</a>` : ""}</div>${briefInviter_(col, tel)}</section>` : ""}
     <section class="brief-bloc"><h4>Les équipes</h4>${clt || `<p class="card-sub">Pas de classement disponible pour cette compétition.</p>`}</section>
     <section class="brief-bloc"><h4>3 points de règle à revoir <small>${hn ? "haut niveau" : "hors haut niveau"}</small></h4>
       ${regles.length ? `<ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`}

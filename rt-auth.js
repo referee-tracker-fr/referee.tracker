@@ -747,6 +747,8 @@ function sb_valeurColonne_(col, v) {
   return String(v);
 }
 function jsonp(action, extra = {}) {
+  // b173 — compte en lecture seule : aucune modification (le serveur, lui, ne lit plus les nouvelles convocations).
+  if (window.rtAbonnement && window.rtAbonnement.lectureSeule() && (ECRITURES[action] || SB_ECRITURES[action])) return Promise.resolve({ success: false, error: window.rtAbonnement.MSG_LECTURE });
   if (action === "stats") { const local = _statsLocal(extra); if (local) return local; }
   if (action === "payment.update") {
     /* b57 (audit F04/F05) — UN SEUL moteur et UN SEUL écrivain pour les paiements : le serveur
@@ -1306,6 +1308,10 @@ function renderProfile() {
 
     <section class="rt-sect">
       <h3>Compte</h3>
+      <details class="rt-details" id="pfAboD" hidden>
+        <summary>Mon abonnement</summary>
+        <div id="pfAbo"></div>
+      </details>
       <details class="rt-details">
         <summary>Changer mon mot de passe</summary>
         <div class="rt-field"><label for="pwAnc">Mot de passe actuel</label>
@@ -1338,6 +1344,7 @@ function renderProfile() {
     </section>`;
 
   document.getElementById("rtLogoutBtn").addEventListener("click", logout);
+  try { if (window.rtAbonnement) window.rtAbonnement.profil(); } catch (e) {}   // b173
   { const ni = document.getElementById("pfNiveau"), pl = document.getElementById("pfPlafond"); if (ni && pl) ni.addEventListener("change", () => { pl.textContent = rtPlafondNiveau_(ni.value); }); }
   // b71 — export / suppression de compte (Edge « compte », jeton de session de l'arbitre).
   const compteApi = async (corps) => {

@@ -693,6 +693,7 @@ function loadData() {
       _plus(loadStats, "Stats serveur", 300);
       _plus(loadPrixCarburant, "Prix carburant", 1200);
       try { chargerFonctions_(); } catch (e) {}   // b80
+      try { if (window.rtAbonnement) window.rtAbonnement.charger(); } catch (e) {}   // b173
       if (CLASSEMENTS_ACTIFS_) { _plus(loadClassements, "Classements", 2200); _plus(loadEnjeux, "Enjeux", 3500); _plus(chargerResultatsFfbb_, "Résultats (classements)", 1600); }   // b70 : désactivé (source non autorisée, données périmées)
       // b19 : page Indispos supprimée.
     })
@@ -1566,6 +1567,7 @@ function harmoniserTitres_() {
 function renderTab_(tab) {
   const e = TAB_RENDERERS_[tab];
   if (!e) return;
+  if (window.rtAbonnement && !window.rtAbonnement.permis(tab)) { window.rtAbonnement.verrou(tab); return; }   // b173 — page hors formule
   // b70 — page Analyse : la sous-vue affichée (zones masquées/visibles) est TOUJOURS resynchronisée,
   // y compris pour « Vue d'ensemble » (avant : Estimation restait visible après un retour sur Analyse).
   if (tab === "stats") { safeRender_(() => setStatsSubView_(state.statsSubView || "overview"), "stats", "Analyse"); return; }

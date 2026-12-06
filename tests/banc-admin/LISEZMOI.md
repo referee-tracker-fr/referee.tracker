@@ -12,6 +12,9 @@ Puis ouvrir :
 - http://localhost:8810/banc-admin.html : l'admin connectée (double authentification simulée) ;
   `?lent=300` ajoute 300 ms à chaque réponse (pour voir les chargements), `?vide=1` = base vide (0 arbitre) ;
   dans la console, `window.__banc.appels` liste les appels faits et `window.__banc.envois` les messages « envoyés ».
+  Page Référencement (`#seo`, b201), chiffres inventés : `?seo=non` (pas relié à Google), `?seo=erreur` (Google refuse,
+  derniers chiffres affichés), `?seo=inconnue` (fonction serveur pas encore déployée), `?seo=absent` (le site ne publie
+  pas sa fiche), `?seo=pb` (fiche avec des problèmes).
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;
   protections des envois présentes). En cas de faute de syntaxe, la page indique les lignes en cause.

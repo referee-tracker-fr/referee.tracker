@@ -208,6 +208,7 @@
         envois.push(b); return ok({ destinataires: cibles.length, mails: cibles.length, pushs: 1 }); }
       case "notes.liste": return ok({ data: NOTES.filter((n) => n.user_id === uid) });
       case "note.ajouter": return ok();
+      case "seo.google": return seoGoogle(b);
       case "sante.ping": return ok({ ping: true, latence_ms: 840, http: 200, detail: { version: "b182" } });
       case "journal": case "journal.liste": { const L = JOURNAL.filter((j) => (!b.filtre_action || j.action.includes(b.filtre_action)) && (!uid || j.cible_user === uid)), page = Number(b.page) || 0;
         return ok({ data: L.slice(page * 100, page * 100 + 100), total: L.length, page, taille: 100 }); }
@@ -237,6 +238,35 @@
       default: return { _status: 404, message: "RPC inconnue du banc : " + nom };
     }
   }
+  /* ---------- Référencement (b201) : chiffres INVENTÉS. ?seo=non (pas relié à Google), ?seo=erreur (Google refuse, derniers chiffres
+     affichés), ?seo=inconnue (fonction serveur pas encore déployée), ?seo=absent (fiche du site pas publiée), ?seo=pb (fiche avec problèmes) ---------- */
+  const SEO = P.get("seo") || "";
+  function seoGoogle(b) {
+    if (SEO === "inconnue") return { ok: false, error: "Action inconnue", _status: 400 };
+    if (VIDE || SEO === "non") return ok({ configure: false, donnees: null });
+    const jours = Array.from({ length: 90 }, (_, i) => { const imp = Math.max(0, Math.round(8 + i * 0.7 + 6 * Math.sin(i / 3))), cl = Math.max(0, Math.round(imp * (0.04 + 0.02 * Math.sin(i))));
+      return { d: jour(92 - i), clics: cl, impressions: imp, ctr: imp ? Math.round(cl / imp * 10000) / 10000 : 0, position: imp ? Math.round((14 - i * 0.06 + Math.sin(i / 2)) * 10) / 10 : 0 }; });
+    const som = (L) => { const c = L.reduce((t, x) => t + x.clics, 0), m = L.reduce((t, x) => t + x.impressions, 0), p = L.reduce((t, x) => t + x.position * x.impressions, 0);
+      return { clics: c, impressions: m, ctr: m ? Math.round(c / m * 10000) / 10000 : 0, position: m ? Math.round(p / m * 10) / 10 : 0 }; };
+    const q = (k, c, m, p) => ({ k, clics: c, impressions: m, ctr: m ? Math.round(c / m * 10000) / 10000 : 0, position: p });
+    const d = { format: 1, genere: iso(now - 2 * 36e5), site: "sc-domain:exemple.test", fenetre: { debut: jour(30), fin: jour(3) }, precedente: { debut: jour(58), fin: jour(31) },
+      total: som(jours.slice(-28)), total_prec: som(jours.slice(-56, -28)), jours,
+      requetes: [q("nom de l'app", 41, 120, 1.4), q("application arbitre", 9, 310, 8.2), q("indemnités arbitre", 6, 420, 11.5), q("frais kilométriques arbitre", 3, 260, 14.1), q("<b>test échappement</b>", 0, 15, 30)],
+      pages: [q("https://www.referee-tracker.fr/", 38, 520, 6.1), q("https://www.referee-tracker.fr/page-inventee/", 12, 300, 9.4), q("https://www.referee-tracker.fr/en/", 2, 80, 12)],
+      appareils: [q("MOBILE", 40, 900, 9), q("DESKTOP", 18, 380, 8), q("TABLET", 1, 20, 12)] };
+    if (SEO === "erreur") return ok({ configure: true, donnees: d, erreur: "Le compte de service n'a pas accès à la propriété Search Console (à ajouter dans Utilisateurs et autorisations)" });
+    if (b.forcer) d.genere = iso(Date.now());
+    return ok({ configure: true, donnees: d });
+  }
+  function seoFiche() {
+    const page = (url, langue, titre, description, problemes) => ({ url, langue, titre, description, canonique: url, dans_plan: true, indexable: true, problemes: problemes || [] });
+    const pages = [page("https://www.referee-tracker.fr/", "fr", "Titre inventé de l'accueil", "Description inventée de la page d'accueil, assez longue pour le test.", []),
+      page("https://www.referee-tracker.fr/page-inventee/", "fr", "Page inventée", "Trop courte", SEO === "pb" ? ["Description trop courte (11 caractères)", "Lien cassé : /ancienne-page"] : []),
+      page("https://www.referee-tracker.fr/en/", "en", "Invented title", "Invented description for the English home page.", []),
+      page("https://www.referee-tracker.fr/autre/", "fr", "Autre page", "Description avec <script>x</script> à échapper", [])];
+    pages[3].dans_plan = false;
+    return { format: 1, controle: iso(now - 5 * 36e5), site: "https://www.referee-tracker.fr", resume: { pages: pages.length, problemes: pages.reduce((t, p) => t + p.problemes.length, 0) }, pages, a_venir: [{ lot: "Lot A", pages: 14 }, { lot: "Lot B", pages: 10 }] };
+  }
   function rest(chemin, methode) {
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");
     if (methode !== "GET") return methode === "PATCH" || methode === "DELETE" ? { _status: 204 } : { _status: 201 };
@@ -253,6 +283,10 @@
   window.fetch = async function (url, init) {
     const u = String(url && url.url ? url.url : url), m = ((init && init.method) || "GET").toUpperCase();
     let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (/^https:\/\/www\.referee-tracker\.fr\/seo-etat\.json/.test(u)) {   // b201 — fiche du site (jamais lue en vrai sur le banc)
+      window.__banc.appels.push({ t: Date.now(), m, u: "seo-etat.json", action: null });
+      return VIDE || SEO === "absent" ? repondre({ message: "absent" }, 404) : repondre(seoFiche());
+    }
     if (!/supabase\.co|script\.google|nominatim/.test(u)) return vrai(url, init);
     window.__banc.appels.push({ t: Date.now(), m, u: u.replace(/^https:\/\/[^/]+/, ""), action: corps.action || corps.mode || null });
     if (/nominatim/.test(u)) return repondre([{ lat: "48.58", lon: "7.75" }]);

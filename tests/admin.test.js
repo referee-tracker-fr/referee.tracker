@@ -38,6 +38,12 @@
   ok(/message\.envoyer", Object\.assign\(\{ compter: true \}/.test(js), "comptage serveur avant l'envoi absent");
   ok(/tablesVues/.test(js), "recherche par page absente");
   ok(/data-pane="profil"/.test(js), "conteneur de l'onglet Profil de la fiche absent");
+  // 4 bis. b201 — Référencement : la fiche du site est lue par le navigateur, donc son adresse doit être autorisée par la
+  // règle de sécurité de la page (connect-src), sinon la rubrique affiche « injoignable » en ligne alors que le banc marche.
+  const site = (js.match(/const SITE_VITRINE = "(https:\/\/[^"]+)"/) || [])[1], connect = (html.match(/connect-src ([^;"]+)/) || [])[1] || "";
+  ok(site, "adresse du site vitrine (SITE_VITRINE) introuvable dans admin.js");
+  ok(site && connect.split(/\s+/).includes(site), "connect-src d'admin.html n'autorise pas " + site + " (fiche de référencement bloquée)");
+  ok(/admin\("seo\.google"/.test(js), "appel des chiffres Google (seo.google) absent");
   // 5. Aucun identifiant de section en double dans admin.html.
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]), doublons = ids.filter((x, i) => ids.indexOf(x) !== i);
   ok(!doublons.length, "identifiants en double dans admin.html : " + [...new Set(doublons)].join(", "));

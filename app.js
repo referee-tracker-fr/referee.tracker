@@ -1878,6 +1878,80 @@ function prochainMatch_(actifs) {
     .sort((a, b) => startDT_(a) - startDT_(b))[0] || null;
 }
 
+/* b200 — BRIEF DU MATCH (formule Élite) : la veille et le jour J, tout ce qu'il faut savoir en une minute.
+   Timing (RDV, départ conseillé, trajet), salle, collègue, classement et forme des équipes, 3 points de règle tirés de la
+   banque vérifiée selon le niveau de l'arbitre. Tout est calculé dans l'app, sans IA. */
+function briefDispo_(r) {
+  if (!r || r._format !== "5x5" || !r._date) return false;
+  const auj = new Date(); auj.setHours(0, 0, 0, 0);
+  const j = Math.round((new Date(r._date.getFullYear(), r._date.getMonth(), r._date.getDate()) - auj) / 86400000);
+  const debut = startDT_(r);
+  return j >= 0 && j <= 2 && (!debut || debut.getTime() + DUREE_MATCH_MIN_ * 60000 > Date.now());
+}
+function briefHash_(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+/* 3 points de règle du niveau de l'arbitre (fautes, violations, temps-morts…), toujours les mêmes pour un match donné. */
+function briefRegles_(r) {
+  const banque = typeof qcmBanque_ === "function" ? qcmBanque_() : [];
+  const L = banque.filter(q => /^Art\. (1[89]|2\d|3\d|4[0-4])\b/.test(qcmTheme_(q)) && q.explanation && q.explanation.length <= 300)
+    .sort((a, b) => briefHash_(get(r, "UID") + a.id) - briefHash_(get(r, "UID") + b.id));
+  const vus = new Set(), choix = [];
+  for (const q of L) { const t = qcmTheme_(q); if (vus.has(t)) continue; vus.add(t); choix.push(q); if (choix.length === 3) break; }
+  return choix;
+}
+function briefHtml_(r) {
+  if (window.rtAbonnement && typeof window.rtAbonnement.permisFonction === "function" && !window.rtAbonnement.permisFonction("brief"))
+    return window.rtAbonnement.verrouFonction("brief", "Brief du match");
+  const debut = startDT_(r), heure = fmtHeure(heureDe_(r)), niv = niveauCarte(r);
+  const jour = r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
+  const rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement")), role = cleanText(get(r, "Mon rôle"));
+  const salle = cleanText(get(r, "Salle")), ville = cleanText(get(r, "Ville"));
+  const addr = adresseAvecVille_(get(r, "Adresse"), ville) || [salle, ville].filter(Boolean).join(" ");
+  const col = cleanText(get(r, "Collègue nom")), tel = normalizePhoneFr(get(r, "Collègue téléphone"));
+  const hm = d => String(d.getHours()).padStart(2, "0") + "h" + String(d.getMinutes()).padStart(2, "0");
+  const rdvMin = rdvMinutes_(r) || 0, kmAller = (r._km || 0) / 2, trajet = kmAller ? Math.round(kmAller / 55 * 60 + 10) : 0;
+  const rdv = debut && heure ? hm(new Date(debut.getTime() - rdvMin * 60000)) : "";
+  const depart = debut && heure && trajet ? hm(new Date(debut.getTime() - (rdvMin + trajet) * 60000)) : "";
+  const ligne = (lib, val) => val ? `<div class="brief-l"><span>${escapeHtml(lib)}</span><strong>${escapeHtml(val)}</strong></div>` : "";
+  const clt = typeof renderClassementMatch_ === "function" ? renderClassementMatch_(r) : "";
+  const regles = briefRegles_(r), hn = typeof qcmNiveau_ === "function" && qcmNiveau_() === "HN";
+  return `<div class="brief-tete ${niv.classe}">
+      <span class="brief-quand">${escapeHtml(jour)}${heure ? " · " + escapeHtml(heure) : ""}</span>
+      <h3>${escapeHtml(rec || "Rencontre")}${vis ? `<small>vs</small>${escapeHtml(vis)}` : ""}</h3>
+      <div class="brief-chips"><span class="acc-chip acc-chip--niv">${escapeHtml(niv.badge)}</span>${role ? `<span class="acc-chip">${escapeHtml(role)}</span>` : ""}</div>
+    </div>
+    <section class="brief-bloc"><h4>Ton timing</h4>
+      ${ligne("Départ conseillé", depart)}${ligne("RDV devant la salle", rdv)}${ligne("Trajet", kmAller ? Math.round(kmAller) + " km · environ " + trajet + " min" : "")}
+      ${salle || ville ? `<p class="brief-lieu">${escapeHtml([salle, ville].filter(Boolean).join(" · "))}</p>` : ""}
+      ${addr ? `<a class="acc-btn acc-btn--gold brief-btn" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">Itinéraire Waze</a>` : ""}
+    </section>
+    ${col ? `<section class="brief-bloc"><h4>Ton collègue</h4><div class="brief-l"><span>${escapeHtml(col)}</span>${tel ? `<a class="small-btn secondary" href="tel:${tel}">Appeler</a>` : ""}</div></section>` : ""}
+    <section class="brief-bloc"><h4>Les équipes</h4>${clt || `<p class="card-sub">Pas de classement disponible pour cette compétition.</p>`}</section>
+    <section class="brief-bloc"><h4>3 points de règle à revoir <small>${hn ? "haut niveau" : "hors haut niveau"}</small></h4>
+      ${regles.length ? `<ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`}
+    </section>
+    <div class="brief-pied"><button type="button" class="small-btn secondary" data-brief-match="${escapeHtml(get(r, "UID"))}">Tout le détail du match</button></div>`;
+}
+function ouvrirBrief_(uid) {
+  const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
+  const vieux = document.getElementById("rtBrief"); if (vieux) vieux.remove();
+  const ov = document.createElement("div"); ov.id = "rtBrief"; ov.className = "rt-brief-ov";
+  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtBriefT"><header class="rt-brief-h"><strong id="rtBriefT">Brief du match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header><div class="rt-brief-c">${briefHtml_(r)}</div></div>`;
+  const fermer = () => { ov.remove(); document.removeEventListener("keydown", echap); };
+  const echap = e => { if (e.key === "Escape") fermer(); };
+  ov.addEventListener("click", e => {
+    if (e.target === ov || e.target.closest(".rt-brief-x")) return fermer();
+    const m = e.target.closest("[data-brief-match]"); if (m) { fermer(); ouvrirMatch(m.dataset.briefMatch); }
+  });
+  document.addEventListener("keydown", echap);
+  document.body.appendChild(ov);
+  // Banque de questions pas encore chargée : les 3 règles arrivent dès qu'elle l'est.
+  if (!state.qcmBank && typeof loadQcmBank === "function") {
+    loadQcmBank();
+    let essais = 0; const t = setInterval(() => { if (!document.getElementById("rtBrief") || ++essais > 20) return clearInterval(t); if (state.qcmBank) { clearInterval(t); const c = ov.querySelector(".rt-brief-c"); if (c) c.innerHTML = briefHtml_(r); } }, 500);
+  }
+}
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-brief]"); if (b) ouvrirBrief_(b.dataset.brief); });
+
 function renderAccueil() {
   const root = document.getElementById("accueil");
   if (!root) return;
@@ -1960,6 +2034,7 @@ function renderAccueil() {
       </div>
       ${depart ? `<div class="acc-hero-depart">Départ conseillé vers <strong>${escapeHtml(depart)}</strong> · ${escapeHtml(rdv ? "RDV " + rdv : "")}</div>` : ""}
       ${salle || ville ? `<div class="acc-hero-lieu">${ico.pin}<span>${escapeHtml(salle || "")}${salle && ville ? " · " : ""}${escapeHtml(ville || "")}</span></div>` : ""}
+      ${briefDispo_(r) ? `<button type="button" class="acc-brief" data-brief="${uid}"><span>Brief du match</span><small>timing, équipes, 3 règles à revoir</small></button>` : ""}
       <div class="acc-hero-foot">
         <div class="acc-hero-actions">
           ${addr ? `<a class="acc-btn acc-btn--gold" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">${ico.waze}<span>Waze</span></a>` : ""}

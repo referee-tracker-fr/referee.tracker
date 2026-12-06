@@ -36,6 +36,16 @@
     return (RANG[A.pack] || 0) >= (RANG[PAGES[page] || "elite"] || 3);
   }
   const lectureSeule = () => A.pack === "lecture_seule";
+  // b200 — fonctions Élite à l'intérieur d'une page ouverte (brief de match, coach de progression).
+  const FONCTIONS = { brief: "elite", coach: "elite" };
+  function permisFonction(nom) {
+    if (A.pack === "complet") return true;
+    if (A.pack === "lecture_seule") return false;
+    return (RANG[A.pack] || 0) >= (RANG[FONCTIONS[nom] || "elite"] || 3);
+  }
+  function verrouFonction(nom, titre) {
+    return `<div class="rt-verrou rt-verrou--fonction"><h2>${esc(titre)}</h2><p>Cette fonction fait partie de la formule Élite.${store() ? "" : " Tu peux changer de formule sur referee-tracker.fr."}</p>${lienCompte("Voir les formules")}</div>`;
+  }
 
   /* ---------- Pages fermées ---------- */
   function appliquer() {
@@ -94,5 +104,5 @@
       ${store() ? "" : `<div class="rt-abo-actions">${lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
   }
 
-  window.rtAbonnement = { charger, permis, verrou, lectureSeule, profil, get MSG_LECTURE() { return msgLecture(); }, _poser: (x) => { A = x; appliquer(); } };
+  window.rtAbonnement = { charger, permis, verrou, lectureSeule, profil, permisFonction, verrouFonction, get MSG_LECTURE() { return msgLecture(); }, _poser: (x) => { A = x; appliquer(); } };
 })();

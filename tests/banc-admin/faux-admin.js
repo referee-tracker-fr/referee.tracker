@@ -265,7 +265,8 @@
       page("https://www.referee-tracker.fr/en/", "en", "Invented title", "Invented description for the English home page.", []),
       page("https://www.referee-tracker.fr/autre/", "fr", "Autre page", "Description avec <script>x</script> à échapper", [])];
     pages[3].dans_plan = false;
-    return { format: 1, controle: iso(now - 5 * 36e5), site: "https://www.referee-tracker.fr", resume: { pages: pages.length, problemes: pages.reduce((t, p) => t + p.problemes.length, 0) }, pages, a_venir: [{ lot: "Lot A", pages: 14 }, { lot: "Lot B", pages: 10 }] };
+    const site = SEO === "pb" ? ["Plan du site : 1 adresse en double", "Redirection <i>manquante</i> du domaine nu"] : [];
+    return { format: 1, controle: iso(now - 5 * 36e5), site: "https://www.referee-tracker.fr", resume: { pages: pages.length, problemes: pages.reduce((t, p) => t + p.problemes.length, site.length) }, pages, problemes_site: site, a_venir: [{ lot: "Lot A", pages: 14 }, { lot: "Lot B", pages: 10 }] };
   }
   function rest(chemin, methode) {
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");

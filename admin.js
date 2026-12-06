@@ -2482,6 +2482,7 @@
       { t: "Langue", k: "langue", r: (p) => esc(String(p.langue || "—").toUpperCase()) },
       { t: "Titre", k: "titre", r: (p) => esc(p.titre || "—") + ' <span class="mut tiny">(' + [...String(p.titre || "")].length + ")</span>" },
       { t: "Description", k: "description", r: (p) => '<span class="ellip seo-desc" title="' + esc(p.description || "") + '">' + esc(p.description || "—") + '</span> <span class="mut tiny">(' + [...String(p.description || "")].length + ")</span>" },
+      { t: "Indexable", k: (p) => (p.indexable === false ? 0 : 1), r: (p) => (p.indexable == null ? "—" : ouiNon(p.indexable)) },
       { t: "Plan du site", k: (p) => (p.dans_plan === false ? 0 : 1), r: (p) => (p.dans_plan == null ? "—" : ouiNon(p.dans_plan)) },
       { t: "État", k: (p) => (p.problemes || []).length, r: (p) => { const l = Array.isArray(p.problemes) ? p.problemes : []; return l.length ? badge(seoNb(l.length, "problème"), "red") + '<ul class="seo-pb">' + l.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul>" : badge("OK", "green"); } }],
       S.pages, { tri: "État", sens: -1, recherche: rechercheCourante, vide: "Aucune page dans la fiche" });
@@ -2520,14 +2521,16 @@
     const titre = '<h2 class="seo-t">État technique du site</h2>';
     if (!f.s) return titre + '<div class="card"><p>' + (f.err === "absente" ? "Le site ne publie pas encore la fiche de son contrôle automatique (seo-etat.json). Elle s'affichera ici dès sa mise en ligne." : "Fiche du contrôle du site illisible (" + esc(f.err) + ").") + "</p></div>";
     const S = f.s, R = S.resume || {}, L = S.pages || [], V = Array.isArray(S.a_venir) ? S.a_venir : [];
-    const pb = R.problemes != null ? Number(R.problemes) || 0 : L.reduce((t, p) => t + (Array.isArray(p.problemes) ? p.problemes.length : 0), 0);
+    const pb = R.problemes != null ? Number(R.problemes) || 0 : L.reduce((t, p) => t + (Array.isArray(p.problemes) ? p.problemes.length : 0), Array.isArray(S.problemes_site) ? S.problemes_site.length : 0);
     const avenir = V.reduce((t, x) => t + (Number(x.pages) || 0), 0), vieux = S.controle && Date.now() - new Date(S.controle) > 8 * 864e5;
-    return titre + (vieux ? '<p class="err">Le dernier contrôle du site date de ' + esc(depuis(S.controle).replace("il y a ", "")) + " : à relancer côté site.</p>" : "") + VZ.hero([
-      { v: VZ.n(R.pages != null ? R.pages : L.length), l: "Pages en ligne", s: "vérifiées par le contrôle automatique", c: "navy", ic: "▤" },
+    const PS = (Array.isArray(S.problemes_site) ? S.problemes_site : []).map((m) => (typeof m === "string" ? m : (m && m.message) || JSON.stringify(m)));   // problèmes de tout le site (plan du site, redirections…)
+    return titre + (vieux ? '<p class="err">Le dernier contrôle du site date de ' + esc(depuis(S.controle).replace("il y a ", "")) + " : à relancer côté site.</p>" : "") +
+      (PS.length ? '<div class="card"><b>' + esc(seoNb(PS.length, "problème")) + ' sur tout le site</b><ul class="seo-pb">' + PS.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>" : "") + VZ.hero([
+      { v: VZ.n(R.pages != null ? R.pages : L.filter((p) => p.indexable !== false).length), l: "Pages à référencer", s: "vérifiées par le contrôle automatique", c: "navy", ic: "▤" },
       { v: VZ.n(pb), l: "Problèmes", s: pb ? "à corriger côté site (détail ci-dessous)" : "titres, descriptions, liens, plan du site : tout est bon", c: pb ? "red" : "green", ic: pb ? "!" : "✓" },
-      { v: S.controle ? depuis(S.controle) : "—", l: "Dernier contrôle", s: fmt(S.controle), c: "cyan", ic: "◷" },
-      { v: VZ.n(avenir), l: "Pages prêtes, pas en ligne", s: V.length ? V.map((x) => esc(x.lot) + " " + VZ.n(x.pages)).join(" · ") : "aucune en attente", c: "gold", ic: "⏳" }]) +
-      VZ.carte("Pages vérifiées", "titre et description : nombre de caractères entre parenthèses", '<div id="seoTech"></div>');
+      { v: S.controle ? depuis(S.controle) : "—", l: "Dernier contrôle", s: fmt(S.controle), c: "cyan", ic: "◷" }].concat(Array.isArray(S.a_venir) ? [   // seulement si le site la fournit
+      { v: VZ.n(avenir), l: "Pages prêtes, pas en ligne", s: V.length ? V.map((x) => esc(x.lot) + " " + VZ.n(x.pages)).join(" · ") : "aucune en attente", c: "gold", ic: "⏳" }] : [])) +
+      VZ.carte("Pages vérifiées", "titre et description : nombre de caractères entre parenthèses ; « indexable : non » = page volontairement hors de Google (ex. page d'erreur)", '<div id="seoTech"></div>');
   }
 
   // =====================================================================

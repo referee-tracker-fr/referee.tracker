@@ -2998,12 +2998,15 @@ function libelleSansPoule_(s) {
 function casseLisible_(s) {
   const v = String(s || "").trim();
   if (!v || /[a-zà-ÿ]/.test(v)) return v;
-  const petits = /^(de|du|des|la|le|les|et|en|au|aux|sur|sous|lès|les)$/i;
-  return v.toLowerCase().replace(/[a-zà-ÿ0-9]+(?:['’][a-zà-ÿ]+)?/g, (mot, pos) => {
-    if (pos > 0 && petits.test(mot)) return mot;
-    const ap = mot.match(/^([dl])['’](.+)$/);   // « l'union » → « l'Union »
-    if (ap) return ap[1] + "'" + ap[2].charAt(0).toUpperCase() + ap[2].slice(1);
-    return mot.charAt(0).toUpperCase() + mot.slice(1);
+  const petits = /^(de|du|des|la|le|les|et|en|au|aux|sur|sous|lès)$/;
+  const cap = m => m.charAt(0).toUpperCase() + m.slice(1);
+  return v.replace(/[A-ZÀ-Ý0-9]+(?:['’][A-ZÀ-Ý]+)?/g, (mot, pos) => {
+    const bas = mot.toLowerCase();
+    if (petits.test(bas)) return pos > 0 ? bas : cap(bas);           // « de la », « La Wantzenau »
+    const ap = bas.match(/^([dl])['’](.+)$/);                         // « L'UNION » → « l'Union »
+    if (ap) return (pos > 0 ? ap[1] : ap[1].toUpperCase()) + "'" + cap(ap[2]);
+    if (mot.length <= 3 && !/\d/.test(mot)) return mot;              // sigle gardé : BC, ASA, SIG
+    return cap(bas);
   });
 }
 /* b209 — nom de club pour un message : « S.I.G » → « SIG », « B.C. » → « BC », sans le numéro d'équipe (« - 2 »).

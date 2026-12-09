@@ -6,6 +6,8 @@
   const UID = "00000000-0000-4000-8000-0000000000b1", EMAIL = "alex.martin@example.com", MOTEUR = "https://script.google.com/macros/s/BANC_LOCAL_FAUX_MOTEUR_0123456789/exec";
   // Pas de cache hors ligne sur le banc : on veut toujours le code tout juste modifié.
   try { navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); navigator.serviceWorker.register = () => Promise.reject(new Error("banc : pas de service worker")); } catch (e) {}
+  // b204 — arbitre d'un autre comité : /banc.html?zone=CD35-BRE (comité-ligue). Sans paramètre : CD67 / LRGEB.
+  const ZQ = (location.search.match(/[?&]zone=([A-Za-z0-9]{3,6})-([A-Za-z0-9]{2,8})\b/) || []), ZONES = { cd: (ZQ[1] || "CD67").toUpperCase(), ligue: (ZQ[2] || "LRGEB").toUpperCase(), cf: true };
   const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
   const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
   const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", exp }) + ".banc";
@@ -50,18 +52,18 @@
 
   const T = {
     matchs: M,
-    profils: [{ user_id: UID, prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_ffbb: EMAIL, email_connexion: EMAIL, telephone: "0612345678", niveau: "Région 2 (REG-2)", parcours: null,
-      zones: { cd: "CD67", ligue: "LRGEB", cf: true }, statut: "actif", onboarding_fait: true, fiche_maj_le: "2026-11-20T10:00:00Z", api_url: MOTEUR, fonctions: {}, communications: { offres: false },
-      adresse_reception: "alex@referee-tracker.fr", moteur_etat: {} }],
+    profils: [{ user_id: UID, prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_ffbb: EMAIL, email_connexion: EMAIL, telephone: "0600000000", niveau: "Région 2 (REG-2)", parcours: null,
+      zones: ZONES, statut: "actif", onboarding_fait: true, fiche_maj_le: "2026-11-20T10:00:00Z", api_url: MOTEUR, fonctions: {}, communications: { offres: false },
+      adresse_reception: "alex@example.com", moteur_etat: {} }],
     ffbb_rencontres: FFBB, ffbb_meta: [{ last_update: "2026-12-04T05:00:00Z" }],
     evaluations: [
       { sheet_row: 1, date_depot: "2026-10-20", date_evaluation: "2026-10-17", type: "Observation de match", observateur: "", championnat: "RM2", note_20: 14.2, calls: 15, controle: 14, mecanique: 13, communication: 15, physique: 14, saison: "2026/2027", note_brute: "71/100", note_estimee: "non", points_forts: "Placement | Communication", plan_de_travail: "Mécanique en transition" },
       { sheet_row: 2, date_depot: "2026-11-12", date_evaluation: "2026-11-07", type: "Observation de match", observateur: "", championnat: "PNF", note_20: 15.1, calls: 15, controle: 16, mecanique: 14, communication: 15, physique: 15, saison: "2026/2027", note_brute: "", note_estimee: "oui", points_forts: "Contrôle du match", plan_de_travail: "Mécanique" }],
     qcm: [{ id: 3, date: "2026-11-28", score: 16, total: 20, pourcentage: 80, duree_min: 12, mode: "exam", faiblesses: "" }, { id: 2, date: "2026-11-20", score: 13, total: 20, pourcentage: 65, duree_min: 9, mode: "entrainement", faiblesses: "Fautes" }],
     hotels: [], contacts: [], procedures: [], niveaux: [], formations: [], elicence: [], annonces: [], confirmations: [], reglement_favoris: [],
-    push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
+    baremes_proposes: [], config_globale: [], push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
   };
-  window.__banc = { tables: T, appels: [],
+  window.__banc = { tables: T, appels: [], ecritures: [],
     parrainage: { actif: true, code: "RT7K3M9P", saison: "2026/2027", max: 3, comptes: 2, valides: 1, ambassadeur: false,
       filleuls: [{ prenom: "Marc", initiale: "D", etat: "paye" }, { prenom: "Julie", initiale: "L", etat: "valide" }] },
     points: { actif: true, saison: "2026/2027", plafond: 1000, solde: 930, usage_saison: 530, mois_saison: 0, mouvements: [], recompenses: [] } };
@@ -87,10 +89,11 @@
       return rep({ ok: true });
     }
     const rows = T[table] || [];
+    if (m !== "GET" && m !== "HEAD") { let corps = null; try { corps = JSON.parse(opts.body || "null"); } catch (e) {} window.__banc.ecritures.push({ table, methode: m, filtre: u.search, corps }); }   // b204 : ce que l'app envoie, pour les tests
     if (m === "GET" || m === "HEAD") {
       if (Number(q.get("offset") || 0) > 0) return rep([]);
       let l = rows.slice();
-      if (table === "config_globale") return rep([]);
+      if (table === "config_globale") return rep(rows);   // b204 : vide par défaut, remplie par un test (window.__banc.tables.config_globale)
       if (table === "consentements") { const v = (q.get("version") || "").replace(/^eq\./, ""); return rep(v ? [{ version: v }] : [{ version: "banc" }]); }
       for (const [k, v] of q.entries()) { if (/^(select|order|limit|offset)$/.test(k)) continue; if (/^eq\./.test(v)) l = l.filter(r => String(r[k]) === v.slice(3)); if (v === "is.null") l = l.filter(r => r[k] == null); }
       const lim = Number(q.get("limit") || 0); if (lim) l = l.slice(0, lim);
@@ -103,7 +106,11 @@
       return rep(crees, 201);
     }
     if (m === "DELETE") { const id = (q.get("id") || "").replace(/^eq\./, ""); if (T[table]) T[table] = T[table].filter(r => String(r.id) !== id); return rep([], 200); }
-    if (m === "PATCH") return rep([], 200);
+    if (m === "PATCH") {   // b204 : appliqué aux lignes visées (filtres eq.), pour relire ce qui vient d'être enregistré
+      const b = JSON.parse(opts.body || "{}"); let l = rows;
+      for (const [k, v] of q.entries()) if (/^eq\./.test(v)) l = l.filter(r => String(r[k]) === v.slice(3));
+      l.forEach(r => Object.assign(r, b)); return rep([], 200);
+    }
     return rep([]);
   }
 
@@ -113,7 +120,8 @@
     window.__banc.appels.push(a);
     const ok = x => rep(Object.assign({ success: true }, x || {}));
     switch (a) {
-      case "settings.get": return ok({ config: { profil: { prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_connexion: EMAIL, email_ffbb: EMAIL, niveau: "Région 2 (REG-2)", adresse: "1 rue du Stade", code_postal: "67000", ville: "Strasbourg", zones: { cd: "CD67", ligue: "LRGEB", cf: true } },
+      case "me":   // b204 : comme le vrai moteur, la session rend aussi les réglages (dont le comité et la ligue)
+      case "settings.get": return ok({ email: EMAIL, config: { profil: { prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_connexion: EMAIL, email_ffbb: EMAIL, niveau: "Région 2 (REG-2)", adresse: "1 rue du Stade", code_postal: "67000", ville: "Strasbourg", zones: ZONES },
         tarifs: { indemnite_km: 0.4, usure_km: 0 }, vehicules: [{ nom: "Clio IV", conso: 5.2, cv: 4, carburant: "e10", depuis: "01/09/2022" }, { nom: "Peugeot 208", conso: 5.6, cv: 5, carburant: "e10", depuis: "01/09/2026" }] } });
       case "couts.get": return ok({ couts: { prix: [], entretien: [] } });
       case "config": return ok({ config: { couts: {}, vehicles: [{ nom: "Peugeot 208", conso: 5.6, cv: 5, carburant: "e10", depuis: "01/09/2026" }], carburants: {} } });

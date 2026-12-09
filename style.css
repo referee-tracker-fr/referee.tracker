@@ -6462,3 +6462,36 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .brief-inviter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
 .brief-inviter > div { display: flex; gap: 6px; }
 .brief-inviter .small-btn { min-height: 40px; }
+
+/* b204 — carte « barème de ton comité » : montants à part, règle de paiement (jours, jour du mois, périodes datées). */
+.bp-q { font-weight: 700; font-size: 13.5px; margin: 16px 0 6px; }
+.bp-card .bp-grid { margin: 6px 0 4px; }
+.bp-plus { margin: 12px 0 4px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 0 12px; }
+.bp-plus > summary { cursor: pointer; padding: 13px 0; font-weight: 600; font-size: 13.5px; }
+.bp-plus > summary .card-sub { font-weight: 400; }
+.bp-plus[open] { padding-bottom: 10px; }
+.bp-plus .bp-q { margin-top: 12px; }
+.bp-modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.bp-mode { min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line, rgba(127,127,127,.3)); background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.bp-mode.on { background: var(--gold, #F5B400); border-color: var(--gold, #F5B400); color: #0B1F4D; }
+.bp-mode:focus-visible, .bp-del:focus-visible, .bp-plus > summary:focus-visible { outline: 2px solid var(--gold, #F5B400); outline-offset: 2px; }
+.bp-m[hidden] { display: none; }
+.bp-card .field input, .bp-prow input[type="date"] { min-height: 44px; box-sizing: border-box; }
+.bp-plus > summary { min-height: 44px; box-sizing: border-box; }
+.bp-m .field input[type="number"] { max-width: 160px; }
+.bp-per { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 10px; }
+.bp-prow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 44px; gap: 8px; align-items: end; }
+.bp-prow label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; min-width: 0; }
+.bp-prow input[type="date"] { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 8px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,.15)); background: transparent; color: inherit; font: inherit; font-size: 14px; }
+.bp-del { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line, rgba(127,127,127,.3)); background: transparent; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+@media (max-width: 640px) {
+  .bp-prow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; padding: 10px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; }
+  .bp-prow label:nth-child(3) { grid-column: 1 / 3; }
+  .bp-prow .bp-del { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+  .bp-mode { flex: 1 1 100%; text-align: left; border-radius: 12px; }
+}
+@media (max-width: 430px) {
+  .bp-prow { grid-template-columns: minmax(0, 1fr) 44px; }
+  .bp-prow label:nth-child(3) { grid-column: 1; }
+  .bp-prow .bp-del { grid-column: 2; grid-row: 1 / 4; }
+}

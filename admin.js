@@ -274,8 +274,10 @@
       const manque = new Set();
       cache.arbitres.filter((a) => (a.profil || {}).statut === "actif" || (a.profil || {}).statut === "inscrit").forEach((a) => { const z = (a.profil || {}).zones || {};
         const cd = String(z.cd || "").toLowerCase(), lg = String(z.ligue || "").toLowerCase();
-        if (cd && cd !== "cd67" && (!bar[cd] || !sais.some((x) => x && x[cd]))) manque.add(cd.toUpperCase());
-        if (lg && lg !== "lrgeb" && !sais.some((x) => x && x[lg])) manque.add(lg.toUpperCase()); });
+        // b204 — un délai en jours ou un jour fixe du mois suivant vaut échéancier.
+        const regleCd = bar[cd] && (bar[cd].delai_jours != null || bar[cd].jour_mois != null), regleLg = (bar.delais || {})[lg] != null || (bar.jours_mois || {})[lg] != null;
+        if (cd && cd !== "cd67" && (!bar[cd] || !(regleCd || sais.some((x) => x && x[cd])))) manque.add(cd.toUpperCase());
+        if (lg && lg !== "lrgeb" && !(regleLg || sais.some((x) => x && x[lg]))) manque.add(lg.toUpperCase()); });
       // b78f — barèmes saisis par des arbitres (comité inconnu), en attente de validation.
       if (!cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || [];
       const nbp = cache.bp.filter((x) => x.statut === "a_valider").length;
@@ -1510,6 +1512,7 @@
   const CFG = {
     "pub.baremes": { titre: "Barèmes des comités", desc: "Un barème par comité (CD67, CD75…) : part fixe par catégorie (désigné, QR, interdép., amicaux) · appliqué par les moteurs sous 10 min" },
     "pub.periodes_paiement": { titre: "Échéanciers de paiement", desc: "Par comité et par ligue, par saison · appliqué sous 10 min" },
+    "pub.institutions": { titre: "Expéditeurs officiels", desc: "Domaines des ligues et comités dont les mails sont reconnus (annulation d'un match sans confirmation) · appliqué sous 10 min" },
     "pub.ia": { titre: "IA", desc: "Plafond mensuel et répartition par fonction · appliqué sous 10 min" },
     "pub.textes": { titre: "Maintenance", desc: "Écran d'attente pour tous les arbitres · immédiat" },
     "pub.beta": { titre: "Bêta", desc: "Inscriptions ouvertes, nombre maximal" },
@@ -1527,7 +1530,7 @@
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
-    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
+    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
     const court = (d) => String(d || "").split(" · ")[0];
     el.innerHTML = '<div class="cfg2"><div class="cfg2-tuiles">' + Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""]; const r = rows.find((x) => x.cle === k);
         return '<button data-k="' + k + '" class="cfg2-t' + (k === cfgCle ? " on" : "") + '" style="--c:' + ic[1] + '"><span class="cfg2-ic">' + ic[0] + '</span><span class="cfg2-tx"><em>' + esc(ic[2]) + "</em><b>" + esc(CFG[k].titre) + "</b><small>" + esc(court(CFG[k].desc)) + "</small>" + (r ? '<small class="cfg2-maj">modifié ' + fmt(r.maj_le) + "</small>" : '<small class="cfg2-maj warn">valeurs par défaut</small>') + "</span></button>"; }).join("") + "</div>" +
@@ -1557,16 +1560,30 @@
         F.innerHTML = '<div class="form-grid">' + num("bKm", "Indemnité kilométrique nationale (€/km A/R) — appliquée aux arbitres qui ont gardé 0,40", v.indemnite_km ?? 0.4, "0.01") + "</div>" + '<div class="row" style="align-items:flex-end;gap:8px;flex-wrap:wrap"><label class="f">Comité<select id="bCd">' + cles.map((x) => '<option value="' + esc(x) + '"' + (x === k ? " selected" : "") + ">" + esc(x.toUpperCase()) + "</option>").join("") + '</select></label><label class="f">Ajouter un comité<input id="bCdNew" placeholder="CD75" style="max-width:110px"></label><button class="btn sm" id="bCdAdd">+ Ajouter</button></div>' +
           '<p class="mut tiny">Indemnité d\'un match départemental = part fixe ci-dessous + km A/R × 0,40 €. Une catégorie absente : on garde le montant écrit sur la convocation' + (k === "cd67" ? " (pour le CD67, la valeur du code)" : "") + '.</p>' +
           kv("bDe", "Officiel désigné (catégorie → €)", c.designe, "Catégorie") + kv("bQr", "Jeunes qualification région, code -5 (catégorie → €)", c.qr, "Catégorie") +
-          kv("bIn", "Interdépartemental, code -7 (catégorie → €)", c.interdepartemental, "Catégorie") + kv("bAm", "Amicaux / tournois (Séniors, Jeunes → €)", c.amicaux, "Séniors ou Jeunes");
+          kv("bIn", "Interdépartemental, code -7 (catégorie → €)", c.interdepartemental, "Catégorie") + kv("bAm", "Amicaux / tournois (Séniors, Jeunes → €)", c.amicaux, "Séniors ou Jeunes") +
+          // b204 — paiement sans échéancier daté : un délai en jours ou un jour fixe du mois suivant (comité choisi ci-dessus, puis ligues par code).
+          '<div class="subtab">Paiement du comité ' + esc(k.toUpperCase()) + ' quand il n\'a pas d\'échéancier daté</div><div class="form-grid">' + num("bDj", "Jours après le match", c.delai_jours, "1") + num("bJm", "ou jour fixe du mois suivant (1 à 31)", c.jour_mois, "1") + "</div>" +
+          kv("bLd", "Ligues sans échéancier daté : jours après le match (code → jours)", v.delais, "LIDF") + kv("bLj", "Ligues sans échéancier daté : jour fixe du mois suivant (code → jour)", v.jours_mois, "LIDF");
+        // b204 — une proposition peut porter des montants à part et une règle de paiement (parts._plus).
+        const bpGr = (o) => Object.entries(o || {}).filter(([, m]) => typeof m === "number").map(([c2, m]) => c2 + " " + m).join(" · ");
+        const bpRg = (r, d) => r && r.mode === "mois" ? "le " + Number(r.jour) + " du mois suivant" : r && r.mode === "periodes" && Array.isArray(r.periodes) ? r.periodes.length + " période(s) : " + r.periodes.map((p) => (Array.isArray(p) ? p[0] + " → " + p[1] + ", payé le " + p[2] : "")).join(" ; ") : d != null ? d + " j après le match" : "—";
+        const bpPl = (x) => { const p = (x.parts || {})._plus; return p && typeof p === "object" ? p : {}; };
+        const bpParts = (x) => esc(bpGr(x.parts) || "—") + [["qr", "Qualif. région"], ["inter", "Interdép."], ["amicaux", "Amicaux"]].filter(([q]) => bpGr(bpPl(x)[q])).map(([q, t]) => '<br><span class="mut">' + t + " : " + esc(bpGr(bpPl(x)[q])) + "</span>").join("");
+        const bpPaie = (x) => "comité : " + esc(bpRg(bpPl(x).paie_cd, x.delai_cd)) + "<br>ligue : " + esc(bpRg(bpPl(x).paie_ligue, x.delai_ligue));
         // b78f — propositions des arbitres (comités sans barème connu) : déjà utilisées par leur moteur, à valider ici.
-        const bpHtml = (l) => '<div class="subtab">Barèmes proposés par les arbitres</div>' + (!l.length ? '<p class="vide">Aucune proposition</p>' : '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Comité · ligue</th><th>Part fixe (€)</th><th>Délais (j)</th><th>Statut</th><th></th></tr></thead><tbody>' + l.map((x) => '<tr><td>' + esc(nomDe(x.profil || {}, "—")) + '<br><span class="mut tiny">' + fmt(x.maj) + '</span></td><td>' + esc(String(x.cd || "—").toUpperCase() + " · " + String(x.ligue || "—").toUpperCase()) + '</td><td class="tiny">' + esc(Object.entries(x.parts || {}).map(([c, m]) => c + " " + m).join(" · ") || "—") + (x.commentaire ? '<br><span class="mut">« ' + esc(x.commentaire) + ' »</span>' : "") + '</td><td class="tiny">comité ' + esc(x.delai_cd ?? "—") + " · ligue " + esc(x.delai_ligue ?? "—") + '</td><td>' + ({ a_valider: '<span class="badge orange">à valider</span>', valide: '<span class="badge green">validé</span>', rejete: '<span class="badge red">refusé</span>' }[x.statut] || esc(x.statut)) + '</td><td>' + (x.statut === "a_valider" ? '<button class="btn sm pri" data-bpv="' + x.id + '">Valider</button> <button class="btn sm" data-bpr="' + x.id + '">Refuser</button>' : "") + "</td></tr>").join("") + "</tbody></table></div>" + '<p class="mut tiny">Valider copie la part fixe et les délais dans ce barème (les valeurs déjà saisies ici priment). Refuser : le moteur de l\'arbitre repasse au montant de la convocation, sinon km seuls.</p>');
+        const bpHtml = (l) => '<div class="subtab">Barèmes proposés par les arbitres</div>' + (!l.length ? '<p class="vide">Aucune proposition</p>' : '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Comité · ligue</th><th>Montants (€)</th><th>Paiement</th><th>Statut</th><th></th></tr></thead><tbody>' + l.map((x) => '<tr><td>' + esc(nomDe(x.profil || {}, "—")) + '<br><span class="mut tiny">' + fmt(x.maj) + '</span></td><td>' + esc(String(x.cd || "—").toUpperCase() + " · " + String(x.ligue || "—").toUpperCase()) + '</td><td class="tiny">' + bpParts(x) + (x.commentaire ?'<br><span class="mut">« ' + esc(x.commentaire) + ' »</span>' : "") + '</td><td class="tiny">' + bpPaie(x) + '</td><td>' + ({ a_valider: '<span class="badge orange">à valider</span>', valide: '<span class="badge green">validé</span>', rejete: '<span class="badge red">refusé</span>' }[x.statut] || esc(x.statut)) + '</td><td>' + (x.statut === "a_valider" ? '<button class="btn sm pri" data-bpv="' + x.id + '">Valider</button> <button class="btn sm" data-bpr="' + x.id + '">Refuser</button>' : "") + "</td></tr>").join("") + "</tbody></table></div>" + '<p class="mut tiny">Valider copie les montants, les montants à part et la règle de paiement dans la configuration (les valeurs déjà saisies ici priment ; un calendrier de périodes va dans « Échéanciers de paiement »). Refuser : le moteur de l\'arbitre repasse au montant de la convocation, sinon km seuls.</p>');
         const bpBox = document.createElement("div"); bpBox.id = "bpBox"; bpBox.innerHTML = '<p class="mut tiny">Chargement des propositions…</p>';
         setTimeout(async () => { F.appendChild(bpBox);
           try { if (!cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || []; bpBox.innerHTML = bpHtml(cache.bp); } catch (e) { bpBox.innerHTML = '<p class="err tiny">' + esc(e.message) + "</p>"; }
           bpBox.addEventListener("click", async (ev) => { const bt = ev.target.closest("[data-bpv],[data-bpr]"); if (!bt) return; const id = Number(bt.dataset.bpv || bt.dataset.bpr), statut = bt.dataset.bpv ? "valide" : "rejete";
             if (statut === "valide" && !confirm("Copier ce barème dans la configuration ?")) return;
             bt.disabled = true; try { await admin("bareme_propose.statut", { id, statut }); cache.bp = null; cache.config = null; cache.stats = null; toast(statut === "valide" ? "Barème validé et copié" : "Proposition refusée", "ok"); rendus.config(true); } catch (e) { bt.disabled = false; toast(e.message, "err"); } }); }, 0);
-        lireForm = () => Object.assign({}, v, { indemnite_km: Math.min(2, Math.max(0, Number(F.querySelector("#bKm").value) || 0.4)), [k]: { designe: lireKv("bDe"), qr: lireKv("bQr"), interdepartemental: lireKv("bIn"), amicaux: lireKv("bAm") } });
+        // b204 — on garde les autres réglages du comité (avant, enregistrer effaçait le délai de paiement copié par « Valider »).
+        const lireN = (id, min, max) => { const e = F.querySelector("#" + id), x = e && e.value !== "" ? Math.round(Number(e.value)) : null; return x != null && isFinite(x) && x >= min && x <= max ? x : null; };
+        const lireLg = (id, min, max) => { const o = {}; Object.entries(lireKv(id)).forEach(([a, n]) => { const x = Math.round(Number(n)); if (/^[a-z0-9]{2,8}$/i.test(a) && x >= min && x <= max) o[a.toLowerCase()] = x; }); return o; };
+        lireForm = () => { const cdv = Object.assign({}, v[k], { designe: lireKv("bDe"), qr: lireKv("bQr"), interdepartemental: lireKv("bIn"), amicaux: lireKv("bAm") }), dj = lireN("bDj", 0, 180), jm = lireN("bJm", 1, 31);
+          if (dj == null) delete cdv.delai_jours; else cdv.delai_jours = dj; if (jm == null) delete cdv.jour_mois; else cdv.jour_mois = jm;
+          return Object.assign({}, v, { indemnite_km: Math.min(2, Math.max(0, Number(F.querySelector("#bKm").value) || 0.4)), delais: lireLg("bLd", 0, 180), jours_mois: lireLg("bLj", 1, 31), [k]: cdv }); };
         setTimeout(() => {
           const sel = F.querySelector("#bCd"); if (sel) sel.addEventListener("change", () => { const o = lireForm(); formulaire._cd = sel.value; formulaire(o); });
           const add = F.querySelector("#bCdAdd"); if (add) add.addEventListener("click", () => { const n = F.querySelector("#bCdNew").value.trim().toLowerCase(); if (!/^cd\d{2,3}[ab]?$/.test(n)) return toast("Format attendu : CD75, CD2A…", "err"); const o = lireForm(); o[n] = o[n] || { designe: {}, qr: {}, interdepartemental: {}, amicaux: {} }; formulaire._cd = n; formulaire(o); });
@@ -1627,6 +1644,19 @@
       } else if (cfgCle === "pub.beta") {
         F.innerHTML = '<div class="form-grid">' + num("btMax", "Nombre maximal de testeurs", v.max ?? 10, "1") + '</div><div class="row">' + chk("btOuv", "Inscriptions ouvertes", v.ouvert) + "</div>";
         lireForm = () => ({ max: Number(F.querySelector("#btMax").value) || 0, ouvert: F.querySelector("#btOuv").checked });
+      } else if (cfgCle === "pub.institutions") {
+        // b204 — domaines officiels des autres ligues et comités, en plus des trois écrits dans le moteur. Jamais une messagerie grand public.
+        const GP = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|orange|wanadoo|free|sfr|neuf|club-internet|laposte|bbox|icloud|me|mac|gmx|proton|protonmail|pm|aol|numericable|cegetel|aliceadsl|alice|tutanota|zoho|mail|yandex)\.[a-z]{2,4}(\.[a-z]{2})?$/i;
+        const ligneDom = (d) => '<div class="row"><input value="' + esc(d || "") + '" placeholder="basket35.fr" autocapitalize="none" spellcheck="false"><button class="btn sm" data-del>✕</button></div>';
+        F.innerHTML = '<p class="mut tiny">Un mail authentifié venant d\'un de ces domaines peut annuler un match sans demander confirmation à l\'arbitre. Sont toujours reconnus, sans les ajouter : la fédération, la ligue du Grand Est et le comité du Bas-Rhin. N\'ajoute que le domaine officiel d\'une ligue ou d\'un comité (ce qui suit le @), jamais gmail, orange ou une autre messagerie grand public. Sans ajout, rien n\'est cassé : l\'arbitre confirme lui-même l\'annulation.</p>' +
+          '<div class="subtab">Domaines ajoutés</div><div class="liste-edit" id="inDom">' + (Array.isArray(v.domaines) ? v.domaines : []).map(ligneDom).join("") + '</div><button class="btn sm" id="inAdd">+ Domaine</button>';
+        setTimeout(() => { const b = F.querySelector("#inAdd"); if (b) b.addEventListener("click", () => F.querySelector("#inDom").insertAdjacentHTML("beforeend", ligneDom(""))); }, 0);
+        lireForm = () => { const l = []; let refus = "";
+          F.querySelectorAll("#inDom input").forEach((i) => { const d = String(i.value || "").trim().toLowerCase().replace(/^.*@/, ""); if (!d) return;
+            if (d.length > 60 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) refus = "« " + d + " » n'est pas un domaine valide (exemple : basket35.fr)";
+            else if (GP.test(d)) refus = "« " + d + " » est une messagerie grand public : refusé";
+            else if (l.indexOf(d) < 0) l.push(d); });
+          $("cfgErr").textContent = refus; return refus ? null : { domaines: l }; };
       } else if (cfgCle === "pub.mails") {
         // b85 — 4 modèles. Vide = texte d'origine. Le message s'ajoute sous « Bonjour Prénom, » ; code, liens et mode d'emploi restent automatiques.
         const MODS = [["attente", "Liste d'attente", "Referee Tracker — ta demande est sur liste d'attente", "Ta demande est sur liste d'attente", "{prenom}"],

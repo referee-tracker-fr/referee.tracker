@@ -58,6 +58,8 @@ jobs:
         run: node tests/qcm-niveau.test.js
       - name: Abonnements (pages ouvertes selon la formule)
         run: node tests/abonnement.test.js
+      - name: Barèmes des autres comités (ce que la carte Argent envoie)
+        run: node tests/bareme.test.js
 
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |

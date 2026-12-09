@@ -16,3 +16,13 @@ Le faux serveur désactive le cache hors ligne (service worker) pour toujours ch
 
 ## Contrôle des dimensions (b199)
 Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") : page trop large, élément qui sort de l'écran, texte coupé, petite cible au doigt. Lancé à 320, 360, 375, 414, 768, 1024 et 1440 px le 05/12/2026.
+
+## Arbitre d'un autre comité (b204)
+- http://localhost:8792/banc.html?zone=CD35-BRE : le faux arbitre est rattaché au comité CD35 et à la ligue BRE (sans paramètre : CD67 / LRGEB).
+  Dans Argent, la carte « Ton comité : montants à renseigner » apparaît ; ce qu'elle enregistre est gardé en mémoire
+  (`window.__banc.tables.baremes_proposes`) et tout ce que l'app envoie est noté dans `window.__banc.ecritures`.
+- Pour jouer un comité ou une ligue déjà connus de l'admin, remplir la configuration avant d'ouvrir Argent, par exemple :
+  `window.__banc.tables.config_globale.push({ cle: "pub.baremes", valeur: { cd35: { designe: { "Séniors": 33 } }, jours_mois: { bre: 20 } } })`
+  (comité connu : seule la question de la ligue reste ; les deux connus : plus de carte).
+- `await lancerTest("bareme.test.js")` vérifie ce que la carte envoie (délai, jour fixe du mois suivant, calendrier de périodes).
+- Le calcul des montants et des dates se fait dans le moteur, qui n'est pas dans ce dépôt : ses essais sont rangés avec lui.

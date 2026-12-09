@@ -1269,6 +1269,11 @@ function renderProfile() {
       </div>
     </section>
 
+    <section class="rt-sect" id="pfFidelite" hidden>
+      <h3>Parrainage et points</h3>
+      <div id="pfFideliteC"></div>
+    </section>
+
     <section class="rt-sect">
       <h3>Intelligence artificielle</h3>
       <label class="rt-switch"><input type="checkbox" id="pfIaAccord"> <span>Utiliser l'IA Claude (Anthropic) <span class="rt-muted">pour les convocations difficiles, les fiches d'observation, le règlement et les rapports</span></span></label>
@@ -1403,6 +1408,7 @@ function renderProfile() {
   });
   document.getElementById("pfIcsCopier").addEventListener("click", async () => { try { await navigator.clipboard.writeText(document.getElementById("pfIcsLien").value); toast("Lien copié"); } catch (e) { document.getElementById("pfIcsLien").select(); } });
   document.getElementById("pfSaveProfil").addEventListener("click", saveProfil);
+  try { FIDELITE.profil(); } catch (e) { /* rubrique cachée */ }   // b200 — parrainage et points
   // b199 — accord IA (Anthropic) : coché = accepté ; modifiable à tout moment.
   { const ia = document.getElementById("pfIaAccord"), m = document.getElementById("pfIaMsg");
     if (ia) {
@@ -2430,6 +2436,82 @@ const IA_ACCORD = {
   }
 };
 window.IA_ACCORD = IA_ACCORD;
+
+/* b200 — PARRAINAGE ET POINTS (règles : étude du 06/12). Tout est décidé par le serveur (rpc rt_mes_parrainages, rt_mes_points,
+   rt_points_depenser) : 3 parrainages par saison, anti-triche, plafond de points. Ici : affichage seulement.
+   Tant que les fonctions n'existent pas ou sont éteintes côté base, la rubrique reste cachée.
+   App des stores : bouton « Inviter » et compteur seulement, sans parler de mois offerts ni de prix ; pas de catalogue. */
+const FIDELITE = {
+  LIEN: "https://www.referee-tracker.fr/inscription.html?p=",
+  par: null, pts: null, _charge: null,
+  store() { return document.documentElement.classList.contains("rt-store"); },
+  charger(force) {
+    if (this._charge && !force) return this._charge;
+    if (typeof SB === "undefined" || !SB.actif) return Promise.resolve(this);
+    this._charge = Promise.all([SB.write("POST", "rpc/rt_mes_parrainages", {}).catch(() => null), SB.write("POST", "rpc/rt_mes_points", {}).catch(() => null)])
+      .then(([p, q]) => { this.par = p && p.actif === true && p.code ? p : null; this.pts = q && q.actif === true ? q : null; return this; });
+    return this._charge;
+  },
+  message(code) { return "Je gère mes matchs d'arbitre avec Referee Tracker : convocations, trajets, paiements. Tu peux l'essayer gratuitement pendant un mois : " + this.LIEN + code; },
+  async partager() {
+    if (!this.par) return;
+    const texte = this.message(this.par.code);
+    try { if (navigator.share) { await navigator.share({ text: texte }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(texte); toast("Message copié : colle-le dans WhatsApp ou un SMS."); } catch (e) { toast("Copie impossible sur cet appareil", true); }
+  },
+  ETATS: { inscrit: "essai en cours", paye: "a payé, validation dans 14 jours", valide: "validé" },
+  ETATS_STORE: { inscrit: "inscrit", paye: "inscrit", valide: "validé" },
+  MOTIFS: { paiement_recu: "Paiement marqué reçu", fiche: "Fiche d'observation", qcm: "Série de QCM", historique: "Historique complet", renouvellement: "Renouvellement", ambassadeur: "Ambassadeur de la saison", parrainage: "Parrainage", depense: "Récompense utilisée", expiration: "Points expirés", ajustement: "Ajustement" },
+  CATALOGUE: [["mois", "1 mois offert de ta formule", 800, "2 par saison au plus"], ["collector", "Objet collector ajouté à ta prochaine commande", 300, ""], ["livraison", "Livraison en point relais offerte", 400, "sur ta prochaine commande"], ["bon10", "Bon de 10 € dès 40 € d'achat", 1000, "un par commande"]],
+  htmlParrain() {
+    const p = this.par; if (!p) return "";
+    const st = this.store(), n = Math.min(p.comptes || 0, p.max || 3), plein = n >= (p.max || 3);
+    const points = Array.from({ length: p.max || 3 }, (_, i) => `<i class="fid-pt${i < n ? " on" : ""}"></i>`).join("");
+    const etats = st ? this.ETATS_STORE : this.ETATS;
+    return `<div class="fid-bloc">
+      <div class="fid-tete"><strong>Inviter un collègue</strong>${p.ambassadeur ? '<span class="fid-badge">Ambassadeur</span>' : ""}</div>
+      <p class="rt-help">${st ? "Fais découvrir Referee Tracker à un collègue arbitre." : "Quand ton collègue a payé son abonnement, tu gagnes 1 mois offert. 3 parrainages au plus par saison."}</p>
+      <div class="fid-compteur"><span class="fid-pts">${points}</span><b>${n}/${p.max || 3}</b> cette saison</div>
+      ${plein ? `<p class="rt-help">${st ? "Tu as atteint le maximum de la saison." : "Tes 3 parrainages de la saison sont utilisés : le compteur repart le 1er septembre. Tu peux toujours inviter, sans récompense."}</p>` : ""}
+      ${(p.filleuls || []).length ? `<ul class="fid-liste">${p.filleuls.map(f => `<li><span>${esc(f.prenom)}${f.initiale ? " " + esc(f.initiale) + "." : ""}</span><small>${esc(etats[f.etat] || "")}</small></li>`).join("")}</ul>` : ""}
+      <div class="fid-actions"><button type="button" class="rt-btn" id="fidInviter">Inviter un collègue</button><button type="button" class="rt-btn-ghost" id="fidCopier">Copier mon lien</button></div>
+    </div>`;
+  },
+  htmlPoints() {
+    const q = this.pts; if (!q) return "";
+    const st = this.store(), solde = Number(q.solde) || 0, usage = Math.min(Number(q.usage_saison) || 0, q.plafond || 1000), plafond = q.plafond || 1000;
+    const nf = n => Number(n).toLocaleString("fr-FR");
+    const cat = st ? "" : `<h4 class="rt-h4">Utiliser mes points</h4><ul class="fid-cat">${this.CATALOGUE.map(([k, lib, cout, note]) => {
+      const bloque = solde < cout || (k === "mois" && (q.mois_saison || 0) >= 2);
+      return `<li><div><b>${esc(lib)}</b><small>${nf(cout)} points${note ? " · " + esc(note) : ""}</small></div><button type="button" class="rt-btn-ghost" data-fid-depense="${k}"${bloque ? " disabled" : ""}>Utiliser</button></li>`; }).join("")}</ul>
+      ${(q.recompenses || []).length ? `<p class="rt-help">En attente : ${q.recompenses.map(r => esc((this.CATALOGUE.find(c => c[0] === r.type) || [0, r.type])[1]) + (r.code ? " (code " + esc(r.code) + ")" : "")).join(" ; ")}.</p>` : ""}`;
+    return `<div class="fid-bloc">
+      <div class="fid-tete"><strong>Mes points</strong><span class="fid-solde">${nf(solde)}</span></div>
+      <div class="fid-barre" role="img" aria-label="${nf(usage)} points gagnés sur ${nf(plafond)} cette saison"><i style="width:${Math.round(usage / plafond * 100)}%"></i></div>
+      <p class="rt-help">${nf(usage)} / ${nf(plafond)} points gagnés cette saison en utilisant l'app.</p>
+      <details class="rt-details"><summary>Comment gagner des points</summary><ul class="fid-regles"><li>Paiement d'un match marqué « reçu » : 5</li><li>Fiche d'observation déposée : 50</li><li>Série de QCM terminée : 10 (4 par mois au plus)</li><li>Historique complet : 100, une fois</li></ul><p class="rt-help">Points valables 24 mois, sans valeur en argent.</p></details>
+      ${cat}<p class="rt-help" id="fidMsg" role="status"></p>
+    </div>`;
+  },
+  async profil() {
+    const z = document.getElementById("pfFidelite"), c = document.getElementById("pfFideliteC");
+    if (!z || !c) return;
+    await this.charger();
+    if (!this.par && !this.pts) { z.hidden = true; return; }
+    z.hidden = false; c.innerHTML = this.htmlParrain() + this.htmlPoints();
+    const inv = document.getElementById("fidInviter"), cop = document.getElementById("fidCopier");
+    if (inv) inv.addEventListener("click", () => this.partager());
+    if (cop) cop.addEventListener("click", async () => { try { await navigator.clipboard.writeText(this.LIEN + this.par.code); toast("Lien copié"); } catch (e) { toast("Copie impossible sur cet appareil", true); } });
+    c.querySelectorAll("[data-fid-depense]").forEach(b => b.addEventListener("click", async () => {
+      const k = b.dataset.fidDepense, item = this.CATALOGUE.find(x => x[0] === k), m = document.getElementById("fidMsg");
+      if (!item || !confirm("Utiliser " + item[2] + " points pour : " + item[1] + " ?")) return;
+      b.disabled = true; if (m) m.textContent = "Enregistrement…";
+      try { await SB.write("POST", "rpc/rt_points_depenser", { p_type: k }); toast("C'est noté : ta récompense est enregistrée."); await this.charger(true); this.profil(); }
+      catch (e) { const t = String(e && e.message || ""); if (m) m.textContent = /solde/.test(t) ? "Pas assez de points." : /plafond_mois/.test(t) ? "2 mois offerts au plus par saison." : "Enregistrement impossible, réessaie dans un instant."; b.disabled = false; }
+    }));
+  }
+};
+window.FIDELITE = FIDELITE;
 const TOUR = {
   etape: 0,
   obligatoire() { try { return localStorage.getItem("rt_premiere_connexion") === "1"; } catch (e) { return false; } },
@@ -2655,7 +2737,7 @@ async function startApp() {
       if (res.home && res.home.lat) HOME = res.home;
       if (/[?&]demo=premiere-connexion\b/.test(location.search)) setTimeout(() => ONBOARD.ouvrirDemo(), 300);   // b74 — démo
       else if (res.onboarding && res.onboarding.fait === false) setTimeout(() => ONBOARD.ouvrir(), 300);   // b59
-      else { let t = ""; try { t = localStorage.getItem("rt_tour_fait") || ""; } catch (e) {} if (!t && TOUR.obligatoire()) setTimeout(() => TOUR.ouvrir(), 800); setTimeout(() => FICHE.verifier(), 1500); setTimeout(() => IA_ACCORD.verifier(), 2500); }   // b69 · b97 fiche à jour
+      else { let t = ""; try { t = localStorage.getItem("rt_tour_fait") || ""; } catch (e) {} if (!t && TOUR.obligatoire()) setTimeout(() => TOUR.ouvrir(), 800); setTimeout(() => FICHE.verifier(), 1500); setTimeout(() => IA_ACCORD.verifier(), 2500); setTimeout(() => { try { FIDELITE.charger(); } catch (e) {} }, 3500); }   // b69 · b97 fiche à jour
       Profil.email = res.email || "";
       if (res.config) {
         Profil.config = res.config;

@@ -1395,7 +1395,9 @@ function renderProfile() {
     try {
       const j = await compteApi({ action: "exporter" });
       const blob = new Blob([JSON.stringify(j, null, 2)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "referee-tracker-mes-donnees-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+      const nomExport = "referee-tracker-mes-donnees-" + new Date().toISOString().slice(0, 10) + ".json";
+      if (window.RT_NATIF && RT_NATIF.fichier(blob, nomExport)) { b.disabled = false; return; }   // b210 — app des stores : feuille de partage
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nomExport; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast("Export téléchargé");
     } catch (e) { toast("Export : " + e.message, true); }
     b.disabled = false;
@@ -1410,7 +1412,7 @@ function renderProfile() {
       try { localStorage.clear(); } catch (e) {}
       try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
       alert("Ton compte est supprimé. Merci d'avoir utilisé Referee Tracker.");
-      location.replace("https://www.referee-tracker.fr/");
+      location.replace(window.RT_NATIF && RT_NATIF.actif ? "./" : "https://www.referee-tracker.fr/");   // b210 — app des stores : retour à l'écran de connexion
     } catch (e) { toast("Suppression : " + e.message, true); btnS.disabled = false; }
   });
   // b63 — agenda par abonnement (.ics, Edge Function « ics »), sans Google.
@@ -1735,12 +1737,17 @@ function hideProfile() {
    « push » appelée par Apps Script. Clé publique VAPID ci-dessous : publique
    par conception. */
 const PUSH_VAPID_PUBLIC = "BH95R5mQR6Wil1xDHQkiyqKPBVWTWQwaZUdqbwnGR5msRmkfjOhIh0mGVaTkP1xFOx8QAYQQ_d6Ln_lt4Eeu8-4";
+/* b210 — app des stores : notifications natives (Apple, Google) par rt-natif.js ; chaque fonction ci-dessous passe la main
+   à RT_NATIF.push dans l'app des stores. Dans le navigateur, rien ne change. Le jeton du téléphone est rangé dans la même
+   table (endpoint « fcm:… » ou « apns:… ») et la fonction serveur « push » l'envoie par Google ou Apple. */
+const rtNatif_ = () => !!(window.RT_NATIF && window.RT_NATIF.actif && window.RT_NATIF.push);
 const PUSH = {
-  supporte() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; },
-  standaloneIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent) && !(window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches); },
+  supporte() { if (rtNatif_()) return RT_NATIF.push.dispo(); return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; },
+  standaloneIos() { if (rtNatif_()) return false; return /iphone|ipad|ipod/i.test(navigator.userAgent) && !(window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches); },
   _b64(s) { const pad = "=".repeat((4 - s.length % 4) % 4); const raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...raw].map(c => c.charCodeAt(0))); },
   async reg() { return navigator.serviceWorker.register("./sw.js", { scope: "./" }); },
   async etat() {
+    if (rtNatif_()) return RT_NATIF.push.etat();
     if (!this.supporte()) return { ok: false, texte: this.standaloneIos() ? "Ajoute d'abord l'app à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis reviens ici." : "Navigateur sans notifications push." };
     if (this.standaloneIos()) return { ok: false, texte: "Sur iPhone, ouvre l'app depuis l'écran d'accueil pour activer les notifications." };
     try { const r = await navigator.serviceWorker.getRegistration("./"); const sub = r && await r.pushManager.getSubscription(); return { ok: !!sub, texte: sub ? "Activées sur cet appareil." : (Notification.permission === "denied" ? (/iphone|ipad|ipod/i.test(navigator.userAgent) ? "Bloquées pour cette fenêtre. Si elles sont autorisées dans Réglages → Notifications → Referee Tracker : ferme complètement l'app (balaye-la vers le haut), rouvre-la depuis son icône de l'écran d'accueil, puis appuie sur Activer. Dans Safari (onglet), les notifications ne fonctionnent pas." : "Refusées dans les réglages du navigateur (icône cadenas → Notifications → Autoriser).") : "Désactivées : appuie sur Activer.") }; } catch (e) { return { ok: false, texte: "" }; }
@@ -1769,6 +1776,7 @@ const PUSH = {
      « rt_push_off » = choix de l'arbitre : plus de réabonnement automatique ni de bandeau tant qu'il ne réactive pas. */
   coupe() { try { return localStorage.getItem("rt_push_off") === "1"; } catch (e) { return false; } },
   async activer() {
+    if (rtNatif_()) return RT_NATIF.push.activer();
     try { localStorage.removeItem("rt_push_off"); localStorage.removeItem("rt_push_plus_tard"); } catch (e) {}
     const perm = await Notification.requestPermission();
     // b84 — iPhone : la permission peut être accordée dans Réglages mais lue « denied » par une ancienne fenêtre ; on tente quand même l'abonnement.
@@ -1779,6 +1787,7 @@ const PUSH = {
     return true;
   },
   async desactiver() {
+    if (rtNatif_()) return RT_NATIF.push.desactiver();
     const r = await navigator.serviceWorker.getRegistration("./"); const sub = r && await r.pushManager.getSubscription();
     if (sub) { try { await SB.write("DELETE", "push_subscriptions?endpoint=eq." + encodeURIComponent(sub.endpoint)); } catch (e) {} await sub.unsubscribe(); }
     try { localStorage.removeItem("rt_push_endpoint"); localStorage.removeItem("rt_push_verif"); } catch (e) {}
@@ -1790,6 +1799,7 @@ const PUSH = {
      tant qu'on ne reclique pas « Activer ». Ici : si la permission est accordée et que l'appareil
      a déjà été activé, on recrée / ré-enregistre l'abonnement sans rien demander. */
   async resync(raison) {
+    if (rtNatif_()) return RT_NATIF.push.resync(raison);
     try {
       if (!this.supporte() || !SB.actif || Notification.permission !== "granted" || this.coupe()) return;
       let memo = "";
@@ -1815,6 +1825,7 @@ const PUSH = {
   /* b52 (décision 5) — état détaillé : abonnement de cet appareil présent côté serveur ?
      dernière vérification automatique ? nombre d'appareils enregistrés. */
   async detail() {
+    if (rtNatif_()) return RT_NATIF.push.detail();
     try {
       const r = await navigator.serviceWorker.getRegistration("./"); const sub = r && await r.pushManager.getSubscription();
       let verif = 0; try { verif = Number(localStorage.getItem("rt_push_verif") || 0); } catch (e) {}
@@ -1853,7 +1864,8 @@ const PUSH = {
   }
 };
 // Enregistrement silencieux du service worker (nécessaire pour recevoir les push déjà activés).
-if ("serviceWorker" in navigator) window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {}); });
+// b210 — pas dans l'app des stores : les fichiers y sont déjà, et les notifications y sont natives.
+if ("serviceWorker" in navigator && !(window.RT_NATIF && window.RT_NATIF.actif)) window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {}); });
 
 /* ---------------- b35 — Confirmations (annulation reçue par mail) ----------------
    Le robot a reconnu un mail #RT-ANNULATION : il n'annule rien, il crée une
@@ -1923,7 +1935,7 @@ async function pushBandeau_() {
     if (!PUSH.supporte() || !SB.actif) return;
     const e = await PUSH.etat();
     const old = document.getElementById("rtPushBandeau"); if (old) old.remove();
-    if (e.ok || Notification.permission === "denied" || PUSH.coupe()) return;
+    if (e.ok || (rtNatif_() ? e.refuse : Notification.permission === "denied") || PUSH.coupe()) return;   // b210 : pas d'objet Notification dans l'app des stores
     // b199 (règle Apple 4.5.4) — facultatif : « Plus tard » cache le bandeau 14 jours ; Mon profil permet de les activer à tout moment.
     let plusTard = 0; try { plusTard = Number(localStorage.getItem("rt_push_plus_tard") || 0); } catch (e2) {}
     if (plusTard && Date.now() - plusTard < 14 * 864e5) return;
@@ -2934,7 +2946,7 @@ function rtTelePerf_(nom, ms, seuil) {
 function rtTeleEnv_() {
   const ua = navigator.userAgent || "";
   const sys = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "autre";
-  const nav = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "autre";
+  const nav = window.RT_NATIF && window.RT_NATIF.actif ? "app " + window.RT_NATIF.plateforme /* b210 : app des stores */ : /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "autre";
   const v = ((document.querySelector('script[src*="app.js?v="]') || {}).src || "").split("v=")[1] || "";
   return { version: v.slice(-12), systeme: sys, navigateur: nav, installee: !!((window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone),
     notifications: typeof Notification !== "undefined" ? Notification.permission : "absent", ecran: innerWidth < 700 ? "telephone" : innerWidth < 1100 ? "tablette" : "ordinateur" };

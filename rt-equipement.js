@@ -196,7 +196,8 @@
         const t = await SB.token(), chemin = bt.dataset.eqVoir;
         const r = await fetch(SB_URL + "/storage/v1/object/sign/factures/" + chemin.split("/").map(encodeURIComponent).join("/"), { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 300 }) });
         const j = await r.json(); if (!r.ok || !j.signedURL) throw new Error("Lien indisponible");
-        window.open(SB_URL + "/storage/v1" + j.signedURL, "_blank", "noopener");
+        const lien = SB_URL + "/storage/v1" + j.signedURL;
+        if (!(window.RT_NATIF && window.RT_NATIF.ouvrirLien(lien, { fichier: true, nom: chemin.split("/").pop() }))) window.open(lien, "_blank", "noopener");   // b210 — app des stores : lecteur du téléphone
       } catch (e) { if (typeof setStatus === "function") setStatus(e.message, "error"); }
     }));
     root.querySelectorAll("[data-eq-joindre]").forEach(fi => fi.addEventListener("change", async () => {

@@ -2267,7 +2267,7 @@ function accAnnonces_(z) {
     z.querySelectorAll("[data-ann-go]").forEach(b => b.addEventListener("click", () => {
       const go = b.getAttribute("data-ann-go");
       if (go === "profil") { const pb = document.getElementById("rtProfileBtn"); if (pb) pb.click(); }
-      else if (go === "guide") window.open("./manuel/pdf/Referee-Tracker-Guide-de-demarrage.pdf", "_blank", "noopener");
+      else if (go === "guide") { const g = "./manuel/pdf/Referee-Tracker-Guide-de-demarrage.pdf"; if (!(window.RT_NATIF && RT_NATIF.ouvrirLien(g))) window.open(g, "_blank", "noopener"); }   // b210 : app des stores
       else if (go === "import") rtImportHistorique_();   // b97
       else if (go === "nouveautes") rtNouveautes_();   // b104
       else if (typeof setActiveTab === "function") setActiveTab(go);
@@ -6805,7 +6805,8 @@ function exporterCorrectionQcmPdf_(r) {
     if (d.q.explanation) para("Règlement : " + qcmExtrait_(d.q, 0), 8.5, false, [90, 100, 120], 3);
     y += 4;
   });
-  doc.save("correction-qcm-" + new Date().toISOString().slice(0, 10) + ".pdf");
+  const nomQcm = "correction-qcm-" + new Date().toISOString().slice(0, 10) + ".pdf";
+  if (!(window.RT_NATIF && RT_NATIF.pdf(doc, nomQcm))) doc.save(nomQcm);   // b210 : app des stores = feuille de partage
 }
 
 /* ---------------- Alertes ---------------- */
@@ -7720,7 +7721,8 @@ async function exporterCartePdf_() {
     margin: { left: 12, right: 12 }
   });
   if (!imageOk) { try { ajouterCarteSallesPdf_(doc, rows, { navy, gold, grey, green: [14, 123, 71] }); } catch (e) {} }
-  doc.save(`carte-salles-${new Date().toISOString().slice(0, 10)}.pdf`);
+  const nomCarte = `carte-salles-${new Date().toISOString().slice(0, 10)}.pdf`;
+  if (!(window.RT_NATIF && RT_NATIF.pdf(doc, nomCarte))) doc.save(nomCarte);   // b210
   if (stat) { stat.className = "map-status is-ready"; stat.textContent = "✓ PDF de la carte téléchargé."; }
   setStatus("PDF de la carte exporté", "ok");
 }
@@ -7755,6 +7757,13 @@ function downloadExportCsv() {
     ].map(csvEscape).join(";"));
   });
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  // b210 — app des stores : feuille de partage (le téléchargement du navigateur n'existe pas dans l'app)
+  if (window.RT_NATIF && RT_NATIF.actif) {
+    try { window.rtUsage && rtUsage.action("export_csv"); } catch (e) {}
+    RT_NATIF.fichier(blob, `referee-tracker-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : String(state.exportSeason).replace("/", "-"))}.csv`);
+    setStatus("CSV prêt à partager", "ok");
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -7902,7 +7911,7 @@ function generateExportPdf() {
   catch (e) { console.warn("Carte PDF ignorée :", e && e.message); }
 
   const suffix = state.exportMonth || (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"));
-  doc.save(`referee-tracker-${suffix}.pdf`);
+  if (!(window.RT_NATIF && RT_NATIF.pdf(doc, `referee-tracker-${suffix}.pdf`))) doc.save(`referee-tracker-${suffix}.pdf`);   // b210
   setStatus(`PDF généré — ${rows.length} mission(s)`, "ok");
 }
 
@@ -10821,7 +10830,7 @@ function rfApresHtml_(e) {
     <div class="rf-actions">
       <button type="button" class="small-btn secondary" data-rf-ap="ouvrir">Ouvrir</button>
       <button type="button" class="small-btn secondary" data-rf-ap="imprimer">Imprimer</button>
-      ${navigator.canShare ? `<button type="button" class="small-btn secondary" data-rf-ap="partager">Partager…</button>` : ""}
+      ${navigator.canShare || (window.RT_NATIF && RT_NATIF.actif) ? `<button type="button" class="small-btn secondary" data-rf-ap="partager">Partager…</button>` : ""}
     </div>
     ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">Envoi par mail indisponible (copie Drive non créée) : utilise « Partager » ou joins le PDF téléchargé.</p>`}
   </div>`;
@@ -10831,6 +10840,8 @@ function attachRfApres_(root) {
   if (!z || !d) return;
   z.querySelectorAll("[data-rf-ap]").forEach(b => b.addEventListener("click", async () => {
     const quoi = b.dataset.rfAp;
+    // b210 — app des stores : Ouvrir et Imprimer = lecteur du téléphone (il a « Imprimer ») ; Partager = feuille de partage.
+    if (window.RT_NATIF && RT_NATIF.actif && quoi !== "mail") { if (quoi === "partager") RT_NATIF.fichier(d.blob, d.nom); else RT_NATIF.apercu(d.blob, d.nom); return; }
     if (quoi === "ouvrir") { window.open(d.url, "_blank", "noopener"); return; }
     if (quoi === "imprimer") {
       const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; f.src = d.url;
@@ -10893,9 +10904,13 @@ async function rfGenerer_(root, enregistrer) {
   const blob = new Blob([res.octets], { type: "application/pdf" });
   const r = (state.allRows || []).find(x => get(x, "UID") === e.uid);
   const nom = (c.id + "_" + (e.champs.date || "").replace(/\//g, "-") + "_" + (e.champs.equipe_a || "match").replace(/[^A-Za-z0-9]+/g, "-").slice(0, 30) + ".pdf").replace(/-+/g, "-");
-  if (!enregistrer) { window.open(URL.createObjectURL(blob), "_blank", "noopener"); dire("Aperçu ouvert dans un nouvel onglet."); return; }
-  // 1. téléchargement immédiat
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  const natif = !!(window.RT_NATIF && RT_NATIF.actif);   // b210 — app des stores
+  if (!enregistrer) {
+    if (natif) { RT_NATIF.apercu(blob, nom); dire("Aperçu ouvert."); return; }
+    window.open(URL.createObjectURL(blob), "_blank", "noopener"); dire("Aperçu ouvert dans un nouvel onglet."); return;
+  }
+  // 1. téléchargement immédiat (app des stores : pas de téléchargement ; Ouvrir, Imprimer, Partager sont proposés juste après)
+  if (!natif) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
   // 2. copie Supabase (bucket privé « rapports », dossier = ton identifiant)
   let okSb = false;
   try {
@@ -10915,7 +10930,7 @@ async function rfGenerer_(root, enregistrer) {
   const o = out.result || out.data || {};
   e.dernier = { id: o.id || "", nom, blob, url: URL.createObjectURL(blob) };
   const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); }
-  dire("PDF téléchargé, rangé dans ton Drive" + (okSb ? " et dans ton espace sécurisé." : ". (Copie sécurisée indisponible, réessaie plus tard.)"));
+  dire((natif ? "PDF rangé dans ton Drive" : "PDF téléchargé, rangé dans ton Drive") + (okSb ? " et dans ton espace sécurisé." : ". (Copie sécurisée indisponible, réessaie plus tard.)"));
   setStatus("Rapport officiel enregistré", "ok");
 }
 function attachRapportsOfficiels_(root) {
@@ -10940,6 +10955,11 @@ function attachRapportsOfficiels_(root) {
   });
   root.querySelectorAll("[data-rf-ouvrir]").forEach(b => b.addEventListener("click", async () => {
     const c = RF_.cartes && RF_.cartes[b.dataset.rfOuvrir]; if (!c) return;
+    if (window.RT_NATIF && RT_NATIF.actif) {   // b210 — app des stores : lecteur du téléphone
+      const o = await rfPdfOctets_(c);
+      if (!o) { toast("Formulaire introuvable : ajoute-le à nouveau", true); RF_.dispo = null; rerenderPerso_(); return; }
+      RT_NATIF.apercu(new Blob([o], { type: "application/pdf" }), (c.titre || c.id || "formulaire") + ".pdf"); return;
+    }
     const fen = window.open("", "_blank");   // ouverte tout de suite (iPhone bloque une fenêtre ouverte après une attente)
     const o = await rfPdfOctets_(c);
     if (!o) { if (fen) fen.close(); toast("Formulaire introuvable : ajoute-le à nouveau", true); RF_.dispo = null; rerenderPerso_(); return; }
@@ -11147,7 +11167,8 @@ function attachRapportAssistant_(root) {
       const d = new J({ unit: "mm", format: "a4" }); d.setFontSize(10.5);
       const lignes = d.splitTextToSize(pdfSafe(root.querySelector("#raTexte").value), 180);
       let y = 18; lignes.forEach(l => { if (y > 282) { d.addPage(); y = 18; } d.text(l, 15, y); y += 5.2; });
-      d.save("rapport-" + a.type + "-" + new Date().toISOString().slice(0, 10) + ".pdf");
+      const nomRapp = "rapport-" + a.type + "-" + new Date().toISOString().slice(0, 10) + ".pdf";
+      if (!(window.RT_NATIF && RT_NATIF.pdf(d, nomRapp))) d.save(nomRapp);   // b210
     } catch (err) { setStatus("PDF : " + err.message, "error"); }
   });
 }
@@ -11216,7 +11237,7 @@ function attachPersoListeners_(root) {
 
   // e-Licence
   const dv = root.querySelector("#elicDocVoir"), dm = root.querySelector("#elicDocMini");
-  [dv, dm].forEach(b => { if (b) b.addEventListener("click", () => { const e = state.elicence || {}; if (e.doc) elicDocPleinEcran_(); else if (e.docUrl) window.open(safeUrl_(e.docUrl), "_blank", "noopener"); }); });
+  [dv, dm].forEach(b => { if (b) b.addEventListener("click", () => { const e = state.elicence || {}; if (e.doc) elicDocPleinEcran_(); else if (e.docUrl && !(window.RT_NATIF && RT_NATIF.ouvrirLien(safeUrl_(e.docUrl)))) window.open(safeUrl_(e.docUrl), "_blank", "noopener"); }); });   // b210
   const edf = root.querySelector("#elicDocFile");
   if (edf) edf.addEventListener("change", () => { const f = fichierDe_(edf); if (f) deposerDocElicence_(f, false); });
   attachDropZones_(root);
@@ -11287,10 +11308,13 @@ function attachPersoListeners_(root) {
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
     return btoa(bin);
   };
-  clic("[data-mod-voir]", e => { try { const mo = modele(e.currentTarget.getAttribute("data-mod-voir")); window.open(mo.fichier || modelePdf_(mo).output("bloburl"), "_blank", "noopener"); } catch (err) { setStatus("Erreur : " + err.message, "error"); } });
+  // b210 — app des stores : Voir et Imprimer ouvrent le lecteur du téléphone (qui a « Imprimer »).
+  const modeleNatif_ = mo => { if (!(window.RT_NATIF && RT_NATIF.actif)) return false; if (mo.fichier) return RT_NATIF.ouvrirLien(mo.fichier, { fichier: true }); return RT_NATIF.apercu(modelePdf_(mo).output("blob"), (mo.titre || mo.id || "modele") + ".pdf"); };
+  clic("[data-mod-voir]", e => { try { const mo = modele(e.currentTarget.getAttribute("data-mod-voir")); if (modeleNatif_(mo)) return; window.open(mo.fichier || modelePdf_(mo).output("bloburl"), "_blank", "noopener"); } catch (err) { setStatus("Erreur : " + err.message, "error"); } });
   clic("[data-mod-imp]", e => {
     try {
       const mo = modele(e.currentTarget.getAttribute("data-mod-imp"));
+      if (modeleNatif_(mo)) return;
       if (!mo.fichier) { const d = modelePdf_(mo); d.autoPrint(); window.open(d.output("bloburl"), "_blank"); return; }
       const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0";
       fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (_) { window.open(mo.fichier, "_blank", "noopener"); } setTimeout(() => fr.remove(), 60000); };

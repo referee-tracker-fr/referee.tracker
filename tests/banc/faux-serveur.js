@@ -11,7 +11,11 @@
   const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
   const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
   const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", exp }) + ".banc";
-  try {
+  // b210 — ?natif=ios&natif_purge=1 : le téléphone a vidé le stockage du navigateur intégré (une seule fois par onglet) ;
+  // l'app des stores doit retrouver la session dans ses réglages (Preferences) et redémarrer connectée.
+  let purge = false; try { purge = /[?&]natif_purge=1\b/.test(location.search) && !sessionStorage.getItem("__banc_purge_fait"); } catch (e) {}
+  if (purge) { try { sessionStorage.setItem("__banc_purge_fait", "1"); ["rt_sb_session", "rt_session_email", "rt_session_since", "rt_derniere_activite"].forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+  else try {
     localStorage.setItem("rt_sb_session", JSON.stringify({ access_token: JETON, refresh_token: "banc", expires_at: exp }));
     localStorage.setItem("rt_session_email", EMAIL);
     localStorage.setItem("rt_session_since", String(Date.now()));
@@ -172,5 +176,44 @@
     if (/nominatim|osrm|api-adresse|data\.gouv|geo\.api/.test(url)) return Promise.resolve(rep([]));
     return vraiFetch(entree, opts);
   };
+  /* b210 — FAUX TÉLÉPHONE : /banc.html?natif=ios ou ?natif=android simule l'app des stores (coquille Capacitor).
+     Chaque appel aux extensions du téléphone est noté dans window.__banc.natif ({ ext, fn, args }).
+     window.__banc.natifEmettre("App", "backButton", { canGoBack: false }) : déclenche un événement du téléphone.
+     window.__banc.natifPermission = "denied" : simule des notifications refusées dans les réglages.
+     Les « réglages de l'app » (Preferences) sont gardés dans localStorage["__banc_prefs"] (survivent au rechargement). */
+  const NATIF = (location.search.match(/[?&]natif=(ios|android)\b/) || [])[1];
+  if (NATIF) {
+    const journal = window.__banc.natif = [], ecoute = {};
+    window.__banc.natifPermission = "prompt";
+    const note = (ext, fn, args) => journal.push({ ext, fn, args: args === undefined ? null : JSON.parse(JSON.stringify(args)) });
+    const prefs = () => { try { return JSON.parse(localStorage.getItem("__banc_prefs") || "{}"); } catch (e) { return {}; } };
+    const prefsEcrire = o => { try { Storage.prototype.setItem.call(localStorage, "__banc_prefs", JSON.stringify(o)); } catch (e) {} };
+    const auditeur = ext => (nom, cb) => { (ecoute[ext + ":" + nom] = ecoute[ext + ":" + nom] || []).push(cb); note(ext, "addListener", nom); return Promise.resolve({ remove: () => {} }); };
+    window.__banc.natifEmettre = (ext, nom, donnees) => (ecoute[ext + ":" + nom] || []).forEach(cb => cb(donnees));
+    const P = {
+      Filesystem: { writeFile: o => { note("Filesystem", "writeFile", { path: o.path, directory: o.directory, octets: Math.floor(String(o.data || "").length * 3 / 4) }); return Promise.resolve({ uri: "file:///banc/cache/" + o.path }); } },
+      Share: { share: o => { note("Share", "share", o); return Promise.resolve({}); } },
+      FileOpener: { open: o => { note("FileOpener", "open", o); return Promise.resolve(); } },
+      Browser: { open: o => { note("Browser", "open", o); return Promise.resolve(); } },
+      AppLauncher: { openUrl: o => { note("AppLauncher", "openUrl", o); return Promise.resolve({ completed: true }); } },
+      App: { addListener: auditeur("App"), minimizeApp: () => { note("App", "minimizeApp"); return Promise.resolve(); }, exitApp: () => { note("App", "exitApp"); return Promise.resolve(); } },
+      Preferences: {
+        get: o => Promise.resolve({ value: Object.prototype.hasOwnProperty.call(prefs(), o.key) ? prefs()[o.key] : null }),
+        set: o => { const p = prefs(); p[o.key] = o.value; prefsEcrire(p); note("Preferences", "set", o.key); return Promise.resolve(); },
+        remove: o => { const p = prefs(); delete p[o.key]; prefsEcrire(p); note("Preferences", "remove", o.key); return Promise.resolve(); }
+      },
+      PushNotifications: {
+        addListener: auditeur("PushNotifications"),
+        checkPermissions: () => Promise.resolve({ receive: window.__banc.natifPermission }),
+        requestPermissions: () => { note("PushNotifications", "requestPermissions"); if (window.__banc.natifPermission !== "denied") window.__banc.natifPermission = "granted"; return Promise.resolve({ receive: window.__banc.natifPermission }); },
+        register: () => { note("PushNotifications", "register"); setTimeout(() => window.__banc.natifEmettre("PushNotifications", "registration", { value: "jeton-banc-" + NATIF + "-123" }), 50); return Promise.resolve(); },
+        unregister: () => { note("PushNotifications", "unregister"); return Promise.resolve(); },
+        createChannel: o => { note("PushNotifications", "createChannel", o); return Promise.resolve(); }
+      }
+    };
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => NATIF, Plugins: P, isPluginAvailable: n => !!P[n] };
+    console.log("%cBANC LOCAL : faux téléphone " + NATIF + " (app des stores simulée)", "color:#b45309;font-weight:bold");
+  }
+
   console.log("%cBANC LOCAL : faux serveur actif (saison inventée, aucune donnée réelle)", "color:#b45309;font-weight:bold");
 })();

@@ -27,6 +27,20 @@ Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") :
 - `await lancerTest("bareme.test.js")` vérifie ce que la carte envoie (délai, jour fixe du mois suivant, calendrier de périodes).
 - Le calcul des montants et des dates se fait dans le moteur, qui n'est pas dans ce dépôt : ses essais sont rangés avec lui.
 
+## App des stores : faux téléphone (b210)
+- http://localhost:8792/banc.html?natif=ios (ou `?natif=android`) : simule l'app des stores (coquille Capacitor). `rt-natif.js` s'allume,
+  la classe `rt-store` est posée, et chaque appel aux extensions du téléphone est noté dans `window.__banc.natif`
+  (Filesystem, Share, FileOpener, Browser, AppLauncher, App, Preferences, PushNotifications).
+- Événements du téléphone : `window.__banc.natifEmettre("App", "backButton", { canGoBack: false })` (bouton retour d'Android),
+  `window.__banc.natifEmettre("PushNotifications", "pushNotificationActionPerformed", { notification: { data: { url: "https://app.referee-tracker.fr/?uid=BANC-7" } } })` (appui sur une notification).
+- Notifications refusées dans les réglages : `window.__banc.natifPermission = "denied"`.
+- `?natif=ios&natif_purge=1` : le téléphone a vidé le stockage du navigateur intégré ; l'app doit retrouver la session dans ses réglages et
+  redémarrer connectée (une fois par onglet). Les « réglages de l'app » simulés sont dans `localStorage["__banc_prefs"]`.
+- Essayé le 10/12/2026 : notifications (activer, couper, refus, jeton renouvelé, appui → bon match, message app ouverte), exports CSV/PDF,
+  export « mes données », formulaire officiel (Ouvrir, Imprimer, Partager), guide PDF, liens (pages du site, Waze, téléphone, SMS, agenda),
+  bouton retour (Mon profil, notifications, brief, menu Plus, onglet → Accueil, Accueil → arrière-plan, fenêtre obligatoire), session retrouvée,
+  déconnexion qui efface la copie, accord IA. Sans `?natif=` : rien ne change (aucun outil du téléphone, aucun lien intercepté).
+
 ## Moteur lent, moteur muet, pannes (b205)
 - http://localhost:8792/banc.html?moteur_lent=6000 : le faux moteur met 6 secondes à répondre (valeur en millisecondes). Sert à voir ce que
   l'arbitre a sous les yeux pendant l'attente. `?moteur_panne=1` : le moteur ne répond jamais.

@@ -110,7 +110,7 @@ const Session = {
     window.__rtEmail = "";
     try { SB.clear(); } catch (e) {}
     try {
-      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs"].forEach(k => localStorage.removeItem(k));
+      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
         /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
@@ -2694,6 +2694,7 @@ async function startApp() {
   try { CONSENT.verifier(); } catch (e) {}
   pushResyncInstaller_();
   usageInstaller_();   // b71
+  rtSeanceInstaller_();   // b205 — témoin de fermeture anormale
   // On affiche AVANT de parler au serveur : `loadData` passe par le cache,
   // donc le contenu est à l'écran immédiatement au lieu d'attendre la réponse
   // de « me » — un aller-retour Apps Script, soit 1 à 5 s d'écran vide.
@@ -2859,6 +2860,40 @@ function rtTeleErreur_(msg, src) {
   const s = String(src || "").split("?")[0].split("/").pop().slice(0, 60), k = msg + "|" + s;
   if (!_tele.erreurs[k] && Object.keys(_tele.erreurs).length >= 10) return;
   (_tele.erreurs[k] = _tele.erreurs[k] || { m: msg, s, n: 0 }).n++;
+  rtTeleBientot_();
+}
+/* b205 — VOIR LES VRAIES PANNES. Avant, les erreurs n'étaient envoyées qu'avec le relevé d'usage : après une minute entière
+   à l'écran, et jamais si la page mourait avant. En trois semaines, une seule erreur est remontée : on ne voyait rien.
+   1) une erreur est envoyée dans les 3 secondes, et au passage en arrière-plan ;
+   2) « fermeture anormale » : un témoin local (heure, onglet ouvert, version) dit si la séance précédente s'est arrêtée
+      alors que l'app était à l'écran (ni mise en arrière-plan, ni fermeture propre : plantage, page tuée par le téléphone,
+      rechargement forcé). Elle est signalée au démarrage suivant, comme une erreur, avec l'onglet. Aucun contenu saisi. */
+let _teleEnvoiT = 0;
+function rtTeleBientot_() { if (_teleEnvoiT) return; _teleEnvoiT = setTimeout(() => { _teleEnvoiT = 0; rtTelemetrieEnvoyer_(); }, 3000); }
+const CLE_SEANCE_ = "rt_seance", SEANCE_MAX_MS_ = 6 * 3600 * 1000;
+function rtSeanceEcrire_(propre) {
+  try {
+    if (typeof SB === "undefined" || !SB.actif) { localStorage.removeItem(CLE_SEANCE_); return; }
+    localStorage.setItem(CLE_SEANCE_, JSON.stringify({ t: Date.now(), o: (typeof state !== "undefined" && state.activeTab) || "accueil", p: propre ? 1 : 0 }));
+  } catch (e) {}
+}
+/* Partie pure (testée) : le témoin laissé par la séance précédente → l'erreur à signaler, ou null. */
+function rtSeanceAnormale_(temoin, maintenant, ecran) {
+  const s = temoin && typeof temoin === "object" ? temoin : null;
+  if (!s || s.p || !(Number(s.t) > 0)) return null;
+  const age = maintenant - Number(s.t);
+  if (!(age >= 0) || age > SEANCE_MAX_MS_) return null;   // trop ancien (téléphone éteint, app oubliée) : on ne dit rien
+  const onglet = String(s.o || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20) || "inconnu";
+  return { message: "Fermeture anormale (app à l'écran)", source: (ecran === "telephone" ? "tel" : ecran === "tablette" ? "tab" : "pc") + "-" + onglet };
+}
+let _seanceInstallee = false;
+function rtSeanceInstaller_() {
+  if (_seanceInstallee) return; _seanceInstallee = true;
+  try { const a = rtSeanceAnormale_(JSON.parse(localStorage.getItem(CLE_SEANCE_) || "null"), Date.now(), rtTeleEnv_().ecran); if (a) rtTeleErreur_(a.message, a.source); } catch (e) {}
+  rtSeanceEcrire_(document.visibilityState !== "visible");
+  setInterval(() => { if (document.visibilityState === "visible") rtSeanceEcrire_(false); }, 15000);
+  document.addEventListener("visibilitychange", () => { const cache = document.visibilityState !== "visible"; rtSeanceEcrire_(cache); if (cache) rtTelemetrieEnvoyer_(); });
+  window.addEventListener("pagehide", () => rtSeanceEcrire_(true));
 }
 function rtTelePerf_(nom, ms, seuil) {
   if (!(ms >= 0) || ms > 600000) return; const p = _tele.perf[nom] || (_tele.perf[nom] = [0, 0, 0, 0]);
@@ -2879,8 +2914,9 @@ async function rtTelemetrieEnvoyer_() {
   const er = Object.values(_tele.erreurs); if (er.length) p.erreurs = er.map((e) => Object.assign({ v }, e));
   if (Object.keys(_tele.perf).length) p.perf = _tele.perf;
   if (!Object.keys(p).length) return;
-  _tele.erreurs = {}; _tele.perf = {};
-  try { await SB.write("POST", "rpc/rt_telemetrie", { p }); _tele.envOk = true; } catch (e) {}
+  const enAttente = _tele.erreurs; _tele.erreurs = {}; _tele.perf = {};
+  try { await SB.write("POST", "rpc/rt_telemetrie", { p }); _tele.envOk = true; }
+  catch (e) { Object.keys(enAttente).forEach(k => { if (!_tele.erreurs[k] && Object.keys(_tele.erreurs).length < 10) _tele.erreurs[k] = enAttente[k]; }); }   // b205 : envoi raté → les erreurs repartiront au prochain envoi
 }
 window.addEventListener("error", (e) => rtTeleErreur_(e.message, e.filename));
 window.addEventListener("unhandledrejection", (e) => { const r = e.reason; rtTeleErreur_("Promesse : " + (r && r.message ? r.message : String(r)), r && r.stack ? (String(r.stack).match(/\/([\w.-]+\.js)/) || [])[1] : ""); });
@@ -2895,7 +2931,7 @@ window.addEventListener("load", () => setTimeout(() => { try { const n = perform
     if (pr && pr.then) pr.then(() => rtTelePerf_("moteur", performance.now() - t, 8000), () => rtTelePerf_("moteur_echec", performance.now() - t, 0));
     return pr; };
 })();
-window.rtUsage = { visite: (onglet) => rtUsageAjout_("o:" + onglet, 1, 0), action: (nom) => rtUsageAjout_("e:" + nom, 1, 0) };
+window.rtUsage = { visite: (onglet) => { rtUsageAjout_("o:" + onglet, 1, 0); if (_seanceInstallee && document.visibilityState === "visible") setTimeout(() => rtSeanceEcrire_(false), 0); /* b205 : le témoin suit l'onglet ouvert */ }, action: (nom) => rtUsageAjout_("e:" + nom, 1, 0) };
 function usageInstaller_() {
   if (_usageTimer) return;
   const appareil = /iPhone|iPad|Android/i.test(navigator.userAgent) ? (/iPad/i.test(navigator.userAgent) ? "tablette" : "téléphone") : "ordinateur";

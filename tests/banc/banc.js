@@ -3,7 +3,7 @@ window.lancerTest = async function (nomTest) {
   const lignes = [];
   const lf = t => t.replace(/\r\n/g, "\n");   // le dépôt stocke les fichiers en fins de ligne Linux (core.autocrlf)
   const lire = async u => lf(await (await fetch(u, { cache: "no-store" })).text());
-  const fichiers = { "app.js": await lire("/app.js"), "questions-rt.json": await lire("/data/questions-rt.json") };
+  const fichiers = { "app.js": await lire("/app.js"), "rt-auth.js": await lire("/rt-auth.js"),"questions-rt.json": await lire("/data/questions-rt.json") };
   const code = lf(await (await fetch("/tests/" + nomTest, { cache: "no-store" })).text());
   const egal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   class ErreurAssert extends Error {}

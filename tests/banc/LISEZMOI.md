@@ -26,3 +26,11 @@ Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") :
   (comité connu : seule la question de la ligue reste ; les deux connus : plus de carte).
 - `await lancerTest("bareme.test.js")` vérifie ce que la carte envoie (délai, jour fixe du mois suivant, calendrier de périodes).
 - Le calcul des montants et des dates se fait dans le moteur, qui n'est pas dans ce dépôt : ses essais sont rangés avec lui.
+
+## Moteur lent, moteur muet, pannes (b205)
+- http://localhost:8792/banc.html?moteur_lent=6000 : le faux moteur met 6 secondes à répondre (valeur en millisecondes). Sert à voir ce que
+  l'arbitre a sous les yeux pendant l'attente. `?moteur_panne=1` : le moteur ne répond jamais.
+- Les appels aux fonctions de la base sont notés dans `window.__banc.rpc` (nom et contenu) : on y lit ce que l'app envoie comme
+  mesures techniques (`rt_telemetrie` : erreurs, fermeture anormale).
+- La saison inventée contient deux matchs de coupe (« CPE U15M T2 1/8ème », « CPE CMUT. SM - 1er ») pour vérifier l'étiquette.
+- `await lancerTest("retours.test.js")` : étiquette de coupe sur les libellés réels, témoin de fermeture anormale.

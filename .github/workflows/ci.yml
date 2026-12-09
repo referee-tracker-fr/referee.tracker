@@ -60,6 +60,8 @@ jobs:
         run: node tests/abonnement.test.js
       - name: Barèmes des autres comités (ce que la carte Argent envoie)
         run: node tests/bareme.test.js
+      - name: Retours du terrain (étiquette des coupes, témoin de fermeture anormale)
+        run: node tests/retours.test.js
 
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |

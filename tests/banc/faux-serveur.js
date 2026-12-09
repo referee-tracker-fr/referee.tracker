@@ -43,6 +43,9 @@
   match({ date_match: "2026-12-19", code_competition: "NMU15-ELITE", libelle_competition: "NMU15 ELITE", recevant: "REIMS CHAMPAGNE BASKET", visiteur_evenement: "S.I. GRAFFENSTADEN", recevant_court: "Reims", visiteur_court: "S.I.G", salle: "Complexe René Tys", ville: "Reims", km_a_r_stats: 700, indemnite_totale: 310, indemnise_par: "LES ASSOCIATIONS A PARTS EGALES", paiement_type: "Parts égales (2 clubs)", regime: "parts_egales", niveau_administratif: "Championnat de France", heure_rdv: "20:00" });
   match({ date_match: "2026-12-20", code_competition: "DM3", libelle_competition: "DM3 (Poule A)", recevant: "ILLKIRCH BC", visiteur_evenement: "MORSCHWILLER BC", recevant_court: "Illkirch", visiteur_court: "Morschwiller", salle: "Gymnase", ville: "Illkirch-Graffenstaden", km_a_r_stats: 22, indemnite_totale: 40.8, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", date_attendue: "2027-01-11" });
 
+  // b205 — deux matchs de coupe (le code « CPE » seul ne dit pas le niveau : l'étiquette doit afficher « CPE U15M » et « CPE SM »)
+  match({ date_match: "2026-12-12", code_competition: "CPE", libelle_competition: "CPE U15M T2 1/8ème", recevant: "FURDENHEIM BC", visiteur_evenement: "ILLKIRCH BC", recevant_court: "Furdenheim", visiteur_court: "Illkirch", salle: "Gymnase", ville: "Furdenheim", km_a_r_stats: 36, indemnite_totale: 44.4, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", type_competition: "Coupe", date_attendue: "2027-01-11", heure_rdv: "14:00" });
+  match({ date_match: "2026-11-18", code_competition: "CPE", libelle_competition: "CPE CMUT. SM - 1er", recevant: "SCHWEIGHOUSE BC", visiteur_evenement: "MORSCHWILLER BC", recevant_court: "Schweighouse", visiteur_court: "Morschwiller", salle: "Complexe sportif", ville: "Schweighouse-sur-Moder", km_a_r_stats: 70, indemnite_totale: 60, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", type_competition: "Coupe", date_attendue: "2026-12-11", heure_rdv: "20:30" });
   if (/[?&]sans_hotel\b/.test(location.search)) for (let i = M.length - 1; i >= 0; i--) if (M[i].km_a_r_stats >= 400) M.splice(i, 1);
   // Classement (NF3 poule H, 4 équipes inventées autour du match du 06/12)
   const R = [["2026-09-13", "DUTTLENHEIM LC - 1", "S.I. GRAFFENSTADEN - 1", 62, 64], ["2026-09-13", "US WITTENHEIM", "SCHIRRHEIN C.S.C.SN", 56, 64],
@@ -63,7 +66,7 @@
     hotels: [], contacts: [], procedures: [], niveaux: [], formations: [], elicence: [], annonces: [], confirmations: [], reglement_favoris: [],
     baremes_proposes: [], config_globale: [], push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
   };
-  window.__banc = { tables: T, appels: [], ecritures: [],
+  window.__banc = { tables: T, appels: [], ecritures: [], rpc: [],
     parrainage: { actif: true, code: "RT7K3M9P", saison: "2026/2027", max: 3, comptes: 2, valides: 1, ambassadeur: false,
       filleuls: [{ prenom: "Marc", initiale: "D", etat: "paye" }, { prenom: "Julie", initiale: "L", etat: "valide" }] },
     points: { actif: true, saison: "2026/2027", plafond: 1000, solde: 930, usage_saison: 530, mois_saison: 0, mouvements: [], recompenses: [] } };
@@ -75,6 +78,7 @@
   function rest(url, opts) {
     const u = new URL(url), table = u.pathname.replace("/rest/v1/", ""), m = (opts && opts.method || "GET").toUpperCase(), q = u.searchParams;
     if (table.indexOf("rpc/") === 0) {
+      { let corps = null; try { corps = JSON.parse((opts && opts.body) || "null"); } catch (e) {} window.__banc.rpc.push({ nom: table.slice(4), corps }); }   // b205 : appels de fonctions de la base, pour les tests
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
       // b200 — parrainage et points : données inventées (le vrai calcul est dans la base, SUPABASE/parrainage-points)
       if (table === "rpc/rt_mes_parrainages") return rep(window.__banc.parrainage);
@@ -158,7 +162,13 @@
       if (url.indexOf("/functions/v1/") !== -1) return Promise.resolve(rep({ ok: true }));
       return Promise.resolve(rep({}));
     }
-    if (url.indexOf("script.google.com") !== -1 || url.indexOf("googleusercontent.com") !== -1) return Promise.resolve(moteur(opts));
+    if (url.indexOf("script.google.com") !== -1 || url.indexOf("googleusercontent.com") !== -1) {
+      // b205 — moteur lent ou muet, pour voir ce que l'app montre pendant l'attente : /banc.html?moteur_lent=4000 (millisecondes)
+      // ou ?moteur_panne=1 (aucune réponse : l'appel ne se termine que si l'app l'abandonne).
+      const lent = Number((location.search.match(/[?&]moteur_lent=(\d{1,6})/) || [])[1] || 0);
+      if (/[?&]moteur_panne=1/.test(location.search)) return new Promise((ok, ko) => { const s = opts && opts.signal; if (s) s.addEventListener("abort", () => ko(Object.assign(new Error("Abandon"), { name: "AbortError" }))); });
+      return lent ? new Promise(ok => setTimeout(() => ok(moteur(opts)), lent)) : Promise.resolve(moteur(opts));
+    }
     if (/nominatim|osrm|api-adresse|data\.gouv|geo\.api/.test(url)) return Promise.resolve(rep([]));
     return vraiFetch(entree, opts);
   };

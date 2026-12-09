@@ -2455,6 +2455,26 @@ function codeCompetitionCalc_(row) {
   return trouve ? trouve[0].replace(/[^A-Z0-9]/g, "") : "";
 }
 
+/* b205 — coupes : le code seul (« CPE ») ne dit pas le niveau. Pour l'AFFICHAGE, on ajoute la catégorie lue dans le libellé :
+   « CPE U18M T1 » → « CPE U18M » ; « CPE CMUT. - U15F - » → « CPE U15F » ; « CPE CMUT. SM - 1er » → « CPE SM » ;
+   « CPE_U13M_T2_1/8 » → « CPE U13M » ; « CPE-SF-FIN (Poule A) » → « CPE SF ». Catégorie introuvable : le code seul, comme avant.
+   codeCompetition(row) reste le code brut : tous les calculs (payeur, niveau, statistiques) s'en servent. */
+const RE_CODE_COUPE_ = /^(CPE|CMUT|ENCOU)$/;
+function categorieCoupe_(libelle) {
+  const t = " " + cleanText(libelle).toUpperCase().replace(/[_.\-\/()]+/g, " ").replace(/\s+/g, " ") + " ";
+  let m = t.match(/ U ?(\d{2}) ?([MFG])? /);          // U13M, U15 F, U17, U18G
+  if (m) return "U" + m[1] + (m[2] ? (m[2] === "G" ? "M" : m[2]) : "");
+  m = t.match(/ S(?:[ÉE]N(?:IORS?)?)? ?([MF]) /);       // SM, SF, SEN M, SENIORS F
+  if (m) return "S" + m[1];
+  return / S[ÉE]N(?:IORS?)? /.test(t) ? "Séniors" : "";
+}
+function codeAffiche_(row) {
+  const code = codeCompetition(row);
+  if (!RE_CODE_COUPE_.test(code)) return code;
+  const cat = categorieCoupe_(get(row, "Libellé compétition"));
+  return cat ? code + " " + cat : code;
+}
+
 /* b162 — logos de compétition retirés des cartes (demande de Clément) : seul le code compétition reste utilisé. */
 
 /* Niveau de la rencontre : toujours renvoyé, jamais null.
@@ -2502,7 +2522,7 @@ function niveauCarteBrut_(row) {
   const amical = /\bAMI(CAL)?\b/.test(libelle);
 
   const carte = (classe, court) => {
-    const texte = libelleCodeNiveau(code, classe) ||
+    const texte = (RE_CODE_COUPE_.test(code) ? codeAffiche_(row) : libelleCodeNiveau(code, classe)) ||   // b205 : « CPE U15M » au lieu de « CPE »
                   cleanText(get(row, "Niveau administratif")) || "À vérifier";
     return { classe: classe, badge: amical ? texte + " · amical" : texte, court: court };
   };
@@ -3437,7 +3457,7 @@ function renderMoisPaiements_() {
   const m = moisPaiementsData_(), t = m.tot;
   const moy = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) + " j" : "—";
   const lignes = PAYEURS_ORDRE_.filter(k => m.par[k]).map(k => { const c = m.par[k]; const du = c.ret + c.mois + c.suiv + c.plus + c.sans; return `<tr><td>${PAYEURS_LIB_[k]}</td><td class="num${c.ret ? " mp-ret" : ""}">${c.ret ? formatMoney(c.ret) : "—"}</td><td class="num"><strong>${c.mois ? formatMoney(c.mois) : "—"}</strong></td><td class="num">${c.suiv ? formatMoney(c.suiv) : "—"}</td><td class="num">${(c.plus + c.sans) ? formatMoney(c.plus + c.sans) : "—"}</td><td class="num">${du ? formatMoney(du) : "—"}</td><td class="num">${formatMoney(c.recu)}</td><td class="num">${moy(c.delais)}</td></tr>`; }).join("");
-  const liste = (rows, avecAtt) => rows.length ? `<ul class="rb-ms mp-liste">${rows.map(x => `<li class="rb-m"><label><span class="rb-m-t"><strong>${escapeHtml(rbEquipes_(x.r))}</strong><small>Match ${escapeHtml(rbFmtDate_(x.r._date))} · ${escapeHtml(PAYEURS_LIB_[x.cl] || "")}${avecAtt && x.att ? " · échéance " + escapeHtml(rbFmtDate_(x.att)) : ""} · ${escapeHtml(codeCompetition(x.r) || "")}</small></span><span class="rb-m-v">${formatMoney(x.r._reste)}</span></label></li>`).join("")}</ul>` : `<p class="card-sub">Aucune mission.</p>`;
+  const liste = (rows, avecAtt) => rows.length ? `<ul class="rb-ms mp-liste">${rows.map(x => `<li class="rb-m"><label><span class="rb-m-t"><strong>${escapeHtml(rbEquipes_(x.r))}</strong><small>Match ${escapeHtml(rbFmtDate_(x.r._date))} · ${escapeHtml(PAYEURS_LIB_[x.cl] || "")}${avecAtt && x.att ? " · échéance " + escapeHtml(rbFmtDate_(x.att)) : ""} · ${escapeHtml(codeAffiche_(x.r) || "")}</small></span><span class="rb-m-v">${formatMoney(x.r._reste)}</span></label></li>`).join("")}</ul>` : `<p class="card-sub">Aucune mission.</p>`;
   return `
     <div class="mp-tuiles">
       <details class="mp-tuile mp-tuile--mois" data-panel="mp-mois"${PASSES_OUVERTS["mp-mois"] ? " open" : ""}>
@@ -3999,7 +4019,7 @@ function virementZone_(root) {
       ? (auto.sel.size ? (auto.prevus ? "Pas de total exact : les matchs annoncés par le payeur pour cette date sont cochés. Compare avec son avis de paiement." : "Matchs retrouvés : vérifie, puis enregistre.") + (cands.some(r => auto.sel.has(get(r, "UID")) && virDejaRecu_(r)) ? " Les matchs déjà notés reçus prendront le montant réel du virement." : "") : "Aucune combinaison ne donne ce montant : coche les matchs payés.")
       : (cands.length > 1 ? `Saisis le montant : l'app coche les matchs correspondants parmi tes ${cands.length} matchs en attente.` : "Saisis le montant : l'app vérifie s'il correspond à ton match en attente.");
     L.innerHTML = `<p class="vir-info">${escapeHtml(info)}</p>
-      <ul class="vir-ul vir-ul2">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(get(r, "UID"))}"${auto.sel.has(get(r, "UID")) ? " checked" : ""}><span class="vir-li-t"><span><b>${escapeHtml(rbFmtDate_(r._date))}</b> · ${escapeHtml(codeCompetition(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
+      <ul class="vir-ul vir-ul2">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(get(r, "UID"))}"${auto.sel.has(get(r, "UID")) ? " checked" : ""}><span class="vir-li-t"><span><b>${escapeHtml(rbFmtDate_(r._date))}</b> · ${escapeHtml(codeAffiche_(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
       <div class="vir-tot" id="virT"></div><button type="button" class="small-btn vir-go" id="virGo">Enregistrer le virement</button>`;
     let etat = null;
     const tot = () => {
@@ -4020,7 +4040,7 @@ function virementZone_(root) {
         T.classList.add("is-ko");
         const avant = (T.querySelector("#virEc") || {}).value || "";
         h = ligne + `<p class="vir-tot-m">Écart de <b>${eC > 0 ? "+" : ""}${formatMoney(eC / 100)}</b> : vérifie les matchs cochés, ou indique le match concerné (avis de paiement).</p>
-          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">Je ne sais pas (tout « à vérifier »)</option>${ch.map(r => `<option value="${escapeHtml(get(r, "UID"))}"${get(r, "UID") === avant ? " selected" : ""}>${escapeHtml((codeCompetition(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
+          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">Je ne sais pas (tout « à vérifier »)</option>${ch.map(r => `<option value="${escapeHtml(get(r, "UID"))}"${get(r, "UID") === avant ? " selected" : ""}>${escapeHtml((codeAffiche_(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
       }
       T.innerHTML = h; return etat;
     };
@@ -4092,7 +4112,7 @@ function virHistorique_(z) {
   const G = virGroupes_();
   if (!G.length) { H.innerHTML = ""; return; }
   H.innerHTML = `<details class="vir-histo"><summary>Virements déjà saisis (${G.length})</summary><ul class="vir-ul">${G.map((x, i) => `<li class="vir-hli">
-      <span><b>${escapeHtml(x.date)} · ${escapeHtml(VIR_PAYEURS_[x.cls])} · ${formatMoney(x.total / 100)}</b><br><span class="card-sub">${x.matchs.length} match${x.matchs.length > 1 ? "s" : ""} : ${x.matchs.map(r => escapeHtml((codeCompetition(r) || r._format) + " du " + rbFmtDate_(r._date))).join(", ")}</span></span>
+      <span><b>${escapeHtml(x.date)} · ${escapeHtml(VIR_PAYEURS_[x.cls])} · ${formatMoney(x.total / 100)}</b><br><span class="card-sub">${x.matchs.length} match${x.matchs.length > 1 ? "s" : ""} : ${x.matchs.map(r => escapeHtml((codeAffiche_(r) || r._format) + " du " + rbFmtDate_(r._date))).join(", ")}</span></span>
       <button type="button" class="small-btn secondary" data-vir-annul="${i}">Annuler ce virement</button></li>`).join("")}</ul></details>`;
   H.querySelectorAll("[data-vir-annul]").forEach(b => b.addEventListener("click", async () => {
     const x = G[Number(b.dataset.virAnnul)]; if (!x) return;

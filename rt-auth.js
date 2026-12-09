@@ -1412,7 +1412,7 @@ function renderProfile() {
   // b199 — accord IA (Anthropic) : coché = accepté ; modifiable à tout moment.
   { const ia = document.getElementById("pfIaAccord"), m = document.getElementById("pfIaMsg");
     if (ia) {
-      SB.get("profils?select=ia_accord&limit=1").then(l => { const v = l && l[0] ? l[0].ia_accord : null; ia.checked = v !== false; window.RT_IA_ACCORD = v;   // b207 : pas encore vu = IA active }).catch(() => {});
+      SB.get("profils?select=ia_accord&limit=1").then(l => { const v = l && l[0] ? l[0].ia_accord : null; ia.checked = v !== false; window.RT_IA_ACCORD = v; }).catch(() => {});   // b207 : case cochée tant que l'IA n'est pas coupée (pas encore vu = IA active)
       ia.addEventListener("change", async () => {
         ia.disabled = true;
         try { await IA_ACCORD.enregistrer(ia.checked); try { localStorage.setItem("rt_ia_accord_app", "1"); } catch (e) {} if (m) m.textContent = ia.checked ? "IA activée ✓" : "IA coupée ✓ (effective dans les 10 minutes)"; }

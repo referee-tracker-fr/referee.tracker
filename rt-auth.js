@@ -1292,6 +1292,8 @@ function renderProfile() {
       </div>
       <p class="rt-help" id="pfPushEtat" style="margin:0"></p>
       <p class="rt-help" id="pfPushDetail" style="margin:0 0 4px"></p>
+      <label class="rt-switch" id="pfRappelVeilleL" hidden><input type="checkbox" id="pfRappelVeille"> <span>Rappel la veille d'un match <span class="rt-muted">vers 18 h : les équipes, l'heure et ton brief</span></span></label>
+      <p class="rt-help" id="pfRappelVeilleMsg" style="margin:0 0 4px" hidden></p>
       <div class="rt-kv">
         <div><b>Thème</b></div>
         <div class="rt-kv-btns">
@@ -1371,6 +1373,22 @@ function renderProfile() {
         catch (e) { m.textContent = e.message === "TELEPHONE" ? "Numéro invalide (ex. 06 12 34 56 78)." : e.message; }
       });
       if (/[?&]desabonner=1\b/.test(location.search)) { dc.open = true; setTimeout(() => dc.scrollIntoView({ block: "center" }), 300); }
+    } }
+  // b209 — rappel la veille d'un match (fonction serveur « rappel-brief ») : visible seulement quand il est allumé
+  // (réglage pub.rappel_brief), chacun peut le couper sans toucher à ses autres préférences (action « rappel.brief »).
+  { const rl = document.getElementById("pfRappelVeilleL"), rv = document.getElementById("pfRappelVeille"), rm = document.getElementById("pfRappelVeilleMsg");
+    if (rl && rv) {
+      SB.get("config_globale?select=valeur&cle=eq.pub.rappel_brief&limit=1").then(l => {
+        if (!(l && l[0] && l[0].valeur && l[0].valeur.actif === true)) return;
+        rl.hidden = false; if (rm) rm.hidden = false;
+        compteApi({ action: "communications.lire" }).then(j => { rv.checked = !(j.communications && j.communications.brief === false); }).catch(() => { rv.checked = true; });
+      }).catch(() => {});
+      rv.addEventListener("change", async () => {
+        rv.disabled = true;
+        try { const j = await compteApi({ action: "rappel.brief", actif: rv.checked }); if (rm) rm.textContent = j.brief ? "Rappel de la veille activé ✓" : "Rappel de la veille coupé ✓"; }
+        catch (e) { rv.checked = !rv.checked; if (rm) rm.textContent = "Enregistrement impossible, réessaie dans un instant."; }
+        rv.disabled = false;
+      });
     } }
   document.getElementById("pfExport").addEventListener("click", async () => {
     const b = document.getElementById("pfExport"); b.disabled = true;

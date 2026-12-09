@@ -2983,10 +2983,35 @@ function niveauRencontre(row) {
 }
 
 function libelleNiveauSms(row) {
-  return cleanText(get(row, "Libellé compétition")) ||
+  return libelleSansPoule_(cleanText(get(row, "Libellé compétition"))) ||
          codeCompetition(row) ||
          cleanText(get(row, "Niveau administratif")) ||
          "notre rencontre";
+}
+/* b209 — dans les messages : « DM2 (Poule A) » → « DM2 », « DMU18-P2-P2 » → « DMU18 » (la poule et la phase n'aident pas le collègue). */
+function libelleSansPoule_(s) {
+  const v = String(s || "").replace(/\s*\((?:[^)]*\b(?:poule|groupe|phase)\b[^)]*)\)/gi, "").replace(/\s*[-–]\s*(?:poule|groupe|phase)\s+\S+/gi, "").replace(/(?:-P\d+)+$/i, "").trim();
+  return v || String(s || "").trim();
+}
+/* b209 — « ESPACE SPORTIF DE L'UNION » → « Espace Sportif de l'Union », « ILLKIRCH-GRAFFENSTADEN » → « Illkirch-Graffenstaden ».
+   Seulement pour un texte tout en capitales (un nom déjà écrit à la main n'est pas touché). Les accents absents ne sont pas devinés. */
+function casseLisible_(s) {
+  const v = String(s || "").trim();
+  if (!v || /[a-zà-ÿ]/.test(v)) return v;
+  const petits = /^(de|du|des|la|le|les|et|en|au|aux|sur|sous|lès|les)$/i;
+  return v.toLowerCase().replace(/[a-zà-ÿ0-9]+(?:['’][a-zà-ÿ]+)?/g, (mot, pos) => {
+    if (pos > 0 && petits.test(mot)) return mot;
+    const ap = mot.match(/^([dl])['’](.+)$/);   // « l'union » → « l'Union »
+    if (ap) return ap[1] + "'" + ap[2].charAt(0).toUpperCase() + ap[2].slice(1);
+    return mot.charAt(0).toUpperCase() + mot.slice(1);
+  });
+}
+/* b209 — nom de club pour un message : « S.I.G » → « SIG », « B.C. » → « BC », sans le numéro d'équipe (« - 2 »).
+   Le nom court du référentiel des clubs reste prioritaire (il est revu à part, avec l'annuaire des clubs). */
+function clubLisible_(nom) {
+  let s = cleanText(nom).replace(/\s+-\s+\d+$/, "");
+  s = s.replace(/\b(?:[A-Za-zÀ-ÿ]\.){2,}[A-Za-zÀ-ÿ]?\.?/g, m => m.replace(/\./g, ""));
+  return casseLisible_(s);
 }
 
 /* "20:30", "20h30", "20 h 30" → { h, m } ; null si illisible. */
@@ -3042,15 +3067,26 @@ function buildSmsCollegue(row) {
   // sinon nom officiel, sinon ville / salle.
   const club = cleanText(get(row, "Recevant court")) || cleanText(get(row, "Recevant")) || cleanText(get(row, "Ville")) || cleanText(get(row, "Salle"));
 
+  // b209 (09/12/2026, demandes de Clément) : heure de RDV calculée et écrite, adversaire et salle, ponctuation, le collègue
+  // confirme l'heure, pas de « (Poule A) », noms de clubs et de salles lisibles. La date reste au format habituel.
+  const rec = clubLisible_(cleanText(get(row, "Recevant court")) || cleanText(get(row, "Recevant")));
+  const vis = clubLisible_(cleanText(get(row, "Visiteur court")) || cleanText(get(row, "Visiteur / événement")));
+  const salle = clubLisible_(cleanText(get(row, "Salle"))), ville = casseLisible_(cleanText(get(row, "Ville")));
+  const lieu = [salle, ville && normaliserRecherche(salle).indexOf(normaliserRecherche(ville)) < 0 ? ville : ""].filter(Boolean).join(", ");
+  const tDebut = parseHeure(cleanText(get(row, "Heure/RDV")));
+  let heureRdv = "";
+  if (tDebut && minutes > 0) { const tot = (tDebut.h * 60 + tDebut.m - minutes + 1440) % 1440; heureRdv = formatHeureFr({ h: Math.floor(tot / 60), m: tot % 60 }); }
+  const affiche = rec && vis ? rec + " – " + vis : (rec || vis || clubLisible_(club));
   const lignes = [
     "Hello" + (prenom ? " " + prenom : "") + ",",
     "",
-    "J'espère que tu vas bien ?",
+    "J'espère que tu vas bien !",
     "",
-    "On arbitre ensemble en " + libelleNiveauSms(row),
-    "Le " + date + (heure ? " à " + heure : "") + " ",
-    "À " + club + ".",
-    "On se donne RDV devant la salle " + formatDelai(minutes) + " avant l'heure de début de rencontre"
+    "On arbitre ensemble en " + libelleNiveauSms(row) + ", le " + date + (heure ? " à " + heure : "") + ".",
+    affiche + (lieu ? ", " + lieu : "") + ".",
+    heureRdv
+      ? "On se donne RDV devant la salle à " + heureRdv + " (" + formatDelai(minutes) + " avant le début de la rencontre). Ça te va ?"
+      : "On se donne RDV devant la salle " + formatDelai(minutes) + " avant le début de la rencontre. Ça te va ?"
   ];
 
   if (niveau === "france") {
@@ -3177,8 +3213,8 @@ function contactClub_(row, cote) {
   return { brut, tel, nom };
 }
 function messageRelance_(row, cote, montant) {
-  const rec = cleanText(get(row, "Recevant court") || get(row, "Recevant")), vis = cleanText(get(row, "Visiteur court") || get(row, "Visiteur / événement"));
-  const quand = get(row, "Date match"), comp = cleanText(get(row, "Libellé compétition"));
+  const rec = clubLisible_(get(row, "Recevant court") || get(row, "Recevant")), vis = clubLisible_(get(row, "Visiteur court") || get(row, "Visiteur / événement"));   // b209
+  const quand = get(row, "Date match"), comp = libelleSansPoule_(cleanText(get(row, "Libellé compétition")));   // b209 : sans « (Poule A) »
   const moi = (window.RT_AUTH && RT_AUTH.prenom) || "l'arbitre";
   return `Bonjour,\nje suis ${moi}, arbitre de la rencontre ${rec} – ${vis} du ${quand}${comp ? " (" + comp + ")" : ""}.\nL'indemnité d'arbitrage de ${formatMoney(montant)} à la charge de votre club ne m'est pas encore parvenue. Pouvez-vous me confirmer la date du virement ?\nMerci d'avance, bonne journée.`;
 }
@@ -11349,17 +11385,30 @@ function attachPersoListeners_(root) {
      « ?recu=UID » (push « Payé sur place ? ») : ouvre la mission sur son bloc paiement ;
      b204 — « ?uid=UID » (push « Nouveau match ») : ouvre la mission (le lien existait dans la notification, l'app ne le lisait pas) ;
      b204 — « ?brief=UID » (rappel de la veille du match) : ouvre le brief du match. */
-  document.addEventListener("DOMContentLoaded", () => {
-    const q = new URLSearchParams(location.search), recu = q.get("recu"), brief = q.get("brief"), uid = recu || brief || q.get("uid");
+  /* b209 — un appui sur une notification ouvre ce dont elle parle, même si l'app était déjà ouverte en arrière-plan
+     (le service worker envoie l'adresse à la page) ou si l'iPhone ouvre l'app sur l'accueil sans l'adresse
+     (la page demande au démarrage la dernière notification touchée, gardée 2 minutes). */
+  const ouvrirLienNotif_ = (adresse, dansLaBarre) => {
+    let q; try { q = new URL(adresse, location.href).searchParams; } catch (e) { return; }
+    const recu = q.get("recu"), brief = q.get("brief"), uid = recu || brief || q.get("uid");
     if (!uid || uid.length > 120) return;
     let essais = 0;
     const t = setInterval(() => {
       if (!state.allRows.length && essais++ < 40) return;
       clearInterval(t);
-      try { history.replaceState(null, "", location.pathname); } catch (e) {}
+      if (dansLaBarre) { try { history.replaceState(null, "", location.pathname); } catch (e) {} }
       if (brief) { if (typeof ouvrirBrief_ === "function") ouvrirBrief_(brief); return; }
       if (typeof ouvrirMatch === "function") { ouvrirMatch(uid); if (recu) setTimeout(() => { const p = document.querySelector(`.match-card[data-uid="${CSS.escape(uid)}"] .payment-panel`); if (p) p.scrollIntoView({ behavior: "smooth", block: "center" }); }, 400); }
     }, 250);
+  };
+  window.rtOuvrirLienNotif_ = ouvrirLienNotif_;
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => {
+    const d = e.data || {};
+    if ((d.type === "rt-notif-ouvrir" || d.type === "rt-notif-cible") && d.url) ouvrirLienNotif_(d.url, false);
+  });
+  document.addEventListener("DOMContentLoaded", () => {
+    if (/[?&](recu|brief|uid)=/.test(location.search)) { ouvrirLienNotif_(location.href, true); return; }
+    if (navigator.serviceWorker) navigator.serviceWorker.ready.then(reg => { if (reg && reg.active) reg.active.postMessage({ type: "rt-notif-cible?" }); }).catch(() => {});
   });
 })();
 

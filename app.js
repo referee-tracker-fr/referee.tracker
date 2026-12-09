@@ -1720,8 +1720,9 @@ function officielDevine_(rows) {
 }
 function officielUtilisateur_() { return officielChoisi_() || officielDevine_(state.allRows); }
 /* Droit aux outils OTM (filtre Rôle, puis guide e-Marque, QCM table, rapport de table…).
-   Règle voulue : OTM seul → oui ; arbitre (ou arbitre et OTM) → à partir du pack Pro.
-   Les packs n'existent pas encore dans l'app : tout le monde y a droit pour l'instant. À brancher ici. */
+   Règle de Clément (09/12/2026) : un arbitre qui est aussi OTM a la partie OTM GRATUITE, incluse dans son
+   abonnement Referee Tracker (aucun supplément). Un OTM seul (pas arbitre) paie un abonnement OTM Tracker
+   aux mêmes tarifs. Les packs n'existent pas encore dans l'app : tout le monde y a droit pour l'instant. À brancher ici. */
 function droitOutilsOtm_() { return true; }
 /* b157 — retour de Yassine : « ajouter un match, c'est galère ». Bouton visible sur les listes de matchs qui explique
    les deux cas : nouvelle convocation (transfert du mail FFBB) et anciens matchs (import des PDF). */

@@ -857,8 +857,8 @@
   // =====================================================================
   // b90 — UTILISATION DE L'APPLICATION (rt_stats_app) et STATISTIQUES PAR ARBITRE (rt_stats_users)
   // =====================================================================
-  async function rpcAdmin(nom) {
-    const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: "{}" });
+  async function rpcAdmin(nom, args) {   // args : paramètres de la fonction (09/12 : rt_admin_offrir) ; aucun pour les autres
+    const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify(args || {}) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(/acces_refuse/.test(JSON.stringify(j)) ? "AUTH_REQUIRED" : (j.message || "Erreur " + r.status));
     return j;
@@ -2394,11 +2394,53 @@
       // Livre des recettes de la micro-entreprise : mois et trimestre écoulés (déclaration URSSAF), années civiles (audit 41).
       // Les mois et trimestres clos sont aussi archivés, figés, par la fonction « paiement » (espace « comptabilite »).
       '<p class="mut tiny">Livre des recettes (CSV pour Excel) : ' + periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + p.nom + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg"></span></p>' +
-      '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th></tr></thead><tbody>' +
+      '<p class="mut tiny" id="aboMsg" role="status"></p>' +
+      '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th><th></th></tr></thead><tbody>' +
       L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +
         (a.formule_suivante ? '<br><span class="mut tiny">puis ' + esc(NOMS[a.formule_suivante]) + "</span>" : "") + "</td><td>" + esc(lib(a)) + (a.resilie_le ? '<br><span class="mut tiny">résilié le ' + esc(jr(a.resilie_le)) + "</span>" : "") +
-        "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td></tr>").join("") + "</tbody></table></div></div>";
+        "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td><td>" +
+        // 09/12 — offrir une formule, prolonger un essai ou remettre l'accès complet (fonction rt_admin_offrir, tracée dans le journal)
+        (a.user_id ? '<button class="btn sm" type="button" data-abo-modif="' + esc(a.user_id) + '">Modifier</button>' : "") + "</td></tr>" +
+        (a.user_id ? '<tr class="abo-form" data-abo-form="' + esc(a.user_id) + '" hidden><td colspan="5">' + aboFormHtml(a, P.actif) + "</td></tr>" : "")).join("") + "</tbody></table></div></div>";
   };
+  // 09/12 — formulaire « Modifier » d'une ligne de la carte Abonnements. Fin de saison proposée par défaut (31 août qui suit).
+  const aboFinSaison = (d = new Date()) => (d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31";
+  const aboFormHtml = (a, venteOuverte) => {
+    const u = esc(a.user_id), auj = new Date(), iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    return '<form class="abo-modif" data-abo-envoi="' + u + '" data-prenom="' + esc(a.prenom || "") + '">' +
+      '<label>Action <select name="quoi"><option value="offrir">Offrir une formule</option><option value="essai">Prolonger l\'essai</option><option value="a_decider">Remettre l\'accès complet (à décider)</option></select></label> ' +
+      '<label>Formule <select name="formule"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option><option value="clips">REF CLIPS seul</option></select></label> ' +
+      '<label><input type="checkbox" name="clips"> + REF CLIPS (Essentiel ou Pro)</label> ' +
+      '<label>Jusqu\'au <input type="date" name="jusqu_au" value="' + aboFinSaison(auj) + '" min="' + iso(auj) + '"></label> ' +
+      '<button class="btn sm" type="submit">Valider</button>' +
+      '<span class="mut tiny"> Aucun prélèvement. Tracé dans le journal.' + (venteOuverte ? "" : " Sans effet visible tant que la vente est fermée (tout le monde a l'accès complet).") + "</span></form>";
+  };
+  const ABO_ERREURS = { abonnement_stripe_en_cours: "cet arbitre paie au mois chez Stripe : résilie d'abord son abonnement dans Stripe, sinon il continuerait d'être prélevé.",
+    date_invalide: "date invalide (aujourd'hui au plus tôt, un peu plus de deux saisons au plus).", formule_inconnue: "formule inconnue.", arbitre_inconnu: "arbitre introuvable.", AUTH_REQUIRED: "réservé à l'administrateur." };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-abo-modif]"); if (!b) return;
+    const f = document.querySelector('[data-abo-form="' + CSS.escape(b.dataset.aboModif) + '"]'); if (f) f.hidden = !f.hidden;
+  });
+  document.addEventListener("submit", async (e) => {
+    const f = e.target.closest && e.target.closest("[data-abo-envoi]"); if (!f) return;
+    e.preventDefault();
+    const action = f.quoi.value, formule = f.formule.value, clips = f.clips.checked && (formule === "essentiel" || formule === "pro"), jusqu = f.jusqu_au.value;
+    const NOMS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul" }, date = jusqu ? jusqu.split("-").reverse().join("/") : "";
+    const phrase = action === "offrir" ? "Offrir " + NOMS[formule] + (clips ? " + REF CLIPS" : "") + " à " + f.dataset.prenom + " jusqu'au " + date + " ?"
+      : action === "essai" ? "Prolonger l'essai de " + f.dataset.prenom + " jusqu'au " + date + " (toutes les fonctions) ?"
+      : "Remettre l'accès complet « à décider » à " + f.dataset.prenom + " (sans date de fin) ?";
+    if (!confirm(phrase + "\nAucun prélèvement : c'est offert.")) return;
+    const m = document.getElementById("aboMsg"), bt = f.querySelector("button"); bt.disabled = true;
+    try {
+      const r = await rpcAdmin("rt_admin_offrir", { p_user: f.dataset.aboEnvoi, p_action: action, p_formule: action === "offrir" ? formule : null, p_jusqu_au: action === "a_decider" ? null : jusqu, p_clips: clips });
+      if (m) m.textContent = "Fait : " + f.dataset.prenom + " → " + ({ complet: "accès complet", elite: "Élite", pro: "Pro", essentiel: "Essentiel", lecture_seule: "lecture seule" }[r && r.pack] || (r && r.pack) || "?") + ".";
+      cache.abos = undefined; if (typeof rendus.analyses === "function") rendus.analyses(false);
+    } catch (err) {
+      const cle = Object.keys(ABO_ERREURS).find((k) => String(err.message).includes(k));
+      if (m) m.textContent = "Refusé : " + (cle ? ABO_ERREURS[cle] : err.message);
+    }
+    bt.disabled = false;
+  });
   // Mois écoulé, trimestre écoulé, année en cours et précédente (dates « AAAA-MM-JJ », fin incluse).
   const periodesRecettes = (d = new Date()) => {
     const p2 = (n) => String(n).padStart(2, "0"), fin = (a, m) => a + "-" + p2(m) + "-" + p2(new Date(a, m, 0).getDate());

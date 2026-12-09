@@ -2945,6 +2945,44 @@ window.addEventListener("load", () => setTimeout(() => { try { const n = perform
     if (pr && pr.then) pr.then(() => rtTelePerf_("moteur", performance.now() - t, 8000), () => rtTelePerf_("moteur_echec", performance.now() - t, 0));
     return pr; };
 })();
+/* b208 (09/12/2026) — « le serveur met du temps ». Relevé du 07 au 09/12 : le moteur Google répond en 2 à 4 s en moyenne,
+   jusqu'à 15 s ; sans signe à l'écran, l'arbitre croit que l'app est bloquée (« elle bug », « longue au chargement »).
+   Au bout de 5 s sans réponse, la barre d'état (au-dessus des onglets) le dit ; au-delà de 20 s, elle rassure.
+   Le délai d'attente (60 s) ne change pas : le raccourcir ferait échouer des réponses lentes mais bonnes.
+   Pas comptés : les actions longues par nature (IA, envoi de fichiers : API_TIMEOUTS), qui ont leur propre attente,
+   et les relectures silencieuses en arrière-plan (elles ne passent pas par window.jsonp). Une erreur affichée n'est
+   jamais recouverte, et le message ne s'affiche que si l'app est à l'écran. */
+const ATTENTE_ = { n: 0, t: 0, debut: 0, affiche: false };
+const MSG_ATTENTE_ = ["Le serveur met un peu de temps à répondre…", "Le serveur est lent en ce moment. Patiente encore un peu : rien n'est perdu."];
+function rtAttenteMontrer_() {
+  clearTimeout(ATTENTE_.t);
+  if (!ATTENTE_.n || typeof setStatus !== "function") return;
+  ATTENTE_.t = setTimeout(rtAttenteMontrer_, 3000);   // setStatus efface un message d'information au bout de 3,5 s
+  if (document.visibilityState !== "visible") return;
+  const bar = document.getElementById("statusBar");
+  if (bar && bar.classList.contains("show") && bar.classList.contains("error")) return;   // une erreur affichée reste
+  setStatus(MSG_ATTENTE_[Date.now() - ATTENTE_.debut > 20000 ? 1 : 0], "");
+  ATTENTE_.affiche = true;
+}
+function rtAttenteFin_() {
+  if (--ATTENTE_.n > 0) return;
+  ATTENTE_.n = 0; clearTimeout(ATTENTE_.t);
+  if (!ATTENTE_.affiche) return;
+  ATTENTE_.affiche = false;
+  const bar = document.getElementById("statusBar");
+  if (bar && MSG_ATTENTE_.some(m => (bar.textContent || "").indexOf(m) === 0)) bar.classList.remove("show");
+}
+(function () {
+  const j0 = window.jsonp;
+  if (typeof j0 !== "function") return;
+  window.jsonp = function (action) {
+    const pr = j0.apply(this, arguments);
+    if (!pr || typeof pr.then !== "function" || (typeof API_TIMEOUTS !== "undefined" && API_TIMEOUTS[action])) return pr;
+    if (ATTENTE_.n++ === 0) { ATTENTE_.debut = Date.now(); clearTimeout(ATTENTE_.t); ATTENTE_.t = setTimeout(rtAttenteMontrer_, 5000); }
+    pr.then(rtAttenteFin_, rtAttenteFin_);
+    return pr;
+  };
+})();
 window.rtUsage = { visite: (onglet) => { rtUsageAjout_("o:" + onglet, 1, 0); if (_seanceInstallee && document.visibilityState === "visible") setTimeout(() => rtSeanceEcrire_(false), 0); /* b205 : le témoin suit l'onglet ouvert */ }, action: (nom) => rtUsageAjout_("e:" + nom, 1, 0) };
 function usageInstaller_() {
   if (_usageTimer) return;

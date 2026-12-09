@@ -8,6 +8,7 @@ assert.ok(debut >= 0 && fin > debut, "bloc OTM introuvable dans app.js");
 const state = { allRows: [], filterRole: "" };
 const formatMoney = v => v.toFixed(2) + " €";
 const get = (r, k) => r[k] ?? "";
+const Profil = { config: { profil: {} } }, memo = {}, localStorage = { getItem: k => memo[k] ?? null };
 eval(src.slice(debut, fin).replace(/\bconst OTM_POSTES_\b/, "var OTM_POSTES_"));
 const iRf = src.indexOf("\nfunction rfFonction_(");
 const rfFonction_ = eval("(" + src.slice(iRf, src.indexOf("\n}\n", iRf) + 2).trim() + ")");
@@ -54,4 +55,16 @@ assert.strictEqual(dontOtm_([rows[0]]), "", "aucun OTM : pas de ligne");
 assert.strictEqual(dontOtm_(rows.slice(1)), "", "que des OTM : pas de ligne");
 state.allRows = [rows[0]]; assert.strictEqual(aDesOtm_(), false, "arbitre seul : rien d'OTM à l'écran");
 
-console.log("otm : OK (rôle par match, postes, rapports, filtre)");
+// 5. b191 — « Mes fonctions » : choix du profil, sinon deviné d'après les matchs.
+const A = { _isActive: true, _format: "5x5", _role: "arbitre" }, O = { _isActive: true, _format: "5x5", _role: "otm" };
+assert.strictEqual(officielDevine_([]), "arbitre", "aucun match : arbitre");
+assert.strictEqual(officielDevine_([O, O]), "otm", "que des matchs OTM : OTM seul");
+assert.strictEqual(officielDevine_([A, O]), "les-deux", "les deux");
+assert.strictEqual(officielDevine_([A, Object.assign({}, O, { _isActive: false })]), "arbitre", "match OTM annulé : ignoré");
+assert.strictEqual(officielChoisi_(), "", "pas de choix");
+memo.rt_officiel = "otm"; assert.strictEqual(officielChoisi_(), "otm", "choix gardé sur l'appareil");
+Profil.config.profil.officiel = "les-deux"; assert.strictEqual(officielChoisi_(), "les-deux", "le profil passe avant l'appareil");
+Profil.config.profil.officiel = "pirate"; memo.rt_officiel = "n'importe quoi"; assert.strictEqual(officielChoisi_(), "", "valeur inconnue refusée");
+assert.strictEqual(droitOutilsOtm_(), true, "pas encore de packs : outils OTM ouverts");
+
+console.log("otm : OK (rôle par match, postes, rapports, filtre, Mes fonctions)");

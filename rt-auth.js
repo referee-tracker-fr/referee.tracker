@@ -1157,6 +1157,7 @@ function renderProfile() {
         <div class="rt-field"><label for="pfNiveau">Niveau d'arbitrage</label>
           <select id="pfNiveau">${rtOptionsNiveau_(p.niveau)}</select><p class="rt-muted" id="pfPlafond" style="margin:6px 0 0;font-size:13px">${esc(rtPlafondNiveau_(p.niveau))}</p></div>
       </div>
+      ${rtChampsOfficiel_(p)}
       <div class="rt-field"><label for="pfMailFfbb">Email connu de ta fédération${p.email_ffbb ? "" : ' <span class="rt-tag">à renseigner</span>'}</label>
         <input id="pfMailFfbb" type="email" value="${esc(p.email_ffbb)}" placeholder="celui qui reçoit tes convocations"></div>
       <div class="rt-field"><label for="pfAdr">Adresse de départ</label>
@@ -1391,6 +1392,7 @@ function renderProfile() {
   });
   document.getElementById("pfIcsCopier").addEventListener("click", async () => { try { await navigator.clipboard.writeText(document.getElementById("pfIcsLien").value); toast("Lien copié"); } catch (e) { document.getElementById("pfIcsLien").select(); } });
   document.getElementById("pfSaveProfil").addEventListener("click", saveProfil);
+  { const of = document.getElementById("pfOfficiel"), no = document.getElementById("pfNiveauOtmBloc"); if (of && no) of.addEventListener("change", () => { no.hidden = of.value === "arbitre"; }); }   // b191
   document.getElementById("pfSaveTarifs").addEventListener("click", saveTarifs);
   document.getElementById("pfAddVeh").addEventListener("click", addVehicule);
   document.querySelectorAll("[data-veh-carb]").forEach(sel => sel.addEventListener("change", () => setVehiculeCarb(Number(sel.getAttribute("data-veh-carb")), sel.value)));
@@ -1483,13 +1485,17 @@ function envoyer(action, corps, succes) {
 }
 
 function saveProfil() {
+  // b191 — OTM Tracker : « Mes fonctions » et niveau OTM, gardés aussi sur l'appareil (le moteur ne les enregistre pas encore).
+  const officiel = val("pfOfficiel"), niveauOtm = val("pfNiveauOtm");
+  try { if (officiel) localStorage.setItem("rt_officiel", officiel); if (niveauOtm) localStorage.setItem("rt_niveau_otm", niveauOtm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
   envoyer("settings.profil", {
     profil: {
+      officiel: officiel, niveau_otm: niveauOtm,
       niveau: val("pfNiveau"), nom_ffbb: val("pfNom"), email_ffbb: val("pfMailFfbb"),
       adresse: val("pfAdr"), code_postal: val("pfCp"), ville: val("pfVille"),
       zones: { cd: val("pfZcd"), ligue: val("pfZligue"), cf: !!(document.getElementById("pfZcf") || {}).checked }   // b70
     }
-  }, "Profil enregistré.");
+  }, "Profil enregistré.").then(() => { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} });   // b191 : onglets et marque suivent « Mes fonctions »
 }
 
 function saveTarifs() {
@@ -1991,6 +1997,21 @@ function cablerPremiereConnexion_() {
 
 /* b128 — niveau choisi dans la liste imposée (filière FFBB) : un menu, plus de saisie libre.
    Une ancienne valeur hors liste reste affichée (marquée « à mettre à jour ») tant qu'on n'en choisit pas une autre. */
+/* b191 — OTM Tracker : « Mes fonctions » (Arbitre / OTM / les deux) et niveau OTM, dans Identité & adresse. */
+function rtChampsOfficiel_(p) {
+  if (typeof OFFICIELS_ === "undefined") return "";
+  let choix = p.officiel || "", nivOtm = p.niveau_otm || "";
+  try { choix = choix || localStorage.getItem("rt_officiel") || ""; nivOtm = nivOtm || localStorage.getItem("rt_niveau_otm") || ""; } catch (e) {}
+  if (!choix && typeof officielUtilisateur_ === "function") choix = officielUtilisateur_();
+  choix = choix || "arbitre";
+  return `<div class="rt-row">
+        <div class="rt-field"><label for="pfOfficiel">Mes fonctions</label>
+          <select id="pfOfficiel">${OFFICIELS_.map(([k, l]) => `<option value="${k}"${k === choix ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+        <div class="rt-field" id="pfNiveauOtmBloc"${choix === "arbitre" ? " hidden" : ""}><label for="pfNiveauOtm">Niveau OTM</label>
+          <select id="pfNiveauOtm"><option value="">— à préciser —</option>${NIVEAUX_OTM_.map(n => `<option value="${esc(n)}"${n === nivOtm ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+      </div>`;
+}
+
 function rtOptionsNiveau_(v) {
   const L = (typeof ONBOARD !== "undefined" && ONBOARD.NIVEAUX) || [], cur = String(v || "");
   return `<option value="">Choisir…</option>` + (cur && L.indexOf(cur) < 0 ? `<option value="${esc(cur)}" selected>${esc(cur)} (à mettre à jour)</option>` : "") +

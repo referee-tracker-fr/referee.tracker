@@ -14,7 +14,9 @@ const BENEVOLE = "Bénévole";
 /* Bloc 9 (25/09/2026) — Perf & fiabilité */
 const APP_VERSION = window.RT_VERSION || "2026-10-12-b36";
 /* b189 — marque affichée (nom, nom des fichiers…) : lue dans rt-marque.js. Secours si ce fichier ne s'est pas chargé. */
-const MARQUE = window.RT_MARQUE || { nom: "Referee Tracker", nomMajuscules: "REFEREE TRACKER", fichier: "referee-tracker" };
+const MARQUE_SECOURS_ = { nom: "Referee Tracker", nomMajuscules: "REFEREE TRACKER", fichier: "referee-tracker" };
+/* b191 — la marque peut changer après la connexion (OTM seul → OTM Tracker) : chaque lecture va chercher la marque du moment. */
+const MARQUE = new Proxy({}, { get: (_, k) => (window.RT_MARQUE || MARQUE_SECOURS_)[k] });
 const RT_NET = { retries: 0, echecs: 0, keepWarm: 0, dernierPing: null };
 const RT_ACTIONS_LECTURE = ["ping", "matchs", "stats", "config", "classements", "qcmStats", "formations", "niveaux", "evaluations", "contacts", "procedures", "hotels", "enjeux", "elicence", "rapports"];
 
@@ -338,8 +340,16 @@ const ONGLETS_MON_ESPACE_ = ["elicence", "contacts"];
 window.RT_FONCTIONS = window.RT_FONCTIONS || {};
 function fonctionActive_(k) { const v = window.RT_FONCTIONS[k]; return v !== false; }
 function appliquerFonctions_() {
-  const prog = document.querySelectorAll('[data-tab="progression"]'); prog.forEach(b => { b.hidden = !fonctionActive_("evaluations"); });
-  if (!fonctionActive_("evaluations") && document.querySelector('.tab.active[data-tab="progression"]')) setActiveTab("accueil");
+  // b191 — OTM seul (sans arbitrage) : QCM arbitre et Progression (filière arbitre) masqués en attendant leur version OTM.
+  const otmSeul = officielUtilisateur_() === "otm";
+  const progOk = fonctionActive_("evaluations") && !otmSeul;
+  const prog = document.querySelectorAll('[data-tab="progression"]'); prog.forEach(b => { b.hidden = !progOk; });
+  document.querySelectorAll('[data-tab="qcm"]').forEach(b => { b.hidden = otmSeul; });
+  const actif = document.querySelector('.tab.active[data-tab]');
+  if (actif && ((actif.dataset.tab === "progression" && !progOk) || (actif.dataset.tab === "qcm" && otmSeul))) setActiveTab("accueil");
+  // b191 — la marque suit le profil, seulement une fois connecté et le profil connu (avant : l'adresse du site décide).
+  const connecte = typeof SB !== "undefined" && SB.actif;
+  if (connecte && (officielChoisi_() || state.allRows.length) && typeof window.rtMarqueSuivre === "function") window.rtMarqueSuivre(otmSeul ? "otm" : "rt");
 }
 function chargerFonctions_() {
   if (!SB.actif) return;
@@ -426,7 +436,7 @@ const RECH = {
     const opts = (liste, cour) => `<option value="">Tous</option>` + liste.map(v => `<option value="${escapeHtml(v)}"${v === cour ? " selected" : ""}>${escapeHtml(v)}</option>`).join("");
     const avecPaiement = ["paiements", "matchs", "troisx3", "export", "stats"].includes(page);
     const avecFormat = ["paiements", "stats", "export", "hotel"].includes(page);
-    const avecRole = page !== "export" && aDesOtm_();   // b190 — OTM Tracker : filtre Arbitre / OTM, seulement si un match OTM existe
+    const avecRole = page !== "export" && aDesOtm_() && droitOutilsOtm_();   // b190 — OTM Tracker : filtre Arbitre / OTM, seulement si un match OTM existe
     const el = document.createElement("div");
     el.id = "rtSearchLayer"; el.className = "rt-search-layer";
     /* b69 (E) — panneau revu : champ grand, suggestions (<datalist>), historique en chips, chips saison,
@@ -1503,6 +1513,7 @@ function renderTab_(tab) {
 
 function renderAll() {
   state.filteredRows = filterRows(state.allRows);
+  try { appliquerFonctions_(); } catch (e) { console.warn("Fonctions :", e); }   // b191 — profil OTM
   try { hotelScan_(); } catch (e) { console.warn("Hôtel :", e); }
   renderTab_(state.activeTab || "accueil");
   safeRender_(renderTabBadges_, null, "Badges");
@@ -1691,6 +1702,27 @@ function dontOtm_(rows) {
   const montant = o.reduce((t, r) => t + (r._amount || 0), 0);
   return `<p class="card-sub otm-dont">dont table de marque (OTM) : ${o.length} match${o.length > 1 ? "s" : ""} · ${formatMoney(montant)}</p>`;
 }
+/* b191 — OTM Tracker : « Mes fonctions » (Arbitre / OTM / les deux) et niveau OTM.
+   Choix enregistré dans le profil (clés « officiel » et « niveau_otm », gardées par le moteur quand il les connaîtra)
+   et sur l'appareil. Sans choix, on le devine d'après les matchs : que des matchs OTM → OTM seul. */
+const OFFICIELS_ = [["arbitre", "Arbitre"], ["otm", "OTM (table de marque)"], ["les-deux", "Arbitre et OTM"]];
+const NIVEAUX_OTM_ = ["Club", "Départemental", "Régional", "Fédéral (championnat de France)", "Haut niveau"];
+function officielChoisi_() {
+  let v = "";
+  try { const p = (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; v = p.officiel || localStorage.getItem("rt_officiel") || ""; } catch (e) {}
+  return OFFICIELS_.some(o => o[0] === v) ? v : "";
+}
+function officielDevine_(rows) {
+  const actifs = (rows || []).filter(r => r._isActive && r._format !== "Alerte");
+  const nOtm = actifs.filter(r => r._role === "otm").length;
+  if (!nOtm) return "arbitre";
+  return nOtm === actifs.length ? "otm" : "les-deux";
+}
+function officielUtilisateur_() { return officielChoisi_() || officielDevine_(state.allRows); }
+/* Droit aux outils OTM (filtre Rôle, puis guide e-Marque, QCM table, rapport de table…).
+   Règle voulue : OTM seul → oui ; arbitre (ou arbitre et OTM) → à partir du pack Pro.
+   Les packs n'existent pas encore dans l'app : tout le monde y a droit pour l'instant. À brancher ici. */
+function droitOutilsOtm_() { return true; }
 /* b157 — retour de Yassine : « ajouter un match, c'est galère ». Bouton visible sur les listes de matchs qui explique
    les deux cas : nouvelle convocation (transfert du mail FFBB) et anciens matchs (import des PDF). */
 const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout-match aria-label="Ajouter un match" title="Ajouter un match"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg></button>`;   // b160 — même forme que le « i »
@@ -4397,8 +4429,8 @@ function renderRepartitionRoles() {
   const pct = n => rows.length ? Math.round((n / rows.length) * 100) : 0;
   return foldable_("Répartition des rôles (5×5)", `
     <div class="kpi-grid">
-      <div class="kpi"><label>1er arbitre (Crew Chief)</label><strong>${n1}</strong><span class="sub">${pct(n1)} % des missions</span></div>
-      <div class="kpi"><label>2ème arbitre</label><strong>${n2}</strong><span class="sub">${pct(n2)} % des missions</span></div>
+      ${n1 + n2 || !otm.length ? `<div class="kpi"><label>1er arbitre (Crew Chief)</label><strong>${n1}</strong><span class="sub">${pct(n1)} % des missions</span></div>
+      <div class="kpi"><label>2ème arbitre</label><strong>${n2}</strong><span class="sub">${pct(n2)} % des missions</span></div>` : ""}
       ${otm.length ? `<div class="kpi"><label>Table de marque (OTM)</label><strong>${otm.length}</strong><span class="sub">${pct(otm.length)} % · ${Object.entries(postes).sort((a, b) => b[1] - a[1]).map(([p, n]) => n + " " + escapeHtml(p)).join(" · ")}</span></div>` : ""}
       ${autre ? `<div class="kpi"><label>Rôle non renseigné</label><strong>${autre}</strong></div>` : ""}
     </div>`);

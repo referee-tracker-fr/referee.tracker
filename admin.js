@@ -1951,6 +1951,8 @@
   });
   // Déconnexion admin : efface la session admin et revient au formulaire (la session de l'app n'est pas touchée).
   function sortir(txt) {
+    // b199 — la session admin est aussi révoquée côté serveur (avant : seule la copie locale était effacée).
+    try { const s = JSON.parse(localStorage.getItem(STORE_ADMIN) || "null"); if (s && s.access_token) fetch(SB_URL + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + s.access_token }, keepalive: true }).catch(() => {}); } catch (e) {}
     try { localStorage.removeItem(STORE_ADMIN); } catch (e) {}
     $("msg").classList.add("hidden"); voir("vLogin");
     const m = $("adminLoginMsg"); m.textContent = txt || ""; m.className = txt ? "err" : "mut";

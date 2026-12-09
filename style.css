@@ -2876,7 +2876,7 @@ img.brand-logo {
    - PC (≥ 1024 px) : menu latéral (avant : 1240 px, d'où la grille de
      3 lignes d'onglets sur un écran de 1100 px)
    ===================================================================== */
-:root { --nav-h: 64px; --safe-b: env(safe-area-inset-bottom, 0px); }
+:root { --nav-h: 64px; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
 
 /* ---------- Téléphone ---------- */
 @media (max-width: 767px) {
@@ -3929,6 +3929,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
 .clt-f--V { background: var(--green); } .clt-f--D { background: var(--red); }
 .clt-enjeu { margin-top: 6px; padding: 7px 10px; border-radius: 10px; background: var(--gold-soft, rgba(245,180,0,.15)); font-size: 13px; font-weight: 800; }
 .clt-face { margin-top: 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.clt-note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .clt-poule { margin-top: 8px; }
 .clt-poule summary { cursor: pointer; font-size: 13px; font-weight: 800; color: var(--navy-700); padding: 6px 0; }
 .clt-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 4px; }
@@ -3981,7 +3982,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
 .rt-onb-prog span { flex: 1; height: 4px; border-radius: 2px; background: rgba(127,127,127,.25); }
 .rt-onb-prog span.on { background: var(--red, #c62828); }
 .rt-onb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
-.rt-chip { border: 1px solid var(--red, #c62828); background: transparent; color: inherit; border-radius: 999px; padding: 8px 12px; font: inherit; min-height: 44px; }
+.rt-onb-chips .rt-chip { border: 1px solid var(--red, #c62828); background: transparent; color: inherit; border-radius: 999px; padding: 8px 12px; font: inherit; min-height: 44px; }
 .rt-onb-adr { font-size: 1.1rem; font-weight: 700; word-break: break-all; padding: 10px; border-radius: 10px; background: rgba(127,127,127,.12); }
 .rt-onb select { width: 100%; min-height: 44px; font-size: 16px; }
 .rt-onb details { margin: 6px 0; }
@@ -5009,6 +5010,8 @@ h2.page-title, h2.section-title.sub-title {
 .table-card.evt-vide { padding: 14px 16px; }
 /* b100 — réservé au PC */
 @media (max-width: 767px) { .rt-pc-only { display: none !important; } }
+@media (min-width: 768px) { .rt-tel-only { display: none !important; } }
+.rt-sect-note { margin: 2px 4px 16px; }
 .passes-tous { display: block; width: 100%; margin: 10px 0 4px; }
 /* b100 — Analyse téléphone */
 @media (max-width: 767px) {
@@ -6195,3 +6198,198 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
   /* Fiche du match, « Mon trajet » : « Covoiturage » coupé proprement au lieu de sortir du bouton */
   .trajet-opt b { font-size: 12px; white-space: normal; -webkit-hyphens: auto; hyphens: auto; }
 }
+
+/* b199 — Matchs téléphone : filtre Tous / 5×5 / 3×3 en interrupteur à 3 cases */
+.tel-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 4px 0 16px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.tel-seg-b { height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.tel-seg-b.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(10,31,68,.18); }
+:root[data-theme="dark"] .tel-seg-b.is-on { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
+
+/* b199 — menu « Plus » : vraie feuille posée sur le bas de l'écran (elle passe devant la barre d'onglets, voile derrière) */
+@media (max-width: 767px) {
+  .tab-more-panel { bottom: 0; border-radius: 22px 22px 0 0; border-bottom: 0 !important; padding: 24px 12px calc(18px + var(--safe-b)); max-height: 80vh; }
+  .tab-more-panel::after { content: ""; position: absolute; top: 9px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); }
+}
+
+/* b199 — Règlement : Conversation / Favoris, réponse plus courte, bouton « Garder » */
+.regl-vues { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 10px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.regl-vue-b { height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.regl-vue-b.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(10,31,68,.18); }
+:root[data-theme="dark"] .regl-vue-b.is-on { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
+.regl-vue-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--navy-900, #0A1F44); color: #fff; font-size: 11.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.regl-24h { margin: 0 0 10px; text-align: center; font-size: 12px; color: var(--muted); }
+#reglement .regl-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.regl-fav-b { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 12px; min-height: 30px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.regl-fav-b.is-on { border-color: #D4A017; background: rgba(245,180,0,.14); color: #8A6400; }
+:root[data-theme="dark"] .regl-fav-b.is-on { color: #F5C842; }
+.regl-favs { display: grid; gap: 10px; padding-bottom: 16px; }
+.regl-fav-vide { margin: 18px 4px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.regl-fav { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.regl-fav > summary { list-style: none; cursor: pointer; display: grid; gap: 4px; padding: 12px 14px; }
+.regl-fav > summary::-webkit-details-marker { display: none; }
+.regl-fav-q { font-weight: 800; font-size: 14.5px; line-height: 1.35; }
+.regl-fav-v { font-size: 13.5px; color: var(--text); }
+.regl-fav-d { font-size: 12px; color: var(--muted); }
+.regl-fav[open] > summary { border-bottom: 1px solid var(--line); }
+.regl-fav-c { padding: 12px 14px; display: grid; gap: 12px; }
+.regl-fav-del { justify-self: start; }
+.rr .rr-verdict { font-size: 17px; line-height: 1.3; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); border-left: 4px solid var(--navy-600, #2D5BB9); }
+.rr-bloc { display: grid; gap: 4px; }
+.rr-faire li::marker { color: var(--navy-600, #2D5BB9); }
+.rr-textes > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.rr-refs-in { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+.rr-textes .rr-plus-c { display: grid; gap: 8px; }
+
+/* b199 — Rapports : formulaires vierges dans la même famille que les cartes du dessus, plus d'air sous le titre */
+.rf-vierges { margin-top: 34px; }
+.rf-v-t { margin: 0 0 14px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rf-v-liste { gap: 10px; }
+.rf-v { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); border-left: 4px solid var(--rf, var(--line)); background: var(--surface); }
+.rf-v .rf-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font: 900 18px var(--body); color: #fff; background: var(--rf, #64748B); }
+.rf-v-n { font-weight: 800; font-size: 15px; line-height: 1.3; flex-basis: auto; }
+.rf-v-act { display: flex; gap: 8px; }
+.rf-v-mail { grid-column: 1 / -1; margin-top: 2px; }
+@media (max-width: 767px) {
+  .rf-v-act { grid-column: 1 / -1; }
+  .rf-v-act .small-btn { flex: 1; text-align: center; justify-content: center; }
+}
+
+/* b199 — QCM : vrai espace entre « Résultats », le plan d'entraînement et l'historique (4 à 8 px auparavant sous 900 px) */
+@media (max-width: 899px) {
+  #qcm h2.section-title.sub-title { margin-top: 32px; margin-bottom: 12px; }
+  #qcm .qz-plan { margin-bottom: 6px; }
+}
+
+/* b199 — « J'ai reçu un virement » refait */
+.vir2 .vir-corps { display: grid; gap: 16px; padding: 16px 16px 18px; }
+.vir2 > .vir-corps { margin: 0 !important; }
+.vir2 .vir-champ { display: grid; gap: 6px; min-width: 0; }
+.vir2 .vir-lab { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.vir-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.vir-seg-b { height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.vir-seg-b.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(10,31,68,.18); }
+:root[data-theme="dark"] .vir-seg-b.is-on { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
+.vir-f2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
+.vir-eur2 { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); }
+.vir-eur2:focus-within { border-color: var(--navy-600, #2D5BB9); }
+.vir-eur2 input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--text); font: 800 24px var(--body); padding: 0; }
+.vir-eur2 i { font-style: normal; font-weight: 800; font-size: 18px; color: var(--muted); }
+.vir2 .vir-date { width: 100%; min-width: 0; box-sizing: border-box; height: 52px; padding: 0 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); color: var(--text); font: 600 15px var(--body); }
+.vir2 .vir-l { margin: 0; display: grid; gap: 10px; }
+.vir-info { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.vir-ul2 { margin: 0 !important; max-height: 340px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.vir-ul2 li { padding: 0 !important; border-bottom: 1px solid var(--line); }
+.vir-ul2 li:last-child { border-bottom: 0; }
+.vir-ul2 .vir-li { padding: 11px 12px; cursor: pointer; }
+.vir-ul2 .vir-li input { width: 20px; height: 20px; accent-color: var(--navy-600, #2D5BB9); }
+.vir-ul2 .vir-li-m { font-variant-numeric: tabular-nums; }
+.vir2 .vir-tot { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); display: grid; gap: 6px; }
+.vir2 .vir-tot.is-ok { background: rgba(22,163,74,.10); border-color: rgba(22,163,74,.35); }
+.vir2 .vir-tot.is-exp { background: rgba(45,91,185,.08); border-color: rgba(45,91,185,.30); }
+.vir2 .vir-tot.is-ko { background: rgba(245,158,11,.12); border-color: rgba(217,119,6,.40); }
+.vir-tot-l { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.vir-tot-m { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.vir2 .vir-tot.is-ok .vir-tot-m { color: #15803D; font-weight: 800; }
+:root[data-theme="dark"] .vir2 .vir-tot.is-ok .vir-tot-m { color: #4ADE80; }
+.vir2 .vir-ec { display: grid; gap: 4px; margin: 2px 0 0; font-size: 13px; }
+.vir2 .vir-ec select { width: 100%; min-height: 44px; }
+.vir2 .vir-go { width: 100%; min-height: 50px; font-size: 15.5px; font-weight: 800; margin: 0; }
+.vir2 .vir-go:disabled { opacity: .45; }
+.vir-reussi { margin: 0; padding: 12px 14px; border-radius: 14px; background: rgba(22,163,74,.12); border: 1px solid rgba(22,163,74,.35); color: #15803D; font-weight: 700; font-size: 14px; }
+:root[data-theme="dark"] .vir-reussi { color: #4ADE80; }
+.vir2 .vir-h { margin: 0; }
+@media (max-width: 420px) { .vir-f2 { grid-template-columns: 1fr; } }
+.vir2 .vir-tot:empty { display: none; }
+.vir-eur2 input { background: transparent !important; border: 0 !important; box-shadow: none !important; height: auto; min-height: 0; }
+#reglement .regl-form[hidden] { display: none !important; }
+
+/* b199 — zones à toucher d'au moins 44 px sur téléphone (recommandation Apple), sans changer l'apparence :
+   les petits boutons ronds (« i », « + ») gardent leur dessin de 24 px, la zone sensible déborde autour. */
+@media (max-width: 767px) {
+  .rt-info > summary, .info-btn, .rt-plus-rond { position: relative; }
+  .rt-info > summary::after, .info-btn::after, .rt-plus-rond::after { content: ""; position: absolute; inset: -10px; }
+  .tel-seg-b, .vir-seg-b, .regl-vue-b, .regl-seg-b, .tabs-mini-btn { min-height: 44px; }
+  .acc-btn { min-height: 44px; }
+}
+@media (max-width: 767px) {
+  .regl-fav-b { position: relative; }
+  .regl-fav-b::after { content: ""; position: absolute; inset: -7px -4px; }
+  #reglement .regl-send { min-width: 44px; min-height: 44px; }
+  .vir-histo > summary, .past-summary { min-height: 44px; display: flex; align-items: center; }
+}
+@media (max-width: 767px) { .rr-plus > summary { min-height: 44px; display: flex; align-items: center; } }
+
+/* b199 — QCM : règles du haut niveau ou des autres championnats */
+.qz-niv { max-width: 520px; margin: 0 0 14px; }
+.qz-niv-t { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.qz-niv-seg { grid-template-columns: 1fr 1fr; margin: 0; }
+
+/* b199 — bandeau notifications facultatif : « Plus tard » */
+.rt-push-bandeau { flex-wrap: wrap; }
+.rt-push-bandeau > span { flex: 1 1 220px; }
+.rt-push-bandeau .rt-btn-ghost { white-space: nowrap; }
+.rt-push-bandeau > span + .rt-btn-ghost { margin-left: auto; }
+
+/* b199 — formulaires officiels ajoutés par l'arbitre */
+.rf-ajout { margin: 0 0 16px; padding: 14px 16px; border-radius: var(--radius-md, 14px); background: var(--gold-soft, #FFF6DB); border: 1px solid rgba(245,180,0,.45); }
+.rf-ajout .rf-v-t { margin-top: 0; display: flex; align-items: center; gap: 6px; }
+.rf-ajout .card-sub { margin: 6px 0; }
+.rf-ajout-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.rf-ajout-btn { cursor: pointer; display: inline-flex; align-items: center; }
+.rf-v-manque { font-size: 12.5px; font-weight: 700; color: var(--muted); padding: 0 6px; }
+
+/* b199 — app des stores : rien d'achetable (l'abonnement se prend sur le site) */
+.rt-store .rt-web-only { display: none !important; }
+
+/* b199 — première connexion : payeurs obligatoires selon le niveau, adresse à copier, guide court du transfert */
+.rt-tag-oblig { background: var(--navy-700, #163B7A) !important; color: #fff !important; }
+.rt-onb-check input:disabled + strong { opacity: 1; }
+.rt-onb-adr-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; border-radius: 14px; background: var(--gold-soft, #FFF6DB); border: 1px solid rgba(245,180,0,.45); margin: 10px 0 14px; }
+.rt-onb-adr-card > span { flex: 1 0 100%; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.rt-onb-adr-card > strong { flex: 1 1 auto; font-size: 1.05rem; overflow-wrap: anywhere; }
+.rt-onb-mini { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.rt-onb-fourn .rt-chip.is-on { background: var(--navy-700, #163B7A); color: #fff; border-color: transparent; }
+.rt-onb-etapes { margin: 12px 0; padding-left: 0; list-style: none; counter-reset: etape; display: grid; gap: 8px; }
+.rt-onb-etapes li { counter-increment: etape; position: relative; padding: 2px 0 2px 34px; line-height: 1.45; font-size: 14.5px; }
+.rt-onb-etapes li::before { content: counter(etape); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--gold, #F5B400); color: #0A1F44; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
+.rt-onb-ouvrir { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; margin: 0 0 10px; }
+
+/* b199 — visite guidée : projecteur net sur la zone montrée (plus de flou), flèche de la bulle vers la zone */
+#rtTour.rt-tour { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; display: block; padding: 0; }
+#rtTour .rt-tour-bloc { position: fixed; inset: 0; }
+#rtTour.is-centre .rt-tour-bloc { background: rgba(10, 31, 68, .58); }
+#rtTour .rt-tour-spot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(10, 31, 68, .58); outline: 3px solid var(--gold, #F5B400); outline-offset: 0; pointer-events: none; transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; animation: rt-tour-pouls 1.6s ease-in-out infinite; }
+#rtTour.is-centre .rt-tour-spot { display: none; }
+@keyframes rt-tour-pouls { 0%, 100% { outline-color: var(--gold, #F5B400); } 50% { outline-color: rgba(245, 180, 0, .45); } }
+#rtTour .rt-tour-card { position: fixed; width: min(360px, calc(100vw - 24px)); margin: 0 !important; transition: left .25s ease, top .25s ease; }
+#rtTour.is-centre .rt-tour-card { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); }
+#rtTour .rt-tour-fleche { position: absolute; width: 18px; height: 18px; background: var(--surface, #fff); transform: translateX(-50%) rotate(45deg); }
+#rtTour .rt-tour-fleche.vers-haut { top: -9px; }
+#rtTour .rt-tour-fleche.vers-bas { bottom: -9px; }
+#rtTour.is-centre .rt-tour-fleche { display: none; }
+@media (prefers-reduced-motion: reduce) { #rtTour .rt-tour-spot, #rtTour .rt-tour-card { transition: none; animation: none; } }
+.rt-onb-ligue { margin: 2px 0 0 26px !important; font-weight: 600; }
+.rt-onb-ouvrir, .rt-onb-ouvrir:visited, .rt-onb-ouvrir:hover { color: #fff !important; }
+.rt-onb-fourn .rt-chip { border-color: var(--line, #DCE3EF); color: var(--text, #0C1730); }
+
+/* b199 — très petits téléphones (≤ 380 px) : les noms d'équipe ne se coupent plus au milieu d'un mot.
+   Le montant et le statut passent sous le nom, qui garde toute la largeur. */
+@media (max-width: 380px) {
+  .mrow-card .card-head.mrow { grid-template-columns: 52px minmax(0, 1fr); gap: 6px 10px; }
+  .mrow-card .card-head.mrow .mrow-date { grid-row: span 2; align-self: start; }
+  .mrow-card .card-head.mrow .mrow-side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; }
+  .mrow-main .card-title { font-size: 14.5px; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+}
+/* b199 — petits téléphones : les sous-onglets (2 ou 3) tiennent tous sur la ligne, sans défilement caché */
+@media (max-width: 400px) {
+  .tabs-mini:not(:has(> :nth-child(4))) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: visible; }
+  .tabs-mini:not(:has(> :nth-child(4))) > .tabs-mini-btn { padding: 6px 4px; font-size: 13px; line-height: 1.15; text-align: center; white-space: normal; }
+}
+/* b199 — téléphone : zones à toucher assez grandes dans le détail d'un match */
+@media (max-width: 767px) {
+  .frais-add { min-height: 40px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; }
+  .payment-manuel > summary { min-height: 44px; display: flex; align-items: center; }
+}
+/* b199 — fenêtres plus hautes que l'écran (première connexion, fiche, accord) : les boutons restent visibles en bas */
+.rt-consent-box > .rt-consent-actions { position: sticky; bottom: -22px; z-index: 2; margin: 12px -20px -22px; padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--surface, #fff); border-top: 1px solid var(--line, #DCE3EF); border-radius: 0 0 16px 16px; }
+:root[data-theme="dark"] .rt-consent-box > .rt-consent-actions { background: var(--surface, #141C2E); }

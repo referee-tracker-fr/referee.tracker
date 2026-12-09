@@ -1,0 +1,145 @@
+/* Banc local Referee Tracker : faux serveur (Supabase + moteur) avec une saison INVENTÉE.
+   Chargé avant tous les scripts de l'app, seulement par /banc.html du serveur de test. Aucune donnée réelle, aucun appel réseau
+   vers Supabase ou Google : tout est répondu ici. */
+(function () {
+  "use strict";
+  const UID = "00000000-0000-4000-8000-0000000000b1", EMAIL = "alex.martin@example.com", MOTEUR = "https://script.google.com/macros/s/BANC_LOCAL_FAUX_MOTEUR_0123456789/exec";
+  // Pas de cache hors ligne sur le banc : on veut toujours le code tout juste modifié.
+  try { navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); navigator.serviceWorker.register = () => Promise.reject(new Error("banc : pas de service worker")); } catch (e) {}
+  const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
+  const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", exp }) + ".banc";
+  try {
+    localStorage.setItem("rt_sb_session", JSON.stringify({ access_token: JETON, refresh_token: "banc", expires_at: exp }));
+    localStorage.setItem("rt_session_email", EMAIL);
+    localStorage.setItem("rt_session_since", String(Date.now()));
+    localStorage.setItem("rt_derniere_activite", String(Date.now()));
+    localStorage.setItem("rt_tour_fait", "1");
+    localStorage.setItem("rt_avis_plus_tard", String(Date.now() + 30 * 864e5));
+  } catch (e) {}
+
+  /* ---------- Saison inventée ---------- */
+  const M = [];
+  let n = 0;
+  const match = o => M.push(Object.assign({
+    uid: "BANC-" + (++n), source: "PDF / convocation banc", saison: "2026/2027", format: "5x5", statut: "Actif", heure_rdv: "18:30",
+    niveau_administratif: "Régional", type_competition: "Championnat", mon_role: "Arbitre n°2", collegue_nom: "DUPONT Sam", collegue_role: "Crew Chief",
+    collegue_telephone: "0600000000", statut_paiement: "À recevoir", recu_recevant: "0", derniere_maj: "2026-12-01T10:00:00Z", regime: "region"
+  }, o));
+  // Passés (Ligue, à recevoir au 25/11) — servent au test « J'ai reçu un virement »
+  match({ date_match: "2026-10-03", code_competition: "RM2", libelle_competition: "RM2 (Poule B)", recevant: "AS SCHAEFFERSHEIM", visiteur_evenement: "REININGUE BC", recevant_court: "Schaeffersheim", visiteur_court: "Reiningue", salle: "Salle des sports", ville: "Schaeffersheim", km_a_r_stats: 64, indemnite_totale: 69, indemnise_par: "LA LIGUE REGIONALE", paiement_type: "Ligue régionale", date_attendue: "2026-11-25" });
+  match({ date_match: "2026-10-10", code_competition: "RF2", libelle_competition: "RF2 (Poule C)", recevant: "FURDENHEIM BC", visiteur_evenement: "THAON BASKET", recevant_court: "Furdenheim", visiteur_court: "Thaon", salle: "Gymnase", ville: "Furdenheim", km_a_r_stats: 36, indemnite_totale: 62.6, indemnise_par: "LA LIGUE REGIONALE", paiement_type: "Ligue régionale", date_attendue: "2026-11-25", mon_role: "Crew Chief" });
+  match({ date_match: "2026-11-07", code_competition: "PNF", libelle_competition: "PNF (Poule B)", recevant: "SCHWEIGHOUSE BC", visiteur_evenement: "GEISPOLSHEIM CJS 3", recevant_court: "Schweighouse", visiteur_court: "Geispolsheim", salle: "Complexe sportif", ville: "Schweighouse-sur-Moder", km_a_r_stats: 70, indemnite_totale: 53, indemnise_par: "LA LIGUE REGIONALE", paiement_type: "Ligue régionale", date_attendue: "2026-11-25" });
+  // Passés reçus
+  match({ date_match: "2026-09-27", code_competition: "NF3", libelle_competition: "NF3 (Poule H)", recevant: "US WITTENHEIM", visiteur_evenement: "SCHIRRHEIN CSC", recevant_court: "Wittenheim", visiteur_court: "Schirrhein", salle: "Salle Pierre", ville: "Wittenheim", km_a_r_stats: 210, indemnite_totale: 176, indemnise_par: "LA FEDERATION", paiement_type: "La Fédération (péréquation)", regime: "federation", niveau_administratif: "Championnat de France", statut_paiement: "Reçu", recu_recevant: "176", mode_recevant: "Virement", date_recu_recevant: "2026-11-05" });
+  match({ date_match: "2026-10-17", code_competition: "DM3", libelle_competition: "DM3 (Poule A)", recevant: "MORSCHWILLER BC", visiteur_evenement: "BITCHE PAYS DE", recevant_court: "Morschwiller", visiteur_court: "Bitche", salle: "Salle polyvalente", ville: "Morschwiller", km_a_r_stats: 40, indemnite_totale: 40.8, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", statut_paiement: "Reçu", recu_recevant: "40.8", mode_recevant: "Virement", date_recu_recevant: "2026-11-10" });
+  match({ date_match: "2026-11-11", format: "3x3", code_competition: "3X3", libelle_competition: "JUNIOR LEAGUE 3x3", recevant: "", visiteur_evenement: "Junior League 3x3", salle: "Halle", ville: "Strasbourg", km_a_r_stats: 18, indemnite_totale: 67.8, paiement_type: "Paiement départemental / 3x3", regime: "cd67", niveau_administratif: "3x3", type_competition: "3x3", mon_role: "Arbitre 3x3", date_attendue: "2026-12-11" });
+  // À venir
+  match({ date_match: "2026-12-05", code_competition: "RM2", libelle_competition: "RM2 (Poule C)", recevant: "MORSCHWILLER BC", visiteur_evenement: "VANDOEUVRE BC", recevant_court: "Morschwiller", visiteur_court: "Vandoeuvre", salle: "Salle polyvalente", ville: "Morschwiller", km_a_r_stats: 40, indemnite_totale: 61.8, indemnise_par: "LA LIGUE REGIONALE", paiement_type: "Ligue régionale", date_attendue: "2027-01-11", mon_role: "Crew Chief" });
+  match({ date_match: "2026-12-06", code_competition: "NF3", libelle_competition: "NF3 (Poule H)", recevant: "DUTTLENHEIM LC - 1", visiteur_evenement: "S.I. GRAFFENSTADEN - 1", recevant_court: "Duttlenheim", visiteur_court: "S.I.G", salle: "Gymnase", ville: "Duttlenheim", km_a_r_stats: 30, indemnite_totale: 106.4, indemnise_par: "LA FEDERATION", paiement_type: "La Fédération (péréquation)", regime: "federation", niveau_administratif: "Championnat de France", heure_rdv: "15:00" });
+  match({ date_match: "2026-12-13", format: "3x3", code_competition: "3X3", libelle_competition: "BUSINESS LEAGUE 3x3 - STOP 5", recevant: "", visiteur_evenement: "Business League 3x3", salle: "Halle", ville: "Strasbourg", km_a_r_stats: 18, indemnite_totale: 47.8, paiement_type: "Paiement départemental / 3x3", regime: "cd67", niveau_administratif: "3x3", type_competition: "3x3", mon_role: "Arbitre 3x3", date_attendue: "2027-01-11", heure_rdv: "19:00" });
+  match({ date_match: "2026-12-19", code_competition: "NMU15-ELITE", libelle_competition: "NMU15 ELITE", recevant: "REIMS CHAMPAGNE BASKET", visiteur_evenement: "S.I. GRAFFENSTADEN", recevant_court: "Reims", visiteur_court: "S.I.G", salle: "Complexe René Tys", ville: "Reims", km_a_r_stats: 700, indemnite_totale: 310, indemnise_par: "LES ASSOCIATIONS A PARTS EGALES", paiement_type: "Parts égales (2 clubs)", regime: "parts_egales", niveau_administratif: "Championnat de France", heure_rdv: "20:00" });
+  match({ date_match: "2026-12-20", code_competition: "DM3", libelle_competition: "DM3 (Poule A)", recevant: "ILLKIRCH BC", visiteur_evenement: "MORSCHWILLER BC", recevant_court: "Illkirch", visiteur_court: "Morschwiller", salle: "Gymnase", ville: "Illkirch-Graffenstaden", km_a_r_stats: 22, indemnite_totale: 40.8, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", date_attendue: "2027-01-11" });
+
+  if (/[?&]sans_hotel\b/.test(location.search)) for (let i = M.length - 1; i >= 0; i--) if (M[i].km_a_r_stats >= 400) M.splice(i, 1);
+  // Classement (NF3 poule H, 4 équipes inventées autour du match du 06/12)
+  const R = [["2026-09-13", "DUTTLENHEIM LC - 1", "S.I. GRAFFENSTADEN - 1", 62, 64], ["2026-09-13", "US WITTENHEIM", "SCHIRRHEIN C.S.C.SN", 56, 64],
+    ["2026-09-20", "S.I. GRAFFENSTADEN - 1", "US WITTENHEIM", 66, 49], ["2026-09-20", "SCHIRRHEIN C.S.C.SN", "DUTTLENHEIM LC - 1", 62, 60],
+    ["2026-09-27", "DUTTLENHEIM LC - 1", "US WITTENHEIM", 79, 51], ["2026-09-27", "SCHIRRHEIN C.S.C.SN", "S.I. GRAFFENSTADEN - 1", 70, 65]];
+  const FFBB = R.map((r, i) => ({ id: "banc-" + i, date: r[0], competition: "nf3", equipe1: r[1], equipe2: r[2], score1: String(r[3]), score2: String(r[4]), joue: true, maj: "2026-12-04T05:00:00Z" }));
+
+  const T = {
+    matchs: M,
+    profils: [{ user_id: UID, prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_ffbb: EMAIL, email_connexion: EMAIL, telephone: "0612345678", niveau: "Région 2 (REG-2)", parcours: null,
+      zones: { cd: "CD67", ligue: "LRGEB", cf: true }, statut: "actif", onboarding_fait: true, fiche_maj_le: "2026-11-20T10:00:00Z", api_url: MOTEUR, fonctions: {}, communications: { offres: false },
+      adresse_reception: "alex@referee-tracker.fr", moteur_etat: {} }],
+    ffbb_rencontres: FFBB, ffbb_meta: [{ last_update: "2026-12-04T05:00:00Z" }],
+    evaluations: [
+      { sheet_row: 1, date_depot: "2026-10-20", date_evaluation: "2026-10-17", type: "Observation de match", observateur: "", championnat: "RM2", note_20: 14.2, calls: 15, controle: 14, mecanique: 13, communication: 15, physique: 14, saison: "2026/2027", note_brute: "71/100", note_estimee: "non", points_forts: "Placement | Communication", plan_de_travail: "Mécanique en transition" },
+      { sheet_row: 2, date_depot: "2026-11-12", date_evaluation: "2026-11-07", type: "Observation de match", observateur: "", championnat: "PNF", note_20: 15.1, calls: 15, controle: 16, mecanique: 14, communication: 15, physique: 15, saison: "2026/2027", note_brute: "", note_estimee: "oui", points_forts: "Contrôle du match", plan_de_travail: "Mécanique" }],
+    qcm: [{ id: 3, date: "2026-11-28", score: 16, total: 20, pourcentage: 80, duree_min: 12, mode: "exam", faiblesses: "" }, { id: 2, date: "2026-11-20", score: 13, total: 20, pourcentage: 65, duree_min: 9, mode: "entrainement", faiblesses: "Fautes" }],
+    hotels: [], contacts: [], procedures: [], niveaux: [], formations: [], elicence: [], annonces: [], confirmations: [], reglement_favoris: [],
+    push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
+  };
+  window.__banc = { tables: T, appels: [] };
+  let favId = 100;
+
+  const rep = (corps, statut, entetes) => new Response(typeof corps === "string" ? corps : JSON.stringify(corps), { status: statut || 200, headers: Object.assign({ "Content-Type": "application/json" }, entetes || {}) });
+  const vraiFetch = window.fetch.bind(window);
+
+  function rest(url, opts) {
+    const u = new URL(url), table = u.pathname.replace("/rest/v1/", ""), m = (opts && opts.method || "GET").toUpperCase(), q = u.searchParams;
+    if (table.indexOf("rpc/") === 0) {
+      if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
+      return rep({ ok: true });
+    }
+    const rows = T[table] || [];
+    if (m === "GET" || m === "HEAD") {
+      if (Number(q.get("offset") || 0) > 0) return rep([]);
+      let l = rows.slice();
+      if (table === "config_globale") return rep([]);
+      if (table === "consentements") { const v = (q.get("version") || "").replace(/^eq\./, ""); return rep(v ? [{ version: v }] : [{ version: "banc" }]); }
+      for (const [k, v] of q.entries()) { if (/^(select|order|limit|offset)$/.test(k)) continue; if (/^eq\./.test(v)) l = l.filter(r => String(r[k]) === v.slice(3)); if (v === "is.null") l = l.filter(r => r[k] == null); }
+      const lim = Number(q.get("limit") || 0); if (lim) l = l.slice(0, lim);
+      return rep(l);
+    }
+    if (m === "POST") {
+      const b = JSON.parse(opts.body || "{}"), lignes = Array.isArray(b) ? b : [b];
+      const crees = lignes.map(x => Object.assign({ id: ++favId, user_id: UID, cree_le: new Date().toISOString() }, x));
+      if (T[table]) T[table] = crees.concat(T[table]);
+      return rep(crees, 201);
+    }
+    if (m === "DELETE") { const id = (q.get("id") || "").replace(/^eq\./, ""); if (T[table]) T[table] = T[table].filter(r => String(r.id) !== id); return rep([], 200); }
+    if (m === "PATCH") return rep([], 200);
+    return rep([]);
+  }
+
+  function moteur(opts) {
+    let b = {}; try { b = JSON.parse(opts && opts.body || "{}"); } catch (e) {}
+    const a = b.action || "";
+    window.__banc.appels.push(a);
+    const ok = x => rep(Object.assign({ success: true }, x || {}));
+    switch (a) {
+      case "settings.get": return ok({ config: { profil: { prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_connexion: EMAIL, email_ffbb: EMAIL, niveau: "Région 2 (REG-2)", adresse: "1 rue du Stade", code_postal: "67000", ville: "Strasbourg", zones: { cd: "CD67", ligue: "LRGEB", cf: true } },
+        tarifs: { indemnite_km: 0.4, usure_km: 0 }, vehicules: [{ nom: "Clio IV", conso: 5.2, cv: 4, carburant: "e10", depuis: "01/09/2022" }, { nom: "Peugeot 208", conso: 5.6, cv: 5, carburant: "e10", depuis: "01/09/2026" }] } });
+      case "couts.get": return ok({ couts: { prix: [], entretien: [] } });
+      case "config": return ok({ config: { couts: {}, vehicles: [{ nom: "Peugeot 208", conso: 5.6, cv: 5, carburant: "e10", depuis: "01/09/2026" }], carburants: {} } });
+      case "reglement.docs": return ok({ result: { ok: true, docs: [], cache: null, modele: "banc" } });
+      // b199 — exemple selon le niveau envoyé par l'app : faute disruptive en haut niveau, faute antisportive ailleurs (FFBB 2026-2027).
+      case "reglement.ask": { const hn = b.niveau === "HN", nom = hn ? "Faute disruptive" : "Faute antisportive", art = hn ? "Art. 37.1.1" : "Art. 37.1 (règles hors haut niveau)";
+        return ok({ result: { ok: true, type: "reponse", verdict: nom, decision: "Contact par derrière sur un joueur en progression vers le panier, sans défenseur devant lui : " + nom.toLowerCase() + ".", reponse: nom + ".",
+        regles: [{ ref: art, doc: "Règlement (exemple du banc)", texte: "Contact illégal par derrière ou latéralement sur un joueur en progression vers le panier, sans adversaire entre lui et le panier…" }, { ref: hn ? "Art. 37.2.2" : "Art. 37.2", doc: "Règlement (exemple du banc)", texte: "2 lancers francs, puis remise en jeu en zone avant…" }],
+        application: ["Arrête le jeu et signale la " + nom.toLowerCase() + ".", "2 lancers francs pour le joueur victime de la faute, puis remise en jeu en zone avant, côté opposé à la table."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } }); }
+      case "hotels": return ok({ data: [] });
+      case "ping": return ok({ pong: true });
+      default: return ok({ data: [], result: { ok: true } });
+    }
+  }
+
+  // b199 — stockage (formulaires officiels ajoutés par l'arbitre) : en mémoire, perdu au rechargement de la page.
+  const STO = {};
+  async function stockage(url, opts) {
+    const m = (opts && opts.method || "GET").toUpperCase(), ch = decodeURIComponent(url.split("/storage/v1/object/")[1].split("?")[0].replace(/^authenticated\//, ""));
+    if (m === "POST") { if (STO[ch]) return rep({ error: "Duplicate" }, 400); const b = opts.body; STO[ch] = new Uint8Array(await (b instanceof Blob ? b : new Blob([b])).arrayBuffer()); return rep({ Key: ch }); }
+    if (m === "DELETE") { delete STO[ch]; return rep({}); }
+    return STO[ch] ? new Response(STO[ch], { status: 200, headers: { "Content-Type": "application/pdf" } }) : rep({ error: "not_found" }, 400);
+  }
+  window.__banc.stockage = STO;
+
+  window.fetch = function (entree, opts) {
+    const url = String(entree && entree.url || entree);
+    if (url.indexOf("supabase.co") !== -1) {
+      if (url.indexOf("/rest/v1/") !== -1) return Promise.resolve(rest(url, opts));
+      if (url.indexOf("/storage/v1/object/") !== -1) return stockage(url, opts);
+      if (url.indexOf("/auth/v1/user") !== -1) return Promise.resolve(rep({ id: UID, email: EMAIL, factors: [] }));
+      if (url.indexOf("/auth/v1/token") !== -1) return Promise.resolve(rep({ access_token: JETON, refresh_token: "banc", expires_in: 3600, expires_at: exp }));
+      if (url.indexOf("/functions/v1/retours") !== -1) return Promise.resolve(rep({ ok: true, repondu: true }));
+      if (url.indexOf("/functions/v1/") !== -1) return Promise.resolve(rep({ ok: true }));
+      return Promise.resolve(rep({}));
+    }
+    if (url.indexOf("script.google.com") !== -1 || url.indexOf("googleusercontent.com") !== -1) return Promise.resolve(moteur(opts));
+    if (/nominatim|osrm|api-adresse|data\.gouv|geo\.api/.test(url)) return Promise.resolve(rep([]));
+    return vraiFetch(entree, opts);
+  };
+  console.log("%cBANC LOCAL : faux serveur actif (saison inventée, aucune donnée réelle)", "color:#b45309;font-weight:bold");
+})();

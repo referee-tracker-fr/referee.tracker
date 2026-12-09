@@ -1,0 +1,16 @@
+# Alertes du détecteur de secrets vérifiées une par une et reconnues FAUSSES (06/12/2026).
+# Une ligne = une alerte précise (commit : fichier : règle : ligne). Les règles de .gitleaks.toml ne sont pas modifiées :
+# toute autre alerte, même sur ces fichiers, continue de bloquer.
+
+# Adresse d'exemple « prenom@… » affichée dans la démonstration de la première connexion (aucune boîte réelle).
+6465bf64e57098bed058fffd26a7ccc2d4816195:rt-auth.js:rt-email:2109
+
+# Empreintes (SHA-256) de deux formulaires PDF officiels, qui servent à reconnaître le fichier ajouté par l'arbitre.
+# Prises pour des identifiants Google Drive par leur forme ; ce ne sont ni des identifiants ni des secrets.
+a9a707041c8632c3718cadebbf56ed31eaec9c15:app.js:rt-id-google:10357
+a9a707041c8632c3718cadebbf56ed31eaec9c15:app.js:rt-id-google:10358
+
+# Faux arbitre du banc de test local (saison inventée) : téléphone et adresse de réception inventés,
+# absents de la base. Remplacés depuis par les valeurs d'exemple du projet (0600000000, example.com).
+5be9e98086bce0f1afbf3af35463317d7f622d65:tests/banc/faux-serveur.js:rt-telephone:53
+5be9e98086bce0f1afbf3af35463317d7f622d65:tests/banc/faux-serveur.js:rt-email:55

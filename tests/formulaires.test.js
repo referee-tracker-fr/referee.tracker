@@ -18,12 +18,17 @@ const uniques = (liste, quoi) => { const vus = new Set(); liste.forEach(x => { a
   const ids = Object.keys(cartes);
   assert.deepStrictEqual(ids.sort(), ["commotion-cerebrale", "faute-disqualifiante", "incident-disciplinaire", "incident-materiel", "reclamation"]);
   let nEmplacements = 0;
+  const sautes = [];
 
   for (const id of ids) {
     const c = cartes[id], ou = id + " : ";
     assert.strictEqual(c.id, id, ou + "identifiant incohérent");
     assert.ok(app.includes('fichier: "' + c.fichier + '"'), ou + "fichier absent de la liste de l'app (" + c.fichier + ")");
-    const octets = fs.readFileSync(path.join(racine, c.fichier));
+    // b199 — les PDF officiels ne sont plus dans le dépôt (documents de la fédération, ajoutés par chaque arbitre).
+    // Contrôle complet en local : copier les PDF dans tests/pdf-officiels/ (dossier exclu de Git). Sinon : sauté.
+    const pdfLocal = path.join(__dirname, "pdf-officiels", path.basename(c.fichier));
+    if (!fs.existsSync(pdfLocal)) { sautes.push(id); continue; }
+    const octets = fs.readFileSync(pdfLocal);
     const doc = await PDFDocument.load(octets);
     const pages = doc.getPages().map(p => p.getSize());
 
@@ -108,5 +113,6 @@ const uniques = (liste, quoi) => { const vus = new Set(); liste.forEach(x => { a
     assert.strictEqual((await PDFDocument.load(vide.octets)).getPageCount(), pages.length, ou + "un rapport vide ne doit pas ajouter de page");
     nEmplacements += c.champs.length + c.cases.length + c.zones.reduce((t, z) => t + z.rows.length, 0);
   }
+  if (sautes.length) console.log("formulaires : PDF officiels absents (non versionnés), emplacements non contrôlés pour : " + sautes.join(", "));
   console.log("formulaires : OK (" + ids.length + " formulaires, " + nEmplacements + " emplacements contrôlés)");
 })().catch(e => { console.error("formulaires : ÉCHEC — " + String(e.message).split("\n")[0]); process.exit(1); });

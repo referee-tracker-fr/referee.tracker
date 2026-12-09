@@ -2348,6 +2348,51 @@
   const anFeu = (j, vert, orange) => j == null ? ["Jamais", "red"] : j <= vert ? [j === 0 ? "Aujourd'hui" : "Il y a " + j + " j", "green"] : j <= orange ? ["Il y a " + j + " j", "orange"] : ["Il y a " + j + " j", "red"];
   const anEur = (v) => (Number(v) || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   // b170 — rapports DMARC : qui envoie des mails au nom de referee-tracker.fr, et sont-ils authentifiés ?
+  /* b176 — Abonnements : vente ouverte ou non, places Fondateur, état de chaque arbitre (même règle que l'app). null = base pas encore créée. */
+  const aboCarteHtml = (D) => {
+    const ETAT = { complet: ["Accès complet", "blue"], elite: ["Élite", "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], lecture_seule: ["Lecture seule", "orange"] };
+    const NOMS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul", fondateur: "Fondateur" };
+    const jr = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "");
+    if (!D) return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3></div><p class="mut">La base des abonnements n\'est pas encore créée : tout le monde garde l\'accès complet.</p></div>';
+    const L = D.liste || [], P = D.paiement || {}, cpt = {};
+    L.forEach((a) => { const k = a.etat === "essai" && a.pack === "elite" ? "essai" : a.pack; cpt[k] = (cpt[k] || 0) + 1; });
+    const lib = (a) => a.etat === "essai" && a.pack === "elite" ? "Essai jusqu'au " + jr(a.essai_fin) : a.etat === "a_decider" ? "À décider" : (ETAT[a.pack] || [a.pack])[0];
+    return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3><span class="mut tiny">' + (P.actif ? "vente ouverte" : "vente fermée : tout le monde garde l'accès complet") + (Array.isArray(D.testeurs) && D.testeurs.length ? " · " + D.testeurs.length + " compte(s) de test" : "") + "</span></div>" +
+      '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["lecture_seule", "lecture seule"]]
+        .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
+      "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>" +
+      // Livre des recettes de la micro-entreprise : mois et trimestre écoulés (déclaration URSSAF), années civiles (audit 41).
+      // Les mois et trimestres clos sont aussi archivés, figés, par la fonction « paiement » (espace « comptabilite »).
+      '<p class="mut tiny">Livre des recettes (CSV pour Excel) : ' + periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + p.nom + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg"></span></p>' +
+      '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th></tr></thead><tbody>' +
+      L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +
+        (a.formule_suivante ? '<br><span class="mut tiny">puis ' + esc(NOMS[a.formule_suivante]) + "</span>" : "") + "</td><td>" + esc(lib(a)) + (a.resilie_le ? '<br><span class="mut tiny">résilié le ' + esc(jr(a.resilie_le)) + "</span>" : "") +
+        "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td></tr>").join("") + "</tbody></table></div></div>";
+  };
+  // Mois écoulé, trimestre écoulé, année en cours et précédente (dates « AAAA-MM-JJ », fin incluse).
+  const periodesRecettes = (d = new Date()) => {
+    const p2 = (n) => String(n).padStart(2, "0"), fin = (a, m) => a + "-" + p2(m) + "-" + p2(new Date(a, m, 0).getDate());
+    let a = d.getFullYear(), m = d.getMonth(); if (m === 0) { m = 12; a--; }
+    const q = Math.floor(d.getMonth() / 3), t = q || 4, at = q ? d.getFullYear() : d.getFullYear() - 1;   // trimestre écoulé
+    const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    return [{ nom: a + "-" + p2(m), libelle: MOIS[m - 1] + " " + a, du: a + "-" + p2(m) + "-01", au: fin(a, m) },
+      { nom: at + "-T" + t, libelle: (t === 1 ? "1er" : t + "e") + " trimestre " + at, du: at + "-" + p2(t * 3 - 2) + "-01", au: fin(at, t * 3) },
+      ...[d.getFullYear(), d.getFullYear() - 1].map((y) => ({ nom: String(y), libelle: String(y), du: y + "-01-01", au: y + "-12-31" }))];
+  };
+  // b176 — téléchargement du livre des recettes (fonction « paiement », admin seulement)
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest && e.target.closest("[data-recettes]"); if (!b) return;
+    const a = b.dataset.recettes, m = document.getElementById("recMsg"); b.disabled = true; if (m) m.textContent = "Préparation…";
+    try {
+      const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du: b.dataset.du, au: b.dataset.au }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error === "PAIEMENT_FERME" ? "Stripe n'est pas encore branché" : (j.error || "Erreur " + r.status));
+      const lien = document.createElement("a"); lien.href = URL.createObjectURL(new Blob([j.csv], { type: "text/csv;charset=utf-8" })); lien.download = "livre-des-recettes-" + a + ".csv"; lien.click();
+      setTimeout(() => URL.revokeObjectURL(lien.href), 5000);
+      if (m) m.textContent = j.lignes + " ligne(s), total " + Number(j.total).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+    } catch (err) { if (m) m.textContent = err.message; }
+    b.disabled = false;
+  });
   const dmarcCarteHtml = (D) => { const N = (v) => Number(v) || 0, jr = (d) => String(d || "").split("-").reverse().join("/"), SUITE = { reject: "refusé", quarantine: "mis en spam", none: "laissé passer" };
     const tete = '<div class="card an-c"><div class="an-h"><h3>Mails envoyés au nom de referee-tracker.fr</h3>' + (D ? '<span class="mut tiny">' + fmt(D.le) + "</span>" : "") + "</div>";
     if (!D) return tete + '<p class="mut">Aucun rapport lu pour l\'instant : premier résumé au prochain passage du moteur principal (toutes les 6 heures).</p></div>';
@@ -2362,6 +2407,7 @@
     if (force || !cache.analyses) { el.innerHTML = '<p class="mut">Chargement des analyses…</p>'; try { cache.analyses = await rpcAdmin("rt_analyses"); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; } }
     if (force || cache.auditBoite === undefined) { try { const r = await sbRest("config_globale?select=valeur&cle=eq.admin.audit_boite"); cache.auditBoite = (r && r[0] && r[0].valeur) || null; } catch (e) { cache.auditBoite = null; } }
     const AB = cache.auditBoite;
+    if (force || cache.abos === undefined) { try { cache.abos = await rpcAdmin("rt_admin_abonnements"); } catch (e) { cache.abos = null; } }   // b176 — absente tant que la base n'est pas créée
     if (force || cache.dmarc === undefined) { try { const r = await sbRest("config_globale?select=valeur&cle=eq.admin.dmarc"); cache.dmarc = (r && r[0] && r[0].valeur) || null; } catch (e) { cache.dmarc = null; } }   // b170
     const D = cache.analyses || {}, A = (D.arbitres || []).filter((a) => a.statut !== "supprime"), PY = D.payeurs || [];
     const enSaison = (() => { const m = new Date().getMonth(); return m >= 8 || m <= 5; })();   // septembre → juin
@@ -2421,6 +2467,7 @@
         (AB.problemes && AB.problemes.length ? '<ul class="an-l">' + AB.problemes.map((x) => '<li><span class="an-dot orange"></span>' + esc(x) + "</li>").join("") + "</ul>" : '<p class="ok-l">✓ Aucun mail mal classé détecté.</p>')
         : '<p class="mut">Premier audit au prochain passage du moteur principal (une fois par jour).</p>') + "</div>" +
       dmarcCarteHtml(cache.dmarc) +
+      aboCarteHtml(cache.abos) +
       // 2
       '<div class="card an-c"><div class="an-h"><h3>Chronologie par arbitre</h3>' + anCsv("chronologie", ["Arbitre", "Statut", "Inscription", "Compte créé", "Premier match importé", "Dernière convocation reçue", "Dernière connexion", "Minutes 30 j", "Matchs saison", "Virements pointés", "Tickets"], A.map((a) => [a.prenom, a.statut, a.inscription || "", a.cree_le || "", a.premier_ajout || "", a.dernier_ajout || "", a.derniere_connexion || "", a.minutes_30j, a.matchs_saison, a.virements, a.tickets])) + "</div>" +
       '<input class="an-f" id="anF" placeholder="Filtrer par prénom…"><div class="an-chr">' +

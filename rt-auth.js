@@ -110,7 +110,7 @@ const Session = {
     window.__rtEmail = "";
     try { SB.clear(); } catch (e) {}
     try {
-      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance"].forEach(k => localStorage.removeItem(k));
+      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
         /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
@@ -1277,7 +1277,7 @@ function renderProfile() {
     <section class="rt-sect">
       <h3>Intelligence artificielle</h3>
       <label class="rt-switch"><input type="checkbox" id="pfIaAccord"> <span>Utiliser l'IA Claude (Anthropic) <span class="rt-muted">pour les convocations difficiles, les fiches d'observation, le règlement et les rapports</span></span></label>
-      <p class="rt-help" id="pfIaMsg">Seul le texte nécessaire est envoyé, jamais ton e-mail. Coupée : ces fonctions s'arrêtent, le reste de l'app marche normalement.</p>
+      <p class="rt-help" id="pfIaMsg">Seul le texte nécessaire est envoyé, sans les numéros de téléphone ni les adresses e-mail. Coupée : tes convocations restent lues sans l'IA (les plus difficiles seront à vérifier) ; le règlement et l'aide au rapport s'arrêtent.</p>
     </section>
 
     <section class="rt-sect">
@@ -1412,10 +1412,10 @@ function renderProfile() {
   // b199 — accord IA (Anthropic) : coché = accepté ; modifiable à tout moment.
   { const ia = document.getElementById("pfIaAccord"), m = document.getElementById("pfIaMsg");
     if (ia) {
-      SB.get("profils?select=ia_accord&limit=1").then(l => { const v = l && l[0] ? l[0].ia_accord : null; ia.checked = v === true; window.RT_IA_ACCORD = v; }).catch(() => {});
+      SB.get("profils?select=ia_accord&limit=1").then(l => { const v = l && l[0] ? l[0].ia_accord : null; ia.checked = v !== false; window.RT_IA_ACCORD = v; }).catch(() => {});   // b207 : case cochée tant que l'IA n'est pas coupée (pas encore vu = IA active)
       ia.addEventListener("change", async () => {
         ia.disabled = true;
-        try { await IA_ACCORD.enregistrer(ia.checked); if (m) m.textContent = ia.checked ? "IA activée ✓" : "IA coupée ✓ (effective dans les 10 minutes)"; }
+        try { await IA_ACCORD.enregistrer(ia.checked); try { localStorage.setItem("rt_ia_accord_app", "1"); } catch (e) {} if (m) m.textContent = ia.checked ? "IA activée ✓" : "IA coupée ✓ (effective dans les 10 minutes)"; }
         catch (e) { ia.checked = !ia.checked; if (m) m.textContent = "Enregistrement impossible, réessaie dans un instant."; }
         ia.disabled = false;
       });
@@ -2400,8 +2400,12 @@ const FICHE = {
 };
 window.FICHE = FICHE;
 
-/* b199 — ACCORD IA (Apple 5.1.2) : avant tout envoi de texte à l'IA, l'arbitre dit oui ou non, une fois.
-   Base : profils.ia_accord (null = jamais demandé) via rpc/rt_ia_accord ; un refus coupe aussi l'IA dans son moteur. */
+/* b199 — IA : avant tout envoi de texte à l'IA, l'arbitre est prévenu. Base : profils.ia_accord via rpc/rt_ia_accord
+   (null = pas encore vu ; true = IA active ; false = IA coupée par l'arbitre, le moteur ne l'appelle plus).
+   b207 (09/12/2026) — base légale revue : le RGPD n'impose pas le consentement pour l'IA qui sert le service (exécution du
+   service, art. 6.1.b ; lecture assistée : intérêt légitime, art. 6.1.f, avec droit d'opposition dans Mon profil).
+   Navigateur : une information, « Compris ». App des stores : l'accord explicite reste demandé, sur chaque appareil
+   (règle Apple 5.1.2(i) : c'est une règle de l'App Store, pas de la loi). */
 const IA_ACCORD = {
   _essais: 0,
   async enregistrer(oui) {
@@ -2414,25 +2418,35 @@ const IA_ACCORD = {
     SB.get("profils?select=ia_accord&limit=1").then(l => {
       const p = l && l[0]; if (!p || !("ia_accord" in p)) return;
       window.RT_IA_ACCORD = p.ia_accord;
-      if (p.ia_accord === null) IA_ACCORD.ouvrir();
+      let vu = ""; try { vu = localStorage.getItem("rt_ia_accord_app") || ""; } catch (e) {}
+      if (p.ia_accord === null || (p.ia_accord === true && IA_ACCORD.store() && !vu)) IA_ACCORD.ouvrir();
     }).catch(() => {});
   },
+  store() { return (typeof estAppStore_ === "function" && estAppStore_()) || document.documentElement.classList.contains("rt-store"); },
   ouvrir() {
+    const store = IA_ACCORD.store();
     const d = document.createElement("div"); d.id = "rtIaAccord"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "rtIaT");
     d.innerHTML = '<div class="rt-consent-box rt-ia-accord"><h2 id="rtIaT">L\'IA dans Referee Tracker</h2>' +
-      '<p>Certaines fonctions s\'appuient sur <strong>Claude</strong>, l\'IA de la société <strong>Anthropic</strong> (États-Unis) :</p>' +
+      '<p>Referee Tracker s\'appuie sur <strong>Claude</strong>, l\'IA de la société <strong>Anthropic</strong> (États-Unis), pour :</p>' +
       '<ul class="rt-ia-liste"><li>lire une convocation ou une fiche d\'observation difficile ;</li><li>répondre à tes questions de règlement ;</li><li>t\'aider à rédiger un rapport.</li></ul>' +
-      '<p class="rt-help">Seul le texte nécessaire est envoyé, jamais ton e-mail. Anthropic s\'engage à ne pas entraîner son IA avec. Si tu refuses, ces fonctions sont coupées et le reste de l\'app marche normalement. Tu peux changer d\'avis à tout moment dans Mon profil.</p>' +
+      '<p class="rt-help">Seul le texte nécessaire est envoyé, sans les numéros de téléphone ni les adresses e-mail. Anthropic s\'engage par contrat à ne pas entraîner son IA avec.</p>' +
+      (store
+        ? '<p class="rt-help">Ton accord est demandé avant le premier envoi. Sans l\'IA, tes convocations restent lues (les plus difficiles seront à vérifier), mais le règlement et l\'aide au rapport ne marchent pas. Tu peux changer d\'avis à tout moment dans Mon profil.</p>'
+        : '<p class="rt-help"><strong>Tu peux t\'y opposer à tout moment</strong>, sans te justifier : Mon profil › Intelligence artificielle. Tes convocations restent alors lues sans l\'IA (les plus difficiles seront à vérifier) ; le règlement et l\'aide au rapport s\'arrêtent.</p>') +
+      '<p class="rt-help"><a href="confidentialite.html#s7" target="_blank" rel="noopener">En savoir plus</a></p>' +
       '<p class="rt-consent-msg" id="rtIaMsg" role="alert"></p>' +
-      '<div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtIaNon">Non merci</button><button type="button" class="rt-btn" id="rtIaOui">J\'accepte</button></div></div>';
+      '<div class="rt-consent-actions">' + (store ? '<button type="button" class="rt-btn-ghost" id="rtIaNon">Continuer sans l\'IA</button><button type="button" class="rt-btn" id="rtIaOui">J\'accepte</button>' : '<button type="button" class="rt-btn" id="rtIaOui">Compris</button>') + '</div></div>';
     document.body.appendChild(d);
     const choisir = async oui => {
       const m = document.getElementById("rtIaMsg"); d.querySelectorAll("button").forEach(b => { b.disabled = true; }); m.textContent = "Enregistrement…";
-      try { await IA_ACCORD.enregistrer(oui); d.remove(); toast(oui ? "Merci, c'est noté." : "C'est noté : l'IA est coupée pour ton compte."); }
+      try {
+        await IA_ACCORD.enregistrer(oui); if (store) { try { localStorage.setItem("rt_ia_accord_app", "1"); } catch (e) {} }
+        d.remove(); toast(oui ? (store ? "Merci, c'est noté." : "C'est noté.") : "C'est noté : l'IA est coupée pour ton compte.");
+      }
       catch (e) { m.textContent = "Enregistrement impossible, réessaie dans un instant."; d.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
     };
     document.getElementById("rtIaOui").addEventListener("click", () => choisir(true));
-    document.getElementById("rtIaNon").addEventListener("click", () => choisir(false));
+    const non = document.getElementById("rtIaNon"); if (non) non.addEventListener("click", () => choisir(false));
   }
 };
 window.IA_ACCORD = IA_ACCORD;

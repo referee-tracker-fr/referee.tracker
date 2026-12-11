@@ -1,0 +1,10 @@
+www/
+# Réglages Firebase et clé de signature : jamais dans ce dépôt public
+google-services.json
+GoogleService-Info.plist
+*.jks
+*.keystore
+keystore.properties
+*.p8
+*.p12
+*.mobileprovision

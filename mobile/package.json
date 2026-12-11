@@ -1,0 +1,28 @@
+{
+  "name": "referee-tracker-mobile",
+  "private": true,
+  "description": "Coquille Capacitor de l'app pour Google Play et l'App Store",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "www": "node copier-app.mjs",
+    "sync": "node copier-app.mjs && cap sync",
+    "android": "npm run sync -- android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/file-opener": "^8.0.1",
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/app-launcher": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/share": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

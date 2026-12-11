@@ -70,6 +70,7 @@
   const auto = pages[fichiers.indexOf("admin-automatismes.js")] || "";
   ok(/if \(!\(await confirmer\(/.test(auto) && /écrit aux arbitres/.test(auto), "page Automatismes : confirmation avant d'allumer absente");
   ok(!/\.allumer\(/.test(auto.replace(/await a\.allumer\(act === "allumer"\)/, "")), "page Automatismes : un interrupteur est basculé ailleurs qu'après la confirmation");
+  ok(/tache: "rt-rappel-brief", cle: "pub\.rappel_brief"/.test(auto) && /"rappel_brief\.envoye": \["envoi"/.test(coeur), "rappel la veille d'un match absent de la page Automatismes ou du journal d'audit");
   // 4 quinquies. b205 — liste « À faire » : son fichier est chargé avant les autres pages (elles s'y inscrivent), l'accueil
   // l'affiche, et le cœur y verse au moins le moniteur des indicateurs. Un point critique ne peut pas être remis à plus tard.
   const afaire = pages[fichiers.indexOf("admin-afaire.js")] || "";

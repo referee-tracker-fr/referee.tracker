@@ -1301,7 +1301,7 @@
     "rapport_ia.echec": ["tech", "Rapport de l'assistant en échec"], "rapport_ia.regler": ["modif", "A modifié le rapport automatique"],
     // b203 — automatismes : interrupteurs et passages automatiques
     "auto.regler": ["modif", "A allumé ou éteint un automatisme"], "bilan.activer": ["modif", "A allumé le bilan mensuel"], "bilan.couper": ["modif", "A éteint le bilan mensuel"],
-    "bilan.envoye": ["envoi", "Bilan mensuel envoyé (automatique)"], "rappel_convoc.envoye": ["envoi", "Rappel « aucune convocation » envoyé (automatique)"], "surveillance.moteur_muet": ["tech", "Moteur muet signalé (automatique)"]
+    "bilan.envoye": ["envoi", "Bilan mensuel envoyé (automatique)"], "rappel_convoc.envoye": ["envoi", "Rappel « aucune convocation » envoyé (automatique)"], "rappel_brief.envoye": ["envoi", "Rappel la veille d'un match envoyé (automatique)"], "surveillance.moteur_muet": ["tech", "Moteur muet signalé (automatique)"]
   };
   const JR_TYPE = { voir: ["Consultation", "#64748B"], tech: ["Technique", "#2563EB"], envoi: ["Envoi", "#7C3AED"], modif: ["Modification", "#EA580C"], autre: ["Action", "#0B1F3B"] };
   const JR_CANAL = { les2: "mail + notification", mail: "mail", push: "notification" };
@@ -1317,6 +1317,7 @@
     else if (x.action === "rapport_ia.envoye" || x.action === "rapport_ia.sans_ia") plus = (d.envoye_a ? ", envoyé à " + d.envoye_a : "") + (d.declencheur === "minuteur" ? " (automatique)" : "");
     else if (x.action === "rapport_ia.echec") plus = " : " + (d.erreur || d.erreur_mail || "raison inconnue") + (d.declencheur === "minuteur" ? " (automatique)" : "");
     else if (x.action === "auto.regler" && d.automatisme) plus = " : " + String(d.automatisme).replace(/_/g, " ") + (d.actif ? " allumé" : " éteint");
+    else if (x.action === "rappel_brief.envoye" && d.envoyes != null) plus = " : " + d.envoyes + " notification(s)" + (d.sans_appareil ? ", " + d.sans_appareil + " sans appareil" : "") + (d.echecs ? ", " + d.echecs + " échec(s)" : "");
     else if ((x.action === "bilan.envoye" || x.action === "rappel_convoc.envoye") && d.envoyes != null) plus = " : " + d.envoyes + " mail(s)" + ((d.echecs || []).length ? ", " + d.echecs.length + " échec(s)" : "");
     else if (x.action === "sante.ping" && d.http) plus = d.http === 200 ? " : répond (" + (d.latence_ms ? Math.round(d.latence_ms / 100) / 10 + " s" : "ok") + ")" : " : ne répond pas";
     return { type: lib[0], texte: lib[1] + plus };

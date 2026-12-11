@@ -86,7 +86,7 @@
      ?cfg=ancien = le serveur d'aujourd'hui : il refuse « pub.app » et « admin.seuils », et ne connaît pas l'état des clés.
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
   const CFG_MODE = P.get("cfg") || "";
-  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils"]);
+  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils"]);
   const CFG_HIST = { "pub.baremes": [{ id: 1, cle: "pub.baremes", valeur: { cd67: { Loisir: 17 } }, maj_le: iso(now - 40 * J), maj_par: "00000000-0000-4000-8000-0000000000ad" }] };
   if (P.get("seuils") === "court") CONFIG.push({ cle: "admin.seuils", valeur: { moteur_retard_min: 40, moteur_arrete_min: 120, moteur_marche_min: 60, moteur_critique_min: 240, sans_convoc_jours: 14 }, maj_le: iso(now - 2 * J) });
   function configSet(b) {
@@ -237,8 +237,8 @@
       case "seo.google": return seoGoogle(b);
       case "auto.regler":   // b203 — interrupteur d'un automatisme (liste fermée côté serveur)
         if (AUTO === "sansserveur") return { ok: false, error: "Action inconnue", _status: 400 };
-        if (b.id !== "rappel_convoc" || typeof b.actif !== "boolean") return { ok: false, error: "Automatisme inconnu", _status: 400 };
-        autoReg["pub.rappel_convoc"] = { actif: b.actif, maj: iso(Date.now()) }; return ok({ actif: b.actif });
+        if (!["rappel_convoc", "rappel_brief"].includes(b.id) || typeof b.actif !== "boolean") return { ok: false, error: "Automatisme inconnu", _status: 400 };
+        autoReg["pub." + b.id] = { actif: b.actif, maj: iso(Date.now()) }; return ok({ actif: b.actif });
       case "sante.ping": return ok({ ping: true, latence_ms: 840, http: 200, detail: { version: "b182" } });
       case "journal": case "journal.liste": { const L = JOURNAL.filter((j) => (!b.filtre_action || j.action.includes(b.filtre_action)) && (!uid || j.cible_user === uid)), page = Number(b.page) || 0;
         return ok({ data: L.slice(page * 100, page * 100 + 100), total: L.length, page, taille: 100 }); }
@@ -261,6 +261,7 @@
       case "rt_stats_mails": return { envois: [{ type: "message.envoyer", envois_30j: 2, mails_30j: 9, echecs_30j: 0, mails_total: 40, dernier: iso(now - 3 * J) }, { type: "bilan.envoye", envois_30j: 1, mails_30j: 4, echecs_30j: 1, mails_total: 4, dernier: iso(now - 4 * J) }], arbitres: A.length, refus: { nouveautes_offres: 2, bilan: 0, rappel: 1 }, calcule: iso(now) };
       case "rt_retours_beta": return VIDE ? [] : [{ prenom: "Alex", reponses: { note: 9, aime: "Les paiements", manque: "Le 3x3" }, temoignage_ok: true, maj_le: iso(now - 6 * J) }];
       case "rt_import_demandes_admin": return VIDE ? [] : [{ prenom: "Lou", nom: "PETIT LOU", le: iso(now - J), fichiers: 3, en_attente: 1 }];
+      case "rt_admin_abonnements": return P.get("abos") === "oui" ? abonnements() : { _status: 404, message: "Could not find the function public.rt_admin_abonnements in the schema cache" };   // b176 — pas encore en base, comme en vrai
       case "rt_campagne": return 77;
       case "rt_campagne_etat": return { id: 77, statut: "ok", resultat: { envoyes: 2 }, traite: iso(now), params: {} };
       case "refclips_stats_admin": return refclips();
@@ -339,19 +340,25 @@
      ?auto=echec (dernier rapport automatique raté), ?auto=sansrapport (minuteur du rapport pas installé),
      ?auto=sansserveur (l'action serveur « auto.regler » n'est pas encore déployée). ---------- */
   const AUTO = P.get("auto") || "";
-  const autoReg = { "pub.bilan_mensuel": { actif: true, maj: iso(now - 20 * J) }, "pub.rappel_convoc": { actif: false, maj: iso(now - 20 * J) } };
+  const autoReg = { "pub.bilan_mensuel": { actif: true, maj: iso(now - 20 * J) }, "pub.rappel_convoc": { actif: false, maj: iso(now - 20 * J) }, "pub.rappel_brief": { actif: true, maj: iso(now - 2 * J) } };
   function automatismes(b) {
     if (AUTO === "ancien") return { _status: 404, message: "Could not find the function public.rt_automatismes in the schema cache" };
     const t = (nom, horaire, minutes) => ({ nom, horaire, actif: true, dernier: iso(now - minutes * 6e4), statut: "succeeded", message: "1 row" });
-    const taches = [t("rt-bilan-mensuel", "0 6,7 1 * *", 5 * 1440), t("rt-envois-programmes", "*/10 * * * *", 4), t("rt-rappel-convocs", "0 6,7 * * 1", 6 * 1440)];
+    const taches = [t("rt-bilan-mensuel", "0 6,7 1 * *", 5 * 1440), t("rt-envois-programmes", "*/10 * * * *", 4), t("rt-rappel-convocs", "0 6,7 * * 1", 6 * 1440), t("rt-rappel-brief", "0 16,17 * * *", 900)];
     if (AUTO !== "sansrapport") taches.push(t("rt-rapport-ia", "59 * * * *", 31));
     const journal = VIDE ? {} : { "bilan.envoye": { at: iso(now - 5 * J), details: { mois: "2026-11", envoyes: 4, echecs: ["Sam"] } },
       "nouveautes.envoyer": { at: iso(now - 9 * J), details: { sujet: "Nouveautés <b>de décembre</b>", envoyes: 5, echecs: [], mode: "programme" } },
-      "rappel_convoc.envoye": { at: iso(now - 27 * J), details: { envoyes: 1, echecs: [] } } };
+      "rappel_convoc.envoye": { at: iso(now - 27 * J), details: { envoyes: 1, echecs: [] } },
+      "rappel_brief.envoye": { at: iso(now - 15 * 36e5), details: { matchs: 3, arbitres: 2, envoyes: 2, sans_appareil: 1, echecs: 0 } } };
     raEtat.derniers.slice().reverse().forEach((x) => { journal[x.action] = { at: x.at, details: x.details }; });   // le plus récent de chaque sorte
     if (AUTO === "echec") journal["rapport_ia.echec"] = { at: iso(now - 36e5), details: { declencheur: "minuteur", erreur: "la base refuse la lecture au serveur" } };
     const reglages = Object.assign({ "admin.rapport_ia": raEtat.reglages }, autoReg), garde = (o, L) => Object.fromEntries(Object.entries(o).filter(([k]) => (L || []).includes(k)));
     return { taches, journal: garde(journal, b.actions), reglages: garde(reglages, b.cles) };
+  }
+  // Abonnements (b176), INVENTÉS : ?abos=oui = la base de la vente est créée, vente fermée.
+  function abonnements() {
+    const fiche = (x, i) => ({ prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null });
+    return { paiement: { actif: false }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche) };
   }
   function rest(chemin, methode) {
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");

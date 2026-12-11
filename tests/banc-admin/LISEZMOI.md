@@ -4,7 +4,11 @@ Faire tourner admin.html sans compte ni vraie base : 6 arbitres INVENTÉS (Alex,
 aucune donnée réelle, aucun appel à Supabase, Google ou Anthropic (tout est répondu par `faux-admin.js`).
 Le dossier `tests/` n'est jamais publié (voir `.assetsignore`).
 
-Lancer (PowerShell, depuis la racine du dépôt) :
+Lancer sur Mac (Node, depuis la racine du dépôt) :
+
+    node tests/banc-admin/serveur.mjs 8810
+
+Lancer sur Windows (PowerShell, depuis la racine du dépôt) :
 
     powershell -ExecutionPolicy Bypass -File tests/banc-admin/serveur.ps1 -Racine . -Port 8810
 
@@ -27,6 +31,7 @@ Puis ouvrir :
   Paramètres (`#config`, b205) : les réglages s'enregistrent vraiment dans le banc (valeur et historique) ; `#config/admin.seuils`
   ouvre un réglage précis ; `?cfg=ancien` = le serveur d'aujourd'hui (il refuse « Application des arbitres » et « Seuils d'alerte »,
   état des clés inconnu) ; `?seuils=court` = des seuils déjà enregistrés (moteur en retard dès 40 min, 14 jours sans convocation).
+  Carte « Abonnements » (`#analyses`) : `?abos=oui` = la base de la vente est créée (sinon absente, comme en vrai).
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;
   protections des envois présentes). En cas de faute de syntaxe, la page indique les lignes en cause.

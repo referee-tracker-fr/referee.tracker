@@ -85,8 +85,9 @@
   /* ---------- Paramètres (b205) : les réglages s'enregistrent vraiment dans le banc (valeur, historique), comme sur le serveur mis à jour.
      ?cfg=ancien = le serveur d'aujourd'hui : il refuse « pub.app » et « admin.seuils », et ne connaît pas l'état des clés.
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
-  const CFG_MODE = P.get("cfg") || "";
-  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils"]);
+  const CFG_MODE = P.get("cfg") || "", IA = P.get("ia") || "";   // ia= : b213
+  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc"]);   // b213
+  const DEPENSES = VIDE ? [] : [{ id: 2, le: jour(6), quoi: "Adresse du site", cat: "Hébergement et outils", montant: 1299 }, { id: 1, le: jour(20), quoi: "Étiquettes autocollantes", cat: "Matériel", montant: 890 }];
   const CFG_HIST = { "pub.baremes": [{ id: 1, cle: "pub.baremes", valeur: { cd67: { Loisir: 17 } }, maj_le: iso(now - 40 * J), maj_par: "00000000-0000-4000-8000-0000000000ad" }] };
   if (P.get("seuils") === "court") CONFIG.push({ cle: "admin.seuils", valeur: { moteur_retard_min: 40, moteur_arrete_min: 120, moteur_marche_min: 60, moteur_critique_min: 240, sans_convoc_jours: 14 }, maj_le: iso(now - 2 * J) });
   function configSet(b) {
@@ -222,6 +223,9 @@
       case "inscription.accepter": return ok();
       case "config.get": return ok({ data: CONFIG, historique: CFG_HIST, cles: CLES_CFG });   // b205 : toutes les lignes, comme le vrai serveur
       case "config.set": return configSet(b);
+      case "compta.depenses.liste": return CFG_MODE === "ancien" ? { ok: false, error: "Action inconnue", _status: 400 } : ok({ data: DEPENSES.slice().sort((x, y) => y.le.localeCompare(x.le)) });   // b213
+      case "compta.depenses.ajouter": { const d = { id: Date.now(), le: b.le, quoi: b.quoi, cat: b.cat, montant: b.montant }; if (!/^\d{4}-\d{2}-\d{2}$/.test(b.le) || !b.quoi || !Number.isInteger(b.montant) || b.montant < 1) return { ok: false, error: "Montant invalide", _status: 400 }; DEPENSES.push(d); return ok({ id: d.id }); }
+      case "compta.depenses.supprimer": { const i = DEPENSES.findIndex((d) => d.id === Number(b.id)); if (i < 0) return { ok: false, error: "Dépense introuvable", _status: 404 }; DEPENSES.splice(i, 1); return ok(); }
       case "secrets.etat": return secretsEtat();
       case "baremes_proposes.liste": return ok({ data: VIDE ? [] : [{ id: 4, user_id: A[2].id, cd: "cd57", ligue: "lrgeb", parts: { Loisir: 19, "U13": 21 }, delai_cd: 30, delai_ligue: 45, commentaire: "Barème voté en juin", statut: "a_valider", maj: iso(now - 3 * J), profil: { user_id: A[2].id, prenom: A[2].prenom, nom_ffbb: A[2].nom } }] });
       case "tickets.liste": return ok({ data: TICKETS.filter((t) => !uid || t.user_id === uid) });
@@ -393,7 +397,16 @@
     if (/\/auth\/v1\/logout/.test(u)) return repondre(null, 204);
     if (/\/auth\/v1\/factors/.test(u)) return repondre({ id: "c1" });
     if (/\/functions\/v1\/admin$/.test(u)) { const r = actionAdmin(corps); const st = r._status; delete r._status; return repondre(r, st); }
-    if (/\/functions\/v1\/admin-ia/.test(u)) return repondre({ success: true, result: { texte: corps.question ? "**Réponse du banc** : 3 arbitres actifs cette semaine.\n\n- point 1\n- point <img src=x onerror=alert(1)>" : '{"meteo":"Calme","titre":"Rien d\'urgent","points":["Un moteur lent (ARB-3)."],"actions":[]}', objet: "Objet du banc", corps: "Texte du banc" } });
+    if (/\/functions\/v1\/admin-ia/.test(u) && corps.mode === "conversation") {   // b213 — fausse IA : elle appelle l'outil cité dans la question ({"outil":…,"entree":…}) ou choisit d'après un mot, puis répond
+      if (IA === "ancien") return repondre({ success: false, error: "Aucune donnée transmise" }, 400);
+      if (IA === "panne") return repondre({ success: false, error: "IA indisponible (529)" }, 502);
+      window.__banc.ia = corps; const d = corps.messages[corps.messages.length - 1], usage = { input_tokens: 1200, output_tokens: 300 }, rendre = (content, stop_reason) => repondre({ success: true, result: { content: [{ type: "thinking", thinking: "", signature: "banc" }].concat(content), stop_reason, usage, modele: "claude-sonnet-5-5" } });
+      if (Array.isArray(d.content)) return rendre([{ type: "text", text: "### Réponse du banc\n\n" + d.content.map((x) => "- " + (x.is_error ? "échec : " : "") + String(x.content).slice(0, 260)).join("\n") }], "end_turn");
+      const q = String(d.content), j = /\{"outil".*\}/s.exec(q); let L; try { L = j ? [].concat(JSON.parse(j[0])) : null; } catch (e) { L = null; }
+      if (!L) L = [{ outil: (/(retard|paiement)/i.test(q) && "paiements") || (/ticket/i.test(q) && "tickets") || (/moteur/i.test(q) && "moteurs") || (/(commande|stock|boutique)/i.test(q) && "boutique") || (/arbitre|ouvert/i.test(q) && "lister_arbitres") || "a_faire", entree: {} }];
+      return rendre(L.map((x, i) => ({ type: "tool_use", id: "t" + Date.now() + i, name: x.outil, input: x.entree || {} })), "tool_use");
+    }
+    if (/\/functions\/v1\/admin-ia/.test(u)) return repondre({ success: true, result: { texte: corps.mode === "redaction" ? "Texte proposé par le banc." : corps.question ? "**Réponse du banc** : 3 arbitres actifs cette semaine.\n\n- point 1\n- point <img src=x onerror=alert(1)>" : '{"meteo":"Calme","titre":"Rien d\'urgent","points":["Un moteur lent (ARB-3)."],"actions":[]}', objet: "Objet du banc", corps: "Texte du banc" } });
     if (/\/functions\/v1\/rapport-ia/.test(u)) { const r = rapportIa(corps); const st = r._status; delete r._status; return repondre(r, st); }   // b202
     if (/\/functions\/v1\/admin-nouveautes/.test(u)) return repondre({ ok: true, envoyes: 0, liste: [] });
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) { if (corps.action === "activer") autoReg["pub.bilan_mensuel"] = { actif: corps.actif === true, maj: iso(Date.now()) };   // b203

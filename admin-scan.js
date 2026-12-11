@@ -18,11 +18,13 @@
   };
   const FORME = /^TT-([A-Z0-9]{6})(?:-(\d{1,2}))?$/;
 
+  let audio = null;
+  function bip() { if (!A.regle("admin.atelier").son) return; try { audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 1400; g.gain.value = 0.08; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.08); } catch (e) { /* pas de son : sans importance */ } }
   // ---------- Que faire d'un code lu ----------
   let ouvert = null;   // { code, le, valider } : la pièce affichée ; la scanner une 2e fois (après 1,2 s) la valide, sans toucher la souris
   async function lu(code) {
-    const m = FORME.exec(code); if (!m) return;
-    if (ouvert && ouvert.code === code && A.dlgOuvert()) { if (Date.now() - ouvert.le > 1200 && ouvert.valider) ouvert.valider(); return; }
+    const m = FORME.exec(code); if (!m) return; bip();
+    if (ouvert && ouvert.code === code && A.dlgOuvert()) { if (A.regle("admin.atelier").double && Date.now() - ouvert.le > 1200 && ouvert.valider) ouvert.valider(); return; }
     let d; try { d = await bq.charger(false); await bq.catalogue(); } catch (e) { return toast(bq.absente(e) ? "La boutique n'est pas encore installée." : e.message, "err"); }
     const trouver = () => (d.commandes || []).find((x) => bq.refCmd(x.session) === "TT-" + m[1]);
     let c = trouver(); if (!c) { try { d = await bq.charger(true); } catch (e) { return toast(e.message, "err"); } c = trouver(); }   // commande arrivée depuis le dernier chargement
@@ -38,7 +40,7 @@
     const etat = e.x ? ["retirée de la préparation", "red"] : e.m ? ["déjà floquée", "green"] : e.r ? ["à floquer", "gold"] : e.a != null ? ["attendue du fournisseur", "blue"] : ["pas encore commandée", "orange"];
     A.dialogue(code, '<div class="sc"><p class="sc-t">' + esc(bq.ligneTxt(l)) + "</p><p>" + (encours ? badge(etat[0], etat[1]) : bq.badge(c.statut)) + " " + esc(c.nom || "") + " " + bq.delai(c) + "</p>" +
       '<dl class="kv"><dt>Marquage</dt><dd>' + esc(bq.marquage(l) || "voir la fiche du produit") + "</dd><dt>Presse</dt><dd>" + esc(at.presse || "réglages à noter dans le Catalogue") + "</dd>" + (at.note ? "<dt>Note</dt><dd>" + esc(at.note) + "</dd>" : "") + "</dl>" +
-      (op ? '<p class="mut tiny">Scanne la même pièce une 2e fois pour valider sans la souris.</p>' : "") + '<p id="scErr" class="err tiny" role="alert"></p><div class="dlg-actions"><button class="btn" id="scNon">Fermer</button>' + (op ? '<button class="btn pri" id="scOui">' + op[1] + "</button>" : "") + "</div></div>", (bo) => {
+      (op && A.regle("admin.atelier").double ? '<p class="mut tiny">Scanne la même pièce une 2e fois pour valider sans la souris.</p>' : "") + '<p id="scErr" class="err tiny" role="alert"></p><div class="dlg-actions"><button class="btn" id="scNon">Fermer</button>' + (op ? '<button class="btn pri" id="scOui">' + op[1] + "</button>" : "") + "</div></div>", (bo) => {
         bo.querySelector("#scNon").onclick = () => { ouvert = null; A.fermerDlg(); };
         const b = bo.querySelector("#scOui");
         const valider = b && (async () => {

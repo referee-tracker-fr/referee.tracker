@@ -12,7 +12,7 @@
   // ---- Le catalogue. tache = nom du minuteur sur le serveur ; journal = actions écrites dans le journal d'audit ;
   //      cle = réglage qui porte l'interrupteur « actif » ; arbitres = la tâche écrit aux arbitres (confirmation renforcée).
   const AUTOS = [
-    { id: "rapport_ia", ic: "✦", nom: "Rapport de l'assistant", module: "Assistant IA", page: "assistant", pour: "toi",
+    { id: "rapport_ia", ic: "✦", nom: "Rapport de l'assistant", module: "Assistant IA", page: "synthese", pour: "toi",
       desc: "Le rapport du jour par e-mail : ce qui s'est passé, ce qui ne va pas, ce qu'il y a à faire demain. L'IA ne reçoit aucun nom.",
       quand: (r) => "chaque soir à " + h59(r && Number.isInteger(r.heure) ? r.heure : 23), tache: "rt-rapport-ia", cle: "admin.rapport_ia",
       journal: ["rapport_ia.envoye", "rapport_ia.sans_ia", "rapport_ia.echec"],

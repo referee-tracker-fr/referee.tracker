@@ -587,7 +587,7 @@ pre.code { background: var(--navy-900); color: #fff; padding: 10px 12px; border-
 .an-tl { list-style: none; margin: 0 0 12px 8px; padding: 0 0 0 16px; border-left: 2px solid var(--line); }
 .an-tl li { position: relative; padding: 5px 0; font-size: 13.5px; } .an-tl li::before { content: ""; position: absolute; left: -22px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: #2563EB; }
 .an-tl li.futur::before { background: transparent; border: 2px solid #F2B705; } .an-tl li span { display: inline-block; width: 74px; color: var(--muted); font-variant-numeric: tabular-nums; }
-@media (max-width: 700px) { .an-t { font-size: 12.5px; } .an-bar { width: 50px; } }
+@media (max-width: 700px) { .an-c:has(> .an-t) { overflow-x: auto; } .an-t { font-size: 12.5px; } .an-bar { width: 50px; } }
 /* b104 — campagne e-mail */
 .ca { margin-bottom: 14px; }
 .ca-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 6px 0 12px; }
@@ -998,7 +998,7 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .at-hist { margin-top: 10px; }
 .at-hist summary { cursor: pointer; }
 /* 04/12 — Boutique › Automatisations */
-.bq-auto { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 18px; }
+.bq-auto { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px 18px; }
 .bq-auto-l { align-items: flex-start; padding: 6px 0; font-weight: 500; }
 .bq-auto-l input { margin-top: 3px; flex: none; }
 .bq-apercu { white-space: pre-wrap; font: 12.5px/1.5 inherit; background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; margin: 0; max-height: 260px; overflow: auto; }
@@ -1027,3 +1027,22 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
   :root:not([data-theme="light"]) .badge.gold { color: #FFD9A8; } :root:not([data-theme="light"]) .badge.blue { color: #bfdbfe; }
 }
 .drawer .tabs { flex-wrap: wrap; }
+
+/* b213 — Paramètres : formulaires fabriqués d'après admin-reglages.js */
+.rg-g { border-top: 1px solid var(--line); padding: 14px 0 16px; } .rg-g h3 { margin: 0 0 10px; font-size: 14px; } .rg-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px 22px; } .rg-g h3, .rg-ms, .rg-mod, .rg-c:has(textarea) { grid-column: 1 / -1; }
+.rg-c { min-width: 0; } .rg-c > label:not(.chk) { display: block; font-weight: 700; font-size: 13.5px; margin-bottom: 5px; } .rg-c input:not([type="checkbox"]), .rg-c select, .rg-c textarea { width: 100%; max-width: 520px; font-family: inherit; } .rg-c textarea { max-width: none; } .rg-c small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.rg-n { display: flex; align-items: center; gap: 8px; font-size: 13.5px; } .rg-n input { width: 110px !important; } .rg-mod { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 8px; } .rg-mod legend { font-weight: 700; font-size: 13.5px; margin-bottom: 6px; } .rg-mod small { grid-column: 1 / -1; }
+.rg-m { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; justify-items: start; } .rg-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; line-height: 1.5; }
+.rg-e { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 10px; margin-bottom: 18px; } .rg-e > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; } .rg-e a { display: block; font-weight: 700; font-size: 13.5px; color: inherit; margin-bottom: 4px; } .rg-e span { font-size: 13px; } .rg-d { display: flex; margin: 6px 0; } #rgDiff .btn { margin-top: 10px; }
+:root.compact .card { padding: 10px 12px; margin-bottom: 9px; } :root.compact td, :root.compact th { padding-top: 4px; padding-bottom: 4px; } :root.sans-anim *, :root.sans-anim *::before, :root.sans-anim *::after { animation: none !important; transition: none !important; }
+.main { zoom: var(--zoom, 1); }
+/* b213 — Assistant en conversation */
+.as { display: flex; flex-direction: column; min-height: calc((100vh - 190px) / var(--zoom, 1)); max-width: 900px; margin: 0 auto; } .as-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; } .as-f { flex: 1; display: flex; flex-direction: column; gap: 12px; padding-bottom: 14px; }
+.as-b { max-width: 92%; line-height: 1.6; font-size: 14.5px; overflow-wrap: anywhere; } .as-b p { margin: 0 0 8px; } .as-b p:last-child { margin-bottom: 0; } .as-b h3 { font-size: 15px; margin: 12px 0 6px; } .as-b ul { margin: 0 0 8px; padding-left: 20px; } .as-moi { align-self: flex-end; background: var(--navy-700); color: #fff; padding: 10px 14px; border-radius: 16px 16px 4px 16px; } .as-ia { align-self: flex-start; } .as-att { color: var(--muted); }
+.as-pt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); margin-right: 8px; animation: as-p 1s infinite alternate; } @keyframes as-p { to { opacity: .25; } }
+.as-c { border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 12px; background: var(--surface); padding: 12px 14px; max-width: 640px; } .as-c textarea, .as-c input:not([type="checkbox"]) { width: 100%; font-family: inherit; } .as-ct { font-weight: 800; margin: 0 0 8px; } .as-c .row { margin-top: 10px; }
+.as-a { text-align: center; padding: 6vh 0 24px; } .as-a[hidden] { display: none; } .as-a h2 { font-size: 22px; } .as-a > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .as-a .btn { white-space: normal; text-align: left; }
+.as-q { position: sticky; bottom: 0; display: flex; align-items: flex-end; gap: 8px; padding: 10px 0 14px; background: var(--bg); } .as-q textarea { flex: 1; min-height: 44px; max-height: 220px; resize: none; font: inherit; font-size: 15px; border-radius: 14px; padding: 11px 14px; } .as-q .btn { min-height: 44px; }
+.su { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; } .su textarea { width: 100%; font-family: inherit; line-height: 1.5; } .su .row { margin-top: 8px; flex-wrap: wrap; } .su h3 .af-lien { font-weight: 800; text-decoration: none; } .tk-aide { flex-wrap: wrap; margin: 0 0 10px; } .tk-aide select { max-width: 240px; } .dp-f { flex-wrap: wrap; gap: 8px; margin-bottom: 12px; } .dp-f input[name="quoi"] { flex: 1 1 180px; } .dp-f input[name="montant"] { width: 120px; }
+@media (max-width: 700px) { .su { grid-template-columns: minmax(0, 1fr); } .as-b { max-width: 100%; } }
+.as-f > * { scroll-margin-bottom: 90px; } .as-c label.f + label.f { margin-top: 10px; }

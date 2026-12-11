@@ -21,6 +21,7 @@
     vus = []; let h = "";
     (index || []).forEach((g) => { if (!g.L) return; const L = g.L.filter((r) => mots.every((m) => r.n.includes(m))); if (!L.length) return;
       h += '<p class="rt-g">' + esc(g.nom) + (L.length > 5 ? " <small>" + L.length + "</small>" : "") + "</p>" + L.slice(0, 5).map((r) => { const i = vus.push(r) - 1; return '<button type="button" role="option" class="rt-r" id="rtR' + i + '" data-i="' + i + '"><b>' + esc(r.t) + "</b><small>" + esc(r.d || "") + "</small></button>"; }).join(""); });
+    if (champ.value.trim().length > 3) { const q = champ.value.trim(), i = vus.push({ t: "", go: () => A.ia.demander(q) }) - 1; h = (h || '<p class="mut rt-0">' + (encore ? "Recherche…" : "Rien trouvé dans l'admin.") + "</p>") + '<p class="rt-g">Assistant</p><button type="button" role="option" class="rt-r" id="rtR' + i + '" data-i="' + i + '"><b>✦ Demander : « ' + esc(q) + " »</b><small>l'assistant cherche dans toute l'admin</small></button>"; }
     boite.innerHTML = h || '<p class="mut rt-0">' + (encore ? "Recherche…" : "Rien trouvé dans l'admin.") + "</p>"; boite.hidden = false; rang = -1; champ.setAttribute("aria-expanded", "true");
   }
   async function chercher() {

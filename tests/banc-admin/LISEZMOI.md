@@ -19,7 +19,7 @@ Puis ouvrir :
   Page Référencement (`#seo`, b201), chiffres inventés : `?seo=non` (pas relié à Google), `?seo=erreur` (Google refuse,
   derniers chiffres affichés), `?seo=inconnue` (fonction serveur pas encore déployée), `?seo=absent` (le site ne publie
   pas sa fiche), `?seo=pb` (fiche avec des problèmes).
-  Rapport automatique (`#assistant`, b202), serveur simulé, rien n'est envoyé : `?rapport=absent` (fonction pas installée),
+  Rapport automatique (`#synthese`, b202), serveur simulé, rien n'est envoyé : `?rapport=absent` (fonction pas installée),
   `?rapport=panne` (elle répond une erreur), `?rapport=incomplet` (installée mais il manque la base, la clé de l'IA, le mail, le
   minuteur), `?rapport=sansia` (l'IA ne répond pas : chiffres seuls), `?rapport=echec` (le mail ne part pas).
   Automatismes (`#auto`, b203), état inventé : `?auto=ancien` (base pas à jour), `?auto=echec` (dernier rapport raté),
@@ -34,6 +34,10 @@ Puis ouvrir :
   Abonnements et Comptabilité (`#abos`, `#compta`, b212) : `?abos=oui` = la vente et Stripe sont branchés (sinon absents, comme en vrai).
   Boutique (b212, `faux-boutique.js`) : commandes, achats, SAV, stock et produits inventés ; les gestes marchent en mémoire.
   `?boutique=absente` = le serveur d'aujourd'hui (boutique pas installée) ; `?boutique=vide` = installée, sans commande.
+  Assistant (`#assistant`, b213) : fausse IA, aucun appel réel. Elle choisit une recherche d'après un mot de la question (ticket, moteur,
+  paiement, commande, arbitre) et répond en recopiant ce qu'elle a REÇU : pratique pour vérifier qu'aucun vrai nom ne part. Pour viser un
+  outil précis, écrire par exemple `{"outil":"proposer_note","entree":{"arbitre":"ARB-1","texte":"Essai"}}`. `window.__banc.ia` = dernière
+  demande envoyée ; `?ia=ancien` = le serveur d'aujourd'hui (pas de conversation), `?ia=panne` = IA indisponible.
   Douchette sans matériel : dans l'Atelier, taper `TT-G7H8J9-1` (pièce) ou `TT-K1L2M3` (colis) dans la case « Douchette ».
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;

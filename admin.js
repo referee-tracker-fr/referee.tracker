@@ -215,16 +215,16 @@
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
   const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
-    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA",
+    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer",
     boutique: "Commandes de la boutique", atelier: "Atelier", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
     { g: "Pilotage" },
     { id: "accueil", ic: "⌂", nom: "Accueil", pages: ["accueil", "cockpit", "analyses"] },
-    { id: "assistant", ic: "✦", nom: "Assistant IA", pages: ["assistant"] },
+    { id: "assistant", ic: "✦", nom: "Assistant IA", pages: ["assistant", "synthese"] },
     { g: "Arbitres" },
-    { id: "arbitres", ic: "◉", nom: "Arbitres", pages: ["arbitres", "inscriptions", "userstats", "qualite"] },
+    { id: "arbitres", ic: "◉", nom: "Arbitres", pages: ["arbitres", "suivi", "inscriptions", "userstats", "qualite"] },
     { id: "utilisation", ic: "◷", nom: "Utilisation", pages: ["appstats", "usage"] },
     { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
     { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
@@ -242,7 +242,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { assistant: "Conversation", synthese: "Synthèse et rapports", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -257,9 +257,12 @@
     document.querySelectorAll("#sousNav a[data-page]").forEach((a) => { a.querySelector(".nav-count").textContent = compteurs[a.dataset.page] || ""; });
   }
   function dessinerMenu() {
-    $("nav").innerHTML = MODULES.map((m) => (m.g ? '<p class="nav-g">' + esc(m.g) + "</p>"
+    const caches = regle("admin.interface").masques || [], vus = MODULES.filter((m) => m.g || m.id === "accueil" || m.id === "config" || !caches.includes(m.id));   // b213 : modules masqués par réglage
+    $("nav").innerHTML = vus.filter((m, i) => !m.g || (vus[i + 1] && !vus[i + 1].g)).map((m) => (m.g ? '<p class="nav-g">' + esc(m.g) + "</p>"
       : '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '"><i aria-hidden="true">' + esc(m.ic) + "</i><span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>')).join("");
   }
+  // b213 — réglages décrits dans admin-reglages.js, lus partout par regle("admin.atelier").stock_bas (valeurs d'origine si rien n'est enregistré).
+  const REGLES = {}, regle = (cle) => REGLES[cle] || {};
   const cache = {}; let courant = null;
   /* b200 — après une modification d'un compte (fiche, inscription, suspension, alertes…) : toutes les listes qui peuvent
      en dépendre sont relues à la prochaine visite, et la page affichée est rafraîchie (la fiche ouverte reste ouverte). */
@@ -289,7 +292,7 @@
      les grands chiffres défilent, les barres se remplissent. Jamais aux actualisations ; rien si « réduire les animations ». */
   const MOINS_ANIM = matchMedia("(prefers-reduced-motion: reduce)");
   function animerSection(el) {
-    if (!el || MOINS_ANIM.matches) return;
+    if (!el || MOINS_ANIM.matches || regle("admin.interface").animations === false) return;
     el.classList.remove("entre"); void el.offsetWidth; el.classList.add("entre");
     clearTimeout(el._entre); el._entre = setTimeout(() => el.classList.remove("entre"), 1000);
     el.querySelectorAll(".vz-v, .tile .v, .tuile .v").forEach((n) => {
@@ -1533,7 +1536,7 @@
     DEJA_ECHANGE: "Échange déjà créé pour cette demande.", REMBOURSEE: "Commande remboursée ou contestée : pas d'échange.", PAS_EN_COURS: "Commande sortie du circuit.",
     DEJA_CREEE: "Étiquette déjà créée pour cette demande.", ADRESSE: "La commande n'a pas d'adresse.", TAILLE: "Taille inconnue pour cet article.", INCONNUE: "Commande ou demande introuvable." };
   const savBadge = (s) => { const x = SAV_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
-  const savEnRetard = (s) => s.statut === "ouvert" && Date.now() - new Date(s.cree_le).getTime() > 48 * 3600e3;
+  const savEnRetard = (s) => s.statut === "ouvert" && Date.now() - new Date(s.cree_le).getTime() > regle("admin.atelier").sav_h * 3600e3;
   const savAge = (s) => { const h = Math.max(0, Math.floor((Date.now() - new Date(s.cree_le).getTime()) / 3600e3));
     return s.statut === "resolu" ? "" : badge(h < 1 ? "à l'instant" : h < 24 ? "il y a " + h + " h" : "il y a " + Math.floor(h / 24) + " j", savEnRetard(s) ? "red" : "gray"); };
   // Achats, réception et flocage se font dans l'Atelier (le statut y avance tout seul) ; ici, seule l'expédition reste à la main.
@@ -1968,7 +1971,7 @@
   // 1. À commander (regroupé par fournisseur) → 2. Chez le fournisseur (achats, réception) → 3. À floquer → 4. À expédier.
   // L'avancement de chaque ligne est gardé en base (boutique_commandes.atelier) ; le statut de la commande en découle (fonction « admin »).
   // =====================================================================
-  const JOUR_MS = 864e5, EMBALLAGE_G = 40;
+  const JOUR_MS = 864e5;
   // x : pièce retirée de la préparation (rétractée avant l'envoi, ou remboursée à part) : elle ne compte plus nulle part (05/12).
   const lignesAt = (c) => (c.lignes || []).map((_, i) => { const x = ((c.atelier || {}).l || [])[i] || {}; return { a: x.a == null ? null : Number(x.a), s: x.s === true, r: x.r === true, m: x.m === true, x: x.x === true }; });
   // Ce que vaut une rétractation (prix payé des pièces, remise répartie ; port compris si toute la commande) : même calcul que le serveur.
@@ -1981,7 +1984,7 @@
     const debut = R.map((r) => String(r.le)).sort()[0]; return (c.remboursements || []).filter((x) => String(x.le) >= debut).reduce((t, x) => t + (Number(x.montant) || 0), 0); };
   const retractationATraiter = (c) => { const rt = (c.retractations || []).at(-1); return !!rt && !rt.hors_delai && rembourseDepuisRetractation(c) < valeurRetractee(c); };
   const joursAvant = (c) => { if (!c.expedition) return null; const a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(c.expedition + "T00:00:00").getTime() - a.getTime()) / JOUR_MS); };
-  const badgeDelai = (j) => (j == null ? "" : j < 0 ? badge("en retard de " + -j + " j", "red") : j <= 3 ? badge("J-" + j, "red") : j <= 7 ? badge("J-" + j, "orange") : badge("J-" + j, "gray"));
+  const badgeDelai = (j) => (j == null ? "" : j < 0 ? badge("en retard de " + -j + " j", "red") : j <= regle("admin.atelier").rouge_j ? badge("J-" + j, "red") : j <= regle("admin.atelier").orange_j ? badge("J-" + j, "orange") : badge("J-" + j, "gray"));
   const refCmd = (s) => "TT-" + String(s || "").slice(-6).toUpperCase();
   const codePiece = (c, i) => refCmd(c.session) + "-" + (i + 1);   // code-barres d'une pièce (admin-scan.js)
   // Âge d'une commande (jours depuis le paiement) et alertes du rythme cible : commandée au fournisseur avant J+5, reçue avant J+10,
@@ -1993,22 +1996,24 @@
     // Rétractation pas encore remboursée : en premier ; remboursée : l'alerte disparaît et les autres (date promise…) reviennent.
     if (rt && retractationATraiter(c)) return ["rétractation reçue le " + new Date(rt.le).toLocaleDateString("fr-FR") + (rt.articles === "tout" ? " (toute la commande)" : " (en partie)") + " : rembourse " + eurC(valeurRetractee(c) - rembourseDepuisRetractation(c)), "red"];
     if (!L.length) return null;
-    if (j != null && j <= 3) return [j < 0 ? "date d'expédition promise dépassée" : "date promise dans " + j + " j", "red"];
-    if (age >= 15) return ["pas encore expédiée à J+" + age, "red"];
-    if (age >= 10 && !L.every((x) => x.r)) return ["pièces pas encore reçues à J+" + age, "orange"];
-    if (age >= 5 && !L.every((x) => x.a != null || x.r)) return ["pas encore commandée au fournisseur à J+" + age, "orange"];
+    const R = regle("admin.atelier");
+    if (j != null && j <= R.rouge_j) return [j < 0 ? "date d'expédition promise dépassée" : "date promise dans " + j + " j", "red"];
+    if (age >= R.expedier_j) return ["pas encore expédiée à J+" + age, "red"];
+    if (age >= R.recevoir_j && !L.every((x) => x.r)) return ["pièces pas encore reçues à J+" + age, "orange"];
+    if (age >= R.commander_j && !L.every((x) => x.a != null || x.r)) return ["pas encore commandée au fournisseur à J+" + age, "orange"];
     return null;
   };
   // Prix d'étiquette estimé (TTC, tarifs publics relevés le 03/12/2026) : Boxtal → Mondial Relay en point relais ; Colissimo en ligne à domicile.
   const ETIQUETTE = { relais: [[250, 365], [500, 377], [1000, 421]], domicile: [[250, 549], [500, 759], [1000, 959], [2000, 1099]] };
   const etiquetteEstimee = (c) => { const p = poidsCmd(c).p, g = ETIQUETTE[c.livraison === "domicile" ? "domicile" : "relais"].find((x) => p <= x[0]); return g ? g[1] : null; };
   // Poids du colis : sans les pièces retirées de la préparation (elles ne partent pas).
-  const poidsCmd = (c) => { let p = EMBALLAGE_G, inconnu = false; const X = lignesAt(c); (c.lignes || []).forEach((l, i) => { if (X[i].x) return; const g = ((ficheBq(l.id) || {}).atelier || {}).poids; if (g) p += g * (l.qte || 1); else inconnu = true; }); return { p, inconnu }; };
+  const poidsCmd = (c) => { let p = regle("admin.atelier").emballage_g, inconnu = false; const X = lignesAt(c); (c.lignes || []).forEach((l, i) => { if (X[i].x) return; const g = ((ficheBq(l.id) || {}).atelier || {}).poids; if (g) p += g * (l.qte || 1); else inconnu = true; }); return { p, inconnu }; };
   // Marge estimée : prix payé − vierge et marquage (fiches du catalogue) − frais Stripe (1,5 % + 0,25 €) − cotisations URSSAF
   // (12,4 % du chiffre d'affaires en vente de marchandises) − étiquette (saisie à l'expédition).
+  const fraisStripe = (t) => Math.round(t * regle("admin.compta").stripe_pct / 100 + regle("admin.compta").stripe_fixe * 100);
   const coutsCmd = (c) => {
     let mat = 0, manque = 0; (c.lignes || []).forEach((l) => { const a = (ficheBq(l.id) || {}).atelier || {}; if (a.cout == null) manque++; mat += ((a.cout || 0) + (a.cout_marquage || 0)) * (l.qte || 1); });
-    const t = Number(c.total) || 0, stripe = Math.round(t * 0.015) + 25, urssaf = Math.round(t * 0.124);
+    const t = Number(c.total) || 0, stripe = fraisStripe(t), urssaf = Math.round(t * OUTILS.compta.taux("m") / 100);
     return { mat, stripe, urssaf, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: t - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
   };
   const margeHtml = (c) => {
@@ -2055,7 +2060,7 @@
     compter("atelier", aFloquer.length + aExpedier.length);   // « à commander » est déjà compté dans l'onglet Commandes
     el.innerHTML = '<p class="mut tiny">De la commande payée au colis : <b>1. À commander</b> (bon par fournisseur) → <b>2. Chez le fournisseur</b> (réception) → <b>3. À floquer</b> (fiche atelier) → <b>4. À expédier</b> (bon de livraison, n° de suivi). Le statut vu par le client avance tout seul. Expédition promise sous 21 jours : la date limite de chaque commande est affichée.</p>' +
       '<form class="row at-scan" id="atScan"><label for="atCode"><b>Douchette</b></label><input id="atCode" placeholder="Scanne, ou tape le code : TT-XXXXXX-1" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"><button class="btn sm">Ouvrir</button><span class="mut tiny">Tu peux scanner depuis n\'importe quelle page.</span></form>' +
-      (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+5, reçue à J+10, expédiée à J+15) :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
+      (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+" + regle("admin.atelier").commander_j + ", reçue à J+" + regle("admin.atelier").recevoir_j + ", expédiée à J+" + regle("admin.atelier").expedier_j + ") :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
       '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
       tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + "</div>" +
       '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
@@ -2065,8 +2070,8 @@
       '<div class="card"><div class="card-head"><h3>4. À expédier</h3><span class="sub">tout est floqué : emballer, étiqueter, expédier</span><button class="btn sm" id="atPrint4"' + (aExpedier.length ? "" : " disabled") + '>Imprimer les bons de livraison</button><button class="btn sm" id="atCsv4"' + (aExpedier.length ? "" : " disabled") + '>Adresses (CSV)</button></div><div id="at4"></div></div>';
     const recharger = () => { cache.boutique = null; rendus.atelier(true).catch(erreur); };
     el.querySelector("#atScan").onsubmit = (e) => { e.preventDefault(); const c = el.querySelector("#atCode"); if (OUTILS.lireCode(c.value)) c.value = ""; };
-    // Une étiquette par ligne de commande reçue et pas encore floquée, à coller sur le sachet (planche A4, 3 par rangée).
-    el.querySelector("#atEtiq").onclick = () => imprimer("Étiquettes des sachets", '<div class="etq">' + aFloquer.map((e) => "<div><b>" + esc(codePiece(e.c, e.i)) + "</b> " + esc(e.c.expedition ? "· avant le " + fmtD(e.c.expedition) : "") + "<br>" + esc(bqLigneTxt(e.l)) + OUTILS.codeBarres(codePiece(e.c, e.i)) + "</div>").join("") + "</div>");
+    // Une étiquette par ligne de commande reçue et pas encore floquée, à coller sur le sachet (planche A4, nombre par rangée réglable).
+    el.querySelector("#atEtiq").onclick = () => imprimer("Étiquettes des sachets", '<div class="etq" style="grid-template-columns:repeat(' + Number(regle("admin.atelier").etiquettes) + ',1fr)">' + aFloquer.map((e) => "<div><b>" + esc(codePiece(e.c, e.i)) + "</b> " + esc(e.c.expedition ? "· avant le " + fmtD(e.c.expedition) : "") + "<br>" + esc(bqLigneTxt(e.l)) + OUTILS.codeBarres(codePiece(e.c, e.i)) + "</div>").join("") + "</div>");
     const appel = async (action, corps, ok) => { try { const r = await admin(action, corps); if (ok) toast(ok, "ok"); return r; } catch (e) { toast(e.message, "err"); return null; } };
 
     // --- commandes en cours (avancement + date limite)
@@ -2094,7 +2099,8 @@
     if (!parF.size) z1.innerHTML = '<p class="vide">Rien à commander.</p>';
     const fournisseurs = [...parF.values()].sort((a, b) => (a.urgence ?? 999) - (b.urgence ?? 999));
     // Commander au plus tard 7 jours avant la date limite : 2-3 jours de livraison fournisseur, 1-2 jours de flocage, 1 jour de marge.
-    const avantLe = (j) => (j - 7 <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - 7) * JOUR_MS).toISOString().slice(0, 10))) + " (7 jours pour la livraison, le flocage et l'envoi)</span>");
+    const MARGE = regle("admin.atelier").marge_j;
+    const avantLe = (j) => (j - MARGE <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - MARGE) * JOUR_MS).toISOString().slice(0, 10))) + " (" + MARGE + " jours pour la livraison, le flocage et l'envoi)</span>");
     if (parF.size) z1.innerHTML = fournisseurs.map((g, gi) => {
       const rangs = [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr"));
       return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") +
@@ -2444,7 +2450,7 @@
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
       '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
       (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
-        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(f.prix * 0.015) - 25 - Math.round(f.prix * 0.124);
+        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);
         return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
           champ("atelier.cout", "Prix d'achat du vierge TTC (€)", eu(at.cout), { attr: ' inputmode="decimal"', max: 10 }) +
           champ("atelier.cout_marquage", "Coût du marquage (transferts, €)", eu(at.cout_marquage), { attr: ' inputmode="decimal"', max: 10 }) +
@@ -2567,19 +2573,21 @@
   };
   const CARBS_ADM = [["", "— non précisé (E10) —"], ["e10", "SP95-E10"], ["sp95", "SP95"], ["sp98", "SP98"], ["gazole", "Gazole"], ["e85", "E85"], ["gplc", "GPL"], ["electrique", "Électrique"]];   // b86
   const LIB_FN = { ia: "IA (budget : Configuration → IA)", evaluations: "Progression (évaluations)", elicence: "e-Licence", classements: "Classements et enjeux" };   // b80
-  let cfgCle = "pub.baremes", cfgQ = "", cfgVersEditeur = false;
+  let cfgCle = "vue", cfgQ = "", cfgVersEditeur = false;
   // b205 — PARAMÈTRES : tous les réglages au même endroit, rangés par rubrique, avec une recherche et une adresse par réglage (#config/pub.ia).
   // Deux sortes d'entrées : une valeur enregistrée (CFG : formulaire, historique, « restaurer ») ou un réglage « spécial »
   // (CFG_SPECIAUX : il dessine lui-même son contenu, ou il renvoie vers la page où il se règle). Un module peut y ajouter
   // les siens avec OUTILS.reglages.ajouter({ id, rub, ic, coul, titre, desc, mots, rendre(box) ou lien }).
   CFG["admin.seuils"] = { titre: "Seuils d'alerte", desc: "À partir de quand l'admin signale un moteur en retard ou arrêté, et un arbitre sans convocation · appliqué dans l'admin tout de suite" };
-  const CFG_RUBRIQUES = [["general", "Général"], ["arbitres", "Arbitres"], ["argent", "Matchs & argent"], ["echanges", "Échanges"], ["boutique", "Boutique"], ["ia", "Assistant IA"], ["technique", "Technique"], ["secrets", "Clés secrètes"], ["autres", "Autres"]];
+  const CFG_RUBRIQUES = [["vue", "Résumé"], ["general", "Général"], ["arbitres", "Arbitres"], ["argent", "Matchs & argent"], ["echanges", "Échanges"], ["boutique", "Boutique"], ["compta", "Comptabilité"], ["ia", "Assistant IA"], ["technique", "Technique"], ["secrets", "Clés secrètes"], ["autres", "Autres"]];
   const CFG_RUB = { "pub.textes": "general", "pub.beta": "arbitres", "pub.app": "arbitres", "pub.fonctions_defaut": "arbitres", "pub.baremes": "argent", "pub.periodes_paiement": "argent", "pub.carburant": "argent", "pub.institutions": "argent", "pub.mails": "echanges", "pub.ia": "ia", "admin.seuils": "technique" };
   const CFG_MOTS = { "pub.baremes": "indemnité km kilomètre tarif montant comité part fixe proposition", "pub.periodes_paiement": "paiement date virement délai saison ligue", "pub.carburant": "essence gazole prix litre station électrique kwh trajet",
     "pub.ia": "plafond budget dollar coût anthropic claude", "pub.textes": "maintenance pause fermer écran attente", "pub.beta": "inscription testeur ouvrir fermer places", "pub.mails": "mail e-mail texte sujet message bienvenue code",
     "pub.app": "fiche obligatoire revalider saison import historique pdf stock moteurs réserve observations support brouillon réponse", "pub.fonctions_defaut": "modules progression évaluations e-licence classements",
     "pub.institutions": "domaine ligue comité expéditeur officiel annulation", "admin.seuils": "moteur retard arrêté minutes heures 21 jours convocation alerte délai" };
   const CFG_SPECIAUX = [
+    { id: "vue", rub: "vue", ic: "☷", coul: "#0B1F4D", titre: "Vue d'ensemble", desc: "L'état des réglages importants, les derniers changements, la sauvegarde", mots: "résumé état exporter importer sauvegarder restaurer", rendre: (box) => OUTILS.reglages.vue(box) },
+    { id: "boutique_page", rub: "boutique", ic: "⬢", coul: "#B45309", titre: "Ouverture, port et mails", desc: "Ouvrir la boutique, frais de port, vendeur, dons, mails automatiques", mots: "boutique ouvrir fermer livraison vendeur don mail", lien: "bqreglages" },
     { id: "bandeau", rub: "general", ic: "⚑", coul: "#EA580C", titre: "Bandeau dans l'app", desc: "Message affiché en haut de l'app des arbitres, avec date de début et de fin", mots: "annonce message information", lien: "communication" },
     { id: "automatismes", rub: "general", ic: "↻", coul: "#0B1F4D", titre: "Tâches automatiques", desc: "Allumer, éteindre ou lancer ce qui tourne tout seul", mots: "automatisme minuteur interrupteur bilan mensuel rappel envoi programmé surveillance", lien: "auto" },
     { id: "rapport", rub: "ia", ic: "✉", coul: "#7C3AED", titre: "Rapport du soir", desc: "Heure d'envoi, adresse qui le reçoit, allumé ou éteint", mots: "rapport automatique 23h59 synthèse e-mail quotidien", nu: true, rendre: (box) => rapportAutoCarte(box, null) },
@@ -2591,12 +2599,13 @@
     const el = $("sec-config"), navHaut = (el.querySelector(".cfg3-nav") || {}).scrollTop || 0;   // position de la colonne des réglages, gardée d'un affichage à l'autre
     if (force || !cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.config = await admin("config.get"); }
     { let k = params && params[0]; if (k) { try { k = decodeURIComponent(k); } catch (e) { k = ""; } if (cfgConnu(k) && !(CFG_SPECIAUX.find((s) => s.id === k) || {}).lien) cfgCle = k; } }   // adresse directe d'un réglage
-    if (!cfgConnu(cfgCle)) cfgCle = "pub.baremes";
+    if (!cfgConnu(cfgCle)) cfgCle = "vue";
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
     const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
     CFG_IC["admin.seuils"] = ["♥", "#DC2626", "Technique"];
+    (OUTILS.reglages.schemas || []).forEach((x) => { CFG_IC[x.cle] = [x.ic, x.coul, ""]; });
     const court = (d) => String(d || "").split(" · ")[0];
     // b205 — colonne de gauche : la recherche, puis les réglages rangés par rubrique (une rubrique vide n'apparaît pas).
     const entrees = Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""], r = rows.find((x) => x.cle === k);
@@ -2648,6 +2657,7 @@
     const chk = (id, lab, v) => '<label class="chk"><input type="checkbox" id="' + id + '"' + (v ? " checked" : "") + ">" + lab + "</label>";
     function formulaire(v) {
       v = v || {};
+      if (CFG[cfgCle].schema) { lireForm = OUTILS.reglages.formulaire(F, cfgCle, Object.keys(v).length ? v : null); return; }   // b213 — formulaire fabriqué d'après admin-reglages.js
       if (cfgCle === "pub.baremes") {
         // b78e — un barème PAR COMITÉ (clé « cd67 », « cd75 »…) : part fixe en € par catégorie ; le km (A/R × 0,40 €) s'ajoute toujours.
         const cles = Object.keys(v).filter((k) => /^cd/i.test(k) && v[k] && typeof v[k] === "object");
@@ -2825,9 +2835,12 @@
       else if (JSON.stringify(v) === JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Enregistrer « " + esc(CFG[cfgCle].titre) + " » ? La valeur actuelle est conservée dans l'historique" + (/^admin\./.test(cfgCle) ?" et l'admin applique la nouvelle tout de suite." : " et l'app lira la nouvelle immédiatement."), "Enregistrer"))) return;
       const bt = $("cfgSave"); if (bt.disabled) return; bt.disabled = true;   // b200 — pas de double enregistrement
       try { await admin("config.set", { cle: cfgCle, valeur: v }); toast("Configuration enregistrée", "ok");
+        if (CFG[cfgCle].schema) { OUTILS.reglages.oublierIci(cfgCle); OUTILS.reglages.appliquer(cfgCle, v); }
         if (cfgCle === "admin.seuils") { seuilsAppliquer(v); cache.cockpit = cache.cockpitAL = cache.moteurs = cache.tech = null; }   // b205 : les pages recalculent avec les nouveaux seuils
         cache.config = null; cache.journal = null; rendus.config(true); }
-      catch (e) { toast(/Clé de configuration inconnue/.test(e.message) ? "Pas encore possible : le serveur ne connaît pas ce réglage. Il le connaîtra à la prochaine mise à jour du serveur." : e.message, "err"); bt.disabled = false; }
+      catch (e) {
+        if (/Clé de configuration inconnue/.test(e.message) && OUTILS.reglages.garderIci(cfgCle, v)) { toast("Réglage appliqué sur cet appareil (le serveur ne le connaît pas encore)", "ok"); rendus.config(false).catch(erreur); return; }
+        toast(/Clé de configuration inconnue/.test(e.message) ? "Pas encore possible : le serveur ne connaît pas ce réglage. Il le connaîtra à la prochaine mise à jour du serveur." : e.message, "err"); bt.disabled = false; }
     });
   };
   // b205 — Paramètres › Clés du serveur. Le serveur donne, pour une liste fermée, le nom de chaque clé, à quoi elle sert et
@@ -2876,8 +2889,14 @@
       action: async (act, t) => {
         try {
           if (act === "rep") {
-            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="5" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif"' + (t.reponse ? "" : " checked") + '>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
+            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><div class="row tk-aide"><button class="btn sm" type="button" id="tkIa">✦ Préparer la réponse</button><select id="tkMod" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + '</select><span class="mut tiny" id="tkIaMsg" role="status"></span></div><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="7" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif"' + (t.reponse ? "" : " checked") + '>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
               b.querySelector("#tkNon").onclick = fermerDlg;
+              // b213 — l'IA propose un texte, rien n'est envoyé : il remplit la case, tu relis et tu enregistres. Nom, e-mail et téléphone sont masqués avant l'envoi à l'IA.
+              const poser = (x) => { const z = b.querySelector("#tkRep"); z.value = x; z.dispatchEvent(new Event("input", { bubbles: true })); z.focus(); };
+              b.querySelector("#tkMod").onchange = (e) => { const m = (regle("admin.modeles").liste || [])[Number(e.target.value)]; if (e.target.value !== "" && m) { const a = arb(t.user_id); poser(m.texte.replace(/\{prenom\}/g, ((a && a.profil) || {}).prenom || "")); } };
+              b.querySelector("#tkIa").onclick = async (e) => { const bt = e.currentTarget, ms = b.querySelector("#tkIaMsg"); bt.disabled = true; ms.textContent = "L'IA lit le ticket…";
+                try { poser(await OUTILS.ia.reponseTicket(t, b.querySelector("#tkRep").value.trim())); ms.textContent = "Proposition à relire avant d'enregistrer."; } catch (x) { ms.textContent = /AUTH_REQUIRED/.test(x.message) ? "Session expirée : reconnecte-toi." : "IA indisponible : " + x.message; }
+                bt.disabled = false; };
               // b200 — « Prévenir » coché d'office seulement pour une 1re réponse ou quand le texte change ; bouton bloqué pendant l'envoi
               b.querySelector("#tkRep").addEventListener("input", (e) => { b.querySelector("#tkNotif").checked = e.target.value.trim() !== String(t.reponse || "").trim(); });
               b.querySelector("#tkOui").onclick = async (ev) => { const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true; try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; cache.journal = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); bt.disabled = false; } };
@@ -2898,6 +2917,8 @@
   const waNum = (t) => { let d = String(t || "").replace(/[^\d+]/g, ""); if (/^0[1-9]\d{8}$/.test(d)) d = "33" + d.slice(1); d = d.replace(/^\+/, ""); return /^\d{10,15}$/.test(d) ? d : ""; };
   const waLien = (tel, texte) => "https://wa.me/" + waNum(tel) + "?text=" + encodeURIComponent(texte);
   const comm = (a) => (a.profil || {}).communications || {};
+  // Tes propres modèles (Paramètres › Réponses toutes prêtes) viennent après ceux d'origine. « {prenom} » y est retiré : le mail commence déjà par « Bonjour Prénom, ».
+  const modelesMsg = () => MODELES_MSG.concat((regle("admin.modeles").liste || []).map((m) => [m.nom, m.texte.replace(/^(salut|bonjour)\s*\{prenom\}\s*,?\s*/i, "").replace(/\s*\{prenom\}/g, ""), ""]));
   const MODELES_MSG = [
     ["", "— Partir d'un modèle —", ""],
     ["Nouvelle version de l'application", "Une nouvelle version de Referee Tracker est en ligne.\n\nCe qui change :\n- \n- \n\nPour l'avoir tout de suite : ferme puis rouvre l'application (ou touche « Actualiser »)."],
@@ -2919,7 +2940,7 @@
       '<div class="form-grid seg-grid"><label class="f">Comité<select id="msCd"><option value="">Tous</option>' + segOpts("cd") + '</select></label><label class="f">Ligue<select id="msLg"><option value="">Toutes</option>' + segOpts("ligue") + '</select></label><label class="f">Niveau<select id="msNiv"><option value="">Tous</option>' + segOpts("niveau") + "</select></label></div>" +
       '<p class="mut tiny" id="msCompte"></p>' +
       '<div id="msIa"></div>' +
-      '<label class="f">Modèle<select id="msModele">' + MODELES_MSG.map((m, i) => '<option value="' + i + '">' + esc(m[1] && i ? m[0] : m[1]) + "</option>").join("") + "</select></label>" +
+      '<label class="f">Modèle<select id="msModele">' + modelesMsg().map((m, i) => '<option value="' + i + '">' + esc(m[1] && i ? m[0] : m[1]) + "</option>").join("") + "</select></label>" +
       '<label class="f">Sujet<input id="msSujet" maxlength="120" placeholder="Ex. : Nouvelle version de l\'application"></label>' +
       '<label class="f">Message<textarea id="msTxt" rows="9" style="font-family:inherit" placeholder="Commence automatiquement par « Bonjour Prénom, »."></textarea></label>' +
       '<label class="f">Type<select id="msType"><option value="service">Information de service (nouvelle version, maintenance, compte) · tous les destinataires</option><option value="promo">Promotion / nouveautés commerciales · sauf ceux qui s\'y sont opposés</option></select></label>' +
@@ -2981,7 +3002,7 @@
         try { const j = await admin("communications.reinscrire", { user_id: a.id, canal: wa ? "tout" : "offres", motif }); a.profil.communications = j.communications; toast(wa ? "Réinscrit aux offres (e-mail et WhatsApp)" : "Réinscrit aux offres par e-mail", "ok"); rendDiff(); majCompte(); } catch (e) { toast(e.message, "err"); } }));
     };
     setTimeout(rendDiff, 0);
-    $("msModele").addEventListener("change", (e) => { const m = MODELES_MSG[Number(e.target.value)]; if (m && m[0] && Number(e.target.value)) { $("msSujet").value = m[0]; $("msTxt").value = m[1]; } });
+    $("msModele").addEventListener("change", (e) => { const m = modelesMsg()[Number(e.target.value)]; if (m && m[0] && Number(e.target.value)) { $("msSujet").value = m[0]; $("msTxt").value = m[1]; } });
     const apercu = () => { const sujet = $("msSujet").value.trim() || "Sujet", texte = $("msTxt").value.trim() || "…";
       $("msPrev").innerHTML = '<div class="mp-head">REFEREE <b>TRACKER</b></div><div class="mp-body"><h3>' + esc(sujet) + "</h3><p>Bonjour Prénom,</p>" + texte.split(/\n{2,}/).map((x) => "<p>" + esc(x).replace(/\n/g, "<br>") + "</p>").join("") + '<span class="mp-btn">Ouvrir l\'application</span><small>Message de l\'équipe Referee Tracker · une question ? contact@referee-tracker.fr</small></div>'; };
     $("msApercu").addEventListener("click", apercu); $("msTxt").addEventListener("input", apercu); $("msSujet").addEventListener("input", apercu);
@@ -3125,6 +3146,8 @@
       if (!session()) return voir("vLogin");
       if (!(await preparerMfa())) return;
       voir("vAdmin");
+      await OUTILS.reglages.lire().catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; });   // b213 : sans réponse, valeurs d'origine ou de cet appareil
+      if (!location.hash) { const p = regle("admin.interface").page; if (p && p !== "accueil" && estPage(p)) history.replaceState(null, "", "#" + p); }
       await naviguer(true);
       // compteurs de navigation en arrière-plan (ne bloquent pas la section affichée)
       Promise.allSettled([
@@ -3270,7 +3293,6 @@
   // (cockpit, usage, arbitres, stock de moteurs), les envoie à la fonction Supabase admin-ia (b126) qui interroge l'IA.
   // Aucun contenu de convocation n'est transmis. La réponse s'affiche ici, rien n'est appliqué automatiquement.
   // =====================================================================
-  const IA_EX = ["Quels arbitres risquent de décrocher et pourquoi ?", "Quels paiements en retard dois-je surveiller en premier ?", "Les inscriptions de la semaine se passent-elles bien ?", "Que faut-il corriger en priorité côté technique ?"];
   function mdVersHtml(t) {
     const lignes = esc(t).split("\n"); let h = "", liste = false;
     const inl = (x) => x.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -3498,14 +3520,13 @@
     };
     charger();
   }
-  rendus.assistant = async function () {
-    const el = $("sec-assistant");
+  rendus.synthese = async function () {   // b213 — la conversation a sa propre page (admin-assistant.js)
+    const el = $("sec-synthese");
     if (!el.dataset.pret) {
       el.dataset.pret = "1";
       el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse du jour lit tous les indicateurs, les compare avec la veille et te propose des actions. Rien ne part sans ta validation.</p></div><button class="btn pri" id="iaSynth">✦ Synthèse du jour</button></div>' +
         '<div id="iaAuto"></div>' +
-        '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>' +
-        '<div class="card ia-q"><textarea id="iaQ" rows="2" placeholder="Pose une question sur l\'application ou les arbitres…"></textarea><div class="row"><button class="btn" id="iaGo">Demander</button>' + IA_EX.map((x) => '<button class="btn sm ia-ex" type="button">' + esc(x) + "</button>").join("") + "</div></div>";
+        '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>';
       const histo = async (choisi) => {
         let L = []; try { L = await synthLire(14); } catch (e) { $("iaHist").innerHTML = ""; return L; }
         $("iaHist").innerHTML = L.filter((x) => x.synthese).length ? '<span class="mut tiny">Historique :</span>' + L.filter((x) => x.synthese).map((x) => '<button type="button" class="sy-j' + (x.jour === choisi ? " is-on" : "") + '" data-j="' + esc(x.jour) + '">' + esc(new Date(x.jour).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })) + "</button>").join("") : "";
@@ -3535,8 +3556,6 @@
         } catch (e) { if (/AUTH_REQUIRED/.test(e.message)) return erreur(e); box.classList.remove("ia-load"); box.innerHTML = '<p class="err">Assistant indisponible : ' + esc(e.message) + "</p>"; }
       };
       $("iaSynth").onclick = () => go("");
-      $("iaGo").onclick = () => { const q = $("iaQ").value.trim(); if (q) go(q); };
-      el.querySelectorAll(".ia-ex").forEach((b) => (b.onclick = () => { $("iaQ").value = b.textContent; go(b.textContent); }));
       // à l'ouverture : la dernière synthèse enregistrée (celle du jour si elle existe)
       const derniere = async () => { const L = await histo(jourIso()), d = L.find((x) => x.synthese);
         if (d) { const v = L.find((y) => y.jour < d.jour); montrer(d.synthese, d.chiffres, v, (d.jour === jourIso() ? "Aujourd'hui " : "Synthèse du " + new Date(d.jour).toLocaleDateString("fr-FR") + " ") + new Date(d.cree_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })); } };
@@ -3573,7 +3592,7 @@
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
       '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div>" +
-      '<div class="ac-hero-b"><a class="btn pri" href="#assistant">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; coûts</a></div></div>' +
+      '<div class="ac-hero-b"><a class="btn pri" href="#synthese">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; coûts</a></div></div>' +
       VZ.hero([
         { v: VZ.n(K.actifs_7j), l: "Arbitres actifs 7 j", s: VZ.n(K.comptes) + " comptes · " + pct(K.actifs_7j, K.comptes), c: "green", ic: "▲" },
         { v: VZ.n(som("a_venir")), l: "Matchs à venir", s: VZ.n(som("matchs_saison")) + " cette saison", c: "blue", ic: "⚑" },
@@ -3593,7 +3612,7 @@
     const SY = (cache.acSynth || []).find((x) => x.jour === jourIso() && x.synthese), SYv = (cache.acSynth || []).find((x) => x.jour < jourIso());
     const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
     const carteSy = SY ? (() => { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, D = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
-        return '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "") + '</b><a class="btn sm" href="#assistant">Voir la synthèse ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
+        return '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "") + '</b><a class="btn sm" href="#synthese">Voir la synthèse ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
           ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
           (D.length ? '<div class="ac-sy-d">' + D.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; })()
       : "";   // b157 — plus de 2e bloc « Synthèse IA » : le bouton est dans le bandeau « Bonjour Clément »
@@ -4231,8 +4250,8 @@
   // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.
   const livreRecettes = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j.csv; };
-  const OUTILS = { bq: bqOutils, livreRecettes, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
-    SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES,
+  const OUTILS = { REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+    SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });
 
@@ -4254,7 +4273,23 @@
     OUTILS.aFaire.ajouter({ id: "services", nom: "Services", lire: async (force) => { if (force || !cache.services) cache.services = await rpcAdmin("rt_services_etat");
       return servicesNiveaux(cache.services || {}).filter((x) => x.pct >= 80).map((x) => ({ cle: x.nom + "|" + (x.pct >= 95 ? "95" : "80"), s: x.pct >= 95 ? 1 : 2, t: x.nom + " : " + x.pct + " % de l'offre gratuite", d: "prévoir l'offre payante avant le blocage", l: "#services" })); } });
   }
+  (OUTILS.reglages.schemas || []).forEach((x) => { CFG[x.cle] = { titre: x.titre, desc: x.desc, schema: true }; CFG_RUB[x.cle] = x.rub; CFG_MOTS[x.cle] = (x.mots || "") + " " + x.groupes.flatMap((g) => g[1]).map((c) => c.l).join(" "); });
   dessinerMenu();
+  // b213 — les réglages d'affichage s'appliquent tout de suite, sans recharger.
+  OUTILS.reglages.surChangement((cle, v) => {
+    if (cle !== "admin.interface") return;
+    const d = document.documentElement; let choisi = null; try { choisi = localStorage.getItem("rt_theme"); } catch (e) {}
+    const avant = OUTILS._theme; OUTILS._theme = v.theme;
+    if (v.theme !== "auto") { if (avant !== undefined && avant !== v.theme) { try { localStorage.removeItem("rt_theme"); } catch (e) {} choisi = null; } d.dataset.theme = choisi || v.theme; }
+    else if (!choisi) delete d.dataset.theme;
+    d.classList.toggle("compact", v.compact); d.classList.toggle("sans-anim", !v.animations); d.style.setProperty("--zoom", v.zoom / 100);
+    dessinerMenu(); if (courant) { document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.mod === moduleDe(courant).id)); majCompteurs(); }
+  });
+  // Actualisation automatique : jamais pendant une saisie, une fenêtre ouverte ou un onglet caché.
+  let derniereMaj = Date.now(); window.addEventListener("hashchange", () => { derniereMaj = Date.now(); });
+  setInterval(() => { const min = regle("admin.interface").actualiser_min; if (!min || !courant || Date.now() - derniereMaj < min * 6e4) return;
+    if (document.hidden || $("dlg").open || !$("drawer").classList.contains("hidden") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || ["config", "assistant", "synthese", "messages", "communication", "catalogue"].includes(courant)) return;
+    derniereMaj = Date.now(); naviguer(true); }, 20000);
 
   demarrer();
 })();

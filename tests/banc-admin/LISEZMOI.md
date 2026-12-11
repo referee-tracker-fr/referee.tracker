@@ -31,7 +31,10 @@ Puis ouvrir :
   Paramètres (`#config`, b205) : les réglages s'enregistrent vraiment dans le banc (valeur et historique) ; `#config/admin.seuils`
   ouvre un réglage précis ; `?cfg=ancien` = le serveur d'aujourd'hui (il refuse « Application des arbitres » et « Seuils d'alerte »,
   état des clés inconnu) ; `?seuils=court` = des seuils déjà enregistrés (moteur en retard dès 40 min, 14 jours sans convocation).
-  Carte « Abonnements » (`#analyses`) : `?abos=oui` = la base de la vente est créée (sinon absente, comme en vrai).
+  Abonnements et Comptabilité (`#abos`, `#compta`, b212) : `?abos=oui` = la vente et Stripe sont branchés (sinon absents, comme en vrai).
+  Boutique (b212, `faux-boutique.js`) : commandes, achats, SAV, stock et produits inventés ; les gestes marchent en mémoire.
+  `?boutique=absente` = le serveur d'aujourd'hui (boutique pas installée) ; `?boutique=vide` = installée, sans commande.
+  Douchette sans matériel : dans l'Atelier, taper `TT-G7H8J9-1` (pièce) ou `TT-K1L2M3` (colis) dans la case « Douchette ».
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;
   protections des envois présentes). En cas de faute de syntaxe, la page indique les lignes en cause.

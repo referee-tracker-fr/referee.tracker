@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' ; font-src 'self' ; img-src 'self' data: https://*.tile.openstreetmap.org; connect-src https://jlstedchnmdteazuqbly.supabase.co https://www.referee-tracker.fr https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' ; font-src 'self' ; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://www.referee-tracker.fr https://jlstedchnmdteazuqbly.supabase.co; connect-src https://jlstedchnmdteazuqbly.supabase.co https://www.referee-tracker.fr https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="no-referrer" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="color-scheme" content="light dark" />
@@ -11,7 +11,7 @@
   <link rel="icon" href="./favicon-32.png" />
   <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./vendor/leaflet.css" />
-  <link rel="stylesheet" href="./admin.css?v=2026-12-11-b211" />
+  <link rel="stylesheet" href="./admin.css?v=2026-12-11-b212" />
 </head>
 <body>
   <!-- Écrans d'accès -->
@@ -63,7 +63,7 @@
     <div class="main">
       <header class="top">
         <h1 id="topTitre">Tableau de bord</h1>
-        <div class="search"><span>⌕</span><input id="recherche" type="search" placeholder="Rechercher…  ( / )" autocomplete="off" /></div>
+        <div class="search"><span>⌕</span><input id="recherche" type="search" placeholder="Rechercher partout…  ( / )" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rechTout" aria-label="Rechercher dans tout l'admin" /><div id="rechTout" class="rt-tout" role="listbox" aria-label="Résultats" hidden></div></div>
         <button class="btn" id="btnRefresh" title="Recharger la section">↻ Actualiser</button>
       </header>
       <div id="chargement" class="loader hidden"><span></span></div>
@@ -90,6 +90,15 @@
       <section id="sec-agenda" class="sec"></section>
       <section id="sec-paiements" class="sec"></section>
       <section id="sec-alertes" class="sec"></section>
+      <section id="sec-boutique" class="sec"></section>
+      <section id="sec-atelier" class="sec"></section>
+      <section id="sec-catalogue" class="sec"></section>
+      <section id="sec-bqsav" class="sec"></section>
+      <section id="sec-bqstock" class="sec"></section>
+      <section id="sec-bqpromos" class="sec"></section>
+      <section id="sec-bqreglages" class="sec"></section>
+      <section id="sec-abos" class="sec"></section>
+      <section id="sec-compta" class="sec"></section>
       <section id="sec-tech" class="sec"></section>
       <section id="sec-cockpit" class="sec"></section>
       <section id="sec-appstats" class="sec"></section>
@@ -113,14 +122,17 @@
 
   <dialog id="dlg"><div class="dlg-head"><h3 id="dlgTitre"></h3><button class="btn sm" id="dlgClose">✕</button></div><div id="dlgBody"></div></dialog>
   <div id="toast" class="toast hidden"></div>
-  <script src="./rt-garde.js?v=2026-12-10-b210"></script>
+  <script src="./rt-garde.js?v=2026-12-11-b212"></script>
   <script src="./vendor/qrcode.js"></script>
   <script src="./vendor/leaflet.js"></script>
   <script src="./rt-xlsx.js?v=2026-11-14-b97"></script>
-  <script src="./nouveautes.js?v=2026-12-09-b209"></script>
-  <script src="./rt-format.js?v=2026-12-09-b209"></script>
-  <script src="./admin-afaire.js?v=2026-12-11-b211"></script>
-  <script src="./admin-automatismes.js?v=2026-12-11-b211"></script>
-  <script src="./admin.js?v=2026-12-11-b211"></script>
+  <script src="./nouveautes.js?v=2026-12-11-b212"></script>
+  <script src="./rt-format.js?v=2026-12-11-b212"></script>
+  <script src="./admin-afaire.js?v=2026-12-11-b212"></script>
+  <script src="./admin-automatismes.js?v=2026-12-11-b212"></script>
+  <script src="./admin-gestion.js?v=2026-12-11-b212"></script>
+  <script src="./admin-scan.js?v=2026-12-11-b212"></script>
+  <script src="./admin-recherche.js?v=2026-12-11-b212"></script>
+  <script src="./admin.js?v=2026-12-11-b212"></script>
 </body>
 </html>

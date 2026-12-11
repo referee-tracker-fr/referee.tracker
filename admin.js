@@ -88,6 +88,19 @@
       return j;
     } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
   }
+  // b195 — catalogue de la boutique : géré par la fonction « boutique » (elle contrôle chaque fiche et facture d'après elles).
+  // Une fiche refusée renvoie la liste des erreurs à afficher (e.erreurs).
+  async function boutiqueFn(action, extra) {
+    enCours++; $("chargement").classList.remove("hidden");
+    try {
+      const t = await jeton();
+      const r = await fetch(SB_URL + "/functions/v1/boutique", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, extra || {})) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
+      if (!r.ok || j.ok === false) { const e = new Error(j.error === "FICHE" ? (j.erreurs || []).join(" ") : j.error || "Erreur " + r.status); e.erreurs = j.erreurs || null; throw e; }
+      return j;
+    } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
+  }
 
   // ---------- double authentification ----------
   let facteur = null;
@@ -202,7 +215,8 @@
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
   const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
-    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA" };
+    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA",
+    boutique: "Commandes de la boutique", atelier: "Atelier", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
@@ -214,6 +228,10 @@
     { id: "utilisation", ic: "◷", nom: "Utilisation", pages: ["appstats", "usage"] },
     { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
     { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
+    { g: "Boutique & gestion" },
+    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["boutique", "atelier", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
+    { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
+    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["compta"] },
     { g: "Technique" },
     { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
     { id: "seo", ic: "◎", nom: "Référencement", pages: ["seo"] },
@@ -224,7 +242,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -376,7 +394,7 @@
         (nonTraitees ? badge(nonTraitees + " alerte(s) non traitée(s)", "orange") : "") + "</div>" +
       '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
         '<button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + "</button>" + '<button class="btn sm" id="fPing">Tester le moteur</button><span id="fPingRes" class="mut tiny"></span></div>' +
-      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
+      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"abo\">Abonnement</button><button data-tab=\"bout\">Boutique</button><button data-tab=\"histo\">Historique</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
       '<div class="tabpane on" data-pane="profil">' +   // b200 — conteneur de l'onglet Profil (il manquait : le profil restait affiché sous les autres onglets)
       // b88l — carte « Identité » lisible en 5 secondes (avant le formulaire d'édition)
       (function () {
@@ -401,6 +419,7 @@
       '<div class="tabpane" data-pane="matchs"><div class="toolbar"><span class="mut">50 derniers · consultation journalisée</span><span class="sp"></span><button class="btn sm" id="fSolder" title="Historique importé jamais pointé (saisons passées)">Solder l\'historique…</button><select id="fSaison"><option value="">Toutes saisons</option>' + (f.saisons || []).map((s) => '<option value="' + esc(s) + '"' + (s === saison ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select></div>" + matchsHtml + "</div>" +
       '<div class="tabpane" data-pane="alertes"><div class="card">' + alertesHtml + '</div><div class="card" id="alZ"><p class="mut">Chargement des alertes…</p></div></div>' +
       '<div class="tabpane" data-pane="tickets">' + ticketsHtml + '<p style="margin-top:8px"><a href="#tickets/' + esc(u.id) + '" id="fTickets">Ouvrir dans Tickets →</a></p></div>' +
+      '<div class="tabpane" data-pane="abo"><div id="fAbo"><p class="mut">Chargement…</p></div></div><div class="tabpane" data-pane="bout"><div id="fBout"><p class="mut">Chargement…</p></div></div><div class="tabpane" data-pane="histo"><div id="fHisto"><p class="mut">Chargement…</p></div></div>' +
       '<div class="tabpane" data-pane="notes"><div class="grid-2"><div class="card"><div class="card-head"><h3>Notes internes</h3><span class="sub">visibles par toi seul · jamais par l\'arbitre</span></div>' +
         '<div class="row"><select id="nCat"><option value="retour">Retour client</option><option value="demande">Demande</option><option value="bug">Bug</option><option value="suivi" selected>Suivi</option><option value="autre">Autre</option></select></div><textarea id="nTxt" rows="3" placeholder="Ex. : souhaite un export par mois ; a signalé un écart sur un match du 12/10…" style="width:100%;margin-top:8px;font-family:inherit"></textarea><div class="row" style="margin-top:8px"><button class="btn pri sm" id="nAdd">Ajouter la note</button></div><div id="nListe" style="margin-top:12px"><p class="mut">Chargement…</p></div></div>' +
         '<div class="card"><div class="card-head"><h3>Écrire à cet arbitre</h3><span class="sub">e-mail au design Referee Tracker et/ou notification</span></div>' +
@@ -409,7 +428,42 @@
       '<div class="tabpane" data-pane="moteur"><div class="card" id="mtZ"><p class="mut">Ouvre cet onglet pour piloter le moteur.</p></div></div>' +
       '<div class="tabpane" data-pane="danger"><div class="card danger-zone"><h3>Supprimer le compte</h3><p>Supprime définitivement : matchs, évaluations, tickets, appareils push, consentements, profil, inscription, fichiers Storage import/, puis le compte de connexion. Irréversible.</p><button class="btn danger" id="fSuppr">Supprimer le compte…</button></div></div>';
     const body = $("drawerBody");
-    body.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { body.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); body.querySelectorAll(".tabpane").forEach((x) => x.classList.toggle("on", x.dataset.pane === b.dataset.tab)); if (b.dataset.tab === "moteur") rendMoteur(); if (b.dataset.tab === "alertes") rendAlertes(); }));
+    body.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { body.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); body.querySelectorAll(".tabpane").forEach((x) => x.classList.toggle("on", x.dataset.pane === b.dataset.tab)); if (b.dataset.tab === "moteur") rendMoteur(); if (b.dataset.tab === "alertes") rendAlertes(); const suite = { abo: rendAbo, bout: rendBoutique, histo: rendHisto }[b.dataset.tab]; if (suite) suite().catch((e) => { const z = body.querySelector({ abo: "#fAbo", bout: "#fBout", histo: "#fHisto" }[b.dataset.tab]); if (z) z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }); }));
+    // ---------- b212 : tout ce qui concerne l'arbitre au même endroit (abonnement, commandes de la boutique, historique) ----------
+    // Une commande est la sienne par son compte, sinon par une de ses adresses e-mail.
+    const sesMails = new Set([u.email, p.email_connexion, p.email_ffbb].filter(Boolean).map((x) => String(x).toLowerCase()));
+    const sesCommandes = async () => { try { const d = await chargerBoutique(false); return { c: (d.commandes || []).filter((x) => x.user_id === userId || sesMails.has(String(x.email || "").toLowerCase())), sav: (d.sav || []).filter((x) => sesMails.has(String(x.email || "").toLowerCase())) }; }
+      catch (e) { if (bqAbsente(e)) return null; throw e; } };
+    const rendAbo = async () => {
+      const z = body.querySelector("#fAbo"); if (cache.abos === undefined) cache.abos = await OUTILS.lireAbos();
+      const D = cache.abos, a = D && (D.liste || []).find((x) => x.user_id === userId);
+      z.innerHTML = D ? aboCarteHtml(Object.assign({}, D, { liste: a ? [a] : [] }), true) : aboCarteHtml(null);
+    };
+    const rendBoutique = async () => {
+      const z = body.querySelector("#fBout"), d = await sesCommandes(); if (!d) return bqPasInstallee(z);
+      try { await chargerCatalogue(false); } catch (e) { /* noms écrits dans la commande */ }
+      const paye = d.c.reduce((t, x) => t + (x.statut === "remboursee" ? 0 : (Number(x.total) || 0) - (Number(x.rembourse) || 0)), 0);
+      z.innerHTML = '<div class="card"><div class="card-head"><h3>Commandes</h3><span class="sub">' + d.c.length + " commande(s) · " + esc(eurC(paye)) + "</span></div>" + (d.c.length ? '<div class="tbl"><table><thead><tr><th>Commande</th><th>Articles</th><th class="right">Total</th><th>Statut</th><th></th></tr></thead><tbody>' +
+        d.c.map((x) => "<tr><td><b>" + esc(refCmd(x.session)) + "</b><br><span class=\"mut tiny\">" + esc(fmt(x.cree_le)) + "</span></td><td>" + (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") + '</td><td class="num right">' + esc(eurC(x.total)) + "</td><td>" + bqBadge(x.statut) + '</td><td><button class="btn sm" data-cmd="' + esc(x.session) + '">Ouvrir</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune commande</p>') + "</div>" +
+        (d.sav.length ? '<div class="card"><div class="card-head"><h3>Service client</h3></div><ul class="an-l">' + d.sav.map((x) => "<li>SAV-" + esc(x.id) + " · " + esc(SAV_MOTIFS[x.motif] || x.motif) + " " + savBadge(x.statut) + '<br><span class="mut tiny">' + esc(String(x.message || "").slice(0, 160)) + "</span></li>").join("") + '</ul><a class="btn sm" href="#bqsav">Ouvrir le service client</a></div>' : "");
+      z.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => { bqAOuvrir = b.dataset.cmd; if (courant === "boutique") { fermerDrawer(); rendus.boutique(false).catch(erreur); } else location.hash = "#boutique"; }));
+    };
+    const rendHisto = async () => {
+      const z = body.querySelector("#fHisto"), H = [], plus = (le, ic, t, d) => { const x = new Date(le); if (le && !isNaN(x)) H.push({ le: x, ic, t, d: d || "" }); };
+      const pannes = [], lire = (nom, f2, defaut) => f2().catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; pannes.push(nom); return defaut; });
+      const [jl, notes, d] = await Promise.all([lire("journal", () => admin("journal.liste", { user_id: userId }), {}), lire("notes", () => admin("notes.liste", { user_id: userId }), {}), lire("boutique", sesCommandes, null)]);
+      plus(u.cree, "◉", "Compte créé"); if (f.inscription) { plus(f.inscription.created_at, "✚", "Demande d'inscription"); plus(f.inscription.traite_le, "✓", "Inscription traitée"); }
+      (f.consentements || []).forEach((x) => plus(x.accepte_le || x.created_at || x.at, "✓", "Conditions acceptées", x.version));
+      (f.matchs || []).forEach((m) => plus(m.date_match, "▦", [m.recevant, m.visiteur_evenement].filter(Boolean).join(" – ") || m.libelle_competition || "Match", [m.libelle_competition, m.indemnite_totale != null ? m.indemnite_totale + " €" : "", m.statut_paiement].filter(Boolean).join(" · ")));
+      (f.tickets || []).forEach((t) => plus(t.created_at, "✉", "Ticket : " + (t.categorie || "demande"), String(t.description || "").slice(0, 120)));
+      (notes.data || []).forEach((n) => plus(n.cree || n.cree_le, "✎", "Note interne", n.texte));
+      (jl.data || []).forEach((x) => { if (!/fiche|liste|consult/.test(x.action)) plus(x.at, "⚙", "Action de l'admin", x.action); });
+      ((d || {}).c || []).forEach((x) => { plus(x.cree_le, "⬢", "Commande " + refCmd(x.session) + " · " + eurC(x.total), (x.lignes || []).map(bqLigneTxt).join(", ")); plus(x.livree_le, "⬢", "Commande " + refCmd(x.session) + " livrée"); });
+      ((d || {}).sav || []).forEach((x) => plus(x.cree_le, "⬢", "Service client SAV-" + x.id, String(x.message || "").slice(0, 120)));
+      H.sort((a, b) => b.le - a.le); const jourde = (x) => x.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      let mois = ""; z.innerHTML = (pannes.length ? '<p class="warn tiny">Pas lu : ' + esc(pannes.join(", ")) + "</p>" : "") + (H.length ? '<ul class="hi">' + H.map((h) => { const m = jourde(h.le), tete = m !== mois ? '<li class="hi-m">' + esc(m) + "</li>" : ""; mois = m;
+        return tete + '<li><i aria-hidden="true">' + h.ic + "</i><time>" + esc(h.le.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })) + (h.le > new Date() ? " · à venir" : "") + "</time><div><b>" + esc(h.t) + "</b>" + (h.d ? "<small>" + esc(h.d) + "</small>" : "") + "</div></li>"; }).join("") + '</ul><p class="mut tiny">Les 50 derniers matchs et les 100 dernières actions de l\'admin au plus.</p>' : '<p class="vide">Rien pour l\'instant</p>');
+    };
     // ---------- b85 : traiter les alertes de l'arbitre (mêmes règles que son app ; le moteur est prévenu) ----------
     let alFiltre = "actives";
     const rendAlertes = async () => {
@@ -1464,6 +1518,1037 @@
       { t: "Mission", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Détail", k: (x) => (x.alertes || []).join(" "), r: (x) => '<span class="warn tiny">' + (x.alertes || []).map(esc).join("<br>") + "</span>" },
     ], vue, { recherche: rechercheCourante, clic: (x) => ficheDe(x.user_id) });
   };
+
+  // ---- Boutique Third Team (b195) : commandes et logistique, bon de commande fournisseur, stock sifflets, codes promos, dons
+  // Tout passe par la fonction « admin » (actions boutique.*) ; la base doit avoir les tables boutique_* (boutique.sql).
+  const eurC = (c) => ((Number(c) || 0) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+  const BQ_STATUTS = { payee: ["Reçue", "orange"], fournisseur: ["Chez le fournisseur", "blue"], marquage: ["Marquage", "gold"], expediee: ["Expédiée", "green"], livree: ["Livrée", "green"],
+    remise: ["Remise en main propre", "green"], remboursee: ["Remboursée", "red"], remboursee_partiel: ["Remb. partiel", "red"], contestee: ["Contestée", "red"] };
+  const bqBadge = (s) => { const x = BQ_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
+  // Service client (formulaire du site → table boutique_sav). Promesse faite au client : réponse sous 2 jours ouvrés.
+  const SAV_MOTIFS = { question: "Question avant d'acheter", suivi: "Où en est ma commande ?", echange: "Échanger une taille", defaut: "Article abîmé / défaut de flocage",
+    colis: "Colis non reçu / livraison", retour: "Retour", groupe: "Commande de groupe", autre: "Autre demande" };
+  const SAV_STATUTS = { ouvert: ["À traiter", "orange"], en_cours: ["En cours", "blue"], attente_retour: ["Attente du retour", "gold"], resolu: ["Résolu", "green"] };
+  const SAV_ERREURS = { BOXTAL_ABSENT: "Boxtal n'est pas encore branché (clés à poser dans Supabase).", EXPEDITEUR: "Ton adresse d'expéditeur n'est pas complète dans Supabase.",
+    DEJA_ECHANGE: "Échange déjà créé pour cette demande.", REMBOURSEE: "Commande remboursée ou contestée : pas d'échange.", PAS_EN_COURS: "Commande sortie du circuit.",
+    DEJA_CREEE: "Étiquette déjà créée pour cette demande.", ADRESSE: "La commande n'a pas d'adresse.", TAILLE: "Taille inconnue pour cet article.", INCONNUE: "Commande ou demande introuvable." };
+  const savBadge = (s) => { const x = SAV_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
+  const savEnRetard = (s) => s.statut === "ouvert" && Date.now() - new Date(s.cree_le).getTime() > 48 * 3600e3;
+  const savAge = (s) => { const h = Math.max(0, Math.floor((Date.now() - new Date(s.cree_le).getTime()) / 3600e3));
+    return s.statut === "resolu" ? "" : badge(h < 1 ? "à l'instant" : h < 24 ? "il y a " + h + " h" : "il y a " + Math.floor(h / 24) + " j", savEnRetard(s) ? "red" : "gray"); };
+  // Achats, réception et flocage se font dans l'Atelier (le statut y avance tout seul) ; ici, seule l'expédition reste à la main.
+  const BQ_SUIVANT = { marquage: ["expediee", "→ Expédiée…"], expediee: ["livree", "→ Livrée"] };   // « Livrée » : à la main tant que le suivi transporteur n'est pas branché
+  const BQ_ENCOURS = ["payee", "fournisseur", "marquage"];
+  // Lignes de stock proposées d'office (sifflets et cordons achetés d'avance) ; celles enregistrées en base s'y ajoutent.
+  const BQ_STOCK = [["fox40-classic", "noir", "Fox 40 Classic édition RT · Noir"], ["fox40-classic", "bleu", "Fox 40 Classic édition RT · Bleu"], ["fox40-classic", "rose", "Fox 40 Classic édition RT · Rose (sur demande)"],
+    ["sonik-blast", "noir", "Sonik Blast · Noir"], ["dolfin-b", "noir", "Dolfin B · Noir"], ["dolfin-b", "grisclair", "Dolfin B · Gris"], ["blazza", "noir", "Blazza · Noir"],
+    ["cordon-breakaway", "noir", "Cordon Fox 40 Break-away (seul et packs Match)"], ["mini-cordon", "noir", "Mini cordon Smitty 9\" (seul et packs Maillot)"], ["cordon-pts", "", "Cordon Fox 40 P.T. System (packs PT)"]];
+  // Noms des designs (mêmes listes que le site et la fonction boutique) : affichés pour l'atelier de marquage.
+  const BQ_DESIGNS = { "hoodie-arch": { A: "Wave", B: "Third Team / Courtside Film" }, "crewneck-varsity": { A: "Wave", B: "Signals / Third Team" }, "tee-whistle": { A: "Third Team / Courtside Film", B: "Make the Call" },
+    "jogger-travel": { A: "Third Team", B: "Signals" }, "tee-everyday": { A: "Wave", B: "Signals" }, "tee-long-sleeve": { D01: "Read the Game", D02: "Signature RT", D03: "Third Team" },
+    "polo-arrival": { A: "Third Team", B: "Signature RT" }, "tee-session": { A: "Read the Play", B: "Third Team / Signals" }, "debardeur-session": { A: "Make the Call", B: "Third Team / Signals" },
+    "short-session": { A: "Third Team", B: "Signals" }, "haut-warmup": { A: "Third Team", B: "Signals" }, "pantalon-warmup": { A: "Third Team", B: "Make the Call" },
+    "veste-run-shell": { A: "Third Team", B: "Signals" }, "serviette-courtside": { A: "Wave", B: "Signals" }, "chaussettes-court": { A: "RT essentiel", B: "RT / Third Team" } };
+  // Fiches du catalogue en base (rubrique Catalogue) : elles priment sur les tables écrites ici, gardées en secours.
+  let FICHES = {};
+  const ficheBq = (id) => FICHES[id] || null;
+  const nomDesignBq = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? d.nom : (BQ_DESIGNS[l.id] || {})[l.design] || "?"; };
+  const bqDesign = (l) => (l.design ? l.design + " « " + nomDesignBq(l) + " »" : "");
+  // 06/12 : une pièce Table Crew porte le même nom que la pièce Third Team (même vêtement) : la collection est écrite devant, à l'atelier.
+  const collBq = (l) => { const f = ficheBq(l.id); return f && f.collection === "tc" ? "Table Crew · " : ""; };
+  const bqCoupe = (l) => (l.coupe === "F" ? "femme" : l.coupe === "H" ? "homme" : "");
+  // Nom français du coloris d'après la fiche du catalogue (repli : quelques codes connus).
+  const bqCouleur = (l) => { const c = ((ficheBq(l.id) || {}).couleurs || []).find((x) => x.k === l.couleur); return c ? String(c.fr || c.k).toLowerCase() : (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"); };
+  const bqLigneTxt = (l) => l.qte + " × " + collBq(l) + (l.nom || l.id) + [bqDesign(l), bqCouleur(l), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
+  // Références fournisseur (vérifiées le 03/12, ETUDES-2026-12-02/verification-fournisseurs.md) : le bon de commande dit quoi acheter et où.
+  // F = modèle femme ; coul = nom du coloris chez le fournisseur.
+  const BQ_REFS = {
+    "hoodie-arch": { f: "TopTex (Kariban)", H: "K476", F: "K473", coul: { navy: "Navy", noir: "Black", gris: "Oxford Grey" } },
+    "crewneck-varsity": { f: "TopTex (Kariban)", H: "K4025", coul: { navy: "Navy", noir: "Black", gris: "Oxford Grey (gris à confirmer)" } },
+    "tee-whistle": { f: "TopTex (Native Spirit)", H: "NS332", F: "NS313", coul: { noir: "Black", ivoire: "Ivory" } },
+    "jogger-travel": { f: "SOL'S", H: "03810 Jumbo", coul: { navy: "French navy", noir: "Black", gris: "Grey melange" } },
+    "tee-everyday": { f: "TopTex (Kariban)", H: "K3032ORG", F: "K3052ORG", coul: { navy: "Navy", noir: "Black", blanc: "White" } },
+    "polo-arrival": { f: "TopTex (Kariban)", H: "K254", F: "K255", coul: { navy: "Navy", blanc: "White" } },
+    "tee-long-sleeve": { f: "TopTex (Proact)", H: "PA443", F: "PA444", coul: { navy: "Sporty Navy", blanc: "White" } },
+    "tee-session": { f: "TopTex (Proact)", H: "PA438", F: "PA439", coul: { navy: "Sporty Navy", blanc: "White" } },
+    "debardeur-session": { f: "TopTex (Proact)", H: "PA4050", F: "PA4051", coul: { navy: "Navy / White", noir: "Black / White" } },
+    "short-session": { f: "TopTex (Proact)", H: "PA1050", F: "PA1051", coul: { navy: "Navy", noir: "Black" } },
+    "haut-warmup": { f: "Result", H: "R033X", coul: { noir: "Black" } },
+    "pantalon-warmup": { f: "TopTex (Proact)", H: "PA1008", F: "PA1009", coul: { noir: "Black" } },
+    "veste-run-shell": { f: "TopTex (Kariban)", H: "K616", coul: { noir: "Black" } },
+    "sac-matchday": { f: "TopTex (Kimood)", H: "KI0617", coul: { noir: "Black" } }, "sac-a-dos": { f: "TopTex (Kimood)", H: "KI0102", coul: { noir: "Black" } },
+    "casquette-rt": { f: "TopTex (K-up)", H: "KP912", coul: { navy: "Navy", noir: "Black" } }, "serviette-courtside": { f: "TopTex (Proact)", H: "PA574", coul: { noir: "Black" } },
+    "chaussettes-court": { f: "TopTex (Proact)", H: "PA036", coul: { navy: "Navy", noir: "Black", blanc: "White" } }, "gourde-rt": { f: "TopTex (Kimood)", H: "KI3120", coul: { noir: "Black" } },
+    "gourde-inox": { f: "VK Gravure", H: "Gourde inox 510 ml", coul: { inox: "Inox" } } };
+  const bqRef = (l) => {
+    const f = ficheBq(l.id);
+    if (f && f.fournisseur && (f.fournisseur.nom || f.fournisseur.ref)) {
+      const c = (f.couleurs || []).find((x) => x.k === l.couleur);
+      return { f: f.fournisseur.nom || "?", ref: (l.coupe === "F" && f.femme && f.femme.ref) || f.fournisseur.ref || f.nom[0], coul: (c && (c.fournisseur || c.fr)) || l.couleur || "" };
+    }
+    const r = BQ_REFS[l.id]; if (!r) return { f: "Sifflets (revendeur)", ref: l.nom || l.id, coul: l.couleur || "" };
+    return { f: r.f, ref: (l.coupe === "F" && r.F) || r.H, coul: (r.coul || {})[l.couleur] || l.couleur || "" }; };
+  async function chargerCatalogue(force) {
+    if (force || !cache.catalogue) { cache.catalogue = await boutiqueFn("catalogue.liste"); }
+    FICHES = {}; (cache.catalogue.produits || []).forEach((p) => { FICHES[p.id] = p.fiche; });
+    return cache.catalogue;
+  }
+  // Expédition : transporteur + n° de suivi (+ prix de l'étiquette pour la marge) ; avec un n° de suivi, le client reçoit
+  // « Ta commande est en route » (une seule fois). Utilisé par la rubrique Boutique et par l'Atelier.
+  const bqExpedierDlg = (x) => new Promise((res) => {
+    const pds = poidsCmd(x);
+    dialogue("Expédier la commande " + refCmd(x.session), "<p>" + esc(x.nom || x.email || "") + " · " + esc(x.livraison === "relais" ? "point relais" + (x.point_relais ? " (" + x.point_relais + ")" : "") : "à domicile") +
+      " · colis d'environ " + esc(pds.p) + " g" + (pds.inconnu ? " (poids d'un article non renseigné)" : "") + "</p>" +
+      '<label>Transporteur<br><select id="bqTr"><option value="mondialrelay">Mondial Relay</option><option value="colissimo">Colissimo</option></select></label>' +
+      '<label style="display:block;margin-top:10px">N° de suivi<br><input id="bqSv" placeholder="ex. MR123456789" autocomplete="off" style="width:100%"></label>' +
+      '<label style="display:block;margin-top:10px">Prix payé pour l\'étiquette (€, pour ta marge)<br><input id="bqCe" inputmode="decimal" placeholder="ex. 4,30" maxlength="8" style="width:140px"></label>' +
+      '<p class="mut tiny">Avec un n° de suivi, le client reçoit le mail « Ta commande est en route » avec le lien du transporteur. Sans n° : statut changé, aucun mail.</p>' +
+      '<p id="bqSvErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="bqSvNon">Annuler</button><button class="btn pri" id="bqSvOui">Expédier</button></div>', (bo) => {
+        bo.querySelector("#bqTr").value = x.livraison === "domicile" ? "colissimo" : "mondialrelay";
+        const est = etiquetteEstimee(x); if (est != null) { bo.querySelector("#bqCe").value = (est / 100).toFixed(2).replace(".", ","); bo.querySelector("#bqCe").title = "Estimation d'après le poids : corrige avec le prix réel payé"; }
+        bo.querySelector("#bqSv").focus();
+        bo.querySelector("#bqSvNon").onclick = () => { fermerDlg(); res(null); };
+        bo.querySelector("#bqSvOui").onclick = () => {
+          const sv = bo.querySelector("#bqSv").value.trim(), ce = bo.querySelector("#bqCe").value.trim().replace(",", ".");
+          if (sv && !/^[A-Za-z0-9 ._/-]{3,60}$/.test(sv)) { bo.querySelector("#bqSvErr").textContent = "N° de suivi : 3 à 60 lettres, chiffres, espaces ou - . _ /"; return; }
+          if (ce && !(Number(ce) >= 0 && Number(ce) <= 1000)) { bo.querySelector("#bqSvErr").textContent = "Prix de l'étiquette : entre 0 et 1 000 €"; return; }
+          fermerDlg(); res(Object.assign({ suivi: sv, transporteur: bo.querySelector("#bqTr").value }, ce ? { cout_envoi: Math.round(Number(ce) * 100) } : {}));
+        };
+        dlgAnnuler = () => res(null);
+      });
+  });
+  let bqFiltre = "encours", bqSavFiltre = "ouvertes";
+  // b212 — une seule lecture à la fois : l'accueil, la recherche, la comptabilité et l'Atelier demandent la même liste.
+  let bqLecture = null, bqAOuvrir = null;
+  async function chargerBoutique(force) {
+    if (cache.boutique && !force) return cache.boutique;
+    if (!bqLecture) bqLecture = admin("boutique.liste").then((d) => (cache.boutique = d)).finally(() => { bqLecture = null; });
+    return bqLecture;
+  }
+  // Le serveur en ligne ne connaît pas encore la boutique (fonction « admin » et tables à installer) : on l'explique au lieu d'afficher une erreur.
+  const bqAbsente = (e) => /Action inconnue|boutique_[a-z]+.*(does not exist|schema cache)|Erreur serveur \(boutique\.liste\)/.test(String((e && e.message) || e));
+  const bqPasInstallee = (el) => { el.innerHTML = '<div class="card bq-absente"><h3>La boutique est prête, mais pas encore installée</h3><p>Commandes, Atelier, service client, catalogue, stock et codes promo sont construits et testés. Ils se rempliront quand la partie serveur sera installée, avec ton accord.</p><p class="mut tiny">Ordre : base de la boutique, catalogue de départ, fonctions « boutique » et « admin ». Aucune vente n\'est possible avant.</p></div>'; };
+  // b212 — la page unique de la boutique est devenue un module : même code, chaque onglet ne montre que ses cartes (data-bq).
+  const BQ_PAGES = ["boutique", "bqsav", "bqstock", "bqpromos", "bqreglages"];
+  rendus.boutique = (force) => dessinerBoutique("boutique", force);
+  rendus.bqsav = (force) => dessinerBoutique("bqsav", force);
+  rendus.bqstock = (force) => dessinerBoutique("bqstock", force);
+  rendus.bqpromos = (force) => dessinerBoutique("bqpromos", force);
+  rendus.bqreglages = (force) => dessinerBoutique("bqreglages", force);
+  async function dessinerBoutique(page, force) {
+    const el = $("sec-" + page), relire = (f) => rendus[page](f).catch(erreur);
+    if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
+      try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
+    try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites ici */ }
+    if (courant !== page) return;
+    BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
+    const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
+    const recues = C.filter((x) => x.statut === "payee"), prep = C.filter((x) => x.statut === "fournisseur" || x.statut === "marquage");
+    const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
+    const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
+    compter("boutique", recues.length); compter("bqsav", savATraiter.length);
+    el.innerHTML = '<p class="mut tiny" data-bq="boutique">' + (cfg.actif === true ? "Boutique OUVERTE" : "Boutique fermée : aucune vente possible") + ' (<a href="#bqreglages">Réglages</a>).' +
+      " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
+      '<div class="tiles" data-bq="boutique">' + tuileB(recues.length, "Reçues (à commander)", recues.length ? "orange" : "gray") + tuileB(prep.length, "En préparation", prep.length ? "gold" : "gray") +
+      tuileB(C.filter((x) => x.statut === "expediee").length, "Expédiées", "green") + tuileB(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0)), "Encaissé (hors remboursées)", "green") +
+      tuileB(savATraiter.length, "Demandes clients à traiter", SAV.some(savEnRetard) ? "red" : savATraiter.length ? "orange" : "gray", SAV.some(savEnRetard) ? "réponse promise sous 2 jours ouvrés : en retard" : savOuverts.length ? savOuverts.length + " non résolue(s)" : "") + "</div>" +
+      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><select id="bqF"><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select></div><div id="bqT"></div></div>' +
+      '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Service client</h3><select id="bqSavF"><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select></div>' +
+      '<p class="mut tiny">Les demandes du formulaire « Service client » du site arrivent ici et dans ta boîte boutique@ (réponds directement au mail : ta réponse part au client). Le client a reçu un accusé avec la marche à suivre et la promesse d\'une réponse sous 2 jours ouvrés.</p><div id="bqSav"></div></div>' +
+      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
+      '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
+      '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
+      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">ouverture, frais de port, vendeur affiché, dons · lus par le site au chargement</span></div><div id="bqCfg"></div></div>' +
+      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Automatisations</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois · tout est éteint tant que tu ne l\'allumes pas</span></div><div id="bqAuto"></div></div>' +
+      '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
+      '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
+      '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
+      '<p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. « achat mini » : montant d\'articles à partir duquel le code marche (vide = aucun). Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p>' +
+      '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p>' +
+      '<h4 style="margin:14px 0 6px">Codes uniques (un client = un code, valable une fois)</h4>' +
+      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
+      '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></div>' +
+      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Dons solidaires</h3><span class="sub">1 € par sifflet rose ou bleu vendu, toute l\'année · montant et preuve publiés chaque trimestre</span></div><div id="bqD"></div></div>';
+    el.querySelectorAll("[data-bq]").forEach((x) => { x.hidden = x.dataset.bq !== page; });
+    // --- commandes
+    el.querySelector("#bqF").value = bqFiltre; el.querySelector("#bqF").onchange = (e) => { bqFiltre = e.target.value; relire(false); };
+    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x) : x.statut === bqFiltre);
+    const avancer = async (x) => {
+      const s = BQ_SUIVANT[x.statut]; if (!s) return;
+      let exp = null;
+      if (s[0] === "expediee") { exp = await bqExpedier(x); if (!exp) return; }
+      else if (!(await confirmer("Changer le statut", "Passer la commande de " + esc(x.nom || x.email || x.session) + " au statut « " + BQ_STATUTS[s[0]][0] + " » ?", "Oui"))) return;
+      try {
+        const r = await admin("boutique.statut", Object.assign({ session: x.session, statut: s[0] }, exp || {}));
+        toast(s[0] !== "expediee" ? "Statut mis à jour ✓" : !exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "envoye" ? "Expédiée ✓ · mail « en route » envoyé au client"
+          : r.mail_expedition === "deja" ? "Expédiée ✓ · mail déjà envoyé" : "Expédiée ✓ · mail au client NON parti : préviens-le à la main", r.mail_expedition === "echec" ? "err" : "ok");
+        relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    };
+    const bqExpedier = bqExpedierDlg;   // dialogue commun avec l'Atelier
+    tableau(el.querySelector("#bqT"), [
+      { t: "Date", k: "cree_le", r: (x) => esc(fmt(x.cree_le)) },
+      { t: "Client", k: "nom", r: (x) => "<strong>" + esc(x.nom || "—") + '</strong><br><span class="mut tiny">' + esc(x.email || "") + "</span>" },
+      { t: "Articles", k: (x) => (x.lignes || []).length, r: (x) => (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
+      { t: "Livraison", k: "livraison", r: (x) => esc(x.livraison === "relais" ? "Point relais" : "Domicile") + (x.point_relais ? '<br><span class="mut tiny">' + esc(x.point_relais) + "</span>" : "") + (x.suivi ? '<br><span class="tiny">suivi ' + esc(x.suivi) + "</span>" : "") },
+      { t: "Total", k: "total", cl: "num right", r: (x) => esc(eurC(x.total)) + (x.promo ? '<br><span class="mut tiny">' + esc(x.promo) + " −" + esc(eurC(x.remise)) + "</span>" : "") },
+      { t: "Statut", k: "statut", r: (x) => bqBadge(x.statut) + (retractionDe(x) ? "<br>" + badge((retractionDe(x).hors_delai ? "rétractation HORS DÉLAI " : "rétractation ") + new Date(retractionDe(x).le).toLocaleDateString("fr-FR"), retractationATraiter(x) || retractionDe(x).hors_delai ? "red" : "gray") : "") +
+        (x.contestation ? "<br>" + badge("contestation " + ({ ouverte: "ouverte", won: "gagnée", lost: "perdue" }[x.contestation.etat] || "close"), x.contestation.etat === "ouverte" || x.contestation.etat === "lost" ? "red" : "gray") : "") +
+        (Number(x.rembourse) > 0 && x.statut !== "remboursee" ? "<br>" + badge("remboursé " + eurC(x.rembourse), "orange") : "") + (x.note ? '<br><span class="mut tiny" title="' + esc(x.note) + '">✎ note</span>' : "") },
+      { t: "", cl: "actions", r: (x) => (BQ_SUIVANT[x.statut] ? '<button class="btn sm" data-act="suite">' + esc(BQ_SUIVANT[x.statut][1]) + "</button>" : x.statut === "payee" || x.statut === "fournisseur" ? '<a class="btn sm" href="#atelier">Atelier</a>' : "") + ' <button class="btn sm" data-act="fiche">Détail</button>' },
+    ], vues, { recherche: rechercheCourante, vide: "Aucune commande", action: (act, x) => (act === "suite" ? avancer(x) : bqDetail(x)) });
+    if (page === "boutique" && bqAOuvrir) { const x = C.find((c) => c.session === bqAOuvrir); bqAOuvrir = null; if (x) bqDetail(x); }   // demandée par la recherche ou une fiche d'arbitre
+    function bqDetail(x) {
+      const ad = x.adresse || {};
+      dialogue("Commande " + (x.nom || "—"), '<div class="tiny">' +
+        "<p><b>" + esc(fmt(x.cree_le)) + "</b> · " + bqBadge(x.statut) + (x.expediee_le ? " · expédiée " + esc(fmt(x.expediee_le)) : "") + "</p>" +
+        "<p>" + (x.lignes || []).map((l) => esc(bqLigneTxt(l)) + " — " + esc(eurC(l.prix * l.qte))).join("<br>") + "</p>" +
+        "<p>" + (x.promo ? "Code promo " + esc(x.promo) + " : −" + esc(eurC(x.remise)) + "<br>" : "") + "Port : " + esc(eurC(x.port)) + " · <b>Total payé : " + esc(eurC(x.total)) + "</b></p>" +
+        "<p>" + esc(x.email || "—") + " · " + esc(x.telephone || "—") + "<br>" + esc([ad.line1, ad.line2, [ad.postal_code, ad.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—") +
+        (x.point_relais ? "<br>Point relais souhaité : " + esc(x.point_relais) : "") + (x.relais_id ? " [" + esc(x.relais_id) + "]" : "") + "</p>" +
+        "<p>Expédition promise : " + esc(x.expedition ? fmtD(x.expedition) : "—") + (x.suivi ? " · suivi " + esc(x.suivi) : "") + "<br>Référence : <b>" + esc(refCmd(x.session)) + "</b> · session Stripe : <code>" + esc(x.session) + "</code></p>" +
+        margeHtml(x) +
+        (Array.isArray(x.retractations) && x.retractations.length ? '<div class="cat-err"><b>Rétractation(s) faite(s) en ligne :</b><ul>' + x.retractations.map((r) => "<li>" + esc(new Date(r.le).toLocaleString("fr-FR")) + " · " +
+          esc(r.articles === "tout" ? "toute la commande" : (r.articles || []).map((i) => bqLigneTxt((x.lignes || [])[i] || { qte: "?", nom: "?" })).join(", ")) + (r.message ? " · « " + esc(r.message) + " »" : "") + "</li>").join("") +
+          "</ul>Le client a reçu un accusé de réception. Rembourse (bouton ci-dessous : prix + port de départ si toute la commande) sous 14 jours, au plus tard à réception des articles ou de la preuve d'envoi.</div>" : "") +
+        (x.mails && Object.keys(x.mails).length ? '<p class="mut">Mails automatiques partis : ' + Object.entries(x.mails).filter(([k]) => !/_demandee$/.test(k)).map(([k, v]) => esc(k.replace(/:.*$/, "")) + " (" + esc(new Date(v).toLocaleDateString("fr-FR")) + ")").join(", ") + "</p>" : "") +
+        '<label>Note interne<br><textarea id="bqNote" rows="2" maxlength="400" style="width:100%">' + esc(x.note || "") + "</textarea></label>" +
+        '<div class="dlg-actions">' + (["remboursee", "contestee"].includes(x.statut) ? "" : '<button class="btn danger" id="bqRemb">Rembourser…</button>') + '<button class="btn" id="bqNoteSave">Garder la note</button></div></div>', (bo) => {
+          bo.querySelector("#bqNoteSave").onclick = async () => {
+            try { await admin("boutique.statut", { session: x.session, note: bo.querySelector("#bqNote").value.trim() }); fermerDlg(); toast("Note gardée ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
+          };
+          const rb = bo.querySelector("#bqRemb"); if (rb) rb.onclick = () => bqRembourser(x);
+        });
+    }
+    // Remboursement en un clic (rétractation, défaut, retard) : montant proposé = articles rétractés (+ port si toute la commande), sinon tout.
+    function bqRembourser(x) {
+      // Une clé par fenêtre : un double clic ou une requête renvoyée ne rembourse jamais deux fois (Stripe la reconnaît).
+      const cleRb = Array.from(crypto.getRandomValues(new Uint8Array(12)), (o) => o.toString(16).padStart(2, "0")).join("");
+      const R = new Set(); (x.retractations || []).forEach((r) => { if (r.articles === "tout") (x.lignes || []).forEach((_, i) => R.add(i)); else (r.articles || []).forEach((i) => R.add(Number(i))); });
+      const tout = !R.size || R.size === (x.lignes || []).length;
+      const deja = Number(x.rembourse) || 0, reste = x.total - deja;   // déjà remboursé en partie : jamais plus que ce qui reste
+      // 05/12 : rétractation partielle = prix PAYÉ des pièces (remise du code promo répartie), moins ce qui est déjà remboursé.
+      const propose = R.size ? Math.max(0, Math.min(reste, valeurRetractee(x) - rembourseDepuisRetractation(x))) : reste;
+      // Commande pas encore partie : les pièces remboursées peuvent sortir de la préparation (ni achetées, ni floquées, ni envoyées).
+      const L = lignesAt(x), prepa = BQ_ENCOURS.includes(x.statut);
+      const cases = prepa && (x.lignes || []).length > 1 ? '<p class="tiny" style="margin:10px 0 4px"><b>Pièces qui ne partiront pas</b> (retirées de la préparation) :</p>' +
+        (x.lignes || []).map((l, i) => '<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-ret="' + i + '"' + (L[i].x ? " checked disabled" : R.has(i) && !tout ? " checked" : "") + "> " + esc(bqLigneTxt(l)) + (L[i].x ? " (déjà retirée)" : "") + "</label>").join("") : "";
+      dialogue("Rembourser " + refCmd(x.session), "<p>" + esc(x.nom || "") + " · payé " + esc(eurC(x.total)) + (deja ? " · <b>déjà remboursé " + esc(eurC(deja)) + "</b>" : "") + (R.size ? " · rétractation : " + (tout ? "toute la commande (prix + port de départ)" : R.size + " article(s), sans le port" + (x.remise ? ", remise du code promo déduite" : "")) : "") + "</p>" +
+        '<label>Montant à rembourser (€)<br><input id="rbM" inputmode="decimal" value="' + esc((propose / 100).toFixed(2).replace(".", ",")) + '" style="width:140px"></label>' +
+        '<label style="display:block;margin-top:10px">Motif (pour toi)<br><input id="rbMotif" maxlength="200" value="' + esc(R.size ? "Rétractation" : "") + '" style="width:100%"></label>' + cases +
+        '<p class="mut tiny">Le remboursement part tout de suite chez Stripe sur la carte du client. Le statut se met à jour et le client est prévenu (si le mail « remboursement » est allumé).</p>' +
+        '<p id="rbErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="rbNon">Annuler</button><button class="btn danger" id="rbOui">Rembourser</button></div>', (bo) => {
+          bo.querySelector("#rbNon").onclick = fermerDlg;
+          bo.querySelector("#rbOui").onclick = async () => {
+            const m = Math.round(Number(bo.querySelector("#rbM").value.trim().replace(",", ".")) * 100);
+            if (!(m >= 1 && m <= reste)) { bo.querySelector("#rbErr").textContent = "Montant entre 0,01 € et " + eurC(reste); return; }
+            bo.querySelector("#rbOui").disabled = true;
+            const aRetirer = [...bo.querySelectorAll("[data-ret]:checked:not(:disabled)")].map((cb) => Number(cb.dataset.ret));
+            try {
+              await boutiqueFn("admin.rembourser", { session: x.session, montant: m, motif: bo.querySelector("#rbMotif").value.trim(), cle: cleRb });
+              let nonRetirees = 0;
+              for (const i of aRetirer) { try { await admin("boutique.ligne", { session: x.session, i, op: "retirer", v: true }); } catch (e) { nonRetirees++; } }
+              fermerDlg(); toast("Remboursement de " + eurC(m) + " lancé ✓" + (aRetirer.length ? (nonRetirees ? " · " + nonRetirees + " pièce(s) à retirer à la main dans l'Atelier" : " · " + aRetirer.length + " pièce(s) retirée(s) de la préparation") : ""), nonRetirees ? "err" : "ok");
+              setTimeout(() => relire(true), 1500);
+            }
+            catch (e) { bo.querySelector("#rbOui").disabled = false; bo.querySelector("#rbErr").textContent = e.message; }
+          };
+        });
+    }
+    // --- service client : demandes du formulaire du site, avec les gestes du SAV (étiquette retour, échange, remboursement)
+    const commandeDe = new Map(C.map((x) => [x.session, x]));
+    el.querySelector("#bqSavF").value = bqSavFiltre; el.querySelector("#bqSavF").onchange = (e) => { bqSavFiltre = e.target.value; relire(false); };
+    tableau(el.querySelector("#bqSav"), [
+      { t: "Reçue", k: "cree_le", r: (s) => esc(fmt(s.cree_le)) + "<br>" + savAge(s) },
+      { t: "Demande", k: "motif", r: (s) => "<strong>SAV-" + esc(s.id) + "</strong> · " + esc(SAV_MOTIFS[s.motif] || s.motif) + '<br><span class="mut tiny">' + esc(String(s.message || "").slice(0, 140)) + (String(s.message || "").length > 140 ? "…" : "") + "</span>" },
+      { t: "Client", k: "email", r: (s) => "<strong>" + esc(s.nom || "—") + '</strong><br><span class="mut tiny">' + esc(s.email || "") + "</span>" },
+      { t: "Commande", k: "session", r: (s) => (s.session ? esc(refCmd(s.session)) + "<br>" + bqBadge((commandeDe.get(s.session) || {}).statut) : '<span class="mut">—</span>') },
+      { t: "État", k: "statut", r: (s) => savBadge(s.statut) + (s.note ? '<br><span class="mut tiny" title="' + esc(s.note) + '">✎ note</span>' : "") },
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="ouvrir">Ouvrir</button>' },
+    ], SAV.filter((s) => bqSavFiltre === "tout" || s.statut !== "resolu"), { vide: bqSavFiltre === "tout" ? "Aucune demande pour l'instant" : "Rien à traiter", action: (act, s) => savDetail(s) });
+    function savDetail(s) {
+      const c = s.session ? commandeDe.get(s.session) : null, et = s.etiquette || {}, lignes = c ? c.lignes || [] : [];
+      const taillesDe = (l) => { const f = FICHES[l.id] || {}; return ((l.coupe === "F" ? (f.femme || {}).tailles : f.tailles) || []).filter((t) => t !== l.taille); };
+      const sujet = "SAV-" + s.id + (c ? " · commande " + refCmd(c.session) : "") + " · Third Team";
+      dialogue("SAV-" + s.id + " · " + (SAV_MOTIFS[s.motif] || s.motif), '<div class="tiny">' +
+        "<p><b>" + esc(fmt(s.cree_le)) + "</b> · " + savBadge(s.statut) + " " + savAge(s) + "<br>" + esc(s.nom || "—") + " · " + esc(s.email || "") + "</p>" +
+        '<pre class="bq-apercu">' + esc(s.message || "") + "</pre>" +
+        (c ? "<p>Commande <b>" + esc(refCmd(c.session)) + "</b> · " + bqBadge(c.statut) + " · payé " + esc(eurC(c.total)) + (c.suivi ? " · suivi " + esc(c.suivi) : "") + (c.livree_le ? " · livrée le " + esc(fmtD(c.livree_le)) : "") + "<br>" + lignes.map((l) => esc(bqLigneTxt(l))).join("<br>") + "</p>" : "") +
+        (et.id ? '<p class="mut">Étiquette retour créée le ' + esc(fmtD(et.cree_le)) + (et.envoyee_le ? " · envoyée au client le " + esc(fmtD(et.envoyee_le)) : " · PDF en attente chez Boxtal (il part tout seul au client)") + (et.recu_le ? " · <b>colis revenu le " + esc(fmtD(et.recu_le)) + "</b>" : "") + "</p>" : "") +
+        (s.echange ? "<p>Échange lancé : commande <b>" + esc(refCmd(s.echange)) + "</b> (à 0 €, dans l'Atelier).</p>" : "") +
+        '<label>État<br><select id="svSt">' + Object.entries(SAV_STATUTS).map(([k, v]) => '<option value="' + k + '"' + (k === s.statut ? " selected" : "") + ">" + esc(v[0]) + "</option>").join("") + "</select></label>" +
+        '<label style="display:block;margin-top:8px">Note interne<br><textarea id="svNote" rows="2" maxlength="1000" style="width:100%">' + esc(s.note || "") + "</textarea></label>" +
+        (c && !s.echange && lignes.length ? '<fieldset style="margin-top:10px"><legend>Échange de taille</legend><select id="svL">' + lignes.map((l, i) => '<option value="' + i + '">' + esc(bqLigneTxt(l)) + "</option>").join("") +
+          '</select> → <span id="svTw"></span> <input id="svQ" type="number" min="1" value="1" style="width:60px" title="quantité"> <button class="btn" id="svEch">Lancer l\'échange</button>' +
+          '<p class="mut tiny">Crée une commande à 0 € pour la nouvelle taille (elle passe par l\'Atelier comme les autres) et prévient le client par mail. À lancer quand l\'article est revenu, ou tout de suite si tu le décides.</p></fieldset>' : "") +
+        '<p id="svErr" class="err tiny"></p><div class="dlg-actions">' +
+        '<a class="btn" href="mailto:' + esc(s.email || "") + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' +
+        (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
+        (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
+        '<button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
+          const err = (e) => { bo.querySelector("#svErr").textContent = SAV_ERREURS[e.message] || e.message; };
+          bo.querySelector("#svOk").onclick = async () => {
+            try { await admin("boutique.sav.maj", { id: s.id, statut: bo.querySelector("#svSt").value, note: bo.querySelector("#svNote").value.trim() }); fermerDlg(); toast("Demande SAV-" + s.id + " mise à jour ✓", "ok"); relire(true); } catch (e) { err(e); }
+          };
+          const rb = bo.querySelector("#svRemb"); if (rb) rb.onclick = () => bqRembourser(c);
+          // Étiquette retour : deux clics (elle est facturée par Boxtal) ; le PDF part au client par mail dès que Boxtal le fournit.
+          const eb = bo.querySelector("#svEtq");
+          if (eb) eb.onclick = async () => {
+            if (!eb.dataset.ok) { eb.dataset.ok = "1"; eb.textContent = "Confirmer : acheter l'étiquette (payée par toi)"; eb.classList.add("danger"); return; }
+            eb.disabled = true;
+            try { await boutiqueFn("admin.etiquette_retour", { sav: s.id }); fermerDlg(); toast("Étiquette retour commandée ✓ · le client la reçoit par mail dans quelques minutes", "ok"); relire(true); }
+            catch (e) { eb.disabled = false; err(e); }
+          };
+          const ls = bo.querySelector("#svL");
+          if (ls) {
+            const dessiner = () => { const l = lignes[Number(ls.value)] || {}, T = taillesDe(l);
+              bo.querySelector("#svTw").innerHTML = T.length ? '<select id="svT">' + T.map((t) => '<option value="' + esc(t) + '">' + esc(t) + "</option>").join("") + "</select>" : '<input id="svT" maxlength="12" placeholder="taille" style="width:80px">';
+              bo.querySelector("#svQ").max = String(l.qte || 1); };
+            ls.onchange = dessiner; dessiner();
+            const xb = bo.querySelector("#svEch");
+            xb.onclick = async () => {
+              const i = Number(ls.value), taille = bo.querySelector("#svT").value.trim(), qte = Number(bo.querySelector("#svQ").value) || 1;
+              if (!taille) return err(new Error("Choisis la nouvelle taille."));
+              if (!xb.dataset.ok) { xb.dataset.ok = "1"; xb.textContent = "Confirmer : " + bqLigneTxt(Object.assign({}, lignes[i], { taille, qte })) + " (mail au client)"; return; }
+              xb.disabled = true;
+              try { const r = await boutiqueFn("admin.echange", { session: c.session, i, taille, qte, sav: s.id }); fermerDlg();
+                toast("Échange lancé ✓ · commande " + r.reference + (r.mail === "envoye" ? " · client prévenu" : " · mail NON parti : préviens-le"), r.mail === "envoye" ? "ok" : "err"); relire(true); }
+              catch (e) { xb.disabled = false; err(e); }
+            };
+          }
+        });
+    }
+    // --- réglages de base (pub.boutique : actif, livraison, vendeur, dons) → action boutique.config.set
+    {
+      const G0 = { seuil: 5900, relais: [449, 0], domicile: [749, 399] };   // grille de départ (doc LIVRAISON du 29/11)
+      const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {};
+      const e2 = (c) => ((Number(c) || 0) / 100).toFixed(2).replace(".", ",");
+      const champE = (id, v, lib) => '<label class="mut tiny bq-cfg-c">' + lib + '<br><input id="' + id + '" inputmode="decimal" value="' + e2(v) + '" style="width:80px"> €</label>';
+      el.querySelector("#bqCfg").innerHTML =
+        '<label class="chk"><input type="checkbox" id="bqCfgActif"' + (cfg.actif === true ? " checked" : "") + "> <span><b>Boutique ouverte</b> : les clients peuvent payer (sinon le site affiche les articles sans bouton d'achat)</span></label>" +
+        '<h4 style="margin:12px 0 4px">Frais de port' + (g ? "" : ' <span class="badge orange">pas encore réglés : sans grille, aucune commande possible</span>') + "</h4>" +
+        '<div class="row" style="flex-wrap:wrap;gap:12px">' + champE("bqCfgSeuil", gg.seuil, "Port réduit dès") +
+        champE("bqCfgR0", gg.relais[0], "Point relais, sous le seuil") + champE("bqCfgR1", gg.relais[1], "Point relais, dès le seuil") +
+        champE("bqCfgD0", gg.domicile[0], "Domicile, sous le seuil") + champE("bqCfgD1", gg.domicile[1], "Domicile, dès le seuil") + "</div>" +
+        '<h4 style="margin:12px 0 4px">Vendeur (mentions légales, bons de livraison)</h4>' +
+        '<input id="bqCfgVend" maxlength="200" style="width:100%" placeholder="Prénom Nom EI, adresse complète, SIRET" value="' + esc(cfg.vendeur || "") + '">' +
+        '<h4 style="margin:12px 0 4px">Dons (1 € par pièce rose ou bleue)</h4>' +
+        '<div class="row" style="flex-wrap:wrap;gap:12px"><label class="mut tiny">Organisme « rose »<br><input id="bqCfgRose" maxlength="120" style="width:260px" value="' + esc(dons.rose || "") + '"></label>' +
+        '<label class="mut tiny">Organisme « bleu »<br><input id="bqCfgBleu" maxlength="120" style="width:260px" value="' + esc(dons.bleu || "") + '"></label></div>' +
+        '<p class="mut tiny">La loi demande de nommer l\'organisme qui reçoit le don. Tant qu\'il est vide, la fiche dit seulement « 1 € reversé à… » sans nom.</p>' +
+        '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
+      const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
+      el.querySelector("#bqCfgOk").onclick = async (ev) => {
+        const bt = ev.currentTarget;   // à lire avant tout await : currentTarget redevient null après
+        const actif = el.querySelector("#bqCfgActif").checked, vendeur = el.querySelector("#bqCfgVend").value.trim();
+        const L = { seuil: cents("bqCfgSeuil"), relais: [cents("bqCfgR0"), cents("bqCfgR1")], domicile: [cents("bqCfgD0"), cents("bqCfgD1")] };
+        if ([L.seuil, ...L.relais, ...L.domicile].some((x) => x == null)) return toast("Montant mal écrit : chiffres seulement, ex. 4,49", "err");
+        if (L.relais.concat(L.domicile).some((x) => x > 5000)) return toast("Frais de port : 50 € au plus", "err");
+        if (L.relais[1] > L.relais[0] || L.domicile[1] > L.domicile[0]) return toast("Au-dessus du seuil, le port ne peut pas être plus cher qu'en dessous", "err");
+        if (actif && vendeur.length < 10) return toast("Pour ouvrir, remplis d'abord le vendeur (Prénom Nom EI, adresse)", "err");
+        if (actif && cfg.actif !== true && !(await confirmer("Ouvrir la boutique", "Les clients pourront <strong>payer pour de vrai</strong> dès maintenant. Vérifie que Stripe est en mode réel et que les fiches sont prêtes.", "Ouvrir"))) return;
+        if (!actif && cfg.actif === true && !(await confirmer("Fermer la boutique", "Plus aucun achat possible. Les commandes déjà payées continuent normalement.", "Fermer", true))) return;
+        bt.disabled = true;
+        try {
+          await admin("boutique.config.set", { actif, livraison: L, vendeur, dons: { rose: el.querySelector("#bqCfgRose").value.trim(), bleu: el.querySelector("#bqCfgBleu").value.trim() } });
+          toast("Réglages enregistrés ✓ (le site les prend au prochain chargement)", "ok"); relire(true);
+        } catch (e) { toast(e.message, "err"); bt.disabled = false; }
+      };
+    }
+    // --- automatisations (interrupteurs pub.boutique.auto, aperçu des textes, tâche du matin)
+    const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
+      ["nouvelles", "« Des nouvelles de ta commande »", "au client, 7 jours après sa commande si elle n'est pas encore partie : où elle en est et la date d'envoi prévue"],
+      ["fabrication", "« Ta commande est à l'atelier »", "au client, quand toutes ses pièces sont reçues"],
+      ["relais", "« Ton colis t'attend en point relais »", "au client, quand le transporteur le signale (suivi automatique)"],
+      ["livraison", "« Ta commande est livrée »", "au client, à la livraison (transporteur, ou ton clic « → Livrée »), avec entretien et rétractation"],
+      ["avis", "« Alors, ça te plaît ? »", "au client, 5 jours après la livraison"],
+      ["retard", "« Ta commande prend un peu de retard »", "au client, une fois, si la date d'expédition promise est en danger"],
+      ["remboursement", "« Ton remboursement est en route »", "au client, à chaque remboursement fait dans Stripe ou ici"],
+      ["annulation", "Annulation en ligne", "le client peut annuler sur sa page de commande tant que rien n'est commandé : remboursement intégral immédiat"],
+      ["recap", "Récap du matin", "pour toi, vers 7 h, s'il y a quelque chose à faire : commandes, retards, bon fournisseur joint"],
+      ["compta", "Bilan du mois", "pour toi, le 1er du mois : chiffre d'affaires à déclarer, livre des recettes, registre des achats"],
+      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"],
+      ["etiquette_auto", "Étiquette achetée toute seule", "dès que la dernière pièce d'une commande est floquée (Atelier), l'étiquette Boxtal est créée sans clic ; sinon tu es prévenu"]];
+    const auto = cfg.auto || {};
+    el.querySelector("#bqAuto").innerHTML = '<div class="bq-auto">' + AUTOS.map(([k, t, d]) => '<label class="chk bq-auto-l"><input type="checkbox" data-auto="' + k + '"' + (auto[k] === true ? " checked" : "") + "> <span><b>" + esc(t) + '</b><br><span class="mut tiny">' + esc(d) + "</span></span></label>").join("") + "</div>" +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqAutoOk">Enregistrer</button><button class="btn" id="bqAutoVoir">Relire les mails</button><button class="btn" id="bqAutoGo">Lancer la tâche du matin maintenant</button></div>' +
+      '<p class="mut tiny">Chaque mail part une seule fois par commande. La tâche du matin tourne toute seule chaque jour (fichier boutique_automatisations.sql) ; le bouton la lance tout de suite.</p>';
+    el.querySelector("#bqAutoOk").onclick = async () => {
+      const a = {}; el.querySelectorAll("[data-auto]").forEach((x) => { a[x.dataset.auto] = x.checked; });
+      try { await admin("boutique.auto.set", { auto: a }); toast("Automatisations enregistrées ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
+    };
+    el.querySelector("#bqAutoVoir").onclick = async () => {
+      try { const r = await boutiqueFn("admin.apercu");
+        dialogue("Mails automatiques au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") +
+          '<p class="mut tiny">Textes modifiables dans la fonction « boutique » (mails.ts). Dis-moi ce que tu veux changer.</p>');
+      } catch (e) { toast(e.message, "err"); }
+    };
+    el.querySelector("#bqAutoGo").onclick = async () => {
+      if (!(await confirmer("Lancer la tâche du matin", "Retards, nouvelles à J+7, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
+      try { const r = await boutiqueFn("admin.tache"), x = r.resultat || {};
+        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · nouvelles J+7 : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
+      } catch (e) { toast(e.message, "err"); }
+    };
+    // --- stock
+    const stockDe = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), s]));
+    const lignesStock = BQ_STOCK.map(([a, c, lib]) => ({ article: a, couleur: c, lib, qte: (stockDe.get(a + "|" + c) || {}).qte ?? "", maj: (stockDe.get(a + "|" + c) || {}).maj_le }));
+    (d.stock || []).forEach((s) => { if (!BQ_STOCK.some(([a, c]) => a === s.article && c === (s.couleur || ""))) lignesStock.push({ article: s.article, couleur: s.couleur || "", lib: s.article + (s.couleur ? " · " + s.couleur : ""), qte: s.qte, maj: s.maj_le }); });
+    el.querySelector("#bqS").innerHTML = '<div class="tbl"><table><thead><tr><th>Article</th><th class="num right">En stock</th><th>Mis à jour</th><th></th></tr></thead><tbody>' +
+      lignesStock.map((s, i) => "<tr><td>" + esc(s.lib) + '</td><td class="num right"><input type="number" min="0" max="10000" style="width:80px" id="bqSt' + i + '" value="' + esc(s.qte) + '"></td><td class="mut tiny">' + (s.maj ? esc(fmt(s.maj)) : "—") + '</td><td><button class="btn sm" data-st="' + i + '">Enregistrer</button></td></tr>').join("") + "</tbody></table></div>";
+    el.querySelectorAll("#bqS button[data-st]").forEach((b) => b.addEventListener("click", async () => {
+      const s = lignesStock[Number(b.dataset.st)], v = Number($("bqSt" + b.dataset.st).value);
+      if (!Number.isInteger(v) || v < 0) return toast("Quantité invalide", "err");
+      try { await admin("boutique.stock.set", { article: s.article, couleur: s.couleur, qte: v }); toast("Stock enregistré ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
+    }));
+    // --- codes promos (les codes uniques d'un même lot tiennent sur une ligne, avec leur fichier)
+    const euros = (v) => (v === "" || v == null ? null : Math.round(Number(String(v).replace(",", ".")) * 100));
+    const lotsP = new Map(); promos.filter((x) => x.lot).forEach((x) => { if (!lotsP.has(x.lot)) lotsP.set(x.lot, []); lotsP.get(x.lot).push(x); });
+    const lignesP = promos.filter((x) => !x.lot).concat([...lotsP].map(([lot, L]) => ({ lot, L, code: lot, type: L[0].type, valeur: L[0].valeur, debut: L[0].debut, fin: L[0].fin, min_panier: L[0].min_panier, note: L[0].note,
+      usages: L.reduce((t, x) => t + (x.usages || 0), 0), max_usages: L.length, actif: L.some((x) => x.actif) })));
+    tableau(el.querySelector("#bqP"), [
+      { t: "Code", k: "code", r: (x) => "<strong>" + esc(x.code) + "</strong>" + (x.lot ? " · " + x.L.length + " codes uniques" : "") + (x.note ? '<br><span class="mut tiny">' + esc(x.note) + "</span>" : "") },
+      { t: "Remise", k: "valeur", r: (x) => esc(x.type === "pourcent" ? "−" + x.valeur + " %" : "−" + eurC(x.valeur)) + (x.min_panier ? '<br><span class="mut tiny">dès ' + esc(eurC(x.min_panier)) + "</span>" : "") },
+      { t: "Période", k: "debut", r: (x) => esc((x.debut ? "du " + fmtD(x.debut) : "") + (x.fin ? " au " + fmtD(x.fin) : x.debut ? "" : "sans limite")) },
+      { t: "Usages", k: "usages", cl: "num right", r: (x) => esc(x.usages + (x.max_usages ? " / " + x.max_usages : "")) },
+      { t: "État", k: "actif", r: (x) => (x.actif ? badge("actif", "green") : badge("désactivé", "gray")) },
+      { t: "", cl: "actions", r: (x) => (x.lot ? '<button class="btn sm" data-act="csv">Fichier des codes</button> ' : "") + '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + "</button>" + (x.lot ? "" : ' <button class="btn sm danger" data-act="suppr">Supprimer</button>') },
+    ], lignesP, { vide: "Aucun code promo", action: async (act, x) => {
+      try {
+        if (act === "csv") return csv([["code", "remise", "des", "jusqu_au", "deja_utilise"]].concat(x.L.map((p) => [p.code, p.type === "pourcent" ? p.valeur + " %" : (p.valeur / 100).toFixed(2) + " €", p.min_panier ? (p.min_panier / 100).toFixed(2) + " €" : "", p.fin || "", p.usages ? "oui" : "non"])), "codes-" + x.lot.toLowerCase() + ".csv");
+        if (act === "bascule" && x.lot) { await admin("boutique.promo.lot.actif", { lot: x.lot, actif: !x.actif }); toast(x.actif ? "Lot désactivé" : "Lot activé", "ok"); }
+        else if (act === "bascule") { await admin("boutique.promo.set", { code: x.code, type: x.type, valeur: x.valeur, debut: x.debut, fin: x.fin, max_usages: x.max_usages, min_panier: x.min_panier, note: x.note, actif: !x.actif }); toast(x.actif ? "Code désactivé" : "Code activé", "ok"); }
+        else if (act === "suppr") { if (!(await confirmer("Supprimer le code " + esc(x.code), "Les commandes déjà payées avec ce code ne changent pas. Supprimer ?", "Supprimer", true))) return; await admin("boutique.promo.supprimer", { code: x.code }); toast("Code supprimé", "ok"); }
+        relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    } });
+    el.querySelector("#bqPAdd").onclick = async () => {
+      const t = el.querySelector("#bqPType").value, brut = el.querySelector("#bqPVal").value;
+      const valeur = t === "montant" ? euros(brut) : Number(brut);   // saisie en euros pour un montant fixe
+      try {
+        await admin("boutique.promo.set", { code: el.querySelector("#bqPCode").value.trim().toUpperCase(), type: t, valeur, debut: el.querySelector("#bqPDeb").value || null, fin: el.querySelector("#bqPFin").value || null, max_usages: el.querySelector("#bqPMax").value || null, min_panier: euros(el.querySelector("#bqPMin").value), note: el.querySelector("#bqPNote").value.trim() });
+        toast("Code promo enregistré ✓", "ok"); relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    };
+    el.querySelector("#bqLGo").onclick = async () => {
+      const t = el.querySelector("#bqLType").value, brut = el.querySelector("#bqLVal").value, pre = el.querySelector("#bqLPre").value.trim().toUpperCase(), nb = Number(el.querySelector("#bqLNb").value);
+      const valeur = t === "montant" ? euros(brut) : Number(brut), min = euros(el.querySelector("#bqLMin").value);
+      if (!/^[A-Z0-9]{2,14}$/.test(pre)) return toast("Préfixe : 2 à 14 lettres ou chiffres, sans tiret", "err");
+      if (!(nb >= 1 && nb <= 200)) return toast("Nombre de codes : 1 à 200", "err");
+      if (!(await confirmer("Générer " + nb + " code(s) unique(s)", esc(pre) + "-XXXXXX · " + esc(t === "montant" ? "−" + eurC(valeur) : "−" + valeur + " %") + (min ? " dès " + esc(eurC(min)) + " d'articles" : "") + ". Chaque code ne sert qu'une fois.", "Générer"))) return;
+      try {
+        const r = await admin("boutique.promo.lot", { prefixe: pre, nombre: nb, type: t, valeur, min_panier: min, fin: el.querySelector("#bqLFin").value || null, note: el.querySelector("#bqLNote").value.trim() });
+        csv([["code"]].concat((r.codes || []).map((c) => [c])), "codes-" + String(r.lot || pre).toLowerCase() + ".csv");
+        toast((r.codes || []).length + " codes créés ✓ · fichier téléchargé", "ok"); relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    };
+    // --- dons solidaires (mêmes règles que la requête du LISEZMOI : payées, remboursées exclues, heure de Paris)
+    // 05/12 : don toute l'année (1 € par sifflet rose ou bleu, tous modèles), compté par trimestre ; une commande remboursée ne compte pas.
+    const donCompte = (couleur, debut, fin) => {
+      let n = 0, averif = 0;
+      C.forEach((x) => { if (x.statut === "remboursee" || x.statut === "contestee") return;
+        const j = new Date(x.cree_le).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+        if (j < debut || j > fin) return;
+        (x.lignes || []).forEach((l) => { if (FICHES[l.id] && FICHES[l.id].cat === "equip" && l.couleur === couleur) { n += l.qte; if ((x.rembourse || 0) > 0) averif += l.qte; } });
+      });
+      return { n, averif };
+    };
+    const auj = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), an = auj.slice(0, 4), tr = Math.floor((Number(auj.slice(5, 7)) - 1) / 3);
+    const debT = an + "-" + String(tr * 3 + 1).padStart(2, "0") + "-01", finT = an + "-" + String(tr * 3 + 3).padStart(2, "0") + "-31";
+    const roseT = donCompte("rose", debT, finT), bleuT = donCompte("bleu", debT, finT), roseA = donCompte("rose", an + "-01-01", an + "-12-31"), bleuA = donCompte("bleu", an + "-01-01", an + "-12-31");
+    const avt = (d) => (d.averif ? d.averif + " sur commande remboursée en partie : à vérifier" : "");
+    el.querySelector("#bqD").innerHTML = '<div class="tiles">' +
+      tuileB(roseT.n + " rose(s)", "Ce trimestre → " + eurC(roseT.n * 100) + " (cancer du sein)", roseT.n ? "green" : "gray", avt(roseT)) +
+      tuileB(bleuT.n + " bleu(s)", "Ce trimestre → " + eurC(bleuT.n * 100) + " (cancers masculins)", bleuT.n ? "green" : "gray", avt(bleuT)) +
+      tuileB(eurC((roseA.n + bleuA.n) * 100), "Depuis le 1er janvier " + an, roseA.n + bleuA.n ? "green" : "gray") + "</div>" +
+      '<p class="mut tiny">Organismes bénéficiaires à nommer sur le site avant l\'ouverture (obligatoire). Publie chaque trimestre le montant et la preuve du don.</p>';
+  };
+
+  // =====================================================================
+  // BOUTIQUE › ATELIER (b195) : de la commande payée au colis, pour un vendeur seul qui achète le vierge, floque chez lui et réexpédie.
+  // 1. À commander (regroupé par fournisseur) → 2. Chez le fournisseur (achats, réception) → 3. À floquer → 4. À expédier.
+  // L'avancement de chaque ligne est gardé en base (boutique_commandes.atelier) ; le statut de la commande en découle (fonction « admin »).
+  // =====================================================================
+  const JOUR_MS = 864e5, EMBALLAGE_G = 40;
+  // x : pièce retirée de la préparation (rétractée avant l'envoi, ou remboursée à part) : elle ne compte plus nulle part (05/12).
+  const lignesAt = (c) => (c.lignes || []).map((_, i) => { const x = ((c.atelier || {}).l || [])[i] || {}; return { a: x.a == null ? null : Number(x.a), s: x.s === true, r: x.r === true, m: x.m === true, x: x.x === true }; });
+  // Ce que vaut une rétractation (prix payé des pièces, remise répartie ; port compris si toute la commande) : même calcul que le serveur.
+  const valeurRetractee = (c) => { const R = new Set(); (c.retractations || []).forEach((r) => { if (r.articles === "tout") (c.lignes || []).forEach((_, i) => R.add(i)); else (r.articles || []).forEach((i) => R.add(Number(i))); });
+    const L = c.lignes || []; if (!R.size) return 0; if (R.size === L.length) return Number(c.total) || 0;
+    const st = L.reduce((t, l) => t + (Number(l.prix) || 0) * (Number(l.qte) || 1), 0), part = st > 0 ? 1 - (Number(c.remise) || 0) / st : 1;
+    return Math.round([...R].reduce((t, i) => t + (Number((L[i] || {}).prix) || 0) * (Number((L[i] || {}).qte) || 1), 0) * part); };
+  // Remboursé APRÈS la première rétractation (un geste fait avant, pour un retard, ne la règle pas) : même calcul que le serveur.
+  const rembourseDepuisRetractation = (c) => { const R = (c.retractations || []).filter((r) => !r.hors_delai); if (!R.length) return 0;
+    const debut = R.map((r) => String(r.le)).sort()[0]; return (c.remboursements || []).filter((x) => String(x.le) >= debut).reduce((t, x) => t + (Number(x.montant) || 0), 0); };
+  const retractationATraiter = (c) => { const rt = (c.retractations || []).at(-1); return !!rt && !rt.hors_delai && rembourseDepuisRetractation(c) < valeurRetractee(c); };
+  const joursAvant = (c) => { if (!c.expedition) return null; const a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(c.expedition + "T00:00:00").getTime() - a.getTime()) / JOUR_MS); };
+  const badgeDelai = (j) => (j == null ? "" : j < 0 ? badge("en retard de " + -j + " j", "red") : j <= 3 ? badge("J-" + j, "red") : j <= 7 ? badge("J-" + j, "orange") : badge("J-" + j, "gray"));
+  const refCmd = (s) => "TT-" + String(s || "").slice(-6).toUpperCase();
+  const codePiece = (c, i) => refCmd(c.session) + "-" + (i + 1);   // code-barres d'une pièce (admin-scan.js)
+  // Âge d'une commande (jours depuis le paiement) et alertes du rythme cible : commandée au fournisseur avant J+5, reçue avant J+10,
+  // expédiée avant J+15 (le maximum promis au client reste 21 jours). Étude du 03/12 (ETUDES-2026-12-03/supply-chain.md).
+  const ageCmd = (c) => { const a = new Date(); a.setHours(0, 0, 0, 0); const p = new Date(c.cree_le); p.setHours(0, 0, 0, 0); return Math.round((a - p) / JOUR_MS); };
+  const retractionDe = (c) => (Array.isArray(c.retractations) && c.retractations.length ? c.retractations[c.retractations.length - 1] : null);
+  const alerteCmd = (c) => {
+    const L = lignesAt(c).filter((x) => !x.x), age = ageCmd(c), j = joursAvant(c), rt = retractionDe(c);
+    // Rétractation pas encore remboursée : en premier ; remboursée : l'alerte disparaît et les autres (date promise…) reviennent.
+    if (rt && retractationATraiter(c)) return ["rétractation reçue le " + new Date(rt.le).toLocaleDateString("fr-FR") + (rt.articles === "tout" ? " (toute la commande)" : " (en partie)") + " : rembourse " + eurC(valeurRetractee(c) - rembourseDepuisRetractation(c)), "red"];
+    if (!L.length) return null;
+    if (j != null && j <= 3) return [j < 0 ? "date d'expédition promise dépassée" : "date promise dans " + j + " j", "red"];
+    if (age >= 15) return ["pas encore expédiée à J+" + age, "red"];
+    if (age >= 10 && !L.every((x) => x.r)) return ["pièces pas encore reçues à J+" + age, "orange"];
+    if (age >= 5 && !L.every((x) => x.a != null || x.r)) return ["pas encore commandée au fournisseur à J+" + age, "orange"];
+    return null;
+  };
+  // Prix d'étiquette estimé (TTC, tarifs publics relevés le 03/12/2026) : Boxtal → Mondial Relay en point relais ; Colissimo en ligne à domicile.
+  const ETIQUETTE = { relais: [[250, 365], [500, 377], [1000, 421]], domicile: [[250, 549], [500, 759], [1000, 959], [2000, 1099]] };
+  const etiquetteEstimee = (c) => { const p = poidsCmd(c).p, g = ETIQUETTE[c.livraison === "domicile" ? "domicile" : "relais"].find((x) => p <= x[0]); return g ? g[1] : null; };
+  // Poids du colis : sans les pièces retirées de la préparation (elles ne partent pas).
+  const poidsCmd = (c) => { let p = EMBALLAGE_G, inconnu = false; const X = lignesAt(c); (c.lignes || []).forEach((l, i) => { if (X[i].x) return; const g = ((ficheBq(l.id) || {}).atelier || {}).poids; if (g) p += g * (l.qte || 1); else inconnu = true; }); return { p, inconnu }; };
+  // Marge estimée : prix payé − vierge et marquage (fiches du catalogue) − frais Stripe (1,5 % + 0,25 €) − cotisations URSSAF
+  // (12,4 % du chiffre d'affaires en vente de marchandises) − étiquette (saisie à l'expédition).
+  const coutsCmd = (c) => {
+    let mat = 0, manque = 0; (c.lignes || []).forEach((l) => { const a = (ficheBq(l.id) || {}).atelier || {}; if (a.cout == null) manque++; mat += ((a.cout || 0) + (a.cout_marquage || 0)) * (l.qte || 1); });
+    const t = Number(c.total) || 0, stripe = Math.round(t * 0.015) + 25, urssaf = Math.round(t * 0.124);
+    return { mat, stripe, urssaf, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: t - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
+  };
+  const margeHtml = (c) => {
+    const k = coutsCmd(c);
+    return '<p class="tiny">Marge estimée : <b>' + esc(eurC(k.marge)) + "</b> = payé " + esc(eurC(c.total)) + " − articles vierges et marquage " + esc(eurC(k.mat)) +
+      " − Stripe " + esc(eurC(k.stripe)) + " − URSSAF " + esc(eurC(k.urssaf)) + " − étiquette " + (k.envoi == null ? "(pas encore saisie)" : esc(eurC(k.envoi))) +
+      (k.manque ? '<br><span class="mut">' + k.manque + " article(s) sans coût dans le catalogue : marge surestimée.</span>" : "") + "</p>";
+  };
+  const adresseTxt = (c) => { const a = c.adresse || {}; return [c.nom, a.line1, a.line2, [a.postal_code, a.city].filter(Boolean).join(" "), a.country && a.country !== "FR" ? a.country : ""].filter(Boolean).join("\n"); };
+  const marquageTxt = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? (d.desc || [])[0] || "" : ""; };
+  // Fenêtre à imprimer (fiche atelier, bons de livraison) : HTML simple, sans script.
+  const CSS_PRINT = "body{font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:18px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}" +
+    "table{width:100%;border-collapse:collapse;margin:6px 0}th,td{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eee}" +
+    ".case{width:18px;height:18px;border:2px solid #111;display:inline-block}.mut{color:#555;font-size:11px}.page{page-break-after:always;padding-bottom:10px}.page:last-child{page-break-after:auto}" +
+    ".etq{display:grid;grid-template-columns:repeat(2,1fr);gap:5mm}.etq>div{border:1px dashed #999;padding:4mm;break-inside:avoid;font-size:12px}.cb{display:block;margin-top:2mm;max-width:100%}.dest{border:2px solid #111;padding:10px 12px;font-size:15px;white-space:pre-line;max-width:340px}.ent{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}@media print{body{margin:8mm}}";
+  function imprimer(titre, corps) {
+    const w = window.open("", "_blank", "width=900,height=1000");
+    if (!w) return toast("Le navigateur a bloqué la fenêtre d'impression : autorise les fenêtres pour cette page.", "err");
+    w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + esc(titre) + "</title><style>" + CSS_PRINT + "</style></head><body>" + corps + "</body></html>");
+    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
+  }
+  // Bon de commande d'un fournisseur : une ligne par pièce vierge (référence, coloris chez lui, taille), quantités cumulées.
+  const csvAchat = (fournisseur, resume, nom) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
+    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
+  rendus.atelier = async function (force) {
+    const el = $("sec-atelier");
+    if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
+      try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
+    try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites dans l'admin */ }
+    if (courant !== "atelier") return;
+    const d = cache.boutique, C = (d.commandes || []).filter((c) => BQ_ENCOURS.includes(c.statut)), achats = d.achats || [];
+    const transporteurOn = ((d.config || {}).auto || {}).transporteur === true;   // Boxtal branché : étiquette en un clic
+    const stock = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), Number(s.qte) || 0]));
+    const aCommander = [], aFloquer = [], aExpedier = [];
+    // Pièces rétractées par le client (rétractation en ligne) : ni achetées ni floquées ; la commande garde son alerte jusqu'au remboursement.
+    const retractees = (c) => { const s = new Set(); (c.retractations || []).forEach((r) => { if (r.articles === "tout") (c.lignes || []).forEach((_, i) => s.add(i)); else (r.articles || []).forEach((i) => s.add(Number(i))); });
+      lignesAt(c).forEach((x, i) => { if (x.x) s.add(i); }); return s; };   // + pièces retirées de la préparation (05/12)
+    C.forEach((c) => { const L = lignesAt(c), R = retractees(c);
+      (c.lignes || []).forEach((l, i) => { if (R.has(i)) return; if (L[i].a == null && !L[i].r) aCommander.push({ c, l, i }); else if (L[i].r && !L[i].m) aFloquer.push({ c, l, i }); });
+      const actives = L.filter((_, i) => !R.has(i)); if (actives.length && actives.every((x) => x.m)) aExpedier.push(c); });
+    const enCours = achats.filter((a) => a.statut === "commande");
+    const risque = C.filter((c) => alerteCmd(c)).sort((a, b) => (joursAvant(a) ?? 99) - (joursAvant(b) ?? 99));
+    const pieces = (l) => l.reduce((t, x) => t + (Number(x.l.qte) || 1), 0);
+    compter("atelier", aFloquer.length + aExpedier.length);   // « à commander » est déjà compté dans l'onglet Commandes
+    el.innerHTML = '<p class="mut tiny">De la commande payée au colis : <b>1. À commander</b> (bon par fournisseur) → <b>2. Chez le fournisseur</b> (réception) → <b>3. À floquer</b> (fiche atelier) → <b>4. À expédier</b> (bon de livraison, n° de suivi). Le statut vu par le client avance tout seul. Expédition promise sous 21 jours : la date limite de chaque commande est affichée.</p>' +
+      '<form class="row at-scan" id="atScan"><label for="atCode"><b>Douchette</b></label><input id="atCode" placeholder="Scanne, ou tape le code : TT-XXXXXX-1" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"><button class="btn sm">Ouvrir</button><span class="mut tiny">Tu peux scanner depuis n\'importe quelle page.</span></form>' +
+      (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+5, reçue à J+10, expédiée à J+15) :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
+      '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
+      tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>1. À commander</h3><span class="sub">regroupé par fournisseur · un bon CSV par fournisseur</span></div><div id="at1"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>2. Chez le fournisseur</h3><span class="sub">achats passés, en attente de livraison chez toi</span></div><div id="at2"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>3. À floquer</h3><span class="sub">pièces reçues, à marquer</span><button class="btn sm" id="atPrint3"' + (aFloquer.length ? "" : " disabled") + '>Imprimer la fiche atelier</button><button class="btn sm" id="atEtiq"' + (C.some((c) => lignesAt(c).some((x) => x.r && !x.m && !x.x)) ? "" : " disabled") + '>Étiquettes des sachets</button></div><div id="at3"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>4. À expédier</h3><span class="sub">tout est floqué : emballer, étiqueter, expédier</span><button class="btn sm" id="atPrint4"' + (aExpedier.length ? "" : " disabled") + '>Imprimer les bons de livraison</button><button class="btn sm" id="atCsv4"' + (aExpedier.length ? "" : " disabled") + '>Adresses (CSV)</button></div><div id="at4"></div></div>';
+    const recharger = () => { cache.boutique = null; rendus.atelier(true).catch(erreur); };
+    el.querySelector("#atScan").onsubmit = (e) => { e.preventDefault(); const c = el.querySelector("#atCode"); if (OUTILS.lireCode(c.value)) c.value = ""; };
+    // Une étiquette par ligne de commande reçue et pas encore floquée, à coller sur le sachet (planche A4, 3 par rangée).
+    el.querySelector("#atEtiq").onclick = () => imprimer("Étiquettes des sachets", '<div class="etq">' + aFloquer.map((e) => "<div><b>" + esc(codePiece(e.c, e.i)) + "</b> " + esc(e.c.expedition ? "· avant le " + fmtD(e.c.expedition) : "") + "<br>" + esc(bqLigneTxt(e.l)) + OUTILS.codeBarres(codePiece(e.c, e.i)) + "</div>").join("") + "</div>");
+    const appel = async (action, corps, ok) => { try { const r = await admin(action, corps); if (ok) toast(ok, "ok"); return r; } catch (e) { toast(e.message, "err"); return null; } };
+
+    // --- commandes en cours (avancement + date limite)
+    const avancement = (c) => { const T = lignesAt(c), L = T.filter((x) => !x.x), n = L.length || 1, ret = T.length - L.length;
+      const cmd = L.filter((x) => x.a != null || x.r).length, rec = L.filter((x) => x.r).length, flo = L.filter((x) => x.m).length;
+      return '<span class="at-prog" title="commandées / reçues / floquées"><i style="width:' + Math.round((cmd + rec + flo) / (3 * n) * 100) + '%"></i></span><span class="tiny">' + cmd + "/" + n + " commandée(s) · " + rec + "/" + n + " reçue(s) · " + flo + "/" + n + " floquée(s)" + (ret ? " · " + ret + " retirée(s)" : "") + "</span>"; };
+    tableau(el.querySelector("#atC"), [
+      { t: "Commande", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") + '<br><span class="mut tiny">' + esc(fmt(c.cree_le)) + "</span>" },
+      { t: "Articles", k: (c) => (c.lignes || []).length, r: (c) => (c.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
+      { t: "Avancement", k: (c) => lignesAt(c).filter((x) => x.m).length, r: avancement },
+      { t: "Date limite", k: (c) => joursAvant(c), r: (c) => { const a = alerteCmd(c); return esc(c.expedition ? fmtD(c.expedition) : "—") + "<br>" + badgeDelai(joursAvant(c)) + '<br><span class="mut tiny">payée il y a ' + ageCmd(c) + " j</span>" + (a ? "<br>" + badge(a[0], a[1]) : ""); } },
+      { t: "Statut", k: "statut", r: (c) => bqBadge(c.statut) },
+    ], C, { recherche: rechercheCourante, tri: "Date limite", sens: 1, vide: "Aucune commande en cours" });
+
+    // --- 1. à commander : par fournisseur, lignes regroupées par pièce vierge
+    const parF = new Map();
+    // Un bon par fournisseur : « TopTex (Kariban) » et « TopTex (Proact) » partent dans la même commande TopTex.
+    aCommander.forEach((e) => { const r = bqRef(e.l), f = String(r.f || "Fournisseur à préciser").replace(/\s*\(.*\)\s*$/, "") || "Fournisseur à préciser";
+      const g = parF.get(f) || { f, rangs: new Map(), urgence: null }; parF.set(f, g);
+      const k = [r.ref, r.coul, e.l.taille || "", e.l.coupe || "", e.l.id, e.l.design || ""].join("|");
+      const x = g.rangs.get(k) || { ref: r.ref, coloris: r.coul, taille: e.l.taille || "", coupe: bqCoupe(e.l), article: e.l.nom || e.l.id, design: bqDesign(e.l), id: e.l.id, couleur: e.l.couleur || "", qte: 0, items: [], clients: [] };
+      x.qte += Number(e.l.qte) || 1; x.items.push({ session: e.c.session, i: e.i }); x.clients.push(refCmd(e.c.session)); g.rangs.set(k, x);
+      const j = joursAvant(e.c); if (j != null && (g.urgence == null || j < g.urgence)) g.urgence = j; });
+    const z1 = el.querySelector("#at1");
+    if (!parF.size) z1.innerHTML = '<p class="vide">Rien à commander.</p>';
+    const fournisseurs = [...parF.values()].sort((a, b) => (a.urgence ?? 999) - (b.urgence ?? 999));
+    // Commander au plus tard 7 jours avant la date limite : 2-3 jours de livraison fournisseur, 1-2 jours de flocage, 1 jour de marge.
+    const avantLe = (j) => (j - 7 <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - 7) * JOUR_MS).toISOString().slice(0, 10))) + " (7 jours pour la livraison, le flocage et l'envoi)</span>");
+    if (parF.size) z1.innerHTML = fournisseurs.map((g, gi) => {
+      const rangs = [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr"));
+      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") +
+        '<span class="at-esp"></span><button class="btn sm" data-bon="' + gi + '">Bon CSV</button><button class="btn sm pri" data-passe="' + gi + '">J\'ai passé la commande</button></div>' +
+        '<div class="tbl"><table><thead><tr><th>Référence</th><th>Coloris chez lui</th><th>Taille</th><th class="num right">Qté</th><th>Article · design · coupe</th><th>Commandes</th><th></th></tr></thead><tbody>' +
+        rangs.map((x, ri) => { const st = stock.get(x.id + "|" + x.couleur);
+          return "<tr><td><b>" + esc(x.ref) + "</b></td><td>" + esc(x.coloris) + "</td><td>" + esc(x.taille || "—") + '</td><td class="num right"><b>' + esc(x.qte) + "</b></td><td>" + esc([x.article, x.design, x.coupe].filter(Boolean).join(" · ")) +
+            '</td><td class="tiny">' + esc([...new Set(x.clients)].join(", ")) + '</td><td><button class="btn sm" data-stock="' + gi + "-" + ri + '" title="La pièce est déjà chez toi : elle passe directement à « reçue »">Pris dans mon stock' + (st != null ? " (" + st + ")" : "") + "</button></td></tr>"; }).join("") +
+        "</tbody></table></div></div>";
+    }).join("");
+    const groupes = fournisseurs.map((g) => ({ f: g.f, rangs: [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr")) }));
+    const resumeDe = (g) => g.rangs.map((x) => ({ ref: x.ref, coloris: x.coloris, taille: x.taille, qte: x.qte, article: x.article, design: x.design, coupe: x.coupe }));
+    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g)); }));
+    z1.querySelectorAll("[data-stock]").forEach((b) => b.addEventListener("click", async () => {
+      const [gi, ri] = b.dataset.stock.split("-").map(Number), x = groupes[gi].rangs[ri];
+      if (!(await confirmer("Pris dans ton stock", x.qte + " × " + esc(x.article) + " " + esc([x.coloris, x.taille].filter(Boolean).join(" ")) + " : la pièce est déjà chez toi ? Elle passe à « reçue » (le compteur de stock baisse s'il existe).", "Oui"))) return;
+      let ok = 0; for (const it of x.items) { if (!(await appel("boutique.ligne", Object.assign({ op: "stock", v: true }, it)))) break; ok++; }
+      if (ok === x.items.length) toast("Pris dans le stock ✓ · à floquer", "ok"); recharger();
+    }));
+    z1.querySelectorAll("[data-passe]").forEach((b) => b.addEventListener("click", () => {
+      const g = groupes[Number(b.dataset.passe)], n = g.rangs.reduce((t, x) => t + x.qte, 0);
+      dialogue("Commande passée chez " + g.f, "<p>" + n + " pièce(s), " + g.rangs.length + " référence(s). Télécharge le bon si ce n'est pas fait, passe la commande sur le site du fournisseur, puis enregistre-la ici : les commandes clients passent à « Chez le fournisseur ».</p>" +
+        '<div class="row"><button class="btn" id="atBon">Télécharger le bon (CSV)</button></div>' +
+        '<label style="display:block;margin-top:10px">N° de commande chez ' + esc(g.f) + ' (facultatif)<br><input id="atRef" maxlength="60" autocomplete="off" style="width:100%"></label>' +
+        '<label style="display:block;margin-top:10px">Montant payé TTC, port compris (€, facultatif, pour ta marge)<br><input id="atCout" inputmode="decimal" placeholder="ex. 85,40" maxlength="10" style="width:160px"></label>' +
+        '<label style="display:block;margin-top:10px">Note (livraison prévue…)<br><input id="atNote" maxlength="400" style="width:100%"></label>' +
+        '<p id="atErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="atNon">Annuler</button><button class="btn pri" id="atOui">Enregistrer l\'achat</button></div>', (bo) => {
+          bo.querySelector("#atBon").onclick = () => csvAchat(g.f, resumeDe(g));
+          bo.querySelector("#atNon").onclick = fermerDlg;
+          bo.querySelector("#atOui").onclick = async () => {
+            const c = bo.querySelector("#atCout").value.trim().replace(",", ".");
+            if (c && !(Number(c) >= 0)) { bo.querySelector("#atErr").textContent = "Montant invalide"; return; }
+            const r = await appel("boutique.achat.creer", { fournisseur: g.f, ref: bo.querySelector("#atRef").value.trim(), cout: c ? Math.round(Number(c) * 100) : null, note: bo.querySelector("#atNote").value.trim(),
+              lignes: g.rangs.flatMap((x) => x.items), resume: resumeDe(g) }, null);
+            // 05/12 : une commande remboursée ou modifiée entre l'affichage et le clic est signalée (pièce à ne pas acheter pour elle).
+            if (r) { fermerDlg(); if (r.ignorees && r.ignorees.length) toast("Achat enregistré, mais " + r.ignorees.map(refCmd).join(", ") + " a changé entre-temps (remboursée ou pièce retirée) : n'achète pas sa pièce, ou retire-la de ta commande fournisseur.", "err"); else toast("Achat enregistré ✓ · commandes « Chez le fournisseur »", "ok"); recharger(); }
+          };
+        });
+    }));
+
+    // --- 2. chez le fournisseur
+    const lignesDeAchat = (a) => { const out = []; (d.commandes || []).forEach((c) => lignesAt(c).forEach((x, i) => { if (x.a === Number(a.id) && !x.x) out.push({ c, l: c.lignes[i], i, x }); })); return out; };
+    const z2 = el.querySelector("#at2"), recus = achats.filter((a) => a.statut === "recu").slice(0, 8);
+    z2.innerHTML = (enCours.length ? "" : '<p class="vide">Aucun achat en attente.</p>') + '<div id="at2t"></div>' +
+      (recus.length ? '<details class="at-hist"><summary class="mut tiny">Derniers achats reçus (' + recus.length + ")</summary>" + recus.map((a) => '<div class="tiny">n° ' + esc(a.id) + " · " + esc(a.fournisseur) + (a.ref ? " (" + esc(a.ref) + ")" : "") + " · commandé " + esc(fmt(a.cree_le)) + " · reçu " + esc(fmt(a.recu_le)) + (a.cout != null ? " · " + esc(eurC(a.cout)) : "") + "</div>").join("") + "</details>" : "");
+    if (enCours.length) tableau(z2.querySelector("#at2t"), [
+      { t: "Achat", k: "cree_le", r: (a) => "<strong>n° " + esc(a.id) + " · " + esc(a.fournisseur) + "</strong>" + (a.ref ? '<br><span class="tiny">réf. ' + esc(a.ref) + "</span>" : "") + '<br><span class="mut tiny">passé ' + esc(fmt(a.cree_le)) + " (il y a " + Math.floor((Date.now() - new Date(a.cree_le).getTime()) / JOUR_MS) + " j)</span>" },
+      { t: "Pièces", k: (a) => (a.lignes || []).reduce((t, x) => t + (Number(x.qte) || 0), 0), cl: "num right", r: (a) => esc((a.lignes || []).reduce((t, x) => t + (Number(x.qte) || 0), 0)) },
+      { t: "Pour", r: (a) => esc((a.commandes || []).map(refCmd).join(", ")) },
+      { t: "Coût", k: "cout", cl: "num right", r: (a) => (a.cout != null ? esc(eurC(a.cout)) : '<span class="mut tiny">à saisir</span>') + (a.note ? '<br><span class="mut tiny">' + esc(a.note) + "</span>" : "") },
+      { t: "", cl: "actions", r: () => '<button class="btn sm pri" data-act="recu">Tout est reçu</button> <button class="btn sm" data-act="partiel">Pièce par pièce</button> <button class="btn sm" data-act="bon">Bon</button> <button class="btn sm" data-act="maj">Modifier</button> <button class="btn sm danger" data-act="annuler">Annuler</button>' },
+    ], enCours, { action: async (act, a) => {
+      if (act === "bon") return csvAchat(a.fournisseur, a.lignes || [], "bon-achat-" + a.id + ".csv");
+      if (act === "recu") { if (!(await confirmer("Achat n° " + a.id + " reçu", "Toutes les pièces de cet achat sont arrivées et conformes ? Elles passent à « À floquer ».", "Oui, tout est là"))) return; if (await appel("boutique.achat.recu", { id: a.id }, "Pièces reçues ✓ · à floquer")) recharger(); return; }
+      if (act === "annuler") { if (!(await confirmer("Annuler l'achat n° " + a.id, "Les pièces redeviennent « à commander ». À faire seulement si la commande chez " + esc(a.fournisseur) + " n'a pas été passée ou a été annulée chez lui.", "Annuler l'achat", true))) return; if (await appel("boutique.achat.annuler", { id: a.id }, "Achat annulé")) recharger(); return; }
+      if (act === "maj") return dialogue("Achat n° " + a.id + " · " + a.fournisseur,
+        '<label>N° de commande chez le fournisseur<br><input id="amRef" maxlength="60" value="' + esc(a.ref || "") + '" style="width:100%"></label>' +
+        '<label style="display:block;margin-top:10px">Montant payé TTC, port compris (€)<br><input id="amCout" inputmode="decimal" maxlength="10" value="' + esc(a.cout != null ? (a.cout / 100).toFixed(2) : "") + '" style="width:160px"></label>' +
+        '<label style="display:block;margin-top:10px">Note<br><input id="amNote" maxlength="400" value="' + esc(a.note || "") + '" style="width:100%"></label>' +
+        '<div class="dlg-actions"><button class="btn" id="amNon">Annuler</button><button class="btn pri" id="amOui">Enregistrer</button></div>', (bo) => {
+          bo.querySelector("#amNon").onclick = fermerDlg;
+          bo.querySelector("#amOui").onclick = async () => { const c = bo.querySelector("#amCout").value.trim().replace(",", ".");
+            if (await appel("boutique.achat.maj", { id: a.id, ref: bo.querySelector("#amRef").value.trim(), cout: c ? Math.round(Number(c) * 100) : null, note: bo.querySelector("#amNote").value.trim() }, "Achat modifié ✓")) { fermerDlg(); recharger(); } };
+        });
+      if (act === "partiel") {
+        const L = lignesDeAchat(a);
+        return dialogue("Réception de l'achat n° " + a.id, '<p class="tiny">Coche les pièces arrivées et conformes (une pièce manquante ou abîmée : laisse-la décochée et réclame-la au fournisseur).</p>' +
+          L.map((e, k) => '<label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" data-k="' + k + '"' + (e.x.r ? " checked" : "") + (e.x.m ? " disabled" : "") + "> " + esc(refCmd(e.c.session)) + " · " + esc(bqLigneTxt(e.l)) + (e.x.m ? " (déjà floquée)" : "") + "</label>").join("") +
+          '<div class="dlg-actions"><button class="btn pri" id="apOk">Fermer</button></div>', (bo) => {
+            // 05/12 : toutes les cases bloquées pendant un enregistrement (une coche à la fois : aucune ne se perd).
+            const cases = [...bo.querySelectorAll("[data-k]")], bloquer = (b) => cases.forEach((x) => { x.disabled = b || L[Number(x.dataset.k)].x.m; });
+            cases.forEach((cb) => cb.addEventListener("change", async () => {
+              const e = L[Number(cb.dataset.k)]; bloquer(true);
+              const r = await appel("boutique.ligne", { session: e.c.session, i: e.i, op: "recu", v: cb.checked }, cb.checked ? "Pièce reçue ✓" : "Pièce remise en attente");
+              if (!r) cb.checked = !cb.checked; bloquer(false);
+            }));
+            bo.querySelector("#apOk").onclick = () => { fermerDlg(); recharger(); };
+            dlgAnnuler = recharger;
+          });
+      }
+    } });
+
+    // --- 3. à floquer : par article et design (même transfert, mêmes réglages de presse)
+    const z3 = el.querySelector("#at3"), parD = new Map();
+    aFloquer.forEach((e) => { const k = e.l.id + "|" + (e.l.design || ""); const g = parD.get(k) || { l: e.l, items: [] }; g.items.push(e); parD.set(k, g); });
+    const groupesD = [...parD.values()].sort((a, b) => String(a.l.nom).localeCompare(String(b.l.nom), "fr"));
+    z3.innerHTML = groupesD.length ? groupesD.map((g, gi) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
+      return '<div class="at-f"><div class="at-f-tete"><b>' + esc(collBq(g.l) + (g.l.nom || g.l.id)) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</b>" + (marquageTxt(g.l) ? '<br><span class="tiny">' + esc(marquageTxt(g.l)) + "</span>" : "") +
+        '<br><span class="tiny">Presse : ' + (at.presse ? "<b>" + esc(at.presse) + "</b>" : '<span class="mut">réglages à noter dans la fiche du produit (Catalogue › Atelier et coûts)</span>') + "</span>" + (at.note ? '<br><span class="mut tiny">' + esc(at.note) + "</span>" : "") + "</div>" +
+        g.items.map((e, k) => '<label class="chk at-ligne"><input type="checkbox" data-fl="' + gi + "-" + k + '"> ' + esc(e.l.qte) + " × " + esc([bqCouleur(e.l), bqCoupe(e.l), e.l.taille].filter(Boolean).join(" · ")) + ' <span class="mut tiny">' + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</span> " + badgeDelai(joursAvant(e.c)) + "</label>").join("") + "</div>";
+    }).join("") : '<p class="vide">Rien à floquer.</p>';
+    // 05/12 : toutes les cases bloquées pendant un enregistrement (le serveur relit avant d'écrire : aucune coche ne se perd).
+    const casesFl = [...z3.querySelectorAll("[data-fl]")];
+    casesFl.forEach((cb) => cb.addEventListener("change", async () => {
+      const [gi, k] = cb.dataset.fl.split("-").map(Number), e = groupesD[gi].items[k]; casesFl.forEach((x) => { x.disabled = true; });
+      const r = await appel("boutique.ligne", { session: e.c.session, i: e.i, op: "marque", v: cb.checked }, "Pièce floquée ✓");
+      if (!r) { cb.checked = !cb.checked; casesFl.forEach((x) => { x.disabled = false; }); return; }
+      // Dernière pièce floquée avec l'interrupteur « étiquette achetée toute seule » : on dit ce qui s'est passé.
+      if (r.etiquette === "creee") toast("Commande complète ✓ · étiquette d'envoi créée toute seule (À expédier)", "ok");
+      else if (r.etiquette && !["eteint", "deja"].includes(r.etiquette)) toast("Commande complète ✓ · étiquette NON créée (" + r.etiquette + ") : crée-la dans « À expédier »", "err");
+      recharger();
+    }));
+    el.querySelector("#atPrint3").onclick = () => imprimer("Fiche atelier " + new Date().toLocaleDateString("fr-FR"),
+      "<h1>Fiche atelier Third Team</h1><p class=\"mut\">" + esc(new Date().toLocaleString("fr-FR")) + " · " + pieces(aFloquer) + " pièce(s) à floquer. Avant chaque série : test sur une chute, pré-pressage 3-5 s pour sécher le textile, contrôle du centrage.</p>" +
+      groupesD.map((g) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
+        return "<h2>" + esc(collBq(g.l) + (g.l.nom || g.l.id)) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</h2><p>" + esc(marquageTxt(g.l) || "") + "<br><b>Presse :</b> " + esc(at.presse || "à renseigner") + (at.note ? "<br>" + esc(at.note) : "") + "</p>" +
+          "<table><tr><th></th><th>Qté</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Commande</th><th>Date limite</th><th>Code-barres</th></tr>" +
+          g.items.map((e) => '<tr><td><span class="case"></span></td><td>' + esc(e.l.qte) + "</td><td>" + esc(bqCouleur(e.l)) + "</td><td>" + esc(bqCoupe(e.l)) + "</td><td>" + esc(e.l.taille || "—") + "</td><td>" + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</td><td>" + esc(e.c.expedition ? fmtD(e.c.expedition) : "") + "</td><td>" + OUTILS.codeBarres(codePiece(e.c, e.i), 9) + "</td></tr>").join("") + "</table>"; }).join(""));
+
+    // --- 4. à expédier
+    const z4 = el.querySelector("#at4");
+    z4.innerHTML = aExpedier.length ? '<div id="at4t"></div><p class="mut tiny">Pour chaque colis : imprime le bon de livraison (à glisser dans le colis), crée l\'étiquette chez le transporteur avec l\'adresse (bouton Copier), puis « Expédier » avec le n° de suivi : le client reçoit son mail.</p>' : '<p class="vide">Aucun colis prêt.</p>';
+    if (aExpedier.length) tableau(z4.querySelector("#at4t"), [
+      { t: "Colis", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") + "<br>" + badgeDelai(joursAvant(c)) },
+      { t: "Livraison", r: (c) => esc(c.livraison === "relais" ? "Point relais : " + (c.point_relais || "à confirmer avec le client") : "Domicile") + '<br><span class="mut tiny">' + esc(adresseTxt(c).replace(/\n/g, ", ")) + "</span>" },
+      { t: "Contenu", r: (c) => { const L = lignesAt(c); return (c.lignes || []).map((l, i) => L[i].x ? '<s class="mut">' + esc(bqLigneTxt(l)) + "</s> (retirée)" : esc(bqLigneTxt(l))).join("<br>"); } },
+      { t: "Poids", r: (c) => { const p = poidsCmd(c); return "≈ " + esc(p.p) + " g" + (p.inconnu ? '<br><span class="mut tiny">poids incomplet</span>' : ""); } },
+      // État de l'étiquette (05/12) : aucune ; demandée (en cours d'achat) ; incertaine (Boxtal n'a pas répondu : vérifier avant de refaire) ; prête.
+      { t: "", cl: "actions", r: (c) => '<button class="btn sm" data-act="bl">Bon de livraison</button> ' +
+        // « en cours » depuis plus de 10 minutes : traitée comme incertaine (la fonction a pu être coupée après l'achat chez Boxtal).
+        (transporteurOn ? (c.etiquette?.incertain || (c.etiquette?.en_cours && !c.etiquette?.id && Date.now() - new Date(c.etiquette.en_cours).getTime() > 600000) ? '<span class="tiny" style="color:#b45309">étiquette incertaine : vérifie dans Boxtal</span> <button class="btn sm" data-act="refaire">Refaire ou rattacher…</button>'
+          : !c.etiquette?.id && !c.etiquette?.en_cours ? '<button class="btn sm pri" data-act="etiq">Créer l\'étiquette</button>'
+          : c.etiquette?.document ? '<button class="btn sm pri" data-act="pdf">Imprimer l\'étiquette</button>' : '<span class="mut tiny">étiquette demandée, elle arrive…</span>') +
+          ' <button class="btn sm" data-act="exp">Expédier à la main…</button>'
+        : '<button class="btn sm" data-act="copie">Copier l\'adresse</button> <button class="btn sm pri" data-act="exp">Expédier…</button>') },
+    ], aExpedier, { action: async (act, c, bouton) => {
+      if (act === "bl") return imprimer("Bon de livraison " + refCmd(c.session), bonLivraison(c));
+      if (act === "refaire") {
+        // Si l'expédition existe chez Boxtal : on colle son numéro (rattachée, rien n'est racheté) ; sinon on en achète une nouvelle.
+        const num = await saisir("Étiquette de " + refCmd(c.session), "Regarde dans ton espace Boxtal si l'expédition " + esc(refCmd(c.session)) + " existe.<br><b>Elle existe</b> : colle son numéro ici (rien n'est racheté).<br><b>Elle n'existe pas</b> : laisse vide pour acheter une nouvelle étiquette.",
+          "numéro d'expédition Boxtal (facultatif)", (v) => (!v || /^[A-Za-z0-9_-]{6,60}$/.test(v) ? null : "Numéro invalide"), "Valider");
+        if (num === null || num === undefined) return;
+        if (!num && !(await confirmer("Acheter une nouvelle étiquette", "Tu as bien vérifié que l'expédition " + refCmd(c.session) + " n'existe PAS dans Boxtal ? Sinon tu paierais deux étiquettes.", "Acheter"))) return;
+        if (bouton) bouton.disabled = true;
+        try { await boutiqueFn("admin.etiquette", num ? { session: c.session, rattacher: num } : { session: c.session, refaire: true }); toast(num ? "Étiquette rattachée ✓" : "Nouvelle étiquette demandée ✓", "ok"); recharger(); }
+        catch (e) { if (bouton) bouton.disabled = false; toast(e.message, "err"); }
+        return;
+      }
+      if (act === "pdf") { try { const r = await boutiqueFn("admin.etiquette_pdf", { session: c.session }); window.open(r.url, "_blank", "noopener"); } catch (e) { toast(e.message === "PAS_ENCORE" ? "L'étiquette n'est pas encore arrivée : réessaie dans un instant." : e.message, "err"); } return; }
+      if (act === "etiq") {
+        // Étiquette Boxtal : le PDF arrive tout seul quelques secondes après ; dès que le colis est déposé, la commande passe
+        // « expédiée » et le client reçoit son mail, sans rien saisir.
+        // L'atelier se recharge tout seul (toutes les 4 s, 6 fois au plus) jusqu'à ce que le PDF soit arrivé.
+        const attendre = (n) => setTimeout(async () => { if (courant !== "atelier") return; cache.boutique = null; await rendus.atelier(true);
+          const c2 = ((cache.boutique || {}).commandes || []).find((x) => x.session === c.session); if (!c2?.etiquette?.document && n < 6) attendre(n + 1); }, 4000);
+        // 05/12 : bouton bloqué au premier clic (le serveur réserve aussi l'étiquette : jamais deux achetées).
+        if (bouton) { if (bouton.disabled) return; bouton.disabled = true; bouton.textContent = "Étiquette demandée…"; }
+        const creer = async (point) => { try { await boutiqueFn("admin.etiquette", Object.assign({ session: c.session }, point ? { point } : {})); toast("Étiquette demandée ✓ · « Imprimer l'étiquette » dans un instant", "ok"); attendre(1); }
+          catch (e) {
+            if (bouton && e.message !== "DEJA_CREEE") { bouton.disabled = false; bouton.textContent = "Créer l'étiquette"; }
+            if (e.message === "POINT_RELAIS") { const p = await saisir("Point relais du client", "Le client n'a pas choisi de point dans la liste. Indique le code du point relais (6 chiffres, visible sur mondialrelay.fr) : " + esc(c.point_relais || ""), "ex. 012345", (v) => (/^[A-Za-z0-9-]{1,20}$/.test(v) ? null : "Code invalide"), "Créer l'étiquette"); if (p) await creer(p); return; }
+            toast(e.message === "BOXTAL_ABSENT" ? "Boxtal n'est pas encore branché (clés à poser dans Supabase)." : e.message === "EXPEDITEUR" ? "Adresse d'expéditeur incomplète dans Supabase : " + (e.erreurs || []).join(", ") : e.message === "DEJA_CREEE" ? "Étiquette déjà créée (ou en cours) : recharge dans un instant." : e.message === "PAS_EN_COURS" ? "Commande remboursée, contestée ou déjà partie : pas d'étiquette." : e.message, "err");
+          } };
+        return creer(null);
+      }
+      if (act === "copie") { const t = adresseTxt(c) + (c.telephone ? "\n" + c.telephone : "") + (c.email ? "\n" + c.email : "") + (c.point_relais ? "\nPoint relais : " + c.point_relais : "");
+        try { await navigator.clipboard.writeText(t); toast("Adresse copiée ✓", "ok"); } catch (e) { dialogue("Adresse à recopier", '<textarea rows="7" style="width:100%">' + esc(t) + "</textarea>"); } return; }
+      const exp = await bqExpedierDlg(c); if (!exp) return;
+      const r = await appel("boutique.statut", Object.assign({ session: c.session, statut: "expediee" }, exp));
+      if (r) { toast(!exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "envoye" ? "Expédiée ✓ · mail « en route » envoyé au client" : r.mail_expedition === "deja" ? "Expédiée ✓ · mail déjà envoyé" : "Expédiée ✓ · mail au client NON parti : préviens-le à la main", r.mail_expedition === "echec" ? "err" : "ok"); recharger(); }
+    } });
+    el.querySelector("#atPrint4").onclick = () => imprimer("Bons de livraison", aExpedier.map(bonLivraison).join(""));
+    el.querySelector("#atCsv4").onclick = () => csv([["Référence", "Nom", "Adresse 1", "Adresse 2", "Code postal", "Ville", "Pays", "Téléphone", "E-mail", "Livraison", "Point relais", "Poids (g)", "Contenu"]]
+      .concat(aExpedier.map((c) => { const a = c.adresse || {}; return [refCmd(c.session), c.nom || "", a.line1 || "", a.line2 || "", a.postal_code || "", a.city || "", a.country || "FR", c.telephone || "", c.email || "", c.livraison === "relais" ? "Point relais" : "Domicile", c.point_relais || "", poidsCmd(c).p, (c.lignes || []).filter((_, i) => !lignesAt(c)[i].x).map(bqLigneTxt).join(" / ")]; })),
+      "colis-third-team-" + new Date().toISOString().slice(0, 10) + ".csv");
+  };
+  // Bon de livraison glissé dans le colis : destinataire, contenu, retours. Aucune donnée de paiement.
+  function bonLivraison(c) {
+    // 05/12 : pièces retirées (rétractées ou remboursées) absentes du colis ; identité du vendeur et n° de lot (sécurité des produits,
+    // règlement UE 2023/988) : la carte à glisser dans chaque colis, sans rien écrire à la main.
+    const L = lignesAt(c), vend = typeof ((cache.boutique || {}).config || {}).vendeur === "string" ? cache.boutique.config.vendeur : "";
+    return '<div class="page"><div class="ent"><div><h1>THIRD TEAM</h1><div class="mut">par Referee Tracker · www.referee-tracker.fr/boutique</div><h2>Bon de livraison ' + esc(refCmd(c.session)) + '</h2><div>Commande du ' + esc(new Date(c.cree_le).toLocaleDateString("fr-FR")) + "</div>" + OUTILS.codeBarres(refCmd(c.session)) + "</div>" +
+      '<div class="dest">' + esc(adresseTxt(c)) + (c.livraison === "relais" && c.point_relais ? "\nPoint relais : " + esc(c.point_relais) : "") + "</div></div>" +
+      "<table><tr><th>Article</th><th>Design</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Qté</th></tr>" +
+      (c.lignes || []).filter((_, i) => !L[i].x).map((l) => "<tr><td>" + esc(collBq(l) + (l.nom || l.id)) + "</td><td>" + esc(bqDesign(l)) + "</td><td>" + esc(bqCouleur(l)) + "</td><td>" + esc(bqCoupe(l)) + "</td><td>" + esc(l.taille || "—") + "</td><td>" + esc(l.qte) + "</td></tr>").join("") + "</table>" +
+      '<p class="mut">Personnalisé et vendu par Referee Tracker' + (vend ? " (" + esc(vend) + ")" : "") + " · boutique@referee-tracker.fr · Lot : " + esc(refCmd(c.session)) + "</p>" +
+      "<p>Merci d'avoir choisi Third Team, la tenue de la troisième équipe.</p>" +
+      // Échange de taille (0 €) : pas de rétractation à proposer (05/12).
+      (String(c.session).startsWith("cs_ech_") ? '<p class="mut">C\'est ton échange de taille : on espère que la nouvelle te va parfaitement. Un souci ? Écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) + ". "
+      : '<p class="mut">Une taille ne va pas, tu changes d\'avis ? Tu as 14 jours après réception pour te rétracter : écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) +
+      ", puis renvoie l'article dans les 14 jours suivants (retour à tes frais). L'adresse de retour et le formulaire sont dans le mail de confirmation de ta commande. Sifflets : repris seulement si le sachet est encore scellé (hygiène). ") +
+      "Entretien du marquage : lavage à l'envers à 30 °C, pas de sèche-linge, pas de fer à repasser sur le marquage.</p></div>";
+  }
+
+  // =====================================================================
+  // BOUTIQUE › CATALOGUE (b195) : Clément crée et modifie les produits (prix, vente, textes, tailles, coloris, designs, photos).
+  // Chaque fiche est contrôlée puis enregistrée par la fonction « boutique » ; le site et le serveur lisent les mêmes fiches.
+  // =====================================================================
+  const RAYONS_CAT = { ext: "Hors terrain", sport: "Entraînement", acc: "Sacs & accessoires", equip: "Sifflets & équipement" };
+  // 05/12 : plus de vagues (drops). Une ancienne fiche « 2e vague » s'affiche et se vend comme « En vente ».
+  const VENTES = { 0: ["Pas en vente (masqué de la boutique)", "gray"], 1: ["En vente", "green"], 2: ["En vente", "green"] };
+  const LECTURES_CAT = { poitrine: "demi-poitrine (doublée en tour)", taille: "demi-taille (doublée)", bassin: "demi-bassin (doublé)", longueur: "longueur", cote: "longueur côté",
+    manche: "manche", entrejambe: "entrejambe", tige: "hauteur de tige", pied: "talon à pointe", autre: "autre mesure" };
+  const urlImg = (s) => (/^\//.test(s) && /referee-tracker\.fr$/.test(location.hostname) ? "https://www.referee-tracker.fr" + s : s);
+  const lienSite = (id) => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/.claude/e2e/boutique.html?article=" + encodeURIComponent(id) : "https://www.referee-tracker.fr/boutique/" + encodeURIComponent(id) + "/");
+  const FICHE_VIDE = () => ({ id: "", ordre: 500, cat: "ext", drop: 0, visible: true, prix: 2500, nom: ["", ""], type: ["", ""], accroche: ["", ""], points: [[], []], compo: ["", ""], soin: ["", ""], coupe: null,
+    tailles: ["S", "M", "L", "XL", "XXL"], couleurs: [{ k: "noir", fr: "Noir", en: "Black", hex: "#111111", fournisseur: "" }], surDemande: [], designs: [], femme: null, mesures: null, images: {},
+    fournisseur: { nom: "", ref: "" }, fabrique: true, equip: null });
+  const premiereImage = (f) => { for (const c of f.couleurs || []) { const g = (f.images || {})[c.k]; if (g) { const l = g[Object.keys(g)[0]]; if (l && l[0]) return l[0][0]; } } return ""; };
+  // Collection d'un vêtement (06/12) : « tc » = Table Crew (page /boutique/table-crew/), sinon Third Team. Les sifflets n'en ont pas.
+  const nomCollection = (f) => (f.cat === "equip" ? "" : f.collection === "tc" ? "Table Crew" : "Third Team");
+  let CAT = null;   // fiche en cours de modification : { f, nouveau, pour }
+  rendus.catalogue = async function (force, sub) {
+    const el = $("sec-catalogue");
+    if (force || !cache.catalogue) el.innerHTML = '<p class="mut">Chargement…</p>';
+    let d; try { await chargerBoutique(false); d = await chargerCatalogue(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; }
+    const quoi = (sub || [])[0];
+    if (!quoi) { CAT = null; return listeCatalogue(el, d); }
+    if (!CAT || CAT.pour !== quoi) {
+      if (quoi === "nouveau") CAT = { f: FICHE_VIDE(), nouveau: true, pour: quoi };
+      else if (quoi.startsWith("copie-") && FICHES[quoi.slice(6)]) {
+        const f = JSON.parse(JSON.stringify(FICHES[quoi.slice(6)])); f.id = ""; f.nom = [f.nom[0] + " (copie)", (f.nom[1] || f.nom[0]) + " (copy)"]; f.visible = false;
+        CAT = { f, nouveau: true, pour: quoi };
+      } else if (FICHES[quoi]) CAT = { f: JSON.parse(JSON.stringify(FICHES[quoi])), nouveau: false, pour: quoi };
+      else { toast("Produit introuvable", "err"); location.hash = "#catalogue"; return; }
+    }
+    editeurFiche(el);
+  };
+  function listeCatalogue(el, d) {
+    const P = d.produits || [];
+    // 06/12 : deux collections de vêtements. Table Crew (officiels de table de marque) s'ouvre et se ferme d'une seule case :
+    // elle affiche ou masque ses fiches d'un coup (champ « visible »), sans toucher à la mise en vente de chaque fiche.
+    const TC = P.filter((p) => p.fiche.collection === "tc"), tcMontrees = TC.filter((p) => p.fiche.visible !== false);
+    const carteTc = TC.length ? '<div class="card"><div class="card-head"><h3>Collection Table Crew (officiels de table de marque)</h3></div>' +
+      '<label class="cat-l cat-case"><input type="checkbox" id="tcOuverte"' + (tcMontrees.length ? " checked" : "") + "> Afficher la collection Table Crew dans la boutique</label>" +
+      '<p class="mut tiny">' + TC.length + " vêtements, dont " + tcMontrees.filter((p) => p.fiche.drop > 0).length + " affichés et en vente" + (tcMontrees.length && tcMontrees.length < TC.length ? " (" + (TC.length - tcMontrees.length) + " masqués à la main)" : "") +
+      ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></div>" : "";
+    el.innerHTML = '<p class="mut tiny">Les produits de la boutique, collections Third Team (arbitres) et Table Crew (officiels de table). Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. Achat à l\'unité : le coût saisi dans « Atelier » doit être le prix TTC d\'une pièce (port du fournisseur à part) ; une fiche vendue à perte est refusée.</p>' +
+      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' + carteTc +
+      (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
+    if (!P.length) return;
+    const caseTc = el.querySelector("#tcOuverte");
+    if (caseTc) caseTc.onchange = async () => {
+      const montrer = caseTc.checked;
+      const ok = await confirmer(montrer ? "Afficher la collection Table Crew ?" : "Masquer la collection Table Crew ?",
+        montrer ? "Les " + TC.length + " vêtements Table Crew reviennent dans la boutique, avec leur mise en vente actuelle. En ligne dans la minute."
+          : "Les " + TC.length + " vêtements Table Crew disparaissent de la boutique et ne peuvent plus être commandés. Les commandes déjà payées ne changent pas.",
+        montrer ? "Afficher" : "Masquer", !montrer);
+      if (!ok) { caseTc.checked = !montrer; return; }
+      caseTc.disabled = true;
+      const rates = [];
+      for (const p of TC) {
+        if ((p.fiche.visible !== false) === montrer) continue;
+        try { await boutiqueFn("catalogue.set", { fiche: { ...p.fiche, visible: montrer }, nouveau: false }); }
+        catch (e) { rates.push(p.fiche.nom[0] + " : " + (e.erreurs ? e.erreurs.join(" ") : e.message)); }
+      }
+      toast(rates.length ? "Non enregistré pour " + rates.length + " fiche(s) : " + rates.join(" · ") : "Collection Table Crew " + (montrer ? "affichée" : "masquée") + " ✓", rates.length ? "err" : "ok");
+      cache.catalogue = null; rendus.catalogue(true);
+    };
+    tableau(el.querySelector("#catT"), [
+      { t: "", r: (p) => { const im = premiereImage(p.fiche); return im ? '<img src="' + esc(urlImg(im)) + '" alt="" width="52" height="52" class="cat-mini">' : ""; } },
+      { t: "Produit", k: (p) => p.fiche.nom[0], r: (p) => "<strong>" + esc(p.fiche.nom[0]) + '</strong><br><span class="mut tiny">' + esc((p.fiche.type || [""])[0]) + " · " + esc(p.id) + "</span>" },
+      { t: "Rayon", k: (p) => p.fiche.cat, r: (p) => esc(RAYONS_CAT[p.fiche.cat] || p.fiche.cat) },
+      { t: "Collection", k: (p) => nomCollection(p.fiche), r: (p) => esc(nomCollection(p.fiche)) },
+      { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => esc(eurC(p.fiche.prix)) },
+      { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
+      { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
+      { t: "Modifié", k: "maj_le", r: (p) => esc(fmt(p.maj_le)) },
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="mod">Modifier</button> <button class="btn sm" data-act="copie">Dupliquer</button>' },
+    ], P, { recherche: rechercheCourante, tri: "Ordre", sens: 1, action: (act, p) => { location.hash = act === "mod" ? "#catalogue/" + p.id : "#catalogue/copie-" + p.id; } });
+  }
+  // Réduit une photo avant l'envoi : 1 400 px au plus, JPEG, fond blanc (les vitrines du site fondent le blanc).
+  function reduirePhoto(fichier) {
+    return new Promise((ok, ko) => {
+      const img = new Image(), u = URL.createObjectURL(fichier);
+      img.onload = () => {
+        const r = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        c.toBlob((b) => (b ? ok(b) : ko(new Error("Photo illisible"))), "image/jpeg", 0.86);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); ko(new Error("« " + fichier.name + " » n'est pas une image lisible.")); };
+      img.src = u;
+    });
+  }
+  async function envoyerPhoto(fichier, produit) {
+    const b = await reduirePhoto(fichier);
+    const r = await boutiqueFn("catalogue.photo", { produit, type: "image/jpeg", taille: b.size });
+    const p = await fetch(r.url_envoi, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "false", "cache-control": "max-age=31536000" }, body: b });
+    if (!p.ok) throw new Error("Le stockage a refusé la photo (" + p.status + ").");
+    return r.url_publique;
+  }
+  // Écrit une valeur dans la fiche d'après un chemin « a.b.0.c » (créé au besoin).
+  function poserChemin(o, chemin, val) {
+    const p = chemin.split("."); let x = o;
+    for (let i = 0; i < p.length - 1; i++) { const k = p[i]; if (x[k] == null || typeof x[k] !== "object") x[k] = /^\d+$/.test(p[i + 1]) ? [] : {}; x = x[k]; }
+    x[p[p.length - 1]] = val;
+  }
+  const decouper = (s, sep) => String(s || "").split(sep).map((x) => x.trim()).filter(Boolean);
+  function editeurFiche(el) {
+    const f = CAT.f, nouveau = CAT.nouveau;
+    f.points = f.points || [[], []]; f.couleurs = f.couleurs || []; f.designs = f.designs || []; f.images = f.images || {}; f.surDemande = f.surDemande || []; f.fournisseur = f.fournisseur || { nom: "", ref: "" };
+    const v = (x) => esc(x == null ? "" : x);
+    const champ = (c, lib, val, o) => { o = o || {};
+      return '<label class="cat-l">' + esc(lib) + (o.zone ? '<textarea data-c="' + c + '" rows="' + (o.rows || 3) + '" maxlength="' + (o.max || 300) + '">' + v(val) + "</textarea>"
+        : '<input data-c="' + c + '"' + (o.type ? ' type="' + o.type + '"' : "") + (o.attr || "") + ' maxlength="' + (o.max || 60) + '" value="' + v(val) + '">') + (o.aide ? '<span class="mut tiny">' + esc(o.aide) + "</span>" : "") + "</label>"; };
+    const duo = (c, lib, val, o) => '<div class="cat-duo">' + champ(c + ".0", lib + " (français)", (val || [])[0], o) + champ(c + ".1", lib + " (anglais)", (val || [])[1], Object.assign({}, o, { aide: "" })) + "</div>";
+    const grille = (pref, m, tailles) => {
+      if (!tailles || !tailles.length) return '<p class="mut tiny">Pas de tailles : pas de guide.</p>';
+      m = m || { cols: [], l: [] };
+      let h = '<div class="tbl"><table class="cat-grille"><thead><tr><th>Taille</th>' + m.cols.map((c, j) => '<th><input data-c="' + pref + ".cols." + j + '.0" value="' + v(c[0]) + '" placeholder="Nom (français)" maxlength="30"><input data-c="' + pref + ".cols." + j + '.1" value="' + v(c[1]) + '" placeholder="Nom (anglais)" maxlength="30"><select data-c="' + pref + ".cols." + j + '.2">' +
+        Object.entries(LECTURES_CAT).map(([k, t]) => '<option value="' + k + '"' + (c[2] === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + '</select><button type="button" class="btn sm" data-grille="moins" data-p="' + pref + '" data-j="' + j + '">× colonne</button></th>').join("") +
+        '<th><button type="button" class="btn sm" data-grille="plus" data-p="' + pref + '">+ colonne</button></th></tr></thead><tbody>';
+      tailles.forEach((t, i) => { h += "<tr><th>" + esc(t) + "</th>" + m.cols.map((c, j) => '<td><input type="number" step="0.25" min="0" max="399" class="cat-nb" data-c="' + pref + ".l." + i + "." + j + '" value="' + v(((m.l || [])[i] || [])[j]) + '"></td>').join("") + "<td></td></tr>"; });
+      return h + '</tbody></table></div><p class="mut tiny">Mesures du vêtement posé à plat, en cm, relevées sur la fiche du fournisseur. Une demi-largeur est doublée sur le site pour donner le tour.</p>';
+    };
+    const groupes = f.designs.length ? f.designs.map((d) => d.k) : ["_"];
+    let photos = "";
+    f.couleurs.forEach((c) => groupes.forEach((g) => {
+      const l = ((f.images || {})[c.k] || {})[g] || [], att = ' data-pk="' + v(c.k) + '" data-pg="' + v(g) + '"';
+      photos += '<div class="cat-ph"><h4>' + esc(c.fr || c.k) + (g !== "_" ? " · design " + esc(g) + " « " + esc((f.designs.find((d) => d.k === g) || {}).nom || "") + " »" : "") + '</h4><div class="cat-ph-l">' +
+        l.map((im, i) => '<div class="cat-ph-i"><img src="' + esc(urlImg(im[0])) + '" alt="" width="120" height="120"><input data-c="images.' + c.k + "." + g + "." + i + '.1" value="' + v(im[1]) + '" placeholder="Vue : Face, Dos…" maxlength="40"><input data-c="images.' + c.k + "." + g + "." + i + '.2" value="' + v(im[2]) + '" placeholder="View: Front, Back…" maxlength="40">' +
+          '<div class="row"><button type="button" class="btn sm" data-ph="haut"' + att + ' data-pi="' + i + '" title="Avancer">↑</button><button type="button" class="btn sm" data-ph="bas"' + att + ' data-pi="' + i + '" title="Reculer">↓</button><button type="button" class="btn sm danger" data-ph="suppr"' + att + ' data-pi="' + i + '" title="Retirer">×</button></div></div>').join("") +
+        '<label class="btn sm cat-ajout">+ Photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-ajout="1"' + att + "></label></div></div>";
+    }));
+    const eq = f.cat === "equip";
+    el.innerHTML = '<div class="row cat-barre"><a class="btn" href="#catalogue">← Catalogue</a><h2 class="cat-titre">' + esc(nouveau ? "Nouveau produit" : f.nom[0]) + "</h2>" +
+      (!nouveau && f.visible !== false ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(lienSite(f.id)) + '">Voir sur la boutique ↗</a>' : "") + '<button class="btn pri" data-sauver="1">Enregistrer</button></div>' +
+      '<div id="catErr" class="cat-err" hidden></div>' +
+      '<div class="card"><div class="card-head"><h3>Produit et vente</h3></div><div class="cat-g">' +
+        champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
+        '<label class="cat-l">Rayon<select data-c="cat" data-refaire="1">' + Object.entries(RAYONS_CAT).map(([k, t]) => '<option value="' + k + '"' + (f.cat === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>" +
+        (f.cat === "equip" ? "" : '<label class="cat-l">Collection<select data-c="collection"><option value="">Third Team (arbitres)</option><option value="tc"' + (f.collection === "tc" ? " selected" : "") + '>Table Crew (officiels de table)</option></select><span class="mut tiny">La page de la boutique où le vêtement s\'affiche, et le nom écrit devant lui dans les mails.</span></label>') +
+        '<label class="cat-l">Vente<select data-c="drop">' + Object.entries(VENTES).filter(([k]) => k !== "2").map(([k, t]) => '<option value="' + k + '"' + (String(f.drop) === k ? " selected" : "") + ">" + esc(t[0]) + "</option>").join("") + '</select><span class="mut tiny">En vente : commandable tout de suite. Pas en vente : la fiche n\'apparaît pas dans la boutique.</span></label>' +
+        champ("prix", "Prix TTC (€)", (f.prix / 100).toFixed(2).replace(".", ","), { attr: ' inputmode="decimal"', max: 10 }) +
+        champ("ordre", "Ordre d'affichage", f.ordre, { type: "number", attr: ' step="10" min="0" max="9999"', max: 6, aide: "Plus petit = plus haut dans la boutique." }) +
+        '<label class="cat-l cat-case"><input type="checkbox" data-c="visible"' + (f.visible !== false ? " checked" : "") + "> Afficher dans la boutique</label></div>" +
+        duo("nom", "Nom", f.nom, { max: 60 }) + duo("type", "Désignation (ex. Sweat à capuche)", f.type, { max: 60 }) + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Textes de la fiche</h3></div>' +
+        duo("accroche", "Accroche", f.accroche, { zone: true, rows: 4, max: 700 }) +
+        '<div class="cat-duo">' + champ("points.0", "Points clés (français), un par ligne", (f.points[0] || []).join("\n"), { zone: true, rows: 4, max: 1200 }) + champ("points.1", "Points clés (anglais), un par ligne", (f.points[1] || []).join("\n"), { zone: true, rows: 4, max: 1200 }) + "</div>" +
+        (eq ? "" : duo("compo", "Composition (obligatoire pour vendre)", f.compo, { zone: true, rows: 2, max: 300 }) + duo("soin", "Entretien", f.soin, { zone: true, rows: 2, max: 300 }) +
+          duo("coupe", "Coupe (si pas de modèle femme, ex. Coupe unisexe)", f.coupe || ["", ""], { max: 140 })) + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Tailles et guide des tailles</h3></div>' +
+        champ("tailles", "Tailles, séparées par des virgules (vide = taille unique)", (f.tailles || []).join(", "), { max: 160, attr: ' data-refaire="1"' }) + grille("mesures", f.mesures, f.tailles) + "</div>" +
+      (eq ? "" : '<div class="card"><div class="card-head"><h3>Modèle femme</h3></div><label class="cat-l cat-case"><input type="checkbox" data-femme="1"' + (f.femme ? " checked" : "") + "> Ce produit existe aussi en modèle femme chez le fournisseur</label>" +
+        (f.femme ? champ("femme.tailles", "Tailles du modèle femme", (f.femme.tailles || []).join(", "), { max: 160, attr: ' data-refaire="1"' }) + champ("femme.ref", "Référence femme chez le fournisseur", f.femme.ref, { max: 40 }) +
+          duo("femme.compo", "Composition du modèle femme (si différente)", f.femme.compo || ["", ""], { max: 300 }) + grille("femme.mesures", f.femme.mesures, f.femme.tailles) : "") + "</div>") +
+      '<div class="card"><div class="card-head"><h3>Coloris</h3><span class="sub">le premier est celui affiché par défaut</span></div><div class="tbl"><table class="cat-t"><thead><tr><th>Code</th><th>Nom (français)</th><th>Nom (anglais)</th><th>Teinte</th><th>Nom chez le fournisseur</th><th>Sur demande</th><th></th></tr></thead><tbody>' +
+        f.couleurs.map((c, i) => '<tr><td><input data-c="couleurs.' + i + '.k" value="' + v(c.k) + '" maxlength="20" class="cat-code" data-refaire="1"></td><td><input data-c="couleurs.' + i + '.fr" value="' + v(c.fr) + '" maxlength="30" data-refaire="1"></td><td><input data-c="couleurs.' + i + '.en" value="' + v(c.en) + '" maxlength="30"></td><td><input type="color" data-c="couleurs.' + i + '.hex" value="' + v(/^#[0-9A-Fa-f]{6}$/.test(c.hex || "") ? c.hex : "#888888") + '"></td><td><input data-c="couleurs.' + i + '.fournisseur" value="' + v(c.fournisseur) + '" maxlength="40"></td><td><input type="checkbox" data-sd="' + i + '"' + (f.surDemande.includes(c.k) ? " checked" : "") + '></td><td><button type="button" class="btn sm danger" data-moins="couleurs" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="couleurs">+ Coloris</button><p class="mut tiny">Code : lettres minuscules sans espace (ex. navy, rouge). « Sur demande » : visible mais pas commandable en ligne.</p></div>' +
+      '<div class="card"><div class="card-head"><h3>Designs (marquages au choix)</h3><span class="sub">aucun design = une seule série de photos par coloris</span></div><div class="tbl"><table class="cat-t"><thead><tr><th>Code</th><th>Nom</th><th>Devant / dos (français)</th><th>Devant / dos (anglais)</th><th></th></tr></thead><tbody>' +
+        f.designs.map((d, i) => '<tr><td><input data-c="designs.' + i + '.k" value="' + v(d.k) + '" maxlength="4" class="cat-code" data-refaire="1"></td><td><input data-c="designs.' + i + '.nom" value="' + v(d.nom) + '" maxlength="40" data-refaire="1"></td><td><input data-c="designs.' + i + '.desc.0" value="' + v((d.desc || [])[0]) + '" maxlength="200"></td><td><input data-c="designs.' + i + '.desc.1" value="' + v((d.desc || [])[1]) + '" maxlength="200"></td><td><button type="button" class="btn sm danger" data-moins="designs" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="designs">+ Design</button></div>' +
+      '<div class="card"><div class="card-head"><h3>Photos</h3><span class="sub">la 1re photo s\'affiche sur la carte ; nomme « Dos » la vue de dos pour l\'effet au survol</span></div>' +
+        (nouveau && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? '<p class="mut">Remplis d\'abord l\'identifiant du produit, puis ajoute les photos.</p>' : "") + photos +
+        '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
+      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
+      (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
+        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(f.prix * 0.015) - 25 - Math.round(f.prix * 0.124);
+        return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
+          champ("atelier.cout", "Prix d'achat du vierge TTC (€)", eu(at.cout), { attr: ' inputmode="decimal"', max: 10 }) +
+          champ("atelier.cout_marquage", "Coût du marquage (transferts, €)", eu(at.cout_marquage), { attr: ' inputmode="decimal"', max: 10 }) +
+          champ("atelier.poids", "Poids emballé (g)", at.poids == null ? "" : at.poids, { type: "number", attr: ' step="10" min="1" max="10000"', max: 6, aide: "Pour choisir la bonne étiquette (tranche de poids)." }) + "</div>" +
+          champ("atelier.presse", "Réglages de presse (fiche atelier)", at.presse, { max: 200, aide: "ex. DTF coton : 160 °C · 12 s · pression moyenne · pelage à froid" }) +
+          champ("atelier.note", "Consignes de pose", at.note, { zone: true, rows: 2, max: 400, aide: "ex. logo cœur à 8 cm sous l'épaule gauche ; dos centré à 7 cm sous le col." }) +
+          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, Stripe et URSSAF ; hors port et emballage).</p>") + "</div>"; })() +
+      (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
+        duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
+        '<div class="tbl"><table class="cat-t"><thead><tr><th>Caractéristique (fr)</th><th>Valeur (fr)</th><th>Caractéristique (en)</th><th>Valeur (en)</th><th></th></tr></thead><tbody>' +
+        ((f.equip || {}).car || []).map((r, i) => "<tr>" + [0, 1, 2, 3].map((j) => '<td><input data-c="equip.car.' + i + "." + j + '" value="' + v(r[j]) + '" maxlength="' + (j % 2 ? 120 : 40) + '"></td>').join("") + '<td><button type="button" class="btn sm danger" data-moins="car" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="car">+ Caractéristique</button></div>' : "") +
+      '<div class="row cat-barre"><button class="btn pri" data-sauver="1">Enregistrer</button><a class="btn" href="#catalogue">Annuler</a>' + (nouveau ? "" : '<button class="btn danger" data-supprimer="1">Supprimer ce produit</button>') + "</div>";
+    // --- lecture du formulaire dans la fiche (avant chaque changement de structure et avant l'enregistrement)
+    function lire() {
+      const avantC = f.couleurs.map((c) => c.k), avantD = f.designs.map((d) => d.k);
+      el.querySelectorAll("[data-c]").forEach((x) => {
+        const c = x.dataset.c; let val = x.type === "checkbox" ? x.checked : x.value;
+        if (c === "prix") val = Math.round(parseFloat(String(val).replace(",", ".")) * 100) || 0;
+        else if (c === "atelier.cout" || c === "atelier.cout_marquage") { const s = String(val).trim(), n = parseFloat(s.replace(",", ".")); val = s === "" ? null : isNaN(n) ? s : Math.round(n * 100); }   // illisible : gardé tel quel, le serveur le signale
+        else if (c === "atelier.poids") val = String(val).trim() === "" ? null : parseInt(val, 10);
+        else if (c === "ordre" || c === "drop") val = parseInt(val, 10) || 0;
+        else if (c === "tailles" || c === "femme.tailles") val = decouper(val, /[,;]+/);
+        else if (c === "points.0" || c === "points.1") val = decouper(val, /\n+/);
+        else if (c === "equip.marques") val = decouper(val, /,+/);
+        else if (/\.l\.\d+\.\d+$/.test(c)) val = val === "" ? null : Number(String(val).replace(",", "."));
+        else if (c === "couleurs." + c.split(".")[1] + ".k") val = String(val).trim().toLowerCase();
+        else if (/^designs\.\d+\.k$/.test(c)) val = String(val).trim().toUpperCase();
+        poserChemin(f, c, val);
+      });
+      f.tailles = f.tailles && f.tailles.length ? f.tailles : null;
+      // coloris ou design renommé : ses photos le suivent
+      f.couleurs.forEach((c, i) => { if (avantC[i] && avantC[i] !== c.k && f.images[avantC[i]] && !f.images[c.k]) { f.images[c.k] = f.images[avantC[i]]; delete f.images[avantC[i]]; } });
+      f.designs.forEach((d, i) => { if (avantD[i] && avantD[i] !== d.k) Object.values(f.images).forEach((g) => { if (g[avantD[i]] && !g[d.k]) { g[d.k] = g[avantD[i]]; delete g[avantD[i]]; } }); });
+      f.surDemande = [...el.querySelectorAll("[data-sd]")].filter((x) => x.checked).map((x) => (f.couleurs[Number(x.dataset.sd)] || {}).k).filter(Boolean);
+      if (f.coupe && !f.coupe[0] && !f.coupe[1]) f.coupe = null;
+      if (f.femme && f.femme.compo && !f.femme.compo[0]) f.femme.compo = null;
+      if (f.equip && f.equip.note && !f.equip.note[0]) f.equip.note = null;
+      const ajuster = (m, n) => { if (!m || !m.cols || !m.cols.length) return null; m.l = Array.from({ length: n }, (_, i) => m.cols.map((_c, j) => ((m.l || [])[i] || [])[j] ?? null)); return m; };
+      f.mesures = f.tailles ? ajuster(f.mesures, f.tailles.length) : null;
+      if (f.femme) f.femme.mesures = f.femme.tailles && f.femme.tailles.length ? ajuster(f.femme.mesures, f.femme.tailles.length) : null;
+    }
+    const refaire = () => { const y = window.scrollY; lire(); editeurFiche(el); window.scrollTo(0, y); };
+    el.querySelectorAll("[data-refaire]").forEach((x) => x.addEventListener("change", () => {
+      if (x.dataset.c === "cat") { lire(); if (f.cat === "equip") { f.equip = f.equip || { marques: [], delai: ["", ""], note: null, car: [] }; f.fabrique = false; f.femme = null; } else { f.equip = null; f.fabrique = true; } const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y); return; }
+      refaire();
+    }));
+    const femme = el.querySelector("[data-femme]");
+    if (femme) femme.addEventListener("change", () => { lire(); f.femme = femme.checked ? { tailles: (f.tailles || []).slice(), ref: "", compo: null, mesures: null } : null; const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y); });
+    el.querySelectorAll("[data-plus]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const t = b.dataset.plus;
+      if (t === "couleurs") f.couleurs.push({ k: "coloris" + (f.couleurs.length + 1), fr: "", en: "", hex: "#888888", fournisseur: "" });
+      if (t === "designs") f.designs.push({ k: String.fromCharCode(65 + f.designs.length), nom: "", desc: ["", ""] });
+      if (t === "car") (f.equip.car = f.equip.car || []).push(["", "", "", ""]);
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-moins]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const t = b.dataset.moins, i = Number(b.dataset.i);
+      if (t === "couleurs") { const k = f.couleurs[i].k; f.couleurs.splice(i, 1); delete f.images[k]; f.surDemande = f.surDemande.filter((x) => x !== k); }
+      if (t === "designs") { const k = f.designs[i].k; f.designs.splice(i, 1); Object.values(f.images).forEach((g) => delete g[k]);
+        if (!f.designs.length) Object.keys(f.images).forEach((c) => { const g = f.images[c], prem = Object.keys(g)[0]; f.images[c] = prem ? { _: g[prem] } : {}; }); }
+      if (t === "car") f.equip.car.splice(i, 1);
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-grille]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const p = b.dataset.p, m = p === "mesures" ? (f.mesures = f.mesures || { cols: [], l: [] }) : (f.femme.mesures = f.femme.mesures || { cols: [], l: [] });
+      if (b.dataset.grille === "plus") { m.cols.push(m.cols.length ? ["", "", "longueur"] : ["Demi-poitrine", "Half chest", "poitrine"]); (m.l || []).forEach((r) => r.push(null)); }
+      else { const j = Number(b.dataset.j); m.cols.splice(j, 1); (m.l || []).forEach((r) => r.splice(j, 1)); }
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-ph]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const l = ((f.images[b.dataset.pk] || {})[b.dataset.pg]) || [], i = Number(b.dataset.pi);
+      if (b.dataset.ph === "suppr") l.splice(i, 1);
+      if (b.dataset.ph === "haut" && i > 0) [l[i - 1], l[i]] = [l[i], l[i - 1]];
+      if (b.dataset.ph === "bas" && i < l.length - 1) [l[i + 1], l[i]] = [l[i], l[i + 1]];
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-ajout]").forEach((inp) => inp.addEventListener("change", async () => {
+      lire();
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "")) { toast("Remplis d'abord l'identifiant du produit (ex. tee-arbitre).", "err"); inp.value = ""; return; }
+      const k = inp.dataset.pk, g = inp.dataset.pg, fichiers = [...inp.files]; let n = 0;
+      for (const fi of fichiers) {
+        try { toast("Envoi de la photo " + (n + 1) + " sur " + fichiers.length + "…", ""); const url = await envoyerPhoto(fi, f.id);
+          ((f.images[k] = f.images[k] || {})[g] = f.images[k][g] || []).push([url, n === 0 && !(f.images[k][g].length) ? "Face" : "", ""]); n++; }
+        catch (e) { toast(e.message, "err"); }
+      }
+      if (n) toast(n + " photo(s) ajoutée(s) : pense à enregistrer la fiche.", "ok");
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    const erreurs = (l) => { const z = el.querySelector("#catErr"); z.innerHTML = "<b>À corriger avant d'enregistrer :</b><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; z.hidden = false; z.scrollIntoView({ block: "center" }); };
+    el.querySelectorAll("[data-sauver]").forEach((b) => b.addEventListener("click", async () => {
+      lire();
+      try {
+        const r = await boutiqueFn("catalogue.set", { fiche: f, nouveau });
+        toast((nouveau ? "Produit créé" : "Fiche enregistrée") + " ✓ · en ligne sur la boutique dans la minute", "ok");
+        cache.catalogue = null; CAT = null; location.hash = "#catalogue"; if (!nouveau && r.fiche) FICHES[r.fiche.id] = r.fiche;
+      } catch (e) { if (e.erreurs) erreurs(e.erreurs); else toast(e.message, "err"); }
+    }));
+    const sup = el.querySelector("[data-supprimer]");
+    if (sup) sup.addEventListener("click", async () => {
+      if (!(await confirmer("Supprimer « " + f.nom[0] + " »", "Le produit disparaît de la boutique et du catalogue. Les commandes déjà passées ne changent pas. Pour le retirer seulement de la vente, décoche plutôt « Afficher dans la boutique ».", "Supprimer", true))) return;
+      try { await boutiqueFn("catalogue.supprimer", { id: f.id }); toast("Produit supprimé", "ok"); cache.catalogue = null; CAT = null; location.hash = "#catalogue"; } catch (e) { toast(e.message, "err"); }
+    });
+  }
 
   // =====================================================================
   // 4. CONFIGURATION
@@ -2539,7 +3624,7 @@
   const anEur = (v) => (Number(v) || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   // b170 — rapports DMARC : qui envoie des mails au nom de referee-tracker.fr, et sont-ils authentifiés ?
   /* b176 — Abonnements : vente ouverte ou non, places Fondateur, état de chaque arbitre (même règle que l'app). null = base pas encore créée. */
-  const aboCarteHtml = (D) => {
+  const aboCarteHtml = (D, seul) => {   // seul : la ligne d'un seul arbitre, dans sa fiche
     const ETAT = { complet: ["Accès complet", "blue"], elite: ["Élite", "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], lecture_seule: ["Lecture seule", "orange"] };
     const NOMS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul", fondateur: "Fondateur" };
     const jr = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "");
@@ -2548,12 +3633,9 @@
     L.forEach((a) => { const k = a.etat === "essai" && a.pack === "elite" ? "essai" : a.pack; cpt[k] = (cpt[k] || 0) + 1; });
     const lib = (a) => a.etat === "essai" && a.pack === "elite" ? "Essai jusqu'au " + jr(a.essai_fin) : a.etat === "a_decider" ? "À décider" : (ETAT[a.pack] || [a.pack])[0];
     return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3><span class="mut tiny">' + (P.actif ? "vente ouverte" : "vente fermée : tout le monde garde l'accès complet") + (Array.isArray(D.testeurs) && D.testeurs.length ? " · " + D.testeurs.length + " compte(s) de test" : "") + "</span></div>" +
-      '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["lecture_seule", "lecture seule"]]
+      (seul ? "" : '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["lecture_seule", "lecture seule"]]
         .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
-      "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>" +
-      // Livre des recettes de la micro-entreprise : mois et trimestre écoulés (déclaration URSSAF), années civiles (audit 41).
-      // Les mois et trimestres clos sont aussi archivés, figés, par la fonction « paiement » (espace « comptabilite »).
-      '<p class="mut tiny">Livre des recettes (CSV pour Excel) : ' + periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + p.nom + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg"></span></p>' +
+      "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>") +
       '<p class="mut tiny" id="aboMsg" role="status"></p>' +
       '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th><th></th></tr></thead><tbody>' +
       L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +
@@ -2594,7 +3676,9 @@
     try {
       const r = await rpcAdmin("rt_admin_offrir", { p_user: f.dataset.aboEnvoi, p_action: action, p_formule: action === "offrir" ? formule : null, p_jusqu_au: action === "a_decider" ? null : jusqu, p_clips: clips });
       if (m) m.textContent = "Fait : " + f.dataset.prenom + " → " + ({ complet: "accès complet", elite: "Élite", pro: "Pro", essentiel: "Essentiel", lecture_seule: "lecture seule" }[r && r.pack] || (r && r.pack) || "?") + ".";
-      cache.abos = undefined; if (typeof rendus.analyses === "function") rendus.analyses(false);
+      cache.abos = undefined; if (courant === "abos") await rendus.abos(true).catch(() => {});
+      const ong = document.querySelector('#drawer:not(.hidden) [data-tab="abo"].on'); if (ong) ong.click();
+      const m2 = document.getElementById("aboMsg"); if (m2 && m2 !== m) m2.textContent = m ? m.textContent : "";   // la page est redessinée : le compte rendu y est reporté
     } catch (err) {
       const cle = Object.keys(ABO_ERREURS).find((k) => String(err.message).includes(k));
       if (m) m.textContent = "Refusé : " + (cle ? ABO_ERREURS[cle] : err.message);
@@ -2639,14 +3723,13 @@
     // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
     const cfgVal = (cle) => sbRest("config_globale?select=valeur&cle=eq." + cle).then((r) => (r && r[0] && r[0].valeur) || null, () => null);
     if (force || !cache.analyses) el.innerHTML = '<p class="mut">Chargement des analyses…</p>';
-    const [an, ab, dm, abos] = await Promise.all([
+    const [an, ab, dm] = await Promise.all([
       force || !cache.analyses ? rpcAdmin("rt_analyses").then((x) => ({ ok: x }), (e) => ({ err: e })) : null,
       force || cache.auditBoite === undefined ? cfgVal("admin.audit_boite") : cache.auditBoite,
       force || cache.dmarc === undefined ? cfgVal("admin.dmarc") : cache.dmarc,   // b170
-      force || cache.abos === undefined ? rpcAdmin("rt_admin_abonnements").catch(() => null) : cache.abos,   // b176 — absente tant que la base n'est pas créée
       seuilsLire(),   // b205
     ]);
-    cache.auditBoite = ab; cache.dmarc = dm; cache.abos = abos;
+    cache.auditBoite = ab; cache.dmarc = dm;
     if (an && an.err) { el.innerHTML = '<p class="err">' + esc(an.err.message) + "</p>"; return; }
     if (an) cache.analyses = an.ok;
     if (courant !== "analyses") return;
@@ -2711,7 +3794,6 @@
         (AB.problemes && AB.problemes.length ? '<ul class="an-l">' + AB.problemes.map((x) => '<li><span class="an-dot orange"></span>' + esc(x) + "</li>").join("") + "</ul>" : '<p class="ok-l">✓ Aucun mail mal classé détecté.</p>')
         : '<p class="mut">Premier audit au prochain passage du moteur principal (une fois par jour).</p>') + "</div>" +
       dmarcCarteHtml(cache.dmarc) +
-      aboCarteHtml(cache.abos) +
       // 2
       '<div class="card an-c"><div class="an-h"><h3>Chronologie par arbitre</h3>' + anCsv("chronologie", ["Arbitre", "Statut", "Inscription", "Compte créé", "Premier match importé", "Dernière convocation reçue", "Dernière connexion", "Minutes 30 j", "Matchs saison", "Virements pointés", "Tickets"], A.map((a) => [a.prenom, a.statut, a.inscription || "", a.cree_le || "", a.premier_ajout || "", a.dernier_ajout || "", a.derniere_connexion || "", a.minutes_30j, a.matchs_saison, a.virements, a.tickets])) + "</div>" +
       '<input class="an-f" id="anF" placeholder="Filtrer par prénom…"><div class="an-chr">' +
@@ -3143,8 +4225,15 @@
   // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
   // au chargement n'empêche pas les autres de marcher.
   // b205 — reglages.ajouter(…) : un module range ses propres réglages dans la page Paramètres (voir CFG_SPECIAUX).
-  const OUTILS = { $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
-    SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES } };
+  const bqOutils = { eurC, refCmd, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
+    bonLivraison, imprimer, expedier: bqExpedierDlg, charger: chargerBoutique, catalogue: () => chargerCatalogue(false), oublier: () => { cache.boutique = null; }, absente: bqAbsente, ouvrir: (session) => { bqAOuvrir = session; if (courant === "boutique") rendus.boutique(false).catch(erreur); },
+    nomStock: (x) => (BQ_STOCK.find(([a, c]) => a === x.article && c === (x.couleur || "")) || [])[2] || x.article + (x.couleur ? " · " + x.couleur : "") };
+  // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.
+  const livreRecettes = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j.csv; };
+  const OUTILS = { bq: bqOutils, livreRecettes, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+    SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES,
+      liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });
 
   // b205 — ce que le cœur de l'admin verse dans la liste « À faire » (admin-afaire.js). Les autres modules s'y inscrivent eux-mêmes.

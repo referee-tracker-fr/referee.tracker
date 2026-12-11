@@ -245,7 +245,8 @@
       case "stats": return ok({ tuiles: { arbitres_actifs: 4, inscrits_attente: 1, moteurs_prets: 1, suspendus: 0, comptes: A.length, matchs_total: MATCHS.length, matchs_30j: 12, convocations_7j: 3, connexions_7j: 3, actifs_7j: 3, minutes_7j: 120, minutes_tel_7j: 80, minutes_pc_7j: 40, minutes_30j: 523, minutes_tel_30j: 310, minutes_pc_30j: 190, tickets_ouverts: 1, push_actifs: 3, alertes_non_traitees: 3, alertes_infos: 1 }, semaines: [], evenements: [], sante: [] });
       case "stats.detail": return ok({ mois: [], global: { matchs: 0, indemnites: 0, f5: 0, f3: 0, autres: 0, payes: 0, payables: 0, evaluations: 0, par_mois: {} }, arbitres: [] });
       case "kpi.complet": return kpi();
-      default: return { ok: false, error: "Action inconnue du banc : " + a, _status: 400 };
+      default: if (/^boutique\./.test(a)) return window.__banqueBoutique.admin(a, b);   // faux-boutique.js
+        return { ok: false, error: "Action inconnue du banc : " + a, _status: 400 };
     }
   }
   function rpc(nom, corps) {
@@ -262,6 +263,7 @@
       case "rt_retours_beta": return VIDE ? [] : [{ prenom: "Alex", reponses: { note: 9, aime: "Les paiements", manque: "Le 3x3" }, temoignage_ok: true, maj_le: iso(now - 6 * J) }];
       case "rt_import_demandes_admin": return VIDE ? [] : [{ prenom: "Lou", nom: "PETIT LOU", le: iso(now - J), fichiers: 3, en_attente: 1 }];
       case "rt_admin_abonnements": return P.get("abos") === "oui" ? abonnements() : { _status: 404, message: "Could not find the function public.rt_admin_abonnements in the schema cache" };   // b176 — pas encore en base, comme en vrai
+      case "rt_admin_offrir": offerts[corps.p_user] = corps; return { pack: corps.p_action === "offrir" ? corps.p_formule : corps.p_action === "essai" ? "elite" : "complet" };
       case "rt_campagne": return 77;
       case "rt_campagne_etat": return { id: 77, statut: "ok", resultat: { envoyes: 2 }, traite: iso(now), params: {} };
       case "refclips_stats_admin": return refclips();
@@ -356,9 +358,10 @@
     return { taches, journal: garde(journal, b.actions), reglages: garde(reglages, b.cles) };
   }
   // Abonnements (b176), INVENTÉS : ?abos=oui = la base de la vente est créée, vente fermée.
+  const offerts = {};
   function abonnements() {
-    const fiche = (x, i) => ({ prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null });
-    return { paiement: { actif: false }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche) };
+    const fiche = (x, i) => ({ user_id: x.id, prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null });
+    return { paiement: { actif: false }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche).map((x) => { const o = offerts[x.user_id]; return o ? Object.assign(x, { formule: o.p_formule, pack: o.p_formule || "complet", etat: o.p_action === "offrir" ? "offert" : "a_decider", payee_jusqu_au: o.p_jusqu_au }) : x; }) };
   }
   function rest(chemin, methode) {
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");
@@ -395,7 +398,9 @@
     if (/\/functions\/v1\/admin-nouveautes/.test(u)) return repondre({ ok: true, envoyes: 0, liste: [] });
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) { if (corps.action === "activer") autoReg["pub.bilan_mensuel"] = { actif: corps.actif === true, maj: iso(Date.now()) };   // b203
       return repondre({ ok: true, apercu: "<p>Bilan du banc</p>", envoyes: 0, actif: autoReg["pub.bilan_mensuel"].actif }); }
-    if (/\/functions\/v1\/admin-pilotage/.test(u)) return repondre({ ok: true });
+    if (/\/functions\/v1\/boutique/.test(u)) { const r = window.__banqueBoutique.fonction(corps), st = r._status; delete r._status; return repondre(r, st); }   // b212
+    if (/\/functions\/v1\/paiement/.test(u)) return P.get("abos") !== "oui" ? repondre({ ok: false, error: "PAIEMENT_FERME" }, 503)
+      : repondre({ ok: true, lignes: 3, total: 91.48, csv: "\uFEFFDate d'encaissement;Référence de la pièce;Client;Nature de la prestation;Montant (€);Mode de règlement\r\n" + corps.du.slice(0, 4) + "-03-05;F-1;\"Banc; Un\";Abonnement;39,99;Carte\r\n" + corps.du.slice(0, 4) + "-03-09;F-2;Client;Vente de marchandises;61,49;Carte\r\n" + corps.du.slice(0, 4) + "-04-01;R-1;Client;Vente de marchandises;-10,00;Carte\r\n;;;Total;91,48;\r\n" });
     const mr = u.match(/\/rest\/v1\/rpc\/([a-z_]+)/); if (mr) { const r = rpc(mr[1], corps); const st = r && r._status; if (st) { delete r._status; return repondre(r, st); } return repondre(r); }
     const mt = u.match(/\/rest\/v1\/(.+)$/); if (mt) { const r = rest(mt[1], m); if (r && r._status) return repondre(null, r._status); return repondre(r); }
     return repondre({ message: "Adresse inconnue du banc : " + u }, 404);

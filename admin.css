@@ -946,3 +946,84 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .cfg3-haut { display: none; }
 .cfg3-nav { padding-bottom: 12px; scroll-margin-top: 70px; }
 @media (max-width: 900px) { .cfg3-haut { display: inline-flex; margin: 0 0 10px; } }
+
+/* b195 — Boutique › Catalogue : éditeur de fiche produit */
+.cat-mini { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.cat-barre { margin: 0 0 14px; }
+.cat-barre .cat-titre { flex: 1; font-size: 17px; margin: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-err { background: var(--red-soft); color: var(--danger); border-radius: var(--r-md); padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+.cat-err ul { margin: 6px 0 0 18px; padding: 0; }
+.cat-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; margin-bottom: 10px; }
+.cat-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 10px; }
+.cat-l { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
+.cat-g .cat-l, .cat-duo .cat-l { margin-bottom: 0; }
+.cat-l input, .cat-l select, .cat-l textarea { font-weight: 500; color: var(--text); }
+.cat-l input[readonly] { background: var(--surface-2); color: var(--muted); }
+.cat-l textarea { resize: vertical; font-family: inherit; line-height: 1.45; }
+.cat-l .tiny { font-weight: 500; }
+.cat-case { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-weight: 600; cursor: pointer; align-self: end; min-height: 34px; }
+.cat-case input { width: 16px; min-height: 0; height: 16px; accent-color: var(--navy-700); }
+.cat-t td { padding: 4px; } .cat-t input { min-height: 30px; padding: 4px 8px; }
+.cat-t input[type="color"] { width: 46px; padding: 2px; cursor: pointer; }
+.cat-t input[type="checkbox"] { width: 16px; min-height: 0; height: 16px; }
+.cat-code { width: 96px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.cat-t + .btn, .tbl + .btn { margin-top: 8px; }
+.cat-grille { width: auto; }
+.cat-grille thead th { vertical-align: top; width: 170px; min-width: 150px; text-transform: none; letter-spacing: 0; }
+.cat-grille thead th:first-child { width: 70px; min-width: 70px; }
+.cat-grille thead th input, .cat-grille thead th select { display: block; width: 100%; min-height: 28px; padding: 3px 6px; font-size: 12px; margin-bottom: 4px; }
+.cat-grille tbody th { font-weight: 800; white-space: nowrap; vertical-align: middle; }
+.cat-nb { width: 84px; min-height: 30px; padding: 3px 6px; text-align: right; }
+.cat-ph { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.cat-ph:first-of-type { border-top: 0; padding-top: 0; }
+.cat-ph h4 { font-size: 13px; margin: 0 0 8px; }
+.cat-ph-l { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.cat-ph-i { width: 140px; display: flex; flex-direction: column; gap: 4px; }
+.cat-ph-i img { width: 140px; height: 140px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.cat-ph-i input { min-height: 28px; padding: 3px 6px; font-size: 12px; }
+.cat-ph-i .row { gap: 4px; }
+.cat-ajout { width: 140px; height: 140px; border-style: dashed; cursor: pointer; }
+@media (max-width: 700px) { .cat-duo { grid-template-columns: 1fr; } .cat-barre .cat-titre { flex-basis: 100%; order: -1; margin: 0 0 4px; } }
+/* b195 — Boutique › Atelier : achats fournisseur, réception, flocage, expédition */
+.at-alerte { background: var(--red-soft); color: var(--danger); font-size: 13px; line-height: 1.7; }
+.at-alerte .badge { margin: 0 2px; }
+.at-prog { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 2px 0 4px; min-width: 120px; }
+.at-prog i { display: block; height: 100%; background: var(--green); }
+.at-f { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; margin-bottom: 12px; }
+.at-f-tete { margin-bottom: 8px; line-height: 1.5; }
+.at-f-tete .badge { margin-left: 4px; }
+.at-f-tete .mut.tiny { margin-left: 6px; }
+.at-esp { flex: 1; }
+.at-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.at-hist { margin-top: 10px; }
+.at-hist summary { cursor: pointer; }
+/* 04/12 — Boutique › Automatisations */
+.bq-auto { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 18px; }
+.bq-auto-l { align-items: flex-start; padding: 6px 0; font-weight: 500; }
+.bq-auto-l input { margin-top: 3px; flex: none; }
+.bq-apercu { white-space: pre-wrap; font: 12.5px/1.5 inherit; background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; margin: 0; max-height: 260px; overflow: auto; }
+
+/* b212 — module Boutique en onglets, douchette, comptabilité, recherche générale */
+[data-bq][hidden] { display: none !important; }
+.bq-absente { max-width: 720px; } .bq-absente h3 { margin-top: 0; }
+.at-scan { gap: 10px; margin: 12px 0; } .at-scan input { flex: 1 1 220px; max-width: 340px; }
+.sc-t { font-size: 18px; font-weight: 800; margin: 0 0 8px; line-height: 1.35; } .sc-l { list-style: none; margin: 10px 0; padding: 0; line-height: 1.8; }
+.cp-p { display: grid; gap: 12px; } .cp-p > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; font-size: 13px; } .cp-p small { grid-column: 1 / -1; font-size: 12px; }
+.cp-j { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; } .cp-j em { display: block; height: 100%; background: var(--green); } .cp-j em.o { background: var(--orange); } .cp-j em.r { background: var(--danger); }
+.search { position: relative; }
+.rt-tout { position: absolute; z-index: 60; top: calc(100% + 6px); right: 0; width: min(520px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); padding: 8px; }
+.rt-tout[hidden] { display: none; }
+.rt-g { margin: 8px 8px 4px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } .rt-0 { margin: 10px; }
+.rt-r { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px; border-radius: 10px; cursor: pointer; } .rt-r:hover, .rt-r.on { background: var(--surface-2); }
+.rt-r b, .rt-r small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rt-r b { font-size: 14px; } .rt-r small { font-size: 12px; color: var(--muted); }
+/* b212 — menu étroit : seules les icônes restent, centrées */
+@media (max-width: 1100px) { .nav a > span { display: none; } .nav a { padding: 10px 0; } }
+.hi { list-style: none; margin: 0; padding: 0; } .hi li { display: grid; grid-template-columns: 26px 92px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; } .hi li.hi-m { display: block; border: 0; padding: 16px 0 6px; font-weight: 800; text-transform: capitalize; }
+.hi i { font-style: normal; text-align: center; color: var(--muted); } .hi time { color: var(--muted); font-size: 12.5px; } .hi b, .hi small { display: block; overflow-wrap: anywhere; } .hi small { color: var(--muted); font-size: 12.5px; }
+@media (max-width: 520px) { .hi li { grid-template-columns: 20px 70px minmax(0, 1fr); } }
+/* b212 — pastilles lisibles quand c'est l'ordinateur (et non le bouton) qui met l'admin en sombre */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .badge[class="badge "], :root:not([data-theme="light"]) .badge[class="badge"], :root:not([data-theme="light"]) .badge.gray { background: var(--surface-2); color: var(--muted); }
+  :root:not([data-theme="light"]) .badge.gold { color: #FFD9A8; } :root:not([data-theme="light"]) .badge.blue { color: #bfdbfe; }
+}
+.drawer .tabs { flex-wrap: wrap; }

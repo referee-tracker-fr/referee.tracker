@@ -5088,7 +5088,7 @@ h2.page-title, h2.section-title.sub-title {
 .vir-zone > summary::-webkit-details-marker { display: none; }
 .vir-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 19px; background: var(--gold, #FFC933); color: #0B1F4D; }
 .vir-st { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .vir-st b { font-size: 15.5px; } .vir-st .card-sub { margin: 0; }
-.vir-ch { font-size: 22px; color: var(--muted); transition: transform .2s; } .vir-zone[open] .vir-ch { transform: rotate(90deg); }
+.vir-ch { display: inline-block; font-size: 0; width: 9px; height: 9px; margin-right: 4px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .2s; flex: none; } .vir-zone[open] .vir-ch { transform: rotate(45deg); }   /* b211 — flèche dessinée : le caractère « › » tourné s'affichait déformé */
 .vir-zone[open] > summary { border-bottom: 1px solid var(--line); }
 .vir-zone > :not(summary) { margin-left: 16px; margin-right: 16px; }
 .vir-etape { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; }
@@ -5116,7 +5116,7 @@ h2.page-title, h2.section-title.sub-title {
 .vir-li input { width: 18px; height: 18px; margin: 0; }
 .vir-li-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vir-li-t > span { font-weight: 600; font-size: 14px; }
-.vir-li-t small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vir-li-t small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }   /* b211 — le match se lit en entier, sur 2 lignes si besoin */
 .vir-li-m { font-size: 15px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* b104 — Règlement : verdict + compréhension de la situation */
@@ -6265,8 +6265,8 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .vir2 > .vir-corps { margin: 0 !important; }
 .vir2 .vir-champ { display: grid; gap: 6px; min-width: 0; }
 .vir2 .vir-lab { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.vir-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
-.vir-seg-b { height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.vir-seg { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.vir-seg-b { flex: 1 1 auto; height: 38px; min-width: 0; padding: 0 6px; white-space: nowrap; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .vir-seg-b.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(10,31,68,.18); }
 :root[data-theme="dark"] .vir-seg-b.is-on { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
 .vir-f2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
@@ -6300,7 +6300,7 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .vir2 .vir-h { margin: 0; }
 @media (max-width: 420px) { .vir-f2 { grid-template-columns: 1fr; } }
 .vir2 .vir-tot:empty { display: none; }
-.vir-eur2 input { background: transparent !important; border: 0 !important; box-shadow: none !important; height: auto; min-height: 0; }
+.vir-eur2 input { background: transparent !important; border: 0 !important; box-shadow: none !important; height: 100%; min-height: 0; }   /* b211 — tout le cadre de 52 px est la zone de saisie */
 #reglement .regl-form[hidden] { display: none !important; }
 
 /* b199 — zones à toucher d'au moins 44 px sur téléphone (recommandation Apple), sans changer l'apparence :

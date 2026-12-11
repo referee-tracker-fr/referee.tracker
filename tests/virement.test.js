@@ -7,7 +7,8 @@ const bloc = nom => { const i = src.indexOf("\nfunction " + nom + "("); assert.o
 const fn = nom => eval("(" + bloc(nom).trim().replace(/\n(const|let|\/\*|\/\/)[\s\S]*$/, "") + ")");
 const get = (r, k) => r[k] ?? "", toNumber = v => Number(String(v).replace(",", ".")) || 0, cleanText = s => String(s || "");
 const parseFrDate = fn("parseFrDate"), rbFmtDate_ = d => d.toLocaleDateString("fr-FR"), rbClasse_ = r => r._cls || "ligue", Profil = {};
-const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "FFBB" };
+const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "FFBB", club: "Club" };
+const virCote_ = fn("virCote_"), virCle_ = fn("virCle_"), virAttCoteC_ = fn("virAttCoteC_"), virRecuCoteC_ = fn("virRecuCoteC_");
 const virDejaRecu_ = fn("virDejaRecu_"), virDuC_ = fn("virDuC_"), virCandidats_ = fn("virCandidats_"), virTaux_ = fn("virTaux_"), virEstime_ = fn("virEstime_"),
   virLieu_ = fn("virLieu_"), virExplique_ = fn("virExplique_"), virSelection_ = fn("virSelection_"), virChercher_ = fn("virChercher_"), virGroupes_ = fn("virGroupes_"), virParts_ = fn("virParts_");
 const M = [["1504", "2026-10-03", "PNF", 69, "25/11/2026"], ["2010", "2026-10-03", "RM2", 69, "25/11/2026"], ["2533", "2026-10-10", "RF2", 62.6, "25/11/2026"], ["2050", "2026-10-17", "RM2", 61.8, "25/11/2026"],
@@ -61,3 +62,24 @@ state.allRows = [["C1", "2026-10-03", "DM3", 45, "Reçu", "25/11/2026"], ["C2", 
 const jour2 = new Date("2026-12-04T23:59:59");
 assert.deepStrictEqual([...virSelection_(virCandidats_("cd", jour2), 45, jour2).sel], ["C2"], "le match en attente, pas le match déjà reçu");
 console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique, écart quand tout est dû, 2e virement identique)");
+
+// b211 — virement d'un club : CF Jeunes payé à parts égales, chaque club ne paie que SA moitié.
+{
+  const cf = { UID: "CFJ1", _cls: "club", "Code compétition": "NFU18", "Indemnité totale": 75.2, "Attendu recevant": 37.6, "Attendu visiteur": 37.6, Recevant: "SIG", "Visiteur / événement": "TEMPLEUVE",
+    "Statut paiement": "À recevoir", _isActive: true, _format: "5x5", _date: new Date("2026-11-15T12:00:00"), _reste: 75.2 };
+  const coupe = { UID: "CPE1", _cls: "club", "Code compétition": "CPE", "Indemnité totale": 44.4, Recevant: "FURDENHEIM", "Statut paiement": "À recevoir", _isActive: true, _format: "5x5", _date: new Date("2026-11-20T12:00:00"), _reste: 44.4 };
+  state.allRows = [cf, coupe];
+  const c = virCandidats_("club", new Date("2026-12-01T23:59:59"));
+  assert.deepStrictEqual(c.map(virCle_), ["CFJ1|recevant", "CFJ1|visiteur", "CPE1|recevant"], "CF Jeunes : une ligne par club ; coupe : le recevant seul paie tout");
+  assert.deepStrictEqual(c.map(virDuC_), [3760, 3760, 4440], "chaque club doit sa moitié, le recevant de la coupe doit tout");
+  const sel = [...virSelection_(c, 37.6, new Date("2026-12-01T23:59:59")).sel];
+  assert.strictEqual(sel.length, 1, "37,60 € : une seule moitié cochée, jamais le match entier");
+  // la part du recevant déjà reçue : il ne reste que celle du visiteur
+  cf["Reçu recevant"] = 37.6; cf["Mode recevant"] = "Virement"; cf["Date reçu recevant"] = "20/11/2026";
+  const c2 = virCandidats_("club", new Date("2026-12-15T23:59:59")).map(virCle_);
+  assert.ok(c2.includes("CFJ1|visiteur") && !c2.includes("CFJ1|recevant"), "après le virement du recevant, seul le visiteur reste à payer");
+  // historique : le virement du club recevant est retrouvé, avec sa part seulement
+  const g = virGroupes_().find(x => x.cls === "club");
+  assert.ok(g && g.total === 3760 && g.matchs[0].__cote === "recevant", "historique : 37,60 € du club recevant");
+}
+console.log("virement (clubs) : OK");

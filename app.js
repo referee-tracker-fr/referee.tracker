@@ -3445,15 +3445,16 @@ function moisPaiementsData_() {
     const mc = moyC(par[cl] ? cl : "club");
     if (att && r._date && mc !== null) { predOk = true; const pr = new Date(Math.max(att.getTime(), r._date.getTime() + mc * 86400000)); if (pr >= d0 && pr < d1) predMois += r._reste; }
     if (att) { const j = new Date(att.getFullYear(), att.getMonth(), att.getDate()).getTime(); c.ech[j] = (c.ech[j] || 0) + r._reste; }
+    const tard = paiementEnRetard(r);   // b211 — une seule règle « en retard » pour tout l'app (Accueil, Argent, Analyse)
     [c, tot].forEach(o => {
-      if (!att) o.sans += r._reste;
-      else if (att < d0) { o.ret += r._reste; o.nbRet++; }
+      if (tard) { o.ret += r._reste; o.nbRet++; }
+      else if (!att) o.sans += r._reste;
       else if (att < d1) { o.mois += r._reste; o.nbMois++; }
       else if (att < d2) o.suiv += r._reste;
       else o.plus += r._reste;
     });
-    if (att && att >= d0 && att < d1) det.mois.push({ r, cl, att });
-    else if (att && att < d0) det.ret.push({ r, cl, att });
+    if (tard) det.ret.push({ r, cl, att });
+    else if (att && att < d1) det.mois.push({ r, cl, att });
   });
   const tri = (a, b) => (a.att || 0) - (b.att || 0);
   det.mois.sort(tri); det.ret.sort(tri);
@@ -3484,7 +3485,7 @@ function echeancesTel_() {
   PAYEURS_ORDRE_.forEach(k => Object.keys(m.par[k].ech).forEach(t => l.push({ t: Number(t), k, v: m.par[k].ech[t] })));
   if (!l.length) return "";
   l.sort((a, b) => a.t - b.t);
-  return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3><ul class="ech-l">${l.slice(0, 8).map(x => `<li class="${x.t < m.auj ? "is-ret" : ""}"><span class="ech-d">${escapeHtml(echJour_(x.t))}</span><span class="ech-p">${escapeHtml(PAYEURS_LIB_[x.k])}${x.t < m.auj ? " · pas encore noté" : ""}</span><strong>${formatMoney(x.v)}</strong></li>`).join("")}</ul>${l.length > 8 ? `<p class="card-sub">+ ${l.length - 8} autre(s) plus tard</p>` : ""}</div>`;
+  return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3><ul class="ech-l">${l.slice(0, 8).map(x => `<li class="${x.t < m.auj ? "is-ret" : ""}"><span class="ech-d">${escapeHtml(echJour_(x.t))}</span><span class="ech-p">${escapeHtml({ cd: "Comité", ligue: "Ligue", ffbb: "Fédération", cfj: "Clubs (CF Jeunes)", club: "Clubs" }[x.k] || PAYEURS_LIB_[x.k])}${x.t < m.auj ? " · pas reçu" : ""}</span><strong>${formatMoney(x.v)}</strong></li>`).join("")}</ul>${l.length > 8 ? `<p class="card-sub">+ ${l.length - 8} autre(s) plus tard</p>` : ""}</div>`;
 }
 /* b19 — Haut de la page Paiements.
    « À recevoir ce mois-ci » = reste dû des missions dont l'ÉCHÉANCE (colonne
@@ -3951,17 +3952,30 @@ const BAREME_CATS_ = ["Séniors", "U21", "U20", "U18", "U17", "U15", "U13", "U11
    1 à 5 € d'écart (arrondis, distancier du payeur). On saisit le montant du virement, l'app coche les matchs en attente
    de ce payeur (les plus anciens dont le total colle au montant), répartit le montant réel au prorata et les passe
    en « Reçu » (tolérance ±5 € côté moteur). */
-const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "Fédération" };
+const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "Fédération", club: "Club" };
+/* b211 — un club ne paie que SA part : chaque match payé par les clubs donne une ligne par club qui doit quelque chose
+   (CF Jeunes : recevant et visiteur, à parts égales ; coupes et amicaux : souvent le recevant seul). La ligne est le match
+   lui-même vu d'un côté (Object.create : mêmes colonnes) ; le virement s'enregistre dans « Reçu recevant » ou « Reçu visiteur ». */
+function virCote_(r, cote) { const o = Object.create(r); o.__cote = cote; return o; }
+function virCle_(r) { return get(r, "UID") + (r.__cote ? "|" + r.__cote : ""); }
+function virAttCoteC_(r, cote) {
+  const a = toNumber(get(r, cote === "visiteur" ? "Attendu visiteur" : "Attendu recevant"));
+  if (a > 0) return Math.round(a * 100);
+  return cote === "recevant" && !(toNumber(get(r, "Attendu visiteur")) > 0) ? Math.round(toNumber(get(r, "Indemnité totale")) * 100) : 0;   // rien de réparti : le recevant paie tout
+}
+function virRecuCoteC_(r, cote) { return Math.round(toNumber(get(r, cote === "visiteur" ? "Reçu visiteur" : "Reçu recevant")) * 100); }
 /* b165 — un virement ne peut payer que des matchs déjà joués à sa date. On propose aussi les matchs de ce payeur déjà
    notés « Reçu » à 10 jours près de cette date : l'arbitre les coche souvent avant de saisir le vrai montant du virement
    (cas réel : 55,20 + 16,60 notés reçus, virement de 72,60 € → l'outil allait chercher des matchs joués APRÈS le virement). */
-function virDejaRecu_(r) { return get(r, "Statut paiement") === "Reçu"; }
-function virDuC_(r) { return Math.round((virDejaRecu_(r) ? toNumber(get(r, "Indemnité totale")) : (r._reste || 0)) * 100); }
+function virDejaRecu_(r) { if (r.__cote) { const a = virAttCoteC_(r, r.__cote); return a > 0 && virRecuCoteC_(r, r.__cote) >= a; } return get(r, "Statut paiement") === "Reçu"; }
+function virDuC_(r) { if (r.__cote) { const a = virAttCoteC_(r, r.__cote); return virDejaRecu_(r) ? a : Math.max(0, a - virRecuCoteC_(r, r.__cote)); } return Math.round((virDejaRecu_(r) ? toNumber(get(r, "Indemnité totale")) : (r._reste || 0)) * 100); }
 function virCandidats_(payeur, jour) {
   const lim = jour || new Date(), proche = d => !!d && Math.abs(d - lim) <= 10 * 86400000;
-  return (state.allRows || []).filter(r => r._isActive && r._format !== "Alerte" && rbClasse_(r) === payeur && r._date && r._date <= lim
-    && !/^(Bénévole|Annulé)$/.test(get(r, "Statut paiement"))
-    && (virDejaRecu_(r) ? proche(parseFrDate(get(r, "Date reçu recevant") || get(r, "Date réception"))) : (r._reste || 0) > 0)).sort((a, b) => a._date - b._date);
+  const base = (state.allRows || []).filter(r => r._isActive && r._format !== "Alerte" && rbClasse_(r) === payeur && r._date && r._date <= lim
+    && !/^(Bénévole|Annulé)$/.test(get(r, "Statut paiement")));
+  if (payeur === "club") return base.flatMap(r => ["recevant", "visiteur"].map(c => virCote_(r, c)).filter(o => virAttCoteC_(o, o.__cote) > 0))
+    .filter(o => virDejaRecu_(o) ? proche(parseFrDate(get(o, o.__cote === "visiteur" ? "Date reçu visiteur" : "Date reçu recevant"))) : virDuC_(o) > 0).sort((a, b) => a._date - b._date);
+  return base.filter(r => virDejaRecu_(r) ? proche(parseFrDate(get(r, "Date reçu recevant") || get(r, "Date réception"))) : (r._reste || 0) > 0).sort((a, b) => a._date - b._date);
 }
 function virTaux_() { const t = Number(((typeof Profil !== "undefined" && Profil.config && Profil.config.tarifs) || {}).indemnite_km); return t > 0 && t < 2 ? t : 0.40; }
 // b89 — km estimés par Referee Tracker (pas lus sur une convocation) : 3x3, convocations e-mail sans montant.
@@ -3999,7 +4013,7 @@ function virSelection_(cands, montant, jour) {
   // (cas réel 25/11 : 378,80 € → RM2 du 21/11, payable en janvier, coché à la place du RM2 du 03/10 et du RF2 du 10/10).
   const t0 = (jour || new Date()).getTime(), prevus = cands.filter(r => { if (virDejaRecu_(r)) return false; const a = parseFrDate(get(r, "Date attendue")); return a && Math.abs(a.getTime() - t0) <= 3 * 86400000 + 86399999; });
   const totP = prevus.reduce((t, r) => t + virDuC_(r), 0), cible = Math.round(montant * 100);
-  if (prevus.length) return Math.abs(totP - cible) <= totP / 4 ? { sel: new Set(prevus.map(r => get(r, "UID"))), exp: null, prevus: true } : { sel: new Set(), exp: null };
+  if (prevus.length) return Math.abs(totP - cible) <= totP / 4 ? { sel: new Set(prevus.map(virCle_)), exp: null, prevus: true } : { sel: new Set(), exp: null };
   if (periode.length === cands.length) return res;
   return virChercher_(cands, montant);   // échéances inconnues : on cherche parmi tous les matchs joués
 }
@@ -4007,16 +4021,16 @@ function virChercher_(cands, montant) {
   // b89 — AUCUNE tolérance : on cherche le total exact au centime, sinon un écart expliqué par des km estimés.
   const cible = Math.round(montant * 100), c = cands.slice(0, 22), vals = c.map(virDuC_), n = c.length;
   let t = 0;
-  for (let i = 0; i < n; i++) { t += vals[i]; if (t === cible) return { sel: new Set(c.slice(0, i + 1).map(r => get(r, "UID"))), exp: null }; }
+  for (let i = 0; i < n; i++) { t += vals[i]; if (t === cible) return { sel: new Set(c.slice(0, i + 1).map(virCle_)), exp: null }; }
   let expl = null;
   t = 0;
   for (let i = 0; i < n && !expl; i++) { t += vals[i]; const e = virExplique_(c.slice(0, i + 1), cible - t); if (e) expl = { m: c.slice(0, i + 1), e }; }
   if (n <= 16) {
     for (let m = 1; m < (1 << n); m++) { let s = 0; for (let k = 0; k < n; k++) if (m & (1 << k)) s += vals[k];
-      if (s === cible) return { sel: new Set(c.filter((_, k) => m & (1 << k)).map(r => get(r, "UID"))), exp: null };
+      if (s === cible) return { sel: new Set(c.filter((_, k) => m & (1 << k)).map(virCle_)), exp: null };
       if (!expl) { const ch = c.filter((_, k) => m & (1 << k)), e = virExplique_(ch, cible - s); if (e) expl = { m: ch, e }; } }
   }
-  return expl ? { sel: new Set(expl.m.map(r => get(r, "UID"))), exp: expl.e } : { sel: new Set(), exp: null };
+  return expl ? { sel: new Set(expl.m.map(virCle_)), exp: expl.e } : { sel: new Set(), exp: null };
 }
 function virementZone_(root) {
   if (!root || root.querySelector(".vir-zone")) return;
@@ -4024,7 +4038,7 @@ function virementZone_(root) {
   /* b199 — écran refait : « De qui ? » en interrupteur, montant en grand (virgule acceptée sur iPhone : champ texte),
      date du jour en heure locale, bilan coloré au-dessus du bouton qui annonce ce qui sera enregistré, message de réussite
      gardé dans le bloc (il restait ouvert seulement jusqu'au rechargement de la page). La logique de rapprochement est inchangée. */
-  const court = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération" };
+  const court = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération", club: "Club" };
   const pDef = VIR_PAYEURS_[state._virPayeur] ? state._virPayeur : "cd", fDef = state._virForm || {};   // saisie en cours gardée si l'écran est redessiné
   z.innerHTML = `<summary><span class="vir-ic" aria-hidden="true">€</span><span class="vir-st"><b>J'ai reçu un virement</b><span class="card-sub">L'app retrouve les matchs payés.</span></span><span class="vir-ch" aria-hidden="true">›</span></summary>
     <div class="vir-corps">
@@ -4052,17 +4066,17 @@ function virementZone_(root) {
     state._virForm = { m: M.value, d: D.value };
     const jour = D.value ? new Date(D.value + "T23:59:59") : new Date();
     const cands = virCandidats_(P.value, jour), montant = toNumber(M.value);
-    if (!cands.length) { L.innerHTML = `<p class="vir-info">Aucun match ${P.value === "ffbb" ? "de la Fédération" : P.value === "ligue" ? "de la Ligue" : "du Comité"} joué avant cette date et encore en attente.</p>`; return; }
+    if (!cands.length) { L.innerHTML = `<p class="vir-info">Aucun match ${P.value === "ffbb" ? "de la Fédération" : P.value === "ligue" ? "de la Ligue" : P.value === "club" ? "payé par un club" : "du Comité"} joué avant cette date et encore en attente.</p>`; return; }
     const auto = montant > 0 ? virSelection_(cands, montant, jour) : { sel: new Set(), exp: null };
     const info = montant > 0
       ? (auto.sel.size ? (auto.prevus ? "Pas de total exact : les matchs annoncés par le payeur pour cette date sont cochés. Compare avec son avis de paiement." : "Matchs retrouvés : vérifie, puis enregistre.") + (cands.some(r => auto.sel.has(get(r, "UID")) && virDejaRecu_(r)) ? " Les matchs déjà notés reçus prendront le montant réel du virement." : "") : "Aucune combinaison ne donne ce montant : coche les matchs payés.")
       : (cands.length > 1 ? `Saisis le montant : l'app coche les matchs correspondants parmi tes ${cands.length} matchs en attente.` : "Saisis le montant : l'app vérifie s'il correspond à ton match en attente.");
     L.innerHTML = `<p class="vir-info">${escapeHtml(info)}</p>
-      <ul class="vir-ul vir-ul2">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(get(r, "UID"))}"${auto.sel.has(get(r, "UID")) ? " checked" : ""}><span class="vir-li-t"><span><b>${escapeHtml(rbFmtDate_(r._date))}</b> · ${escapeHtml(codeAffiche_(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
+      <ul class="vir-ul vir-ul2">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(virCle_(r))}"${auto.sel.has(virCle_(r)) ? " checked" : ""}><span class="vir-li-t"><span><b>${escapeHtml(rbFmtDate_(r._date))}</b> · ${escapeHtml(codeAffiche_(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(r.__cote ? "Part de " + (cleanText(get(r, r.__cote === "visiteur" ? "Visiteur / événement" : "Recevant")) || r.__cote) : rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
       <div class="vir-tot" id="virT"></div><button type="button" class="small-btn vir-go" id="virGo">Enregistrer le virement</button>`;
     let etat = null;
     const tot = () => {
-      const ch = [...L.querySelectorAll("[data-vir]:checked")].map(x => cands.find(r => get(r, "UID") === x.getAttribute("data-vir")));
+      const ch = [...L.querySelectorAll("[data-vir]:checked")].map(x => cands.find(r => virCle_(r) === x.getAttribute("data-vir")));
       const sC = ch.reduce((t, r) => t + virDuC_(r), 0), eC = Math.round(montant * 100) - sC, exp = virExplique_(ch, eC);
       etat = { ch, sC, eC, exp };
       const T = L.querySelector("#virT"), go = L.querySelector("#virGo");
@@ -4079,7 +4093,7 @@ function virementZone_(root) {
         T.classList.add("is-ko");
         const avant = (T.querySelector("#virEc") || {}).value || "";
         h = ligne + `<p class="vir-tot-m">Écart de <b>${eC > 0 ? "+" : ""}${formatMoney(eC / 100)}</b> : vérifie les matchs cochés, ou indique le match concerné (avis de paiement).</p>
-          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">Je ne sais pas (tout « à vérifier »)</option>${ch.map(r => `<option value="${escapeHtml(get(r, "UID"))}"${get(r, "UID") === avant ? " selected" : ""}>${escapeHtml((codeAffiche_(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
+          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">Je ne sais pas (tout « à vérifier »)</option>${ch.map(r => `<option value="${escapeHtml(virCle_(r))}"${virCle_(r) === avant ? " selected" : ""}>${escapeHtml((codeAffiche_(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
       }
       T.innerHTML = h; return etat;
     };
@@ -4090,7 +4104,7 @@ function virementZone_(root) {
       const cibleEc = eC && !exp ? ((L.querySelector("#virEc") || {}).value || "") : "";
       if (eC && !exp && !confirm(cibleEc ? `Le match choisi recevra ${eC > 0 ? "+" : ""}${formatMoney(eC / 100)} par rapport à sa convocation. Continuer ?` : "Le montant ne correspond pas aux matchs cochés : ils passeront tous « À vérifier », avec une note. Continuer ?")) return;
       const b = L.querySelector("#virGo"); b.disabled = true;
-      const du = new Map(ch.map(r => [get(r, "UID"), virDuC_(r)]));
+      const du = new Map(ch.map(r => [virCle_(r), virDuC_(r)]));
       let ok = 0, kmEchec = "";
       // 1) km retenus par le payeur : la convocation n'avait pas de km, on corrige l'indemnité au centime.
       if (exp) {
@@ -4098,20 +4112,21 @@ function virementZone_(root) {
         for (const r of exp.matchs) {
           const nouv = Math.round(toNumber(get(r, "Indemnité totale")) * 100) + dC;
           try { const res = await jsonp("km.comite", { uid: get(r, "UID"), indemnite: (nouv / 100).toFixed(2) });
-            if (res && res.success !== false) { du.set(get(r, "UID"), du.get(get(r, "UID")) + dC); if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(get(r, "UID"), res.row); }
+            if (res && res.success !== false) { du.set(virCle_(r), du.get(virCle_(r)) + dC); if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(get(r, "UID"), res.row); }
             else kmEchec = (res && res.error) || "erreur";
           } catch (e) { kmEchec = e && e.message ? e.message : "moteur injoignable"; }   // b97b : le virement est enregistré quand même
         }
       }
       // 2) chaque match reçoit exactement son dû ; un reste non expliqué va sur le dernier (reçu partiel / trop-perçu → à vérifier).
       // 2 bis) b181 — l'écart va sur le match désigné par l'arbitre ; sinon réparti comme avant, et tout le virement est « à vérifier ».
-      const parts = virParts_(ch.map(r => get(r, "UID")), du, Math.round(montant * 100), cibleEc);
+      const parts = virParts_(ch.map(virCle_), du, Math.round(montant * 100), cibleEc);
       const noteEc = eC && !exp && !cibleEc ? `Virement du ${rbFmtDate_(parseFrDate(D.value))} : ${formatMoney(montant)} reçus pour ${ch.length} match(s), écart ${eC > 0 ? "+" : ""}${formatMoney(eC / 100)} non attribué` : "";
       for (let i = 0; i < ch.length; i++) {
-        const uid = get(ch[i], "UID"), deja = virDejaRecu_(ch[i]) ? 0 : Math.round(toNumber(get(ch[i], "Reçu recevant")) * 100);   // b165 — déjà noté reçu : le montant est remplacé, pas ajouté
+        const uid = get(ch[i], "UID"), cote = ch[i].__cote === "visiteur" ? "visiteur" : "recevant";   // b211 — part du club visiteur
+        const deja = virDejaRecu_(ch[i]) ? 0 : (ch[i].__cote ? virRecuCoteC_(ch[i], cote) : Math.round(toNumber(get(ch[i], "Reçu recevant")) * 100));   // b165 — déjà noté reçu : le montant est remplacé, pas ajouté
         const part = parts[i];
         try {
-          const res = await jsonp("payment.update", Object.assign({ uid, recu_recevant: ((deja + part) / 100).toFixed(2), mode_recevant: "Virement", date_recu_recevant: D.value }, noteEc ? { a_verifier: "1", note: noteEc } : {}));
+          const res = await jsonp("payment.update", Object.assign({ uid, ["recu_" + cote]: ((deja + part) / 100).toFixed(2), ["mode_" + cote]: "Virement", ["date_recu_" + cote]: D.value }, noteEc ? { a_verifier: "1", note: noteEc } : {}));
           if (res && res.success !== false) { ok++; if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(uid, res.row); }
         } catch (e) { /* compte rendu à la fin */ }
       }
@@ -4138,12 +4153,13 @@ function virParts_(uids, du, montantC, cible) {
    « Annuler ce virement » remet ses matchs « à recevoir » : une erreur de saisie se corrige en annulant puis en ressaisissant. */
 function virGroupes_() {
   const g = new Map();
-  (state.allRows || []).forEach(r => {
-    const cls = rbClasse_(r), d = get(r, "Date reçu recevant"), m = toNumber(get(r, "Reçu recevant"));
-    if (!r._isActive || !VIR_PAYEURS_[cls] || get(r, "Mode recevant") !== "Virement" || !(m > 0) || !parseFrDate(d)) return;
+  (state.allRows || []).forEach(r => ["recevant", "visiteur"].forEach(cote => {   // b211 — un club peut payer la part visiteur
+    const cls = rbClasse_(r), C = cote === "visiteur" ? "visiteur" : "recevant", d = get(r, "Date reçu " + C), m = toNumber(get(r, "Reçu " + C));
+    if (cote === "visiteur" && cls !== "club") return;
+    if (!r._isActive || !VIR_PAYEURS_[cls] || get(r, "Mode " + C) !== "Virement" || !(m > 0) || !parseFrDate(d)) return;
     const t = parseFrDate(d).getTime(), k = cls + "|" + t; if (!g.has(k)) g.set(k, { cls, date: rbFmtDate_(parseFrDate(d)), t, total: 0, matchs: [] });
-    const x = g.get(k); x.total += Math.round(m * 100); x.matchs.push(r);
-  });
+    const x = g.get(k); x.total += Math.round(m * 100); x.matchs.push(cls === "club" ? virCote_(r, cote) : r);
+  }));
   return [...g.values()].sort((a, b) => b.t - a.t).slice(0, 8);
 }
 function virHistorique_(z) {
@@ -4158,7 +4174,7 @@ function virHistorique_(z) {
     if (!confirm(`Annuler le virement du ${x.date} (${formatMoney(x.total / 100)}) ? Ses ${x.matchs.length} match(s) repassent « à recevoir ». Tu pourras le ressaisir juste après avec le bon montant.`)) return;
     b.disabled = true; let ok = 0;
     for (const r of x.matchs) {
-      try { const res = await jsonp("payment.update", { uid: get(r, "UID"), recu_recevant: "0", recu_visiteur: "0", liberer_statut: "1" });
+      try { const res = await jsonp("payment.update", r.__cote ? { uid: get(r, "UID"), ["recu_" + r.__cote]: "0", liberer_statut: "1" } : { uid: get(r, "UID"), recu_recevant: "0", recu_visiteur: "0", liberer_statut: "1" });   // b211 — un club : seule sa part repasse à recevoir
         if (res && res.success !== false) { ok++; if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(get(r, "UID"), res.row); } } catch (e) { /* compte rendu ci-dessous */ }
     }
     setStatus(ok === x.matchs.length ? `Virement annulé : ${ok} match(s) à recevoir. Ressaisis-le ci-dessus.` : `Annulé sur ${ok}/${x.matchs.length} match(s) : réessaie pour les autres`, ok === x.matchs.length ? "ok" : "error");
@@ -4459,7 +4475,7 @@ function renderAnalyseTel_() {
   if (!rows.length) { root.innerHTML = `<h2 class="section-title">Analyse</h2>${empty("Aucun match sur cette période.")}`; return; }
   const gross = rows.reduce((t, r) => t + (r._amount || 0), 0), cost = rows.reduce((t, r) => t + realFuelCostClient(r._kmEff, r._date), 0);
   const km = rows.reduce((t, r) => t + (r._kmEff || 0), 0), recu = rows.reduce((t, r) => t + (r._recu || 0), 0);
-  const retard = rows.filter(r => r._statutPaie === "En retard").reduce((t, r) => t + Math.max(0, (r._amount || 0) - (r._recu || 0)), 0);
+  const retard = rows.filter(paiementEnRetard).reduce((t, r) => t + Math.max(0, (r._amount || 0) - (r._recu || 0)), 0);   // b211 — même règle qu'Argent (avant : seul le statut posé par le moteur, 24 retards sur 114)
   const fmt0 = v => Math.round(v).toLocaleString("fr-FR") + " €";
   // gains par mois (mois de la saison, dans l'ordre)
   const parMois = {}; rows.forEach(r => { if (!r._date) return; const k = r._date.getFullYear() * 100 + r._date.getMonth(); parMois[k] = (parMois[k] || 0) + (r._amount || 0); });

@@ -38,7 +38,7 @@ jobs:
       - name: Syntaxe JavaScript
         run: |
           set -e
-          for f in app.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-automatismes.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js avis.js; do   # b157 : admin et modules vérifiés aussi
+          for f in app.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-automatismes.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js; do   # b157 : admin et modules vérifiés aussi
             [ -f "$f" ] && node --check "$f" && echo "OK $f"
           done
 
@@ -53,6 +53,17 @@ jobs:
 
       - name: Page d'administration (menu, sections, versions, protections)
         run: node tests/admin.test.js
+      - name: Tests des classements (doublons, départage FFBB, phases)
+        run: node tests/classement.test.js
+
+      - name: QCM selon le niveau (haut niveau / autres championnats)
+        run: node tests/qcm-niveau.test.js
+      - name: Abonnements (pages ouvertes selon la formule)
+        run: node tests/abonnement.test.js
+      - name: Barèmes des autres comités (ce que la carte Argent envoie)
+        run: node tests/bareme.test.js
+      - name: Retours du terrain (étiquette des coupes, témoin de fermeture anormale)
+        run: node tests/retours.test.js
 
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |

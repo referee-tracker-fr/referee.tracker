@@ -110,9 +110,9 @@ const Session = {
     window.__rtEmail = "";
     try { SB.clear(); } catch (e) {}
     try {
-      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs"].forEach(k => localStorage.removeItem(k));
+      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
-        /^(rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
+        /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
     } catch (e) {}
   }
@@ -129,11 +129,8 @@ function apiError(message, hint) {
   return err;
 }
 
-const DEPLOY_HINT =
-  "Dans l'éditeur Apps Script : Déployer → Gérer les déploiements → ✏️ → " +
-  "Type « Application Web », Exécuter en tant que « Moi », " +
-  "Qui a accès « Tout le monde » → Déployer, puis recopier l'URL /exec " +
-  "dans rt-auth.js (ligne 16).";
+// b199 — conseil lisible par l'arbitre (avant : instructions de déploiement Apps Script, visibles à l'écran).
+const DEPLOY_HINT = "Réessaie dans quelques minutes. Si ça continue, écris au support depuis Mon profil › Aide.";
 
 /* Conservé : app.js s'en sert dans son écran d'erreur. */
 function buildApiUrl(action, extra = {}) {
@@ -233,9 +230,7 @@ function _apiFetch_(action, body, urlApi) {
       if (err && (err.name === "AbortError" || /aborted/i.test(err.message || ""))) {
         throw apiError(
           "Pas de réponse du serveur (délai dépassé).",
-          "Ouvre les outils développeur (⌥⌘I) → onglet Réseau, retente, et regarde la ligne script.google.com : " +
-          "statut « (pending) » = Apps Script ne répond pas ; « CORS error » = problème de déploiement ; " +
-          "302 sans suite = redirection bloquée."
+          "Vérifie ta connexion, puis réessaie."
         );
       }
       throw err;
@@ -752,6 +747,8 @@ function sb_valeurColonne_(col, v) {
   return String(v);
 }
 function jsonp(action, extra = {}) {
+  // b173 — compte en lecture seule : aucune modification (le serveur, lui, ne lit plus les nouvelles convocations).
+  if (window.rtAbonnement && window.rtAbonnement.lectureSeule() && (ECRITURES[action] || SB_ECRITURES[action])) return Promise.resolve({ success: false, error: window.rtAbonnement.MSG_LECTURE });
   if (action === "stats") { const local = _statsLocal(extra); if (local) return local; }
   if (action === "payment.update") {
     /* b57 (audit F04/F05) — UN SEUL moteur et UN SEUL écrivain pour les paiements : le serveur
@@ -1148,7 +1145,7 @@ function renderProfile() {
   body.innerHTML = `
     <section class="rt-sect">
       <h3>Identité &amp; adresse</h3>
-      <p class="rt-help">Le nom et l'e-mail FFBB servent à te reconnaître dans le bloc arbitre d'une convocation ; l'adresse est le point de départ de tous les kilomètres.</p>
+      <p class="rt-help">Ton nom et ton e-mail te reconnaissent sur les convocations ; ton adresse est le départ de tes trajets.</p>
       <div class="rt-field"><label for="pfEmailC">Email de connexion</label>
         <input id="pfEmailC" type="email" value="${esc(p.email_connexion)}" disabled></div>
       <div class="rt-row">
@@ -1172,11 +1169,11 @@ function renderProfile() {
       <p class="rt-help">Qui te paie, et donc quelles périodes de paiement s'appliquent à tes matchs.</p>
       <div class="rt-row">
         <div class="rt-field"><label for="pfZcd">Comité départemental</label>
-          <select id="pfZcd">${ONBOARD.COMITES.map(([k, l]) => `<option value="${k}"${(p.zones && p.zones.cd) === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-        <div class="rt-field"><label for="pfZligue">Ligue régionale</label>
-          <select id="pfZligue"><option value="">— pas de matchs régionaux —</option>${ONBOARD.LIGUES.map(([k, l]) => `<option value="${k}"${(p.zones && p.zones.ligue) === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+          <select id="pfZcd">${rtOptionsCd_(p.zones && p.zones.cd)}</select></div>
       </div>
-      <label class="rt-switch"><input type="checkbox" id="pfZcf"${p.zones && p.zones.cf ? " checked" : ""}> Championnat de France (payé par virement national)</label>
+      <label class="rt-switch"><input type="checkbox" id="pfZligueOn"${p.zones && p.zones.ligue ? " checked" : ""}> <span>Matchs en ligue <span class="rt-muted" id="pfLigueNom"></span></span></label>
+      <label class="rt-switch"><input type="checkbox" id="pfZcf"${p.zones && p.zones.cf ? " checked" : ""}> Championnat de France</label>
+      <p class="rt-help" id="pfZonesAide"></p>
       <button type="button" class="rt-btn" id="pfSaveProfil">Enregistrer</button>
     </section>
 
@@ -1190,15 +1187,16 @@ function renderProfile() {
       <h3>Véhicules</h3>
       <ul class="rt-veh-list">
         ${vs.map((v, i) => `
-          <li class="rt-veh${v === actuel ? " is-current" : ""}">
+          <li class="rt-veh${v === actuel ? " is-current" : " rt-pc-only"}">
             <div>
               <strong>${esc(v.nom)}</strong>${v === actuel ? ' <span class="rt-tag">actuel</span>' : ""}
               <span class="rt-veh-meta">${esc(v.conso)} ${v.carburant === "electrique" ? "kWh" : "L"}/100 · ${esc(v.cv)} CV · depuis le ${esc(v.depuis)}</span>
               <label class="rt-veh-carb">Carburant <select data-veh-carb="${i}">${optsCarb_(v.carburant)}</select></label>
             </div>
-            ${vs.length > 1 ? `<button type="button" class="rt-mini" data-del="${i}" title="Supprimer">&times;</button>` : ""}
+            ${vs.length > 1 ? `<button type="button" class="rt-mini rt-pc-only" data-del="${i}" title="Supprimer">&times;</button>` : ""}
           </li>`).join("")}
       </ul>
+      ${vs.length > 1 ? `<p class="rt-help rt-tel-only">Tes anciens véhicules restent visibles sur ordinateur.</p>` : ""}
       <details class="rt-details">
         <summary>Ajouter un véhicule</summary>
         <p class="rt-help">Historique daté : un match reste calculé avec la voiture en service à sa date.</p>
@@ -1216,16 +1214,18 @@ function renderProfile() {
           <div class="rt-field"><label for="vhCv">Chevaux fiscaux</label>
             <input id="vhCv" type="text" placeholder="8"></div>
         </div>
-        <p class="rt-help">Les chevaux fiscaux n'entrent pas dans l'indemnité FFBB (${esc(t.indemnite_km)} €/km) : ils ne servent qu'à l'équivalent barème fiscal.</p>
+        <p class="rt-help">Les chevaux fiscaux n'entrent pas dans l'indemnité kilométrique (${esc(t.indemnite_km)} €/km) : ils ne servent qu'à l'équivalent barème fiscal.</p>
         <button type="button" class="rt-btn" id="pfAddVeh">Ajouter</button>
       </details>
     </section>
 
-    <section class="rt-sect">
+    <p class="rt-help rt-tel-only rt-sect-note">Frais kilométriques, prix du carburant, entretien et agenda : sur ordinateur, dans Mon profil.</p>
+
+    <section class="rt-sect rt-pc-only">
       <h3>Frais kilométriques</h3>
       <details class="rt-details">
         <summary><span>Indemnité kilométrique</span><b>${esc(isNaN(Number(t.indemnite_km)) ? String(t.indemnite_km) : Number(t.indemnite_km).toFixed(2).replace(".", ","))} €/km</b></summary>
-        <div class="rt-field"><label for="pfIndem">Indemnité FFBB (€/km)</label>
+        <div class="rt-field"><label for="pfIndem">Indemnité kilométrique (€/km)</label>
           <input id="pfIndem" type="text" value="${esc(t.indemnite_km)}"></div>
         <input id="pfUsure" type="hidden" value="${esc(t.usure_km)}">
         <button type="button" class="rt-btn" id="pfSaveTarifs">Enregistrer</button>
@@ -1259,7 +1259,7 @@ function renderProfile() {
       </details>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect rt-pc-only">
       <h3>Agenda</h3>
       <p class="rt-help">Tes matchs dans Calendrier (iPhone), Google Agenda ou Outlook, mis à jour automatiquement. Lien personnel : ne le partage pas.</p>
       <button type="button" class="rt-btn" id="pfIcs">Ajouter mes matchs à mon agenda</button>
@@ -1270,17 +1270,31 @@ function renderProfile() {
       </div>
     </section>
 
+    <section class="rt-sect" id="pfFidelite" hidden>
+      <h3>Parrainage et points</h3>
+      <div id="pfFideliteC"></div>
+    </section>
+
+    <section class="rt-sect">
+      <h3>Intelligence artificielle</h3>
+      <label class="rt-switch"><input type="checkbox" id="pfIaAccord"> <span>Utiliser l'IA Claude (Anthropic) <span class="rt-muted">pour les convocations difficiles, les fiches d'observation, le règlement et les rapports</span></span></label>
+      <p class="rt-help" id="pfIaMsg">Seul le texte nécessaire est envoyé, sans les numéros de téléphone ni les adresses e-mail. Coupée : tes convocations restent lues sans l'IA (les plus difficiles seront à vérifier) ; le règlement et l'aide au rapport s'arrêtent.</p>
+    </section>
+
     <section class="rt-sect">
       <h3>Cet appareil</h3>
       <div class="rt-kv">
         <div><b>Notifications</b><span class="rt-help" id="pfPushAide">Nouveau match, annulation, paiement en retard.</span></div>
         <div class="rt-kv-btns">
           <button type="button" class="rt-btn" id="pfPushOn" hidden>Activer</button>
+          <button type="button" class="rt-btn-ghost" id="pfPushOff" hidden>Couper</button>
           <button type="button" class="rt-btn-ghost" id="pfPushTest">Tester</button>
         </div>
       </div>
       <p class="rt-help" id="pfPushEtat" style="margin:0"></p>
       <p class="rt-help" id="pfPushDetail" style="margin:0 0 4px"></p>
+      <label class="rt-switch" id="pfRappelVeilleL" hidden><input type="checkbox" id="pfRappelVeille"> <span>Rappel la veille d'un match <span class="rt-muted">vers 18 h : les équipes, l'heure et ton brief</span></span></label>
+      <p class="rt-help" id="pfRappelVeilleMsg" style="margin:0 0 4px" hidden></p>
       <div class="rt-kv">
         <div><b>Thème</b></div>
         <div class="rt-kv-btns">
@@ -1296,12 +1310,16 @@ function renderProfile() {
       <div class="rt-liens">
         <a class="rt-lien" href="./manuel.html" target="_blank" rel="noopener"><span>Manuel utilisateur</span><small>chaque écran expliqué</small></a>
         <a class="rt-lien" href="mailto:contact@referee-tracker.fr"><span>Écrire au support</span><small>contact@referee-tracker.fr · réponse sous 48 h</small></a>
-        <a class="rt-lien" href="./?demo=premiere-connexion"><span>Rejouer la première connexion</span><small>démo de l'assistant d'accueil, rien n'est enregistré</small></a>
+        <a class="rt-lien rt-pc-only" href="./?demo=premiere-connexion"><span>Rejouer la première connexion</span><small>démo de l'assistant d'accueil, rien n'est enregistré</small></a>
       </div>
     </section>
 
     <section class="rt-sect">
       <h3>Compte</h3>
+      <details class="rt-details" id="pfAboD" hidden>
+        <summary>Mon abonnement</summary>
+        <div id="pfAbo"></div>
+      </details>
       <details class="rt-details">
         <summary>Changer mon mot de passe</summary>
         <div class="rt-field"><label for="pwAnc">Mot de passe actuel</label>
@@ -1312,7 +1330,7 @@ function renderProfile() {
       </details>
       <details class="rt-details" id="pfCommD">
         <summary>Communications (nouveautés, offres)</summary>
-        <p class="rt-help">Les informations de service (nouvelle version, maintenance, ton compte) te sont toujours envoyées. Pour les nouveautés et offres (au plus 2 par mois), décoche ce que tu ne veux plus recevoir.</p>
+        <p class="rt-help">Les informations de service (nouvelle version, maintenance, ton compte) te sont toujours envoyées. Les nouveautés et offres (au plus 2 par mois) ne te sont envoyées que si tu les coches ; décoche pour arrêter.</p>
         <label class="rt-check"><input type="checkbox" id="pfCommOffres"> Nouveautés et offres par e-mail</label>
         <label class="rt-check"><input type="checkbox" id="pfCommWa"> Nouveautés et offres par WhatsApp <span class="rt-help" id="pfCommTel"></span></label>
         <button type="button" class="rt-btn" id="pfCommSave">Enregistrer</button> <span class="rt-help" id="pfCommMsg"></span>
@@ -1334,6 +1352,7 @@ function renderProfile() {
     </section>`;
 
   document.getElementById("rtLogoutBtn").addEventListener("click", logout);
+  try { if (window.rtAbonnement) window.rtAbonnement.profil(); } catch (e) {}   // b173
   { const ni = document.getElementById("pfNiveau"), pl = document.getElementById("pfPlafond"); if (ni && pl) ni.addEventListener("change", () => { pl.textContent = rtPlafondNiveau_(ni.value); }); }
   // b71 — export / suppression de compte (Edge « compte », jeton de session de l'arbitre).
   const compteApi = async (corps) => {
@@ -1356,6 +1375,22 @@ function renderProfile() {
       });
       if (/[?&]desabonner=1\b/.test(location.search)) { dc.open = true; setTimeout(() => dc.scrollIntoView({ block: "center" }), 300); }
     } }
+  // b209 — rappel la veille d'un match (fonction serveur « rappel-brief ») : visible seulement quand il est allumé
+  // (réglage pub.rappel_brief), chacun peut le couper sans toucher à ses autres préférences (action « rappel.brief »).
+  { const rl = document.getElementById("pfRappelVeilleL"), rv = document.getElementById("pfRappelVeille"), rm = document.getElementById("pfRappelVeilleMsg");
+    if (rl && rv) {
+      SB.get("config_globale?select=valeur&cle=eq.pub.rappel_brief&limit=1").then(l => {
+        if (!(l && l[0] && l[0].valeur && l[0].valeur.actif === true)) return;
+        rl.hidden = false; if (rm) rm.hidden = false;
+        compteApi({ action: "communications.lire" }).then(j => { rv.checked = !(j.communications && j.communications.brief === false); }).catch(() => { rv.checked = true; });
+      }).catch(() => {});
+      rv.addEventListener("change", async () => {
+        rv.disabled = true;
+        try { const j = await compteApi({ action: "rappel.brief", actif: rv.checked }); if (rm) rm.textContent = j.brief ? "Rappel de la veille activé ✓" : "Rappel de la veille coupé ✓"; }
+        catch (e) { rv.checked = !rv.checked; if (rm) rm.textContent = "Enregistrement impossible, réessaie dans un instant."; }
+        rv.disabled = false;
+      });
+    } }
   document.getElementById("pfExport").addEventListener("click", async () => {
     const b = document.getElementById("pfExport"); b.disabled = true;
     try {
@@ -1375,7 +1410,7 @@ function renderProfile() {
       await compteApi({ action: "supprimer", confirmation: conf.value });
       try { localStorage.clear(); } catch (e) {}
       try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
-      alert("Ton compte est supprimé. Merci d'avoir testé Referee Tracker.");
+      alert("Ton compte est supprimé. Merci d'avoir utilisé Referee Tracker.");
       location.replace("https://www.referee-tracker.fr/");
     } catch (e) { toast("Suppression : " + e.message, true); btnS.disabled = false; }
   });
@@ -1393,6 +1428,29 @@ function renderProfile() {
   document.getElementById("pfIcsCopier").addEventListener("click", async () => { try { await navigator.clipboard.writeText(document.getElementById("pfIcsLien").value); toast("Lien copié"); } catch (e) { document.getElementById("pfIcsLien").select(); } });
   document.getElementById("pfSaveProfil").addEventListener("click", saveProfil);
   { const of = document.getElementById("pfOfficiel"), no = document.getElementById("pfNiveauOtmBloc"); if (of && no) of.addEventListener("change", () => { no.hidden = of.value === "arbitre"; }); }   // b191
+  try { FIDELITE.profil(); } catch (e) { /* rubrique cachée */ }   // b200 — parrainage et points
+  // b199 — accord IA (Anthropic) : coché = accepté ; modifiable à tout moment.
+  { const ia = document.getElementById("pfIaAccord"), m = document.getElementById("pfIaMsg");
+    if (ia) {
+      SB.get("profils?select=ia_accord&limit=1").then(l => { const v = l && l[0] ? l[0].ia_accord : null; ia.checked = v !== false; window.RT_IA_ACCORD = v; }).catch(() => {});   // b207 : case cochée tant que l'IA n'est pas coupée (pas encore vu = IA active)
+      ia.addEventListener("change", async () => {
+        ia.disabled = true;
+        try { await IA_ACCORD.enregistrer(ia.checked); try { localStorage.setItem("rt_ia_accord_app", "1"); } catch (e) {} if (m) m.textContent = ia.checked ? "IA activée ✓" : "IA coupée ✓ (effective dans les 10 minutes)"; }
+        catch (e) { ia.checked = !ia.checked; if (m) m.textContent = "Enregistrement impossible, réessaie dans un instant."; }
+        ia.disabled = false;
+      });
+    } }
+  // b199 — payeurs imposés par le niveau (comme à la première connexion) ; la ligue se déduit du comité.
+  { const ni = document.getElementById("pfNiveau"), cd = document.getElementById("pfZcd"), lo = document.getElementById("pfZligueOn"), cf = document.getElementById("pfZcf"), nom = document.getElementById("pfLigueNom"), aide = document.getElementById("pfZonesAide");
+    const maj = () => {
+      if (!cd || !lo || !cf) return;
+      const rang = rtRangPaiement_(ni ? ni.value : ""), lg = rtLigueDuCd_(cd.value);
+      if (nom) nom.textContent = lg ? "(" + rtNomLigue_(lg) + ")" : "";
+      if (rang >= 2) lo.checked = true; lo.disabled = rang >= 2;
+      if (rang >= 3) cf.checked = true; cf.disabled = rang >= 3;
+      if (aide) aide.textContent = rang >= 3 ? "Ton niveau : comité, ligue et Championnat de France." : rang === 2 ? "Ton niveau : comité et ligue. Coche le Championnat de France si tu y es désigné." : "Coche la ligue ou le Championnat de France seulement si tu y es désigné.";
+    };
+    if (ni) ni.addEventListener("change", maj); if (cd) cd.addEventListener("change", maj); maj(); }
   document.getElementById("pfSaveTarifs").addEventListener("click", saveTarifs);
   document.getElementById("pfAddVeh").addEventListener("click", addVehicule);
   document.querySelectorAll("[data-veh-carb]").forEach(sel => sel.addEventListener("change", () => setVehiculeCarb(Number(sel.getAttribute("data-veh-carb")), sel.value)));
@@ -1493,7 +1551,7 @@ function saveProfil() {
       officiel: officiel, niveau_otm: niveauOtm,
       niveau: val("pfNiveau"), nom_ffbb: val("pfNom"), email_ffbb: val("pfMailFfbb"),
       adresse: val("pfAdr"), code_postal: val("pfCp"), ville: val("pfVille"),
-      zones: { cd: val("pfZcd"), ligue: val("pfZligue"), cf: !!(document.getElementById("pfZcf") || {}).checked }   // b70
+      zones: { cd: val("pfZcd"), ligue: (document.getElementById("pfZligueOn") || {}).checked ? rtLigueDuCd_(val("pfZcd")) : "", cf: !!(document.getElementById("pfZcf") || {}).checked }   // b70, b199 : ligue déduite du comité
     }
   }, "Profil enregistré.").then(() => { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} });   // b191 : onglets et marque suivent « Mes fonctions »
 }
@@ -1574,7 +1632,7 @@ function delCout(type, i) {
 }
 
 /* b86 — type de carburant par véhicule (le prix relevé autour du domicile suit ce carburant). */
-const CARBURANTS_RT = [["e10", "SP95-E10"], ["sp95", "SP95"], ["sp98", "SP98"], ["gazole", "Gazole (diesel)"], ["e85", "E85 (bioéthanol)"], ["gplc", "GPL"], ["electrique", "Électrique"]];
+const CARBURANTS_RT = [["e10", "SP95-E10"], ["sp95", "SP95 (E5)"], ["sp98", "SP98"], ["gazole", "Gazole (diesel)"], ["e85", "E85 (bioéthanol)"], ["gplc", "GPL"], ["electrique", "Électrique"]];
 const libCarb_ = c => (CARBURANTS_RT.find(x => x[0] === c) || [0, "SP95-E10 (par défaut)"])[1];
 function optsCarb_(v) { return CARBURANTS_RT.map(([k, l]) => `<option value="${k}"${k === (v || "e10") ? " selected" : ""}>${esc(l)}</option>`).join(""); }
 function setVehiculeCarb(i, carburant) {
@@ -1713,7 +1771,11 @@ const PUSH = {
     }
     try { localStorage.setItem("rt_push_endpoint", j.endpoint); localStorage.setItem("rt_push_verif", String(Date.now())); } catch (e) {}
   },
+  /* b199 (règle Apple 4.5.4) — notifications FACULTATIVES : l'arbitre peut les couper sur cet appareil.
+     « rt_push_off » = choix de l'arbitre : plus de réabonnement automatique ni de bandeau tant qu'il ne réactive pas. */
+  coupe() { try { return localStorage.getItem("rt_push_off") === "1"; } catch (e) { return false; } },
   async activer() {
+    try { localStorage.removeItem("rt_push_off"); localStorage.removeItem("rt_push_plus_tard"); } catch (e) {}
     const perm = await Notification.requestPermission();
     // b84 — iPhone : la permission peut être accordée dans Réglages mais lue « denied » par une ancienne fenêtre ; on tente quand même l'abonnement.
     if (perm !== "granted" && !/iphone|ipad|ipod/i.test(navigator.userAgent)) throw new Error("Permission refusée");
@@ -1735,14 +1797,14 @@ const PUSH = {
      a déjà été activé, on recrée / ré-enregistre l'abonnement sans rien demander. */
   async resync(raison) {
     try {
-      if (!this.supporte() || !SB.actif || Notification.permission !== "granted") return;
+      if (!this.supporte() || !SB.actif || Notification.permission !== "granted" || this.coupe()) return;
       let memo = "";
       try { memo = localStorage.getItem("rt_push_endpoint") || ""; } catch (e) {}
       const r = await navigator.serviceWorker.getRegistration("./");
       if (!r) return;
       let sub = await r.pushManager.getSubscription();
       if (!sub) {
-        // b52 — notifications obligatoires : permission accordée = abonnement recréé sans rien demander.
+        // b52 — permission accordée et notifications non coupées : abonnement recréé sans rien demander.
         sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this._b64(PUSH_VAPID_PUBLIC) });
       }
       const j = sub.toJSON();
@@ -1771,15 +1833,22 @@ const PUSH = {
     } catch (e) { return { ok: false, texte: "" }; }
   },
   lier() {
-    const on = document.getElementById("pfPushOn"), et = document.getElementById("pfPushEtat"), test = document.getElementById("pfPushTest"), det = document.getElementById("pfPushDetail");
+    const on = document.getElementById("pfPushOn"), off = document.getElementById("pfPushOff"), et = document.getElementById("pfPushEtat"), test = document.getElementById("pfPushTest"), det = document.getElementById("pfPushDetail");
     if (!on || !et) return;
-    // b52 (décision 5) — notifications OBLIGATOIRES : pas de « Désactiver ». « Activer » n'apparaît
-    // que si l'appareil n'est pas encore abonné (iOS exige un geste de l'utilisateur la 1re fois).
+    // b199 (règle Apple 4.5.4) — « Activer » si l'appareil n'est pas abonné (iOS exige un geste la 1re fois), « Couper » s'il l'est.
     const maj = async () => {
-      const e = await this.etat(); et.textContent = e.ok ? "Actives sur cet appareil." : e.texte; on.hidden = e.ok || !this.supporte() || this.standaloneIos(); if (test) test.disabled = !e.ok;
+      const e = await this.etat();
+      et.textContent = e.ok ? "Actives sur cet appareil." : (this.coupe() ? "Coupées sur cet appareil. Tu ne seras pas prévenu des nouvelles convocations, annulations et paiements." : e.texte);
+      on.hidden = e.ok || !this.supporte() || this.standaloneIos(); if (off) off.hidden = !e.ok; if (test) test.disabled = !e.ok;
       if (det) { const d = await this.detail(); det.textContent = d.texte; det.style.color = d.ok || !d.texte ? "" : "var(--red)"; if (!d.ok && d.texte && /absent/.test(d.texte)) on.hidden = false; }
     };
     on.addEventListener("click", async () => { on.disabled = true; et.textContent = "Activation…"; try { await this.activer(); } catch (err) { et.textContent = "Impossible : " + err.message; } on.disabled = false; maj(); });
+    if (off) off.addEventListener("click", async () => {
+      off.disabled = true; et.textContent = "Arrêt…";
+      try { localStorage.setItem("rt_push_off", "1"); } catch (e) {}
+      try { await this.desactiver(); } catch (err) { et.textContent = "Impossible : " + (err.message || err); }
+      off.disabled = false; maj();
+    });
     if (test) test.addEventListener("click", async () => {
       test.disabled = true; const avant = et.textContent; et.textContent = "Envoi du test…";
       try { await this.resync("force"); const r = await jsonp("notif.test"); et.textContent = r && r.success ? "Test envoyé : la notification doit arriver dans quelques secondes." : "Échec : " + ((r && r.error) || "serveur injoignable"); }
@@ -1860,12 +1929,17 @@ async function pushBandeau_() {
     if (!PUSH.supporte() || !SB.actif) return;
     const e = await PUSH.etat();
     const old = document.getElementById("rtPushBandeau"); if (old) old.remove();
-    if (e.ok || Notification.permission === "denied") return;
+    if (e.ok || Notification.permission === "denied" || PUSH.coupe()) return;
+    // b199 (règle Apple 4.5.4) — facultatif : « Plus tard » cache le bandeau 14 jours ; Mon profil permet de les activer à tout moment.
+    let plusTard = 0; try { plusTard = Number(localStorage.getItem("rt_push_plus_tard") || 0); } catch (e2) {}
+    if (plusTard && Date.now() - plusTard < 14 * 864e5) return;
     const el = document.createElement("div"); el.id = "rtPushBandeau"; el.className = "rt-push-bandeau";
-    el.innerHTML = PUSH.standaloneIos()
+    el.innerHTML = (PUSH.standaloneIos()
       ? `<span>Pour recevoir les notifications sur iPhone, ajoute l'app à l'écran d'accueil (Partager → Sur l'écran d'accueil).</span>`
-      : `<span>Les notifications sont nécessaires (convocations, annulations, paiements).</span><button type="button" class="rt-btn" id="rtPushBandeauBtn">Activer</button>`;
+      : `<span>Active les notifications pour être prévenu d'une convocation, d'une annulation ou d'un paiement.</span><button type="button" class="rt-btn" id="rtPushBandeauBtn">Activer</button>`) +
+      `<button type="button" class="rt-btn-ghost" id="rtPushBandeauPlusTard">Plus tard</button>`;
     const main = document.querySelector("main.content") || document.body; main.insertBefore(el, main.firstChild);
+    document.getElementById("rtPushBandeauPlusTard").addEventListener("click", () => { try { localStorage.setItem("rt_push_plus_tard", String(Date.now())); } catch (e2) {} el.remove(); });
     const b = document.getElementById("rtPushBandeauBtn");
     if (b) b.addEventListener("click", async () => { b.disabled = true; try { await PUSH.activer(); el.remove(); toast("Notifications activées"); } catch (err) { b.disabled = false; toast("Impossible : " + err.message, true); } });
   } catch (e) { /* jamais bloquant */ }
@@ -1880,6 +1954,7 @@ function pushResyncInstaller_() {
 /* b58 — CGU + politique de confidentialité acceptées avant tout usage (preuve en base, RLS). */
 const RT_CGU_VERSION = "2026-11-20";   // b128 : + case « outil indépendant, non officiel » → acceptation redemandée à tous
 // ancien : "2026-11-08"   // b78d : politique v4 (prospection avec opposition, plus de relevé bancaire)
+// b185 : politique v11 (offres sur consentement). Version non montée : l'acceptation n'est pas redemandée à tous (à décider par Clément).
 // ancien :   // b70 : CGU v3 + politique v3 → ré-acceptation demandée à tous
 /* b78d — appel à l'Edge « compte » utilisable hors de Mon profil (écran d'acceptation). */
 async function rtCompteApi_(corps) {
@@ -1915,19 +1990,19 @@ const CONSENT = {
         <a class="rt-cg-doc" href="./cgu.html" target="_blank" rel="noopener"><span aria-hidden="true">§</span>Conditions d'utilisation<i aria-hidden="true">›</i></a>
         <a class="rt-cg-doc" href="./confidentialite.html" target="_blank" rel="noopener"><span aria-hidden="true">⛨</span>Politique de confidentialité<i aria-hidden="true">›</i></a>
       </div>
-      <label class="rt-cg-card"><input type="checkbox" id="rtConsentOff"><span class="rt-cg-box" aria-hidden="true"></span><span class="rt-cg-txt"><b>Un outil indépendant</b><small>Referee Tracker n'est pas un site officiel de la FFBB, ni d'une ligue ou d'un comité. Les montants, notes et dates affichés sont des estimations : seuls tes documents officiels font foi. L'éditeur décline toute responsabilité en cas d'erreur ou d'oubli de l'application. J'ai compris : ce n'est pas un outil officiel et je reste seul responsable de mes démarches.</small></span></label>
+      <label class="rt-cg-card"><input type="checkbox" id="rtConsentOff"><span class="rt-cg-box" aria-hidden="true"></span><span class="rt-cg-txt"><b>Un outil indépendant</b><small>Referee Tracker n'est pas un site officiel de la fédération, d'une ligue ou d'un comité. Les montants, notes et dates affichés sont des estimations : seuls tes documents officiels font foi. L'éditeur décline toute responsabilité en cas d'erreur ou d'oubli de l'application. J'ai compris : ce n'est pas un outil officiel et je reste seul responsable de mes démarches.</small></span></label>
       <label class="rt-cg-card"><input type="checkbox" id="rtConsentChk"><span class="rt-cg-box" aria-hidden="true"></span><span class="rt-cg-txt"><b>J'accepte les conditions</b><small>J'ai lu et j'accepte les conditions d'utilisation et la politique de confidentialité (mes données et celles des personnes citées sur mes convocations).</small></span></label>
-      <label class="rt-cg-opt"><input type="checkbox" id="rtConsentRefus"><span class="rt-cg-sw" aria-hidden="true"></span><span class="rt-cg-txt"><b>Ne pas recevoir les nouveautés et offres</b><small>Nouveautés et offres de Referee Tracker : au plus 2 par mois, par e-mail et WhatsApp. Tu peux aussi t'y opposer plus tard dans Mon profil → Communications ou par le lien de chaque message.</small></span></label>
+      <label class="rt-cg-opt"><input type="checkbox" id="rtConsentOffres"><span class="rt-cg-sw" aria-hidden="true"></span><span class="rt-cg-txt"><b>Recevoir les nouveautés et offres</b><small>Facultatif. Nouveautés et offres de Referee Tracker : au plus 2 par mois, par e-mail et WhatsApp. Tu peux changer d'avis à tout moment dans Mon profil → Communications ou par le lien de chaque message.</small></span></label>
       <p class="rt-consent-msg" id="rtConsentMsg"></p>
       <div class="rt-consent-actions rt-cg-actions">
         <button type="button" class="rt-btn" id="rtConsentOk" disabled>Accepter et continuer</button>
         <button type="button" class="rt-cg-refus" id="rtConsentNo">Refuser et me déconnecter</button>
       </div></div>`;
     document.body.appendChild(d);
-    const chk = document.getElementById("rtConsentChk"), ok = document.getElementById("rtConsentOk"), refus = document.getElementById("rtConsentRefus");
-    /* b78d : un arbitre qui s'est déjà opposé garde son choix (case pré-cochée « je ne souhaite pas »). */
+    const chk = document.getElementById("rtConsentChk"), ok = document.getElementById("rtConsentOk"), offres = document.getElementById("rtConsentOffres");
+    /* b185 : offres sur consentement (case vide) ; seul un accord déjà donné (case cochée à l'inscription sur le site) est repris. */
     let commAvant = null;
-    rtCompteApi_({ action: "communications.lire" }).then(j => { commAvant = j.communications || {}; if (commAvant.date && commAvant.offres === false) refus.checked = true; }).catch(() => {});
+    rtCompteApi_({ action: "communications.lire" }).then(j => { commAvant = j.communications || {}; if (commAvant.offres === true) offres.checked = true; }).catch(() => {});
     const off = document.getElementById("rtConsentOff"), maj = () => { ok.disabled = !(chk.checked && off.checked); };
     chk.addEventListener("change", maj); off.addEventListener("change", maj);
     document.getElementById("rtConsentNo").addEventListener("click", () => logout());
@@ -1936,7 +2011,7 @@ const CONSENT = {
       try {
         const sub = rtSubDuJeton_();
         await SB.write("POST", "consentements?on_conflict=user_id,version", { user_id: sub, version: RT_CGU_VERSION }).catch(err => { if (!/409|duplicate/i.test(err.message || "")) throw err; });
-        try { await rtCompteApi_({ action: "communications", offres: !refus.checked, whatsapp: !refus.checked }); } catch (e) {}   // b78d : choix enregistré (date + source), jamais bloquant
+        try { await rtCompteApi_({ action: "communications", offres: offres.checked, whatsapp: offres.checked }); } catch (e) {}   // b78d : choix enregistré (date + source), jamais bloquant
         this._ok = true;
         try { localStorage.setItem("rt-cgu:" + sub, RT_CGU_VERSION); } catch (e) {}
         d.remove();
@@ -2024,23 +2099,89 @@ function rtNiveauxGroupes_(items, cur) {
   items.forEach(it => { const i = FAM.findIndex(f => f[1].test(it[1])); groupes[i >= 0 ? i : groupes.length - 1][1].push(it); });
   return groupes.filter(g => g[1].length).map(([nom, l]) => `<optgroup label="${esc(nom)}">${l.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("");
 }
+/* b199 — tous les comités de métropole, rangés par ligue : la ligue se déduit du comité. Plus de choix « Autre ». */
+const RT_TERRITOIRES_ = [
+  ["ARA", "Auvergne-Rhône-Alpes", [["01", "Ain"], ["03", "Allier"], ["07", "Ardèche"], ["15", "Cantal"], ["26", "Drôme"], ["38", "Isère"], ["42", "Loire"], ["43", "Haute-Loire"], ["63", "Puy-de-Dôme"], ["69", "Rhône"], ["73", "Savoie"], ["74", "Haute-Savoie"]]],
+  ["BFC", "Bourgogne-Franche-Comté", [["21", "Côte-d'Or"], ["25", "Doubs"], ["39", "Jura"], ["58", "Nièvre"], ["70", "Haute-Saône"], ["71", "Saône-et-Loire"], ["89", "Yonne"], ["90", "Territoire de Belfort"]]],
+  ["BRE", "Bretagne", [["22", "Côtes-d'Armor"], ["29", "Finistère"], ["35", "Ille-et-Vilaine"], ["56", "Morbihan"]]],
+  ["CVL", "Centre-Val de Loire", [["18", "Cher"], ["28", "Eure-et-Loir"], ["36", "Indre"], ["37", "Indre-et-Loire"], ["41", "Loir-et-Cher"], ["45", "Loiret"]]],
+  ["COR", "Corse", [["2A", "Corse-du-Sud"], ["2B", "Haute-Corse"]]],
+  ["LRGEB", "Grand Est", [["08", "Ardennes"], ["10", "Aube"], ["51", "Marne"], ["52", "Haute-Marne"], ["54", "Meurthe-et-Moselle"], ["55", "Meuse"], ["57", "Moselle"], ["67", "Bas-Rhin"], ["68", "Haut-Rhin"], ["88", "Vosges"]]],
+  ["HDF", "Hauts-de-France", [["02", "Aisne"], ["59", "Nord"], ["60", "Oise"], ["62", "Pas-de-Calais"], ["80", "Somme"]]],
+  ["IDF", "Île-de-France", [["75", "Paris"], ["77", "Seine-et-Marne"], ["78", "Yvelines"], ["91", "Essonne"], ["92", "Hauts-de-Seine"], ["93", "Seine-Saint-Denis"], ["94", "Val-de-Marne"], ["95", "Val-d'Oise"]]],
+  ["NOR", "Normandie", [["14", "Calvados"], ["27", "Eure"], ["50", "Manche"], ["61", "Orne"], ["76", "Seine-Maritime"]]],
+  ["NAQ", "Nouvelle-Aquitaine", [["16", "Charente"], ["17", "Charente-Maritime"], ["19", "Corrèze"], ["23", "Creuse"], ["24", "Dordogne"], ["33", "Gironde"], ["40", "Landes"], ["47", "Lot-et-Garonne"], ["64", "Pyrénées-Atlantiques"], ["79", "Deux-Sèvres"], ["86", "Vienne"], ["87", "Haute-Vienne"]]],
+  ["OCC", "Occitanie", [["09", "Ariège"], ["11", "Aude"], ["12", "Aveyron"], ["30", "Gard"], ["31", "Haute-Garonne"], ["32", "Gers"], ["34", "Hérault"], ["46", "Lot"], ["48", "Lozère"], ["65", "Hautes-Pyrénées"], ["66", "Pyrénées-Orientales"], ["81", "Tarn"], ["82", "Tarn-et-Garonne"]]],
+  ["PDL", "Pays de la Loire", [["44", "Loire-Atlantique"], ["49", "Maine-et-Loire"], ["53", "Mayenne"], ["72", "Sarthe"], ["85", "Vendée"]]],
+  ["PACA", "Provence-Alpes-Côte d'Azur", [["04", "Alpes-de-Haute-Provence"], ["05", "Hautes-Alpes"], ["06", "Alpes-Maritimes"], ["13", "Bouches-du-Rhône"], ["83", "Var"], ["84", "Vaucluse"]]],
+  // b199 — outre-mer : chaque territoire est sa propre ligue (3e valeur = code de la ligue)
+  ["OM", "Outre-mer", [["971", "Guadeloupe", "GUA"], ["972", "Martinique", "MAR"], ["973", "Guyane", "GUY"], ["974", "La Réunion", "REU"], ["976", "Mayotte", "MAY"], ["987", "Polynésie française", "POLY"], ["988", "Nouvelle-Calédonie", "NCAL"]]]
+];
+const RT_LIGUE_DU_CD_ = {}, RT_NOM_LIGUE_ = {};
+RT_TERRITOIRES_.forEach(([lg, nom, cds]) => cds.forEach(([n, d, propre]) => { RT_LIGUE_DU_CD_["CD" + n] = propre || lg; RT_NOM_LIGUE_[propre || lg] = propre ? d : nom; }));
+function rtLigueDuCd_(cd) { return RT_LIGUE_DU_CD_[String(cd || "").toUpperCase()] || ""; }
+function rtNomLigue_(lg) { return RT_NOM_LIGUE_[lg] || ""; }
+/* Menu des comités rangés par ligue (une ancienne valeur hors liste, ex. « AUTRE », oblige à choisir). */
+function rtOptionsCd_(cur) {
+  const c = String(cur || "").toUpperCase();
+  return `<option value=""${rtLigueDuCd_(c) ? "" : " selected"}>Choisir ton comité…</option>` +
+    RT_TERRITOIRES_.map(([, nom, cds]) => `<optgroup label="${esc(nom)}">${cds.map(([n, d]) => `<option value="CD${n}"${"CD" + n === c ? " selected" : ""}>${esc(n + " – " + d)}</option>`).join("")}</optgroup>`).join("");
+}
+/* b199 — messagerie de l'arbitre (choix fait à l'inscription, sinon déduit de son e-mail) et guide court du transfert. */
+function rtFournisseurMail_(fourn, email) {
+  const f = String(fourn || "").toLowerCase(), d = (String(email || "").toLowerCase().split("@")[1]) || "";
+  if (f === "gmail" || /^(gmail|googlemail)\./.test(d)) return "gmail";
+  if (f === "outlook" || /^(outlook|hotmail|live|msn)\./.test(d)) return "outlook";
+  if (/^(orange|wanadoo)\.fr$/.test(d)) return "orange";
+  if (/^(icloud|me|mac)\.com$/.test(d)) return "icloud";
+  return "autre";
+}
+const RT_GUIDES_MAIL_ = {
+  gmail: { nom: "Gmail", lien: "https://mail.google.com/mail/u/0/#settings/fwdandpop", etapes: [
+    "Ouvre Gmail ci-dessous, puis « Ajouter une adresse de transfert » : colle ton adresse.",
+    "Gmail demande une confirmation : on te la renvoie (e-mail et Alertes), tu n'as qu'à cliquer.",
+    "Crée un filtre : <b>De</b> = l'expéditeur de tes convocations, puis « Transférer » à ton adresse."] },
+  outlook: { nom: "Outlook", lien: "https://outlook.live.com/mail/0/options/mail/rules", etapes: [
+    "Ouvre Outlook ci-dessous, puis « Ajouter une règle ».",
+    "Condition : <b>De</b> = l'expéditeur de tes convocations.",
+    "Action : « Transférer à » ton adresse, puis Enregistrer."] },
+  orange: { nom: "Orange", lien: "https://mail.orange.fr", etapes: [
+    "Ouvre Mail Orange ci-dessous, puis Paramètres → « Règles de tri ».",
+    "Nouvelle règle : <b>Expéditeur</b> = celui de tes convocations.",
+    "Action : « Transférer » à ton adresse, puis Enregistrer."] },
+  icloud: { nom: "iCloud", lien: "https://www.icloud.com/mail", etapes: [
+    "Ouvre iCloud Mail ci-dessous, puis Réglages → « Règles ».",
+    "Ajoute une règle : <b>De</b> = l'expéditeur de tes convocations.",
+    "Action : « Réexpédier à » ton adresse."] },
+  autre: { nom: "Autre", lien: "", etapes: [
+    "Dans ta messagerie, ouvre les réglages « Règles » ou « Filtres ».",
+    "Crée une règle : <b>De</b> = l'expéditeur de tes convocations → « Transférer » à ton adresse.",
+    "Bloqué ? Écris-nous depuis Mon profil (« Signaler un problème ») : on le fait avec toi."] }
+};
+/* Qui paie selon le niveau : 1 = comité ; 2 = + ligue ; 3 = + Championnat de France (fédéral, national, HN, FIBA, JPR). */
+function rtRangPaiement_(niveau) {
+  const n = String(niveau || "");
+  if (/f[ée]d[ée]ral|national|haut niveau|\bhn\b|fiba|international|jpr/i.test(n)) return 3;
+  if (/r[ée]gion|^ear/i.test(n)) return 2;
+  return 1;
+}
 const ONBOARD = {
-  etape: 0, data: { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "CD67", zligue: "LRGEB", zcf: false }, sug: null, reception: "",
+  etape: 0, data: { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false }, sug: null, reception: "",
   N_ETAPES: 7,   // b77 : 0 identité · 1 adresse · 2 véhicule · 3 zones de paiement · 4 convocations · 5 historique · 6 notifications
-  COMITES: [["CD67", "CD67 – Bas-Rhin"], ["CD68", "CD68 – Haut-Rhin"], ["CD54", "CD54 – Meurthe-et-Moselle"], ["CD55", "CD55 – Meuse"], ["CD57", "CD57 – Moselle"], ["CD88", "CD88 – Vosges"], ["CD08", "CD08 – Ardennes"], ["CD10", "CD10 – Aube"], ["CD51", "CD51 – Marne"], ["CD52", "CD52 – Haute-Marne"], ["AUTRE", "Autre comité"]],
-  LIGUES: [["LRGEB", "Grand Est (LRGEB)"], ["ARA", "Auvergne-Rhône-Alpes"], ["BFC", "Bourgogne-Franche-Comté"], ["BRE", "Bretagne"], ["CVL", "Centre-Val de Loire"], ["COR", "Corse"], ["HDF", "Hauts-de-France"], ["IDF", "Île-de-France"], ["NOR", "Normandie"], ["NAQ", "Nouvelle-Aquitaine"], ["OCC", "Occitanie"], ["PDL", "Pays de la Loire"], ["PACA", "Provence-Alpes-Côte d'Azur"], ["AUTRE", "Autre ligue"]],
+  COMITES: RT_TERRITOIRES_.flatMap(([, , cds]) => cds.map(([n, d]) => ["CD" + n, n + " – " + d])),
+  LIGUES: Object.entries(RT_NOM_LIGUE_),
   // b84 — liste complétée (retour de Clément) ; les anciennes valeurs restent valables pour les profils existants.
   // b93 — filière arbitre FFBB (schéma Ligue Grand Est 2026-2027) : grade → plafond. Saisie libre conservée (anciens profils).
   NIVEAUX: ["Arbitre club", "Départemental groupe 3", "Départemental groupe 2", "Départemental groupe 1", "EAR (année de formation)",
     "Région jeunes (REG-J)", "Région 3", "Région 2 (REG-2)", "Région 2 (REG-2) – JPR Bleu", "Région 2 (REG-2) – JPR Rouge", "Région 1 (REG-1)", "Région 1 (REG-1) – JPR Rouge",
-    "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA", "Autre"],
+    "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA"],
   demo: false,
   /* b74 — mode démo : l'assistant de 1re connexion rejoué à blanc, sans rien lire ni écrire sur le compte. */
   ouvrirDemo() {
-    this.demo = true; this.etape = 0; this.sug = { noms: [] }; this.reception = "prenom@referee-tracker.fr";
-    this.data = { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "CD67", zligue: "LRGEB", zcf: false };
+    this.demo = true; this.etape = 0; this.sug = { noms: [] }; this.reception = "prenom@referee-tracker.fr"; this.mail = { email: "", fournisseur: "gmail" }; this.fourn = "";
+    this.data = { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false };
     const d = document.createElement("div"); d.id = "rtOnb"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-    d.innerHTML = '<div class="rt-consent-box rt-onb"><p class="rt-demo-tag">Mode démo · rien n\'est enregistré</p><div class="rt-onb-prog" id="rtOnbProg"></div><div id="rtOnbBody"></div><p class="rt-consent-msg" id="rtOnbMsg"></p><div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtOnbPrev">Retour</button><button type="button" class="rt-btn" id="rtOnbNext">Suivant</button><button type="button" class="rt-btn-ghost" id="rtOnbQuit">Quitter la démo</button></div></div>';
+    d.innerHTML = '<div class="rt-consent-box rt-onb"><p class="rt-demo-tag">Mode démo · rien n\'est enregistré</p><div class="rt-onb-prog" id="rtOnbProg"></div><div id="rtOnbBody"></div><p class="rt-consent-msg" id="rtOnbMsg"></p><div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtOnbPrev">Retour</button><button type="button" class="rt-btn" id="rtOnbNext">Suivant</button><button type="button" class="rt-btn-ghost" id="rtOnbQuit">Quitter</button></div></div>';
     document.body.appendChild(d);
     document.getElementById("rtOnbPrev").addEventListener("click", () => this.aller(this.etape - 1));
     document.getElementById("rtOnbNext").addEventListener("click", () => this.suivant());
@@ -2056,7 +2197,7 @@ const ONBOARD = {
     document.getElementById("rtOnbNext").addEventListener("click", () => this.suivant());
     try { const p = (Profil && Profil.config && Profil.config.profil) || {}; ["nom_ffbb", "niveau", "adresse", "code_postal", "ville"].forEach(k => { if (p[k]) this.data[k] = p[k]; }); } catch (e) {}
     this.data.prenom = (window.RT_AUTH && window.RT_AUTH.prenom) || "";
-    SB.get("profils?select=prenom,adresse_reception,zones&limit=1").then(l => { const p = (l && l[0]) || {}; if (p.prenom && !this.data.prenom) this.data.prenom = p.prenom; this.reception = p.adresse_reception || ""; const z = p.zones || {}; if (z.cd) this.data.zcd = z.cd; if (z.ligue) this.data.zligue = z.ligue; if (z.cf !== undefined) this.data.zcf = !!z.cf; if (this.etape === 0 || this.etape === 3 || this.etape === 4) this.rendre(); }).catch(() => {});
+    SB.get("profils?select=prenom,adresse_reception,zones,email_ffbb,email_connexion,fournisseur_mail&limit=1").then(l => { const p = (l && l[0]) || {}; if (p.prenom && !this.data.prenom) this.data.prenom = p.prenom; this.reception = p.adresse_reception || ""; this.mail = { email: p.email_ffbb || p.email_connexion || "", fournisseur: p.fournisseur_mail || "" }; this.fourn = ""; const z = p.zones || {}; if (z.cd) this.data.zcd = z.cd; if (z.ligue) this.data.zligue = z.ligue; if (z.cf !== undefined) this.data.zcf = !!z.cf; if (this.etape === 0 || this.etape === 3 || this.etape === 4) this.rendre(); }).catch(() => {});
     try { const z = Profil && Profil.config && Profil.config.profil && Profil.config.profil.zones; if (z && z.cd) { this.data.zcd = z.cd; this.data.zligue = z.ligue || ""; this.data.zcf = !!z.cf; } } catch (e) {}
     jsonp("onboarding.suggestions").then(r => { this.sug = (r && r.data) || { noms: [] }; if (!this.data.nom_ffbb && this.sug.noms && this.sug.noms[0]) this.data.nom_ffbb = this.sug.noms[0].nom; if (this.sug.prenom && !this.data.prenom) this.data.prenom = this.sug.prenom; if (this.etape === 0) this.rendre(); }).catch(() => { this.sug = { noms: [] }; if (this.etape === 0) this.rendre(); });
     this.aller(0);
@@ -2064,10 +2205,11 @@ const ONBOARD = {
   champ(id, label, val, extra) { return '<div class="rt-field"><label for="' + id + '">' + label + '</label><input id="' + id + '" value="' + esc(val || "") + '" ' + (extra || "") + '></div>'; },
   lire() {
     const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : undefined; };
-    const m = { onbNom: "nom_ffbb", onbPrenom: "prenom", onbNiveau: "niveau", onbAdr: "adresse", onbCp: "code_postal", onbVille: "ville", onbVnom: "vnom", onbCarb: "carb", onbConso: "conso", onbCv: "cv", onbZcd: "zcd", onbZligue: "zligue" };
+    const m = { onbNom: "nom_ffbb", onbPrenom: "prenom", onbNiveau: "niveau", onbAdr: "adresse", onbCp: "code_postal", onbVille: "ville", onbVnom: "vnom", onbCarb: "carb", onbConso: "conso", onbCv: "cv" };
     Object.keys(m).forEach(id => { const x = v(id); if (x !== undefined) this.data[m[id]] = x; });
     const cf = document.getElementById("onbZcf"); if (cf) this.data.zcf = !!cf.checked;
-    const lig = document.getElementById("onbZligueOn"); if (lig && !lig.checked) this.data.zligue = "";
+    const zcd = document.getElementById("onbZcd");
+    if (zcd) { this.data.zcd = zcd.value; const lo = document.getElementById("onbZligueOn"); this.data.zligue = lo && lo.checked ? rtLigueDuCd_(zcd.value) : ""; }
   },
   aller(n) { this.lire(); this.etape = Math.max(0, Math.min(this.N_ETAPES - 1, n)); this.rendre(); },
   rendre() {
@@ -2097,44 +2239,59 @@ const ONBOARD = {
         this.champ("onbConso", "Consommation (L/100 km, ou kWh/100 km si électrique)", D.conso, 'inputmode="decimal"') +
         this.champ("onbCv", "Puissance fiscale (CV, sur la carte grise)", D.cv, 'inputmode="numeric"');
     } else if (e === 3) {
-      const D2 = this.data, opt = (l, v) => l.map(x => '<option value="' + x[0] + '"' + (x[0] === v ? " selected" : "") + '>' + esc(x[1]) + '</option>').join("");
-      // b128 — arbitre club / départemental : la ligue n'est plus cochée d'office (ils la cochaient sans arbitrer en région).
-      const depOuClub = /^(arbitre club|d[ée]partemental)/i.test(D2.niveau || "");
-      if (!this._ligueVue) { this._ligueVue = true; if (depOuClub) D2.zligue = ""; }
-      b.innerHTML = '<h2>Qui te paie ?</h2><p>Tes désignations viennent de trois niveaux. Choisis les tiens : l\'app applique les bons barèmes et les bonnes périodes de paiement.</p>' +
-        '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>Comité départemental</strong><span class="rt-tag">obligatoire</span></div><p class="rt-help">Championnats départementaux, 3x3, jeunes. Payé par le comité ou le club selon la rencontre.</p><select id="onbZcd">' + opt(this.COMITES, D2.zcd) + '</select></div>' +
-        '<div class="rt-onb-zone' + (D2.zligue ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZligueOn"' + (D2.zligue ? " checked" : "") + '> <strong>Ligue régionale</strong></label><span class="rt-tag">arbitre régional</span></div><p class="rt-help">RM2 / RF2 / PNM / PNF, U15-U18 régionaux… Payé par la ligue par virement, par périodes.' + (depOuClub ? ' <b>Tu es arbitre départemental : ne coche que si tu es aussi désigné sur des matchs régionaux.</b>' : '') + '</p><select id="onbZligue"' + (D2.zligue ? "" : " disabled") + '>' + opt(this.LIGUES, D2.zligue || "LRGEB") + '</select></div>' +
-        '<div class="rt-onb-zone' + (D2.zcf ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZcf"' + (D2.zcf ? " checked" : "") + '> <strong>Championnat de France</strong></label><span class="rt-tag">JPR / CF</span></div><p class="rt-help">U15-U18 France, NM3/NF3 et au-dessus. Payé par la FFBB par virement.</p></div>';
-      const lo = document.getElementById("onbZligueOn"), ls = document.getElementById("onbZligue");
-      lo.addEventListener("change", () => { ls.disabled = !lo.checked; lo.closest(".rt-onb-zone").classList.toggle("is-on", lo.checked); if (lo.checked && !ls.value) ls.value = "LRGEB"; RT_CARTE.maj(); });
+      // b199 — les payeurs se déduisent du niveau : obligatoires jusqu'à ton niveau, facultatifs au-dessus. La ligue se déduit du comité.
+      const D2 = this.data, rang = rtRangPaiement_(D2.niveau);
+      if (rang >= 3) D2.zcf = true;
+      const ligOn = rang >= 2 || !!D2.zligue;
+      const tag = (oblig, sinon) => '<span class="rt-tag' + (oblig ? " rt-tag-oblig" : "") + '">' + (oblig ? "obligatoire" : sinon) + '</span>';
+      const niv = D2.niveau ? "À ton niveau (" + esc(D2.niveau) + ")" : "À ton niveau";
+      b.innerHTML = '<h2>Qui te paie ?</h2><p>' + (rang === 1 ? "Ton comité te paie. Coche la ligue ou le Championnat de France seulement si tu y es désigné."
+          : niv + ", " + (rang === 2 ? "ton comité et ta ligue te paient." : "ton comité, ta ligue et le Championnat de France te paient.")) + '</p>' +
+        '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>Ton comité</strong>' + tag(true) + '</div><select id="onbZcd" aria-label="Ton comité">' + rtOptionsCd_(D2.zcd) + '</select></div>' +
+        '<div class="rt-onb-zone' + (ligOn ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZligueOn"' + (ligOn ? " checked" : "") + (rang >= 2 ? " disabled" : "") + '> <strong>Ta ligue</strong></label>' + tag(rang >= 2, "facultatif") + '</div><p class="rt-help rt-onb-ligue" id="onbLigueNom"></p></div>' +
+        '<div class="rt-onb-zone' + (D2.zcf ? " is-on" : "") + '"><div class="rt-onb-zone-head"><label class="rt-onb-check"><input type="checkbox" id="onbZcf"' + (D2.zcf ? " checked" : "") + (rang >= 3 ? " disabled" : "") + '> <strong>Championnat de France</strong></label>' + tag(rang >= 3, "facultatif") + '</div></div>';
+      const sel = document.getElementById("onbZcd"), lo = document.getElementById("onbZligueOn"), nomL = document.getElementById("onbLigueNom");
+      const majLigue = () => { nomL.textContent = rtNomLigue_(rtLigueDuCd_(sel.value)) || "(selon ton comité)"; };
+      majLigue();
+      lo.addEventListener("change", () => { lo.closest(".rt-onb-zone").classList.toggle("is-on", lo.checked); RT_CARTE.maj(); });
       document.getElementById("onbZcf").addEventListener("change", ev => { ev.target.closest(".rt-onb-zone").classList.toggle("is-on", ev.target.checked); RT_CARTE.maj(); });
       // b71 — carte de France animée : le comité, la ligue et le Championnat de France s'allument au fil des choix ; un clic sur un département le choisit.
       b.insertAdjacentHTML("afterbegin", '<div class="rt-carte" id="onbCarte" aria-hidden="true"></div>');
-      RT_CARTE.monter(document.getElementById("onbCarte"), { cd: () => document.getElementById("onbZcd").value, ligue: () => (lo.checked ? ls.value : ""), cf: () => document.getElementById("onbZcf").checked,
-        surDep: code => { const sel = document.getElementById("onbZcd"); const v = "CD" + code; if ([...sel.options].some(o => o.value === v)) { sel.value = v; } else { sel.value = "AUTRE"; } RT_CARTE.maj(); } });
-      document.getElementById("onbZcd").addEventListener("change", () => RT_CARTE.maj());
-      ls.addEventListener("change", () => RT_CARTE.maj());
+      RT_CARTE.monter(document.getElementById("onbCarte"), { cd: () => sel.value, ligue: () => (lo.checked ? rtLigueDuCd_(sel.value) : ""), cf: () => document.getElementById("onbZcf").checked,
+        surDep: code => { const v = "CD" + code; if (rtLigueDuCd_(v)) { sel.value = v; majLigue(); } RT_CARTE.maj(); } });
+      sel.addEventListener("change", () => { majLigue(); RT_CARTE.maj(); });
     } else if (e === 4) {
-      const adr = this.reception || "(adresse communiquée par l'administrateur)";
-      b.innerHTML = '<h2>Recevoir tes convocations</h2><p>Une seule chose à faire : <strong>transférer automatiquement</strong> tes convocations FFBB vers :</p><p class="rt-onb-adr">' + esc(adr) + '</p>' +
-        '<details><summary>Gmail</summary><p class="rt-help">Paramètres → Voir tous les paramètres → Transfert et POP/IMAP → Ajouter une adresse de transfert, puis un filtre « De : ffbb » → Transférer.</p></details>' +
-        '<details><summary>Orange</summary><p class="rt-help">Mail Orange → Paramètres → Règles de tri → Nouvelle règle « Expéditeur contient ffbb » → Transférer à l\'adresse ci-dessus.</p></details>' +
-        '<details><summary>Outlook / Hotmail</summary><p class="rt-help">Paramètres → Courrier → Règles → Ajouter une règle « De : ffbb » → Transférer à l\'adresse ci-dessus.</p></details>' +
-        '<p class="rt-help"><strong>Garde toujours une copie</strong> dans ta boîte : la règle transfère, elle ne déplace pas (dans Gmail, choisis « Conserver la copie Gmail dans la boîte de réception »). Ta convocation reste ta référence officielle.</p>' +
-        '<p class="rt-help">Gmail t\'envoie un code de confirmation : il apparaît dans l\'app (Alertes) en quelques minutes. Outlook et Orange n\'en demandent pas.</p>' +
-        '<p class="rt-help">Transfère aussi une fois tes convocations déjà reçues cette saison : l\'app reconstruit ta saison.</p>';
-    } else if (e === 5) {   // b77 — l'historique : sans lui, pas de progression ni de comparaison
-      const it = (t, d) => '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>' + t + '</strong><span class="rt-tag">facultatif</span></div><p class="rt-help">' + d + '</p></div>';
-      b.innerHTML = '<h2>Ton historique</h2><p>Plus tu en donnes, plus l\'app est utile dès le premier jour. Rien n\'est obligatoire : tu pourras tout ajouter plus tard.</p>' +
-        it("Tes saisons passées", "Transfère aussi tes anciennes convocations (mêmes réglages qu\'à l\'étape précédente) : l\'app reconstruit chaque saison, tes kilomètres et tes indemnités.") +
-        it("Tes fiches d\'observation", "Dans Progression, dépose les PDF de tes observations : note, grille critère par critère, plan de développement.") +
-        it("Ton e-Licence", "Dans Mon espace → e-Licence : photo ou PDF, affichée en plein écran à la table de marque.") +
-        it("Ton parcours", "Dans Progression → Ajouter un niveau : tes niveaux et examens passés (date, niveau, résultat).") +
-        '<p class="rt-help">Sur l\'accueil, la carte « Complète ton historique » t\'emmène à chaque endroit en un clic.</p>';
+      // b199 — « Recevoir tes convocations » simplifié : l'adresse à copier en un geste, la messagerie de l'arbitre reconnue
+      // toute seule, 3 étapes courtes et un bouton qui ouvre directement le bon réglage.
+      const adr = this.reception || "";
+      const f = this.fourn || (this.fourn = rtFournisseurMail_(this.mail && this.mail.fournisseur, this.mail && this.mail.email));
+      const G = RT_GUIDES_MAIL_[f] || RT_GUIDES_MAIL_.autre;
+      const choix = Object.keys(RT_GUIDES_MAIL_).map(k => '<button type="button" class="rt-chip' + (k === f ? " is-on" : "") + '" data-fourn="' + k + '" aria-pressed="' + (k === f) + '">' + esc(RT_GUIDES_MAIL_[k].nom) + '</button>').join("");
+      b.innerHTML = '<h2>Recevoir tes convocations</h2><p>Fais suivre tes convocations à ton adresse Referee Tracker. L\'app s\'occupe du reste.</p>' +
+        '<div class="rt-onb-adr-card"><span>Ton adresse</span><strong id="onbAdrRecep">' + (adr ? esc(adr).replace("@", "@<wbr>") : "en cours de création…") + '</strong>' + (adr ? '<button type="button" class="rt-btn" id="onbCopier">Copier</button>' : "") + '</div>' +
+        '<p class="rt-onb-mini">Ta messagerie</p><div class="rt-onb-chips rt-onb-fourn">' + choix + '</div>' +
+        '<ol class="rt-onb-etapes">' + G.etapes.map(t => '<li>' + t + '</li>').join("") + '</ol>' +
+        (G.lien ? '<a class="rt-btn rt-onb-ouvrir" href="' + G.lien + '" target="_blank" rel="noopener">Ouvrir ' + esc(G.nom) + '</a>' : "") +
+        '<p class="rt-help">Tes convocations restent aussi dans ta boîte : la règle envoie une copie. Pas maintenant ? Passe à la suite, tu pourras le faire plus tard.</p>';
+      const cp = document.getElementById("onbCopier");
+      if (cp) cp.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(adr); } catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById("onbAdrRecep")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); } catch (e2) {} }
+        cp.textContent = "Copiée ✓"; setTimeout(() => { cp.textContent = "Copier"; }, 2500);
+      });
+      b.querySelectorAll("[data-fourn]").forEach(x => x.addEventListener("click", () => { this.fourn = x.dataset.fourn; this.rendre(); }));
+    } else if (e === 5) {   // b77 — l'historique ; b199 : textes courts, titres revus
+      const it = (t, d) => '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>' + t + '</strong><span class="rt-tag">quand tu veux</span></div><p class="rt-help">' + d + '</p></div>';
+      b.innerHTML = '<h2>Ton historique</h2><p>Rien d\'obligatoire : ajoute ce que tu as, quand tu veux.</p>' +
+        it("Ton historique de convocation", "Fais suivre tes anciennes convocations à ton adresse : l\'app reconstruit tes saisons.") +
+        it("Tes observations", "Dépose tes fiches d\'observation en PDF dans Progression.") +
+        it("Ta e-Licence &amp; clé e-Marque", "Ajoute-les dans Mon espace : prêtes le jour du match.") +
+        it("Ton parcours", "Tes niveaux et examens passés, dans Progression.") +
+        '<p class="rt-help">Sur l\'accueil, la carte « Complète ton historique » t\'y emmène en un geste.</p>';
     } else {
       b.innerHTML = '<h2>Notifications</h2><p>Sois prévenu d\'une nouvelle désignation, d\'un paiement sur place ou d\'une échéance dépassée.</p>' +
         '<button type="button" class="rt-btn" id="onbPush">Activer les notifications</button><p class="rt-help" id="onbPushEtat"></p>' +
-        '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>';
+        '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>' +
+        '<p class="rt-help">Facultatif : tu peux passer cette étape et les activer ou les couper à tout moment dans Mon profil.</p>';
       const bt = document.getElementById("onbPush");
       bt.addEventListener("click", async () => { const et = document.getElementById("onbPushEtat"); try { await PUSH.activer(); et.textContent = "Notifications activées ✓"; bt.disabled = true; } catch (err) { et.textContent = err.message || "Impossible d'activer ici."; } });
     }
@@ -2144,7 +2301,7 @@ const ONBOARD = {
     if (e === 0 && String(D.nom_ffbb).trim().split(/\s+/).filter(w => w.length >= 2).length < 2) return "Indique ton NOM et ton PRÉNOM comme sur tes convocations.";
     if (e === 1 && (!D.adresse || !/^\d{5}$/.test(D.code_postal) || !D.ville)) return "Adresse incomplète (rue, code postal à 5 chiffres, ville).";
     if (e === 2) { const c = Number(String(D.conso).replace(",", ".")), v = Number(D.cv); if (D.carb === "electrique" ? !(c >= 5 && c <= 40) : !(c > 2 && c < 30)) return D.carb === "electrique" ? "Consommation entre 5 et 40 kWh/100 km." : "Consommation entre 2 et 30 L/100 km."; if (!(v >= 1 && v <= 60)) return "Puissance fiscale entre 1 et 60 CV."; }
-    if (e === 3 && !D.zcd) return "Choisis ton comité départemental.";
+    if (e === 3 && !rtLigueDuCd_(D.zcd)) return "Choisis ton comité.";
     return "";
   },
   async suivant() {
@@ -2154,6 +2311,7 @@ const ONBOARD = {
     if (this.etape < this.N_ETAPES - 1) return this.aller(this.etape + 1);
     const bt = document.getElementById("rtOnbNext"); bt.disabled = true; msg.textContent = "Enregistrement…";
     const D = this.data;
+    { const rang = rtRangPaiement_(D.niveau); if (rang >= 2) D.zligue = rtLigueDuCd_(D.zcd); if (rang >= 3) D.zcf = true; }   // b199 — payeurs imposés par le niveau
     if (this.demo) {   // b74 — démo : aucune écriture
       document.getElementById("rtOnb").remove(); this.demo = false;
       try { setStatus("Démo terminée : rien n'a été enregistré sur ton compte.", "ok"); } catch (e) {}
@@ -2190,8 +2348,8 @@ const FICHE = {
   NIV: [["club", "Arbitre club"], ["dep3", "Départemental groupe 3"], ["dep2", "Départemental groupe 2"], ["dep1", "Départemental groupe 1"], ["ear", "EAR"],
     ["reg_j", "Région jeunes (REG-J)"], ["reg3", "Région 3 (hors Grand Est)"], ["reg2", "Région 2 (REG-2)"], ["reg1", "Région 1 (REG-1)"],
     ["fed_bleu", "Fédéral Bleu (stagiaire fédéral)"], ["fed_rouge", "Fédéral Rouge"], ["nat_bleu", "National Bleu"], ["nat_rouge", "National Rouge"],
-    ["hn", "Haut niveau (HN)"], ["fiba", "International FIBA"], ["autre", "Autre"]],
-  LIBS: ["Arbitre club", "Départemental groupe 3", "Départemental groupe 2", "Départemental groupe 1", "EAR (année de formation)", "Région jeunes (REG-J)", "Région 3", "Région 2 (REG-2)", "Région 1 (REG-1)", "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA", "Autre"],
+    ["hn", "Haut niveau (HN)"], ["fiba", "International FIBA"]],
+  LIBS: ["Arbitre club", "Départemental groupe 3", "Départemental groupe 2", "Départemental groupe 1", "EAR (année de formation)", "Région jeunes (REG-J)", "Région 3", "Région 2 (REG-2)", "Région 1 (REG-1)", "Fédéral Bleu (stagiaire fédéral)", "Fédéral Rouge", "National Bleu", "National Rouge", "Haut niveau (HN)", "International FIBA"],
   PAR: { dep: [["aucun", "Non"], ["potentiel_dep", "Oui, groupe potentiel départemental"]], reg: [["aucun", "Non"], ["jpr_bleu", "Oui, JPR Bleu"], ["jpr_rouge", "Oui, JPR Rouge"]] },
   ERR: { niveau: "Choisis ton niveau.", parcours: "Réponds à la question sur ton parcours.", telephone: "Numéro de téléphone invalide (ex. 06 12 34 56 78).", comite: "Choisis ton comité.", ligue: "Choisis ta ligue.", nom_ffbb: "Indique ton nom tel qu'écrit sur tes convocations.", email_ffbb: "Adresse e-mail invalide." },
   _essais: 0,
@@ -2229,15 +2387,13 @@ const FICHE = {
     const d = document.createElement("div"); d.id = "rtFiche"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "rtFicheT");
     d.innerHTML = `<div class="rt-consent-box rt-fiche">
       <h2 id="rtFicheT">${saison ? "Nouvelle saison " + saison : premiere ? "Mets ta fiche à jour" : "Il manque des informations"}</h2>
-      <p class="rt-help">${saison ? "Ton niveau a peut-être changé cet été. Confirme ton niveau, ton comité et ton téléphone : ils fixent tes barèmes et tes échéances de paiement pour la saison." : premiere ? "Les niveaux suivent maintenant la filière arbitre FFBB. Vérifie tes informations : elles servent aux barèmes, aux échéances de paiement et à ta progression." : "Complète ta fiche pour continuer : ces informations servent aux calculs de l'app."}</p>
+      <p class="rt-help">${saison ? "Ton niveau a peut-être changé cet été. Confirme ton niveau, ton comité et ton téléphone : ils fixent tes barèmes et tes échéances de paiement pour la saison." : premiere ? "Les niveaux suivent maintenant la filière arbitre. Vérifie tes informations : elles servent aux barèmes, aux échéances de paiement et à ta progression." : "Complète ta fiche pour continuer : ces informations servent aux calculs de l'app."}</p>
       <div class="rt-field"><label for="fiNom">Nom (tel qu'écrit sur tes convocations)</label><input id="fiNom" type="text" autocomplete="family-name" value="${esc(p.nom_ffbb || "")}"></div>
       <div class="rt-field"><label for="fiMail">E-mail qui reçoit tes convocations</label><input id="fiMail" type="email" autocomplete="email" value="${esc(p.email_ffbb || "")}"></div>
       <div class="rt-field"><label for="fiTel">Téléphone</label><input id="fiTel" type="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(p.telephone || "")}"></div>
       <div class="rt-row">
-        <div class="rt-field"><label for="fiCd">Comité</label><select id="fiCd"><option value="">Choisir…</option>${ONBOARD.COMITES.map(([k, l]) => `<option value="${k}"${z.cd === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-        <div class="rt-field"><label for="fiLigue">Ligue</label><select id="fiLigue"><option value="">Choisir…</option>${ONBOARD.LIGUES.map(([k, l]) => `<option value="${k}"${z.ligue === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+        <div class="rt-field"><label for="fiCd">Comité</label><select id="fiCd">${rtOptionsCd_(z.cd)}</select><p class="rt-muted" id="fiLigueNom" style="margin:6px 0 0;font-size:13px"></p></div>
       </div>
-      <div class="rt-field" id="fiCdAutreF" hidden><label for="fiCdAutre">Nom ou numéro du comité</label><input id="fiCdAutre" type="text" value="${esc(z.cd_autre || "")}"></div>
       <div class="rt-field"><label for="fiNiv">Niveau d'arbitrage principal</label><select id="fiNiv"><option value="">Choisir…</option>${rtNiveauxGroupes_(FICHE.NIV, cn)}</select>
         <p class="rt-muted" id="fiPlafond" style="margin:6px 0 0;font-size:13px"></p></div>
       <div class="rt-field" id="fiParF" hidden><label for="fiPar" id="fiParL"></label><select id="fiPar"></select></div>
@@ -2260,10 +2416,10 @@ const FICHE = {
       $("fiPlafond").textContent = lib && typeof rtPlafondNiveau_ === "function" ? rtPlafondNiveau_(lib) : "";
     };
     $("fiNiv").addEventListener("change", majNiv); majNiv();
-    const majCd = () => { $("fiCdAutreF").hidden = $("fiCd").value !== "AUTRE"; }; $("fiCd").addEventListener("change", majCd); majCd();
+    const majCd = () => { const lg = rtLigueDuCd_($("fiCd").value); $("fiLigueNom").textContent = lg ? "Ligue : " + rtNomLigue_(lg) : ""; }; $("fiCd").addEventListener("change", majCd); majCd();   // b199
     $("fiOk").addEventListener("click", async () => {
       const n = $("fiNiv").value, fam = /^dep|^reg/.test(n);
-      const corps = { niveau: n, parcours: fam ? $("fiPar").value : "", telephone: $("fiTel").value, cd: $("fiCd").value, cd_autre: $("fiCdAutre").value, ligue: $("fiLigue").value, nom_ffbb: $("fiNom").value.trim(), email_ffbb: $("fiMail").value.trim() };
+      const corps = { niveau: n, parcours: fam ? $("fiPar").value : "", telephone: $("fiTel").value, cd: $("fiCd").value, cd_autre: "", ligue: rtLigueDuCd_($("fiCd").value), nom_ffbb: $("fiNom").value.trim(), email_ffbb: $("fiMail").value.trim() };
       const msg = $("fiMsg");
       if (!n) { msg.textContent = FICHE.ERR.niveau; return; }
       if (fam && !corps.parcours) { msg.textContent = FICHE.ERR.parcours; return; }
@@ -2282,6 +2438,133 @@ const FICHE = {
   }
 };
 window.FICHE = FICHE;
+
+/* b199 — IA : avant tout envoi de texte à l'IA, l'arbitre est prévenu. Base : profils.ia_accord via rpc/rt_ia_accord
+   (null = pas encore vu ; true = IA active ; false = IA coupée par l'arbitre, le moteur ne l'appelle plus).
+   b207 (09/12/2026) — base légale revue : le RGPD n'impose pas le consentement pour l'IA qui sert le service (exécution du
+   service, art. 6.1.b ; lecture assistée : intérêt légitime, art. 6.1.f, avec droit d'opposition dans Mon profil).
+   Navigateur : une information, « Compris ». App des stores : l'accord explicite reste demandé, sur chaque appareil
+   (règle Apple 5.1.2(i) : c'est une règle de l'App Store, pas de la loi). */
+const IA_ACCORD = {
+  _essais: 0,
+  async enregistrer(oui) {
+    await SB.write("POST", "rpc/rt_ia_accord", { p_accord: !!oui });
+    window.RT_IA_ACCORD = !!oui;
+  },
+  verifier() {
+    if (typeof SB === "undefined" || !SB.actif || document.getElementById("rtIaAccord")) return;
+    if (document.querySelector("#rtOnb, #rtTour, #rtFiche, #rtMaintenance, #rtMfa, .rt-consent:not(#rtIaAccord)")) { if (++IA_ACCORD._essais < 200) setTimeout(() => IA_ACCORD.verifier(), 3000); return; }
+    SB.get("profils?select=ia_accord&limit=1").then(l => {
+      const p = l && l[0]; if (!p || !("ia_accord" in p)) return;
+      window.RT_IA_ACCORD = p.ia_accord;
+      let vu = ""; try { vu = localStorage.getItem("rt_ia_accord_app") || ""; } catch (e) {}
+      if (p.ia_accord === null || (p.ia_accord === true && IA_ACCORD.store() && !vu)) IA_ACCORD.ouvrir();
+    }).catch(() => {});
+  },
+  store() { return (typeof estAppStore_ === "function" && estAppStore_()) || document.documentElement.classList.contains("rt-store"); },
+  ouvrir() {
+    const store = IA_ACCORD.store();
+    const d = document.createElement("div"); d.id = "rtIaAccord"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "rtIaT");
+    d.innerHTML = '<div class="rt-consent-box rt-ia-accord"><h2 id="rtIaT">L\'IA dans Referee Tracker</h2>' +
+      '<p>Referee Tracker s\'appuie sur <strong>Claude</strong>, l\'IA de la société <strong>Anthropic</strong> (États-Unis), pour :</p>' +
+      '<ul class="rt-ia-liste"><li>lire une convocation ou une fiche d\'observation difficile ;</li><li>répondre à tes questions de règlement ;</li><li>t\'aider à rédiger un rapport.</li></ul>' +
+      '<p class="rt-help">Seul le texte nécessaire est envoyé, sans les numéros de téléphone ni les adresses e-mail. Anthropic s\'engage par contrat à ne pas entraîner son IA avec.</p>' +
+      (store
+        ? '<p class="rt-help">Ton accord est demandé avant le premier envoi. Sans l\'IA, tes convocations restent lues (les plus difficiles seront à vérifier), mais le règlement et l\'aide au rapport ne marchent pas. Tu peux changer d\'avis à tout moment dans Mon profil.</p>'
+        : '<p class="rt-help"><strong>Tu peux t\'y opposer à tout moment</strong>, sans te justifier : Mon profil › Intelligence artificielle. Tes convocations restent alors lues sans l\'IA (les plus difficiles seront à vérifier) ; le règlement et l\'aide au rapport s\'arrêtent.</p>') +
+      '<p class="rt-help"><a href="confidentialite.html#s7" target="_blank" rel="noopener">En savoir plus</a></p>' +
+      '<p class="rt-consent-msg" id="rtIaMsg" role="alert"></p>' +
+      '<div class="rt-consent-actions">' + (store ? '<button type="button" class="rt-btn-ghost" id="rtIaNon">Continuer sans l\'IA</button><button type="button" class="rt-btn" id="rtIaOui">J\'accepte</button>' : '<button type="button" class="rt-btn" id="rtIaOui">Compris</button>') + '</div></div>';
+    document.body.appendChild(d);
+    const choisir = async oui => {
+      const m = document.getElementById("rtIaMsg"); d.querySelectorAll("button").forEach(b => { b.disabled = true; }); m.textContent = "Enregistrement…";
+      try {
+        await IA_ACCORD.enregistrer(oui); if (store) { try { localStorage.setItem("rt_ia_accord_app", "1"); } catch (e) {} }
+        d.remove(); toast(oui ? (store ? "Merci, c'est noté." : "C'est noté.") : "C'est noté : l'IA est coupée pour ton compte.");
+      }
+      catch (e) { m.textContent = "Enregistrement impossible, réessaie dans un instant."; d.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
+    };
+    document.getElementById("rtIaOui").addEventListener("click", () => choisir(true));
+    const non = document.getElementById("rtIaNon"); if (non) non.addEventListener("click", () => choisir(false));
+  }
+};
+window.IA_ACCORD = IA_ACCORD;
+
+/* b200 — PARRAINAGE ET POINTS (règles : étude du 06/12). Tout est décidé par le serveur (rpc rt_mes_parrainages, rt_mes_points,
+   rt_points_depenser) : 3 parrainages par saison, anti-triche, plafond de points. Ici : affichage seulement.
+   Tant que les fonctions n'existent pas ou sont éteintes côté base, la rubrique reste cachée.
+   App des stores : bouton « Inviter » et compteur seulement, sans parler de mois offerts ni de prix ; pas de catalogue. */
+const FIDELITE = {
+  LIEN: "https://www.referee-tracker.fr/inscription.html?p=",
+  par: null, pts: null, _charge: null,
+  store() { return document.documentElement.classList.contains("rt-store"); },
+  charger(force) {
+    if (this._charge && !force) return this._charge;
+    if (typeof SB === "undefined" || !SB.actif) return Promise.resolve(this);
+    this._charge = Promise.all([SB.write("POST", "rpc/rt_mes_parrainages", {}).catch(() => null), SB.write("POST", "rpc/rt_mes_points", {}).catch(() => null)])
+      .then(([p, q]) => { this.par = p && p.actif === true && p.code ? p : null; this.pts = q && q.actif === true ? q : null; return this; });
+    return this._charge;
+  },
+  message(code) { return "Je gère mes matchs d'arbitre avec Referee Tracker : convocations, trajets, paiements. Tu peux l'essayer gratuitement pendant un mois : " + this.LIEN + code; },
+  async partager() {
+    if (!this.par) return;
+    const texte = this.message(this.par.code);
+    try { if (navigator.share) { await navigator.share({ text: texte }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(texte); toast("Message copié : colle-le dans WhatsApp ou un SMS."); } catch (e) { toast("Copie impossible sur cet appareil", true); }
+  },
+  ETATS: { inscrit: "essai en cours", paye: "a payé, validation dans 14 jours", valide: "validé" },
+  ETATS_STORE: { inscrit: "inscrit", paye: "inscrit", valide: "validé" },
+  MOTIFS: { paiement_recu: "Paiement marqué reçu", fiche: "Fiche d'observation", qcm: "Série de QCM", historique: "Historique complet", renouvellement: "Renouvellement", ambassadeur: "Ambassadeur de la saison", parrainage: "Parrainage", depense: "Récompense utilisée", expiration: "Points expirés", ajustement: "Ajustement" },
+  CATALOGUE: [["mois", "1 mois offert de ta formule", 800, "2 par saison au plus"], ["collector", "Objet collector ajouté à ta prochaine commande", 300, ""], ["livraison", "Livraison en point relais offerte", 400, "sur ta prochaine commande"], ["bon10", "Bon de 10 € dès 40 € d'achat", 1000, "un par commande"]],
+  htmlParrain() {
+    const p = this.par; if (!p) return "";
+    const st = this.store(), n = Math.min(p.comptes || 0, p.max || 3), plein = n >= (p.max || 3);
+    const points = Array.from({ length: p.max || 3 }, (_, i) => `<i class="fid-pt${i < n ? " on" : ""}"></i>`).join("");
+    const etats = st ? this.ETATS_STORE : this.ETATS;
+    return `<div class="fid-bloc">
+      <div class="fid-tete"><strong>Inviter un collègue</strong>${p.ambassadeur ? '<span class="fid-badge">Ambassadeur</span>' : ""}</div>
+      <p class="rt-help">${st ? "Fais découvrir Referee Tracker à un collègue arbitre." : "Quand ton collègue a payé son abonnement, tu gagnes 1 mois offert. 3 parrainages au plus par saison."}</p>
+      <div class="fid-compteur"><span class="fid-pts">${points}</span><b>${n}/${p.max || 3}</b> cette saison</div>
+      ${plein ? `<p class="rt-help">${st ? "Tu as atteint le maximum de la saison." : "Tes 3 parrainages de la saison sont utilisés : le compteur repart le 1er septembre. Tu peux toujours inviter, sans récompense."}</p>` : ""}
+      ${(p.filleuls || []).length ? `<ul class="fid-liste">${p.filleuls.map(f => `<li><span>${esc(f.prenom)}${f.initiale ? " " + esc(f.initiale) + "." : ""}</span><small>${esc(etats[f.etat] || "")}</small></li>`).join("")}</ul>` : ""}
+      <div class="fid-actions"><button type="button" class="rt-btn" id="fidInviter">Inviter un collègue</button><button type="button" class="rt-btn-ghost" id="fidCopier">Copier mon lien</button></div>
+    </div>`;
+  },
+  htmlPoints() {
+    const q = this.pts; if (!q) return "";
+    const st = this.store(), solde = Number(q.solde) || 0, usage = Math.min(Number(q.usage_saison) || 0, q.plafond || 1000), plafond = q.plafond || 1000;
+    const nf = n => Number(n).toLocaleString("fr-FR");
+    const cat = st ? "" : `<h4 class="rt-h4">Utiliser mes points</h4><ul class="fid-cat">${this.CATALOGUE.map(([k, lib, cout, note]) => {
+      const bloque = solde < cout || (k === "mois" && (q.mois_saison || 0) >= 2);
+      return `<li><div><b>${esc(lib)}</b><small>${nf(cout)} points${note ? " · " + esc(note) : ""}</small></div><button type="button" class="rt-btn-ghost" data-fid-depense="${k}"${bloque ? " disabled" : ""}>Utiliser</button></li>`; }).join("")}</ul>
+      ${(q.recompenses || []).length ? `<p class="rt-help">En attente : ${q.recompenses.map(r => esc((this.CATALOGUE.find(c => c[0] === r.type) || [0, r.type])[1]) + (r.code ? " (code " + esc(r.code) + ")" : "")).join(" ; ")}.</p>` : ""}`;
+    return `<div class="fid-bloc">
+      <div class="fid-tete"><strong>Mes points</strong><span class="fid-solde">${nf(solde)}</span></div>
+      <div class="fid-barre" role="img" aria-label="${nf(usage)} points gagnés sur ${nf(plafond)} cette saison"><i style="width:${Math.round(usage / plafond * 100)}%"></i></div>
+      <p class="rt-help">${nf(usage)} / ${nf(plafond)} points gagnés cette saison en utilisant l'app.</p>
+      <details class="rt-details"><summary>Comment gagner des points</summary><ul class="fid-regles"><li>Paiement d'un match marqué « reçu » : 5</li><li>Fiche d'observation déposée : 50</li><li>Série de QCM terminée : 10 (4 par mois au plus)</li><li>Historique complet : 100, une fois</li></ul><p class="rt-help">Points valables 24 mois, sans valeur en argent.</p></details>
+      ${cat}<p class="rt-help" id="fidMsg" role="status"></p>
+    </div>`;
+  },
+  async profil() {
+    const z = document.getElementById("pfFidelite"), c = document.getElementById("pfFideliteC");
+    if (!z || !c) return;
+    await this.charger();
+    if (!this.par && !this.pts) { z.hidden = true; return; }
+    z.hidden = false; c.innerHTML = this.htmlParrain() + this.htmlPoints();
+    const inv = document.getElementById("fidInviter"), cop = document.getElementById("fidCopier");
+    if (inv) inv.addEventListener("click", () => this.partager());
+    if (cop) cop.addEventListener("click", async () => { try { await navigator.clipboard.writeText(this.LIEN + this.par.code); toast("Lien copié"); } catch (e) { toast("Copie impossible sur cet appareil", true); } });
+    c.querySelectorAll("[data-fid-depense]").forEach(b => b.addEventListener("click", async () => {
+      const k = b.dataset.fidDepense, item = this.CATALOGUE.find(x => x[0] === k), m = document.getElementById("fidMsg");
+      if (!item || !confirm("Utiliser " + item[2] + " points pour : " + item[1] + " ?")) return;
+      b.disabled = true; if (m) m.textContent = "Enregistrement…";
+      try { await SB.write("POST", "rpc/rt_points_depenser", { p_type: k }); toast("C'est noté : ta récompense est enregistrée."); await this.charger(true); this.profil(); }
+      catch (e) { const t = String(e && e.message || ""); if (m) m.textContent = /solde/.test(t) ? "Pas assez de points." : /plafond_mois/.test(t) ? "2 mois offerts au plus par saison." : "Enregistrement impossible, réessaie dans un instant."; b.disabled = false; }
+    }));
+  }
+};
+window.FIDELITE = FIDELITE;
 const TOUR = {
   etape: 0,
   obligatoire() { try { return localStorage.getItem("rt_premiere_connexion") === "1"; } catch (e) { return false; } },
@@ -2292,34 +2575,58 @@ const TOUR = {
       { cible: '.tab[data-tab="accueil"]', titre: "Accueil", texte: "Ton prochain match en grand (RDV, salle, collègue, itinéraire), les matchs du week-end et les chiffres de la saison." },
       { cible: '.tab[data-tab="matchs"]', titre: "Matchs", texte: "Chaque convocation lue automatiquement : touche une carte pour le détail, Waze, le collègue, le code e-Marque, le classement des équipes." },
       { cible: '.tab[data-tab="paiements"]', titre: tel ? "Argent" : "Paiements", texte: "Ce qu'on te doit, par qui et pour quand. Quand l'argent arrive, marque-le reçu : les retards se calculent tout seuls." },
-      { cible: tel ? "#tabMoreBtn" : '.tab[data-tab="alertes"]', titre: tel ? "Plus" : "Alertes", texte: (tel ? "Alertes, hôtel, QCM, règlement, statistiques, mon espace : tout le reste est ici. " : "") + "Les alertes te disent ce qui demande une action de ta part, rien d'autre." },
+      { cible: tel ? "#tabMoreBtn" : '.tab[data-tab="alertes"]', titre: tel ? "Plus" : "Alertes", texte: (tel ? "Analyse, QCM, règlement, progression, rapports, mon espace : tout le reste est ici (et l'hôtel quand l'app t'en conseille un). " : "") + "Les alertes te disent ce qui demande une action de ta part, rien d'autre." },
       { cible: "#searchToggleBtn", titre: "Recherche", texte: "Un club, une salle, un collègue, une date : la loupe filtre la page en cours." },
-      { cible: "#rtProfileBtn", titre: "Mon profil", texte: "Ton adresse, tes véhicules, tes barèmes, l'agenda sur ton téléphone, les notifications et le bouton pour signaler un problème." },
+      { cible: "#rtProfileBtn", titre: "Mon profil", texte: tel ? "Ton adresse, ton véhicule, les notifications, le thème et l'aide. Frais kilométriques et agenda : sur ordinateur." : "Ton adresse, tes véhicules, tes frais kilométriques, l'agenda, les notifications et l'aide (manuel, support)." },
       { cible: null, titre: "Dernière chose", texte: "Transfère tes convocations vers ton adresse Referee Tracker (voir le mail « Ton compte est prêt »). Dès la première reçue, tout s'affiche ici dans les 10 minutes." }
     ];
   },
+  /* b199 — visite lisible sur téléphone et ordinateur : la zone montrée reste nette (le reste est assombri, sans flou),
+     une flèche part de la bulle vers la zone, la bulle se place au-dessus ou en dessous et suit les rotations d'écran. */
   ouvrir() {
     if (document.getElementById("rtTour")) return;
-    const d = document.createElement("div"); d.id = "rtTour"; d.className = "rt-tour"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-    d.innerHTML = '<div class="rt-tour-card"><div class="rt-tour-prog" id="rtTourProg"></div><h2 id="rtTourTitre"></h2><p id="rtTourTexte"></p><div class="rt-tour-actions"><button type="button" class="rt-btn-ghost" id="rtTourPrev">Retour</button><button type="button" class="rt-btn" id="rtTourNext">Suivant</button></div></div>';
+    const d = document.createElement("div"); d.id = "rtTour"; d.className = "rt-tour"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "rtTourTitre");
+    d.innerHTML = '<div class="rt-tour-bloc"></div><div class="rt-tour-spot" id="rtTourSpot" aria-hidden="true"></div>' +
+      '<div class="rt-tour-card" id="rtTourCard"><span class="rt-tour-fleche" id="rtTourFleche" aria-hidden="true"></span><div class="rt-tour-prog" id="rtTourProg"></div><h2 id="rtTourTitre"></h2><p id="rtTourTexte"></p>' +
+      '<div class="rt-tour-actions"><button type="button" class="rt-btn-ghost" id="rtTourPrev">Retour</button><button type="button" class="rt-btn" id="rtTourNext">Suivant</button></div></div>';
     document.body.appendChild(d);
     document.getElementById("rtTourPrev").addEventListener("click", () => this.aller(this.etape - 1));
     document.getElementById("rtTourNext").addEventListener("click", () => { if (this.etape >= this.etapes().length - 1) this.fermer(); else this.aller(this.etape + 1); });
+    this._pos = () => this.placer();
+    window.addEventListener("resize", this._pos); window.addEventListener("scroll", this._pos, true);
     this.etape = 0; this.aller(0);
   },
+  visible_(el) { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; },
   aller(n) {
     const L = this.etapes(); this.etape = Math.max(0, Math.min(L.length - 1, n)); const e = L[this.etape];
-    document.querySelectorAll(".rt-tour-target").forEach(x => x.classList.remove("rt-tour-target"));
     const c = e.cible ? document.querySelector(e.cible) : null;
-    if (c) { c.classList.add("rt-tour-target"); try { c.scrollIntoView({ block: "nearest", inline: "center" }); } catch (err) {} }
+    this._cible = this.visible_(c) ? c : null;
+    if (this._cible) { const r = this._cible.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) { try { this._cible.scrollIntoView({ block: "center" }); } catch (err) {} } }
     document.getElementById("rtTourProg").innerHTML = L.map((_, i) => '<span class="' + (i <= this.etape ? "on" : "") + '"></span>').join("");
     document.getElementById("rtTourTitre").textContent = e.titre; document.getElementById("rtTourTexte").textContent = e.texte;
     document.getElementById("rtTourPrev").style.visibility = this.etape === 0 ? "hidden" : "visible";
     document.getElementById("rtTourNext").textContent = this.etape === L.length - 1 ? "C'est parti" : "Suivant";
-    const card = document.querySelector("#rtTour .rt-tour-card"); if (card) { const r = c ? c.getBoundingClientRect() : null; card.classList.toggle("is-top", !!(r && r.top > window.innerHeight / 2)); }
+    requestAnimationFrame(() => this.placer());
+  },
+  placer() {
+    const d = document.getElementById("rtTour"); if (!d) return;
+    const spot = document.getElementById("rtTourSpot"), card = document.getElementById("rtTourCard"), fl = document.getElementById("rtTourFleche");
+    const c = this._cible, vw = window.innerWidth, vh = window.innerHeight;
+    d.classList.toggle("is-centre", !c);
+    if (!c) { card.style.left = card.style.top = ""; return; }
+    const r = c.getBoundingClientRect(), m = 6, ecart = 16;
+    Object.assign(spot.style, { left: (r.left - m) + "px", top: (r.top - m) + "px", width: (r.width + 2 * m) + "px", height: (r.height + 2 * m) + "px" });
+    const w = card.offsetWidth, h = card.offsetHeight;
+    const dessous = r.top + r.height / 2 < vh / 2;   // cible en haut de l'écran : bulle en dessous, sinon au-dessus
+    let top = dessous ? r.bottom + m + ecart : r.top - m - ecart - h;
+    top = Math.max(8, Math.min(vh - h - 8, top));
+    const left = Math.max(12, Math.min(vw - w - 12, r.left + r.width / 2 - w / 2));
+    card.style.left = left + "px"; card.style.top = top + "px";
+    fl.className = "rt-tour-fleche " + (dessous ? "vers-haut" : "vers-bas");
+    fl.style.left = Math.max(18, Math.min(w - 18, r.left + r.width / 2 - left)) + "px";
   },
   fermer() {
-    document.querySelectorAll(".rt-tour-target").forEach(x => x.classList.remove("rt-tour-target"));
+    if (this._pos) { window.removeEventListener("resize", this._pos); window.removeEventListener("scroll", this._pos, true); }
     const d = document.getElementById("rtTour"); if (d) d.remove();
     try { localStorage.setItem("rt_tour_fait", "1"); localStorage.removeItem("rt_premiere_connexion"); } catch (e) {}
   }
@@ -2440,6 +2747,7 @@ async function startApp() {
   try { CONSENT.verifier(); } catch (e) {}
   pushResyncInstaller_();
   usageInstaller_();   // b71
+  rtSeanceInstaller_();   // b205 — témoin de fermeture anormale
   // On affiche AVANT de parler au serveur : `loadData` passe par le cache,
   // donc le contenu est à l'écran immédiatement au lieu d'attendre la réponse
   // de « me » — un aller-retour Apps Script, soit 1 à 5 s d'écran vide.
@@ -2483,7 +2791,7 @@ async function startApp() {
       if (res.home && res.home.lat) HOME = res.home;
       if (/[?&]demo=premiere-connexion\b/.test(location.search)) setTimeout(() => ONBOARD.ouvrirDemo(), 300);   // b74 — démo
       else if (res.onboarding && res.onboarding.fait === false) setTimeout(() => ONBOARD.ouvrir(), 300);   // b59
-      else { let t = ""; try { t = localStorage.getItem("rt_tour_fait") || ""; } catch (e) {} if (!t && TOUR.obligatoire()) setTimeout(() => TOUR.ouvrir(), 800); setTimeout(() => FICHE.verifier(), 1500); }   // b69 · b97 fiche à jour
+      else { let t = ""; try { t = localStorage.getItem("rt_tour_fait") || ""; } catch (e) {} if (!t && TOUR.obligatoire()) setTimeout(() => TOUR.ouvrir(), 800); setTimeout(() => FICHE.verifier(), 1500); setTimeout(() => IA_ACCORD.verifier(), 2500); setTimeout(() => { try { FIDELITE.charger(); } catch (e) {} }, 3500); }   // b69 · b97 fiche à jour
       Profil.email = res.email || "";
       if (res.config) {
         Profil.config = res.config;
@@ -2504,10 +2812,12 @@ function inactifTropLongtemps_() {
 }
 /* Déconnexion « légère » : la session est révoquée, mais les notifications de l'appareil restent actives
    (l'arbitre continue d'être prévenu d'une désignation même s'il n'ouvre pas l'app). */
-function deconnexionInactivite_() {
+async function deconnexionInactivite_() {
+  // b199 — jeton renouvelé d'abord : après 5 jours il est expiré, et la révocation serveur échouait (session révocable restée valide).
+  let t = ""; try { t = await SB.token(); } catch (e) {}
   const s = SB.session; SB.clear();
   try { Session.clear(); } catch (e) {}
-  try { fetch(SB_URL + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (s && s.access_token) } }).catch(() => {}); } catch (e) {}
+  try { fetch(SB_URL + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (t || (s && s.access_token)) } }).catch(() => {}); } catch (e) {}
   try { localStorage.removeItem(CLE_ACTIVITE_); } catch (e) {}
   showLogin("Pour ta sécurité, reconnecte-toi : tu n'as pas ouvert l'app depuis plus de 5 jours.");
 }
@@ -2603,6 +2913,40 @@ function rtTeleErreur_(msg, src) {
   const s = String(src || "").split("?")[0].split("/").pop().slice(0, 60), k = msg + "|" + s;
   if (!_tele.erreurs[k] && Object.keys(_tele.erreurs).length >= 10) return;
   (_tele.erreurs[k] = _tele.erreurs[k] || { m: msg, s, n: 0 }).n++;
+  rtTeleBientot_();
+}
+/* b205 — VOIR LES VRAIES PANNES. Avant, les erreurs n'étaient envoyées qu'avec le relevé d'usage : après une minute entière
+   à l'écran, et jamais si la page mourait avant. En trois semaines, une seule erreur est remontée : on ne voyait rien.
+   1) une erreur est envoyée dans les 3 secondes, et au passage en arrière-plan ;
+   2) « fermeture anormale » : un témoin local (heure, onglet ouvert, version) dit si la séance précédente s'est arrêtée
+      alors que l'app était à l'écran (ni mise en arrière-plan, ni fermeture propre : plantage, page tuée par le téléphone,
+      rechargement forcé). Elle est signalée au démarrage suivant, comme une erreur, avec l'onglet. Aucun contenu saisi. */
+let _teleEnvoiT = 0;
+function rtTeleBientot_() { if (_teleEnvoiT) return; _teleEnvoiT = setTimeout(() => { _teleEnvoiT = 0; rtTelemetrieEnvoyer_(); }, 3000); }
+const CLE_SEANCE_ = "rt_seance", SEANCE_MAX_MS_ = 6 * 3600 * 1000;
+function rtSeanceEcrire_(propre) {
+  try {
+    if (typeof SB === "undefined" || !SB.actif) { localStorage.removeItem(CLE_SEANCE_); return; }
+    localStorage.setItem(CLE_SEANCE_, JSON.stringify({ t: Date.now(), o: (typeof state !== "undefined" && state.activeTab) || "accueil", p: propre ? 1 : 0 }));
+  } catch (e) {}
+}
+/* Partie pure (testée) : le témoin laissé par la séance précédente → l'erreur à signaler, ou null. */
+function rtSeanceAnormale_(temoin, maintenant, ecran) {
+  const s = temoin && typeof temoin === "object" ? temoin : null;
+  if (!s || s.p || !(Number(s.t) > 0)) return null;
+  const age = maintenant - Number(s.t);
+  if (!(age >= 0) || age > SEANCE_MAX_MS_) return null;   // trop ancien (téléphone éteint, app oubliée) : on ne dit rien
+  const onglet = String(s.o || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20) || "inconnu";
+  return { message: "Fermeture anormale (app à l'écran)", source: (ecran === "telephone" ? "tel" : ecran === "tablette" ? "tab" : "pc") + "-" + onglet };
+}
+let _seanceInstallee = false;
+function rtSeanceInstaller_() {
+  if (_seanceInstallee) return; _seanceInstallee = true;
+  try { const a = rtSeanceAnormale_(JSON.parse(localStorage.getItem(CLE_SEANCE_) || "null"), Date.now(), rtTeleEnv_().ecran); if (a) rtTeleErreur_(a.message, a.source); } catch (e) {}
+  rtSeanceEcrire_(document.visibilityState !== "visible");
+  setInterval(() => { if (document.visibilityState === "visible") rtSeanceEcrire_(false); }, 15000);
+  document.addEventListener("visibilitychange", () => { const cache = document.visibilityState !== "visible"; rtSeanceEcrire_(cache); if (cache) rtTelemetrieEnvoyer_(); });
+  window.addEventListener("pagehide", () => rtSeanceEcrire_(true));
 }
 function rtTelePerf_(nom, ms, seuil) {
   if (!(ms >= 0) || ms > 600000) return; const p = _tele.perf[nom] || (_tele.perf[nom] = [0, 0, 0, 0]);
@@ -2623,8 +2967,9 @@ async function rtTelemetrieEnvoyer_() {
   const er = Object.values(_tele.erreurs); if (er.length) p.erreurs = er.map((e) => Object.assign({ v }, e));
   if (Object.keys(_tele.perf).length) p.perf = _tele.perf;
   if (!Object.keys(p).length) return;
-  _tele.erreurs = {}; _tele.perf = {};
-  try { await SB.write("POST", "rpc/rt_telemetrie", { p }); _tele.envOk = true; } catch (e) {}
+  const enAttente = _tele.erreurs; _tele.erreurs = {}; _tele.perf = {};
+  try { await SB.write("POST", "rpc/rt_telemetrie", { p }); _tele.envOk = true; }
+  catch (e) { Object.keys(enAttente).forEach(k => { if (!_tele.erreurs[k] && Object.keys(_tele.erreurs).length < 10) _tele.erreurs[k] = enAttente[k]; }); }   // b205 : envoi raté → les erreurs repartiront au prochain envoi
 }
 window.addEventListener("error", (e) => rtTeleErreur_(e.message, e.filename));
 window.addEventListener("unhandledrejection", (e) => { const r = e.reason; rtTeleErreur_("Promesse : " + (r && r.message ? r.message : String(r)), r && r.stack ? (String(r.stack).match(/\/([\w.-]+\.js)/) || [])[1] : ""); });
@@ -2639,7 +2984,45 @@ window.addEventListener("load", () => setTimeout(() => { try { const n = perform
     if (pr && pr.then) pr.then(() => rtTelePerf_("moteur", performance.now() - t, 8000), () => rtTelePerf_("moteur_echec", performance.now() - t, 0));
     return pr; };
 })();
-window.rtUsage = { visite: (onglet) => rtUsageAjout_("o:" + onglet, 1, 0), action: (nom) => rtUsageAjout_("e:" + nom, 1, 0) };
+/* b208 (09/12/2026) — « le serveur met du temps ». Relevé du 07 au 09/12 : le moteur Google répond en 2 à 4 s en moyenne,
+   jusqu'à 15 s ; sans signe à l'écran, l'arbitre croit que l'app est bloquée (« elle bug », « longue au chargement »).
+   Au bout de 5 s sans réponse, la barre d'état (au-dessus des onglets) le dit ; au-delà de 20 s, elle rassure.
+   Le délai d'attente (60 s) ne change pas : le raccourcir ferait échouer des réponses lentes mais bonnes.
+   Pas comptés : les actions longues par nature (IA, envoi de fichiers : API_TIMEOUTS), qui ont leur propre attente,
+   et les relectures silencieuses en arrière-plan (elles ne passent pas par window.jsonp). Une erreur affichée n'est
+   jamais recouverte, et le message ne s'affiche que si l'app est à l'écran. */
+const ATTENTE_ = { n: 0, t: 0, debut: 0, affiche: false };
+const MSG_ATTENTE_ = ["Le serveur met un peu de temps à répondre…", "Le serveur est lent en ce moment. Patiente encore un peu : rien n'est perdu."];
+function rtAttenteMontrer_() {
+  clearTimeout(ATTENTE_.t);
+  if (!ATTENTE_.n || typeof setStatus !== "function") return;
+  ATTENTE_.t = setTimeout(rtAttenteMontrer_, 3000);   // setStatus efface un message d'information au bout de 3,5 s
+  if (document.visibilityState !== "visible") return;
+  const bar = document.getElementById("statusBar");
+  if (bar && bar.classList.contains("show") && bar.classList.contains("error")) return;   // une erreur affichée reste
+  setStatus(MSG_ATTENTE_[Date.now() - ATTENTE_.debut > 20000 ? 1 : 0], "");
+  ATTENTE_.affiche = true;
+}
+function rtAttenteFin_() {
+  if (--ATTENTE_.n > 0) return;
+  ATTENTE_.n = 0; clearTimeout(ATTENTE_.t);
+  if (!ATTENTE_.affiche) return;
+  ATTENTE_.affiche = false;
+  const bar = document.getElementById("statusBar");
+  if (bar && MSG_ATTENTE_.some(m => (bar.textContent || "").indexOf(m) === 0)) bar.classList.remove("show");
+}
+(function () {
+  const j0 = window.jsonp;
+  if (typeof j0 !== "function") return;
+  window.jsonp = function (action) {
+    const pr = j0.apply(this, arguments);
+    if (!pr || typeof pr.then !== "function" || (typeof API_TIMEOUTS !== "undefined" && API_TIMEOUTS[action])) return pr;
+    if (ATTENTE_.n++ === 0) { ATTENTE_.debut = Date.now(); clearTimeout(ATTENTE_.t); ATTENTE_.t = setTimeout(rtAttenteMontrer_, 5000); }
+    pr.then(rtAttenteFin_, rtAttenteFin_);
+    return pr;
+  };
+})();
+window.rtUsage = { visite: (onglet) => { rtUsageAjout_("o:" + onglet, 1, 0); if (_seanceInstallee && document.visibilityState === "visible") setTimeout(() => rtSeanceEcrire_(false), 0); /* b205 : le témoin suit l'onglet ouvert */ }, action: (nom) => rtUsageAjout_("e:" + nom, 1, 0) };
 function usageInstaller_() {
   if (_usageTimer) return;
   const appareil = /iPhone|iPad|Android/i.test(navigator.userAgent) ? (/iPad/i.test(navigator.userAgent) ? "tablette" : "téléphone") : "ordinateur";

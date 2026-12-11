@@ -46,4 +46,18 @@ assert.strictEqual(G[0].date, "25/11/2026"); assert.strictEqual(G[0].total, 3788
 assert.strictEqual(G[1].date, "30/10/2026", "date au format AAAA-MM-JJ lue aussi");
 state.allRows.find(r => r.UID === "2533")["Mode recevant"] = "Espèces";
 assert.strictEqual(virGroupes_().length, 1, "un paiement en espèces n'est pas un virement");
-console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique)");
+
+// b199 — tous les matchs en attente sont déjà dus et le virement a un écart : les matchs annoncés pour cette date sont cochés
+// (avant : rien n'était coché, car l'étape « matchs annoncés » n'était tentée que s'il restait des matchs pas encore dus).
+state.allRows = [["A1", "2026-10-03", "RM2", 69], ["A2", "2026-10-10", "RF2", 62.6], ["A3", "2026-11-07", "PNF", 53]].map(([u, d, c, t]) => ({ UID: u, "Code compétition": c, "Indemnité totale": t, "Statut paiement": "À recevoir", "Date attendue": "25/11/2026", _isActive: true, _format: "5x5", _date: new Date(d + "T12:00:00"), _reste: t }));
+const tousDus = virCandidats_("ligue", jour);
+assert.deepStrictEqual([...virSelection_(tousDus, 184.6, jour).sel].sort(), ["A1", "A2", "A3"], "total exact");
+const ecart = virSelection_(tousDus, 176.6, jour);
+assert.deepStrictEqual([...ecart.sel].sort(), ["A1", "A2", "A3"], "8 € de moins : les 3 matchs annoncés sont cochés, l'écart est affiché");
+assert.ok(ecart.prevus, "signalé comme « matchs annoncés »");
+assert.deepStrictEqual([...virSelection_(tousDus, 40, jour).sel], [], "montant trop loin : rien de coché");
+// b199 — 2e virement de même montant : le match encore en attente est choisi, pas celui déjà payé 9 jours plus tôt.
+state.allRows = [["C1", "2026-10-03", "DM3", 45, "Reçu", "25/11/2026"], ["C2", "2026-10-10", "DM3", 45, "À recevoir", ""]].map(([u, d, c, t, s, dr]) => ({ UID: u, "Code compétition": c, "Indemnité totale": t, "Statut paiement": s, "Date reçu recevant": dr, "Date attendue": "11/11/2026", _isActive: true, _format: "5x5", _date: new Date(d + "T12:00:00"), _reste: s === "Reçu" ? 0 : t, _cls: "cd" }));
+const jour2 = new Date("2026-12-04T23:59:59");
+assert.deepStrictEqual([...virSelection_(virCandidats_("cd", jour2), 45, jour2).sel], ["C2"], "le match en attente, pas le match déjà reçu");
+console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique, écart quand tout est dû, 2e virement identique)");

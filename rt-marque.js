@@ -2,7 +2,7 @@
    b189 — Socle des marques : tout ce qui dépend de la marque affichée (nom, couleurs, logo, icônes, signature)
    est regroupé ici. La marque est choisie d'après l'adresse du site :
      - app.referee-tracker.fr (et toute autre adresse)  → Referee Tracker
-     - otm.referee-tracker.fr                            → OTM Tracker (officiels de table de marque), habillage à définir
+     - otm.referee-tracker.fr                            → OTM Tracker (officiels de table de marque)
    Après la connexion, la marque suit le profil (b191) : un OTM seul voit OTM Tracker, quelle que soit l'adresse.
    En local (localhost / 127.0.0.1), « ?marque=otm » permet d'essayer l'autre marque.
    Chargé sans « defer », juste avant les scripts de l'app : RT_MARQUE existe donc avant app.js. */
@@ -22,7 +22,8 @@
         principale: "#0B1F3B",                // barre du téléphone (theme-color) et fond de l'icône
         marine: "#0A1F44",                    // --navy-900 de style.css
         accent: "#E4002B",                    // --red de style.css
-        or: "#F5B400"                         // --gold de style.css
+        or: "#F5B400",                        // --gold de style.css
+        produit: "#F5B400"                    // couleur du produit (décision du 06/12 : RT jaune, OTM turquoise)
       },
       logo: "./img/logo-icon.png",            // logo du bandeau
       icones: {
@@ -33,20 +34,19 @@
       },
       manifeste: "./manifest.json"
     },
-    // OTM Tracker : valeurs PROVISOIRES, identiques à Referee Tracker. À DÉFINIR (nom court, couleurs, logo, icônes, manifeste).
+    // OTM Tracker : logo validé le 05/12 (img/otm/, repris du site), turquoise #22D3EE (décision du 06/12).
     otm: {
       id: "otm",
-      aDefinir: true,
-      nom: "Referee Tracker",                 // à définir : « OTM Tracker »
-      nomCourt: "Referee",                    // à définir
-      nomMajuscules: "REFEREE TRACKER",       // à définir
-      entete: ["Referee", "Tracker"],         // à définir
-      fichier: "referee-tracker",             // à définir
-      signature: "L'équipe Referee Tracker",  // à définir
-      couleurs: { principale: "#0B1F3B", marine: "#0A1F44", accent: "#E4002B", or: "#F5B400" },   // à définir
-      logo: "./img/logo-icon.png",            // à définir
-      icones: { favicon: "./favicon-32.png", apple: "./apple-touch-icon.png", i192: "./img/icon-192.png", i512: "./img/icon-512.png" },   // à définir
-      manifeste: "./manifest.json"            // à définir
+      nom: "OTM Tracker",
+      nomCourt: "OTM",
+      nomMajuscules: "OTM TRACKER",
+      entete: ["OTM", "Tracker"],
+      fichier: "otm-tracker",
+      signature: "L'équipe OTM Tracker",
+      couleurs: { principale: "#0B1F3B", marine: "#0A1F44", accent: "#E4002B", or: "#F5B400", produit: "#22D3EE" },
+      logo: "./img/otm/logo-icon.png",
+      icones: { favicon: "./img/otm/favicon-32.png", apple: "./img/otm/apple-touch-icon.png", i192: "./img/otm/icon-192.png", i512: "./img/otm/icon-512.png" },
+      manifeste: "./manifest-otm.json"
     }
   };
 
@@ -74,6 +74,7 @@
 
   function appliquer_(marque) {
     window.RT_MARQUE = marque;
+    document.documentElement.dataset.marque = marque.id;   // style.css : [data-marque="otm"] passe le 2e mot du titre en turquoise
     if (document.title !== marque.nom) document.title = marque.nom;
     meta_("author", marque.nom);
     meta_("copyright", "© 2026 " + marque.nom);

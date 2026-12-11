@@ -6,6 +6,8 @@ const CACHE = "rt-" + VERSION;
 const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./rt-marque.js?v=" + VERSION, "./app.js?v=" + VERSION, "./nouveautes.js?v=" + VERSION, "./rt-auth.js?v=" + VERSION, "./rt-abonnement.js?v=" + VERSION, "./rt-stats.js?v=" + VERSION, "./rt-equipement.js?v=" + VERSION,
   "./style.css?v=" + VERSION, "./manifest.json?v=" + VERSION, "./favicon-32.png?v=" + VERSION, "./apple-touch-icon.png?v=" + VERSION,
   "./img/logo-icon.png?v=" + VERSION, "./img/icon-192.png", "./img/icon-512.png",
+  // b211 — habillage OTM Tracker, lisible hors ligne aussi
+  "./img/otm/logo-icon.png?v=" + VERSION, "./img/otm/favicon-32.png?v=" + VERSION, "./manifest-otm.json?v=" + VERSION,
   // b70 — polices et bibliothèques auto-hébergées (plus aucune requête tierce)
   "./fonts/fonts.css?v=2026-12-11-b211", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
   "./fonts/jetbrains-mono-latin-500-normal.woff2", "./fonts/jetbrains-mono-latin-700-normal.woff2", "./vendor/leaflet.css", "./vendor/leaflet.js", "./vendor/chart.umd.min.js"];

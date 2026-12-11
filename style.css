@@ -179,6 +179,7 @@ button, input, select, textarea { font-family: inherit; }
   text-transform: uppercase;
 }
 .brand-text h1 span { color: var(--gold); margin-left: 6px; }
+:root[data-marque="otm"] .brand-text h1 span { color: #22D3EE; }   /* b211 — OTM Tracker : « Tracker » turquoise, comme le logo */
 .brand-text p {
   margin: 7px 0 0;
   color: rgba(255,255,255,0.82);

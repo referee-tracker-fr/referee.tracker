@@ -1973,7 +1973,7 @@ function briefInviter_(col, tel) {
   const F = window.FIDELITE; if (!F || !F.par) return "";
   const prenom = String(col || "").trim().split(/\s+/).slice(-1)[0] || "ton collègue";
   const sms = tel ? `<a class="small-btn secondary" href="sms:${tel}?&body=${encodeURIComponent(F.message(F.par.code))}">Par SMS</a>` : "";
-  return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore Referee Tracker ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
+  return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore ${MARQUE.nom} ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fid-inviter]"); if (b && window.FIDELITE) window.FIDELITE.partager(); });
 function briefHtml_(r) {

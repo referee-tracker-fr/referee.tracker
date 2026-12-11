@@ -39,7 +39,7 @@
   echelle($("reco"), "reco", 0, 10);
 
   var connecte = false; try { connecte = !!JSON.parse(localStorage.getItem("rt_sb_session") || "null"); } catch (e) {}
-  if (!connecte && !/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{10,}$/.test(t)) { fin("Connecte-toi d'abord", "Ouvre l'app Referee Tracker et connecte-toi : le questionnaire te sera proposé."); return; }
+  if (!connecte && !/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{10,}$/.test(t)) { fin("Connecte-toi d'abord", "Ouvre l'app " + ((window.RT_MARQUE || {}).nom || "Referee Tracker") + " et connecte-toi : le questionnaire te sera proposé."); return; }
 
   appel({ action: "lire", t: t }).then(function (j) {
     if (j.prenom) $("titre").textContent = j.prenom + ", ton avis sur la bêta";

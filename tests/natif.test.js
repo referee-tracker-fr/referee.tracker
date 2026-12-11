@@ -1,0 +1,39 @@
+// rt-natif.js : éteint dans le navigateur ; dans l'app des stores, écran « Mets à jour l'app » et partage d'un message.
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const code = fs.readFileSync(path.join(__dirname, "..", "rt-natif.js"), "utf8");
+
+function charger(Capacitor, reglage) {
+  const ajoutes = [];
+  const noeud = () => ({ classList: { add() {} }, setAttribute() {}, addEventListener() {}, appendChild(x) { this.enfants.push(x); }, enfants: [], get firstChild() { return this._b = this._b || noeud(); } });
+  const document = { documentElement: noeud(), addEventListener() {}, createElement: noeud, getElementById: id => ajoutes.find(x => x.id === id) || null, body: { appendChild: x => ajoutes.push(x) } };
+  const window = { Capacitor, RT_VERSION: "2026-12-09-b209" };
+  vm.runInNewContext(code, { window, document, location: new URL("https://app.referee-tracker.fr/"), URL, SB: { get: async () => (reglage ? [{ valeur: reglage }] : []) }, setTimeout, console });
+  return { N: window.RT_NATIF, ajoutes };
+}
+const tel = (plateforme, Plugins = {}) => ({ isNativePlatform: () => true, getPlatform: () => plateforme, Plugins });
+
+(async () => {
+  assert.strictEqual(charger(undefined).N.actif, false, "navigateur : rien ne s'allume");
+
+  const { N } = charger(tel("android"));
+  assert.strictEqual(N.tropVieille("2026-12-09-b209", 210), true);
+  assert.strictEqual(N.tropVieille("2026-12-09-b210", 210), false);
+  assert.strictEqual(N.tropVieille("2026-12-09-b99", 210), true, "comparaison en nombre, pas en texte");
+  assert.strictEqual(N.tropVieille("2026-12-09-b209", undefined), false, "sans réglage, personne n'est bloqué");
+  assert.strictEqual(N.tropVieille("x", 210), false);
+
+  for (const [reglage, ecrans] of [[null, 0], [{ min_build: 209 }, 0], [{ min_build: 210 }, 1]]) {
+    const r = charger(tel("android"), reglage); await r.N.verifierVersion();
+    assert.strictEqual(r.ajoutes.length, ecrans, "écran attendu pour " + JSON.stringify(reglage));
+  }
+  const bon = charger(tel("ios"), { min_build: 210, lien_ios: "https://apps.apple.com/fr/app/id1" }); await bon.N.verifierVersion(); await bon.N.versionRefusee();
+  assert.strictEqual(bon.ajoutes.length, 1, "un seul écran");
+  assert.strictEqual(bon.ajoutes[0].firstChild.enfants.length, 1, "bouton vers le store");
+  const faux = charger(tel("ios"), { min_build: 210, lien_ios: "https://exemple.com/" }); await faux.N.verifierVersion();
+  assert.strictEqual(faux.ajoutes[0].firstChild.enfants.length, 0, "jamais de lien ailleurs que vers les stores");
+
+  const partages = []; const p = charger(tel("ios", { Share: { share: async o => { partages.push(o.text); } } }));
+  assert.strictEqual(p.N.texte("bonjour"), true); assert.deepStrictEqual(partages, ["bonjour"]);
+  assert.strictEqual(N.texte("bonjour"), false, "sans l'extension, le code habituel continue");
+  console.log("natif : OK (navigateur inchangé, versions trop anciennes, partage)");
+})().catch(e => { console.error(e); process.exit(1); });

@@ -8,3 +8,5 @@ keystore.properties
 *.p8
 *.p12
 *.mobileprovision
+# Raccourci recréé par « npm run sync »
+ios/App/CapApp-SPM/symlinks/

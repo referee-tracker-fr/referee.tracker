@@ -834,6 +834,7 @@ function _jsonpReseau(action, extra = {}) {
       throw apiError("Session expirée", "");
     }
     if (res && res.success === false && /SITE_OBSOLETE/.test(res.error || "")) {
+      if (rtNatif_()) { RT_NATIF.versionRefusee(); return res; }   // app des stores : pas de rechargement en boucle
       // b47 — ancien site en cache face au nouveau serveur : on se met à jour.
       try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); } catch (e) {}
       setTimeout(() => location.reload(true), 300);
@@ -2496,10 +2497,12 @@ const FIDELITE = {
       .then(([p, q]) => { this.par = p && p.actif === true && p.code ? p : null; this.pts = q && q.actif === true ? q : null; return this; });
     return this._charge;
   },
-  message(code) { return "Je gère mes matchs d'arbitre avec Referee Tracker : convocations, trajets, paiements. Tu peux l'essayer gratuitement pendant un mois : " + this.LIEN + code; },
+  // App des stores : ni offre ni lien d'inscription (règles Apple 3.1.3 et Google Play).
+  message(code) { return this.store() ? "Je gère mes matchs d'arbitre avec Referee Tracker : convocations, trajets, paiements. Mon code si tu t'inscris : " + code : "Je gère mes matchs d'arbitre avec Referee Tracker : convocations, trajets, paiements. Tu peux l'essayer gratuitement pendant un mois : " + this.LIEN + code; },
   async partager() {
     if (!this.par) return;
     const texte = this.message(this.par.code);
+    if (rtNatif_() && RT_NATIF.texte(texte)) return;
     try { if (navigator.share) { await navigator.share({ text: texte }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     try { await navigator.clipboard.writeText(texte); toast("Message copié : colle-le dans WhatsApp ou un SMS."); } catch (e) { toast("Copie impossible sur cet appareil", true); }
   },
@@ -2518,7 +2521,7 @@ const FIDELITE = {
       <div class="fid-compteur"><span class="fid-pts">${points}</span><b>${n}/${p.max || 3}</b> cette saison</div>
       ${plein ? `<p class="rt-help">${st ? "Tu as atteint le maximum de la saison." : "Tes 3 parrainages de la saison sont utilisés : le compteur repart le 1er septembre. Tu peux toujours inviter, sans récompense."}</p>` : ""}
       ${(p.filleuls || []).length ? `<ul class="fid-liste">${p.filleuls.map(f => `<li><span>${esc(f.prenom)}${f.initiale ? " " + esc(f.initiale) + "." : ""}</span><small>${esc(etats[f.etat] || "")}</small></li>`).join("")}</ul>` : ""}
-      <div class="fid-actions"><button type="button" class="rt-btn" id="fidInviter">Inviter un collègue</button><button type="button" class="rt-btn-ghost" id="fidCopier">Copier mon lien</button></div>
+      <div class="fid-actions"><button type="button" class="rt-btn" id="fidInviter">Inviter un collègue</button><button type="button" class="rt-btn-ghost" id="fidCopier">${st ? "Copier mon code" : "Copier mon lien"}</button></div>
     </div>`;
   },
   htmlPoints() {
@@ -2545,7 +2548,7 @@ const FIDELITE = {
     z.hidden = false; c.innerHTML = this.htmlParrain() + this.htmlPoints();
     const inv = document.getElementById("fidInviter"), cop = document.getElementById("fidCopier");
     if (inv) inv.addEventListener("click", () => this.partager());
-    if (cop) cop.addEventListener("click", async () => { try { await navigator.clipboard.writeText(this.LIEN + this.par.code); toast("Lien copié"); } catch (e) { toast("Copie impossible sur cet appareil", true); } });
+    if (cop) cop.addEventListener("click", async () => { try { await navigator.clipboard.writeText(this.store() ? this.par.code : this.LIEN + this.par.code); toast(this.store() ? "Code copié" : "Lien copié"); } catch (e) { toast("Copie impossible sur cet appareil", true); } });
     c.querySelectorAll("[data-fid-depense]").forEach(b => b.addEventListener("click", async () => {
       const k = b.dataset.fidDepense, item = this.CATALOGUE.find(x => x[0] === k), m = document.getElementById("fidMsg");
       if (!item || !confirm("Utiliser " + item[2] + " points pour : " + item[1] + " ?")) return;
@@ -2761,6 +2764,7 @@ async function startApp() {
     ["qcmStats"].forEach((a, i) => setTimeout(() => { try { jsonp(a).catch(() => {}); } catch (e) {} }, i * 1500));   // b122 : enjeux, classements, config sont déjà chargés par loadData (doublons retirés)
   }, 4000);
   if (!SB.actif) return;
+  if (rtNatif_()) RT_NATIF.verifierVersion();   // app des stores : version encore acceptée ?
   // b74 — bandeau global et mode maintenance réglés par l'admin (config_globale pub.textes, lisible par tout connecté).
   SB.get("config_globale?select=valeur&cle=eq.pub.textes&limit=1").then(l => {
     const v = (l && l[0] && l[0].valeur) || {};

@@ -7,9 +7,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "www": "node copier-app.mjs",
-    "sync": "node copier-app.mjs && cap sync",
-    "android": "npm run sync -- android && cap open android"
+    "capacitor:copy:before": "node copier-app.mjs",
+    "capacitor:copy:after": "node regler-ios.mjs",
+    "sync": "cap sync",
+    "android": "cap sync android && cap open android",
+    "ios": "cap sync ios && cap open ios"
   },
   "dependencies": {
     "@capacitor-community/file-opener": "^8.0.1",
@@ -19,6 +21,7 @@
     "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.1.1",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.1.1",
     "@capacitor/preferences": "^9.0.2",
     "@capacitor/share": "^9.0.2"
   },

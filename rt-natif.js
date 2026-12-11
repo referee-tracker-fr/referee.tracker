@@ -8,7 +8,8 @@
    2. liens : pages du site dans le navigateur intégré ; Waze, Booking, téléphone, SMS, mail, agenda hors de l'app ;
    3. notifications natives (Apple, Google) à la place des notifications web ;
    4. bouton « retour » d'Android : ferme la fenêtre ouverte, sinon revient à l'Accueil, sinon met l'app en arrière-plan ;
-   5. session : copie dans les réglages de l'app (le système peut vider le stockage du navigateur intégré).
+   5. session : copie dans les réglages de l'app (le système peut vider le stockage du navigateur intégré) ;
+   6. version trop ancienne : écran « Mets à jour l'app » (réglage pub.stores).
    Extensions Capacitor utilisées (si une manque, l'outil se rabat sur le comportement normal) :
    Filesystem, Share, Browser, App, AppLauncher, Preferences, PushNotifications, FileOpener (communauté).
    Chargé AVANT rt-auth.js et app.js (index.html). Aucun secret ici.
@@ -72,6 +73,9 @@
   const fichier = (blob, nom) => (blob ? lancer(partager(blob, nom), "Partage impossible") : false);
   const apercu = (blob, nom) => (blob ? lancer(lire(blob, nom), "Ouverture impossible") : false);
   const pdf = (doc, nom) => { if (!doc || typeof doc.output !== "function") return false; return fichier(doc.output("blob"), nom); };
+
+  // Message à envoyer (invitation d'un collègue) : feuille de partage du téléphone.
+  const texte = t => { const SH = ext("Share"); return SH ? lancer(SH.share({ text: String(t) }).catch(e => { if (!annule(e)) throw e; }), "Partage impossible") : false; };
 
   /* ---------- 2. Liens ---------- */
   const EXT_FICHIER = /\.(pdf|png|jpe?g|webp|csv|xlsx|txt)$/i;
@@ -273,5 +277,23 @@
     })().catch(() => {});
   }
 
-  window.RT_NATIF = { actif: true, plateforme, SITE, fichier, apercu, pdf, ouvrirLien, push, _retour: retour };
+  /* ---------- 6. Version trop ancienne ---------- */
+  // Les anciennes versions restent sur les téléphones. Réglage « pub.stores » de config_globale :
+  // { "min_build": 215, "lien_android": "https://play.google.com/…", "lien_ios": "https://apps.apple.com/…" }. Absent = rien.
+  const tropVieille = (version, min) => { const m = /-b(\d+)$/.exec(String(version || "")); return !!m && Number(min) > 0 && Number(m[1]) < Number(min); };
+  const lienStore = v => { const l = String((v && v["lien_" + plateforme]) || ""); return /^https:\/\/(play\.google\.com|apps\.apple\.com)\//.test(l) ? l : ""; };
+  function majObligatoire(v) {
+    if (document.getElementById("rtMajStore")) return;
+    const d = document.createElement("div"); d.id = "rtMajStore"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
+    d.innerHTML = '<div class="rt-consent-box"><h2>Mets à jour l\'app</h2><p>Cette version est trop ancienne pour fonctionner correctement. Installe la nouvelle depuis ' + (plateforme === "ios" ? "l'App Store" : "Google Play") + ' : tes données sont en sécurité.</p></div>';
+    const l = lienStore(v);
+    if (l) { const b = document.createElement("button"); b.type = "button"; b.className = "rt-btn"; b.textContent = "Mettre à jour"; b.addEventListener("click", () => ouvrirLien(l)); d.firstChild.appendChild(b); }
+    document.body.appendChild(d);
+  }
+  const reglageStores = () => SB.get("config_globale?select=valeur&cle=eq.pub.stores&limit=1").then(l => (l && l[0] && l[0].valeur) || {}).catch(() => ({}));
+  const verifierVersion = () => reglageStores().then(v => { if (tropVieille(window.RT_VERSION, v.min_build)) majObligatoire(v); });
+  // Le moteur refuse cette version (SITE_OBSOLETE) : recharger ne servirait à rien, les fichiers sont dans l'app.
+  const versionRefusee = () => reglageStores().then(majObligatoire);
+
+  window.RT_NATIF = { actif: true, plateforme, SITE, texte, tropVieille, verifierVersion, versionRefusee, fichier, apercu, pdf, ouvrirLien, push, _retour: retour };
 })();

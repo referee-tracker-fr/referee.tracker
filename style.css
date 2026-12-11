@@ -1247,6 +1247,11 @@ tr:last-child td { border-bottom: 0; }
 
 .rt-modal-lg { max-width: 560px; max-height: 86vh; display: flex; flex-direction: column; }
 .rt-profile-body { overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+/* b210 — Mon profil : croix bien visible en haut à droite, et un seul « Enregistrer » toujours en bas de la fenêtre. */
+#rtProfileClose { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2, #F6F8FC); border: 1px solid var(--line, #DCE3EF); color: var(--text, #0C1730); font-size: 24px; flex: none; }
+.rt-profile-pied { flex: none; padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--line, #DCE3EF); }
+.rt-profile-pied .rt-btn { width: 100%; margin: 0; }
+.rt-profile-pied .rt-btn:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
 .rt-loading { color: var(--muted, #5B6884); font-size: 14px; }
 
 .rt-sect { padding: 18px 0; border-top: 1px solid var(--line, #DCE3EF); }

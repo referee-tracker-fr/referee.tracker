@@ -1046,3 +1046,8 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .su { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; } .su textarea { width: 100%; font-family: inherit; line-height: 1.5; } .su .row { margin-top: 8px; flex-wrap: wrap; } .su h3 .af-lien { font-weight: 800; text-decoration: none; } .tk-aide { flex-wrap: wrap; margin: 0 0 10px; } .tk-aide select { max-width: 240px; } .dp-f { flex-wrap: wrap; gap: 8px; margin-bottom: 12px; } .dp-f input[name="quoi"] { flex: 1 1 180px; } .dp-f input[name="montant"] { width: 120px; }
 @media (max-width: 700px) { .su { grid-template-columns: minmax(0, 1fr); } .as-b { max-width: 100%; } }
 .as-f > * { scroll-margin-bottom: 90px; } .as-c label.f + label.f { margin-top: 10px; }
+
+/* b214 — Applications et rapports */
+.ap { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 14px; } .ap-c .row { flex-wrap: wrap; margin-top: 10px; } .ap-pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+.rp-t { flex-wrap: wrap; gap: 8px; } .rp-t .seg { display: flex; gap: 4px; } .tbl table.rp { min-width: 560px; }
+@media print { .side, .rp-t, .topbar, header, nav { display: none !important; } .main { zoom: 1; } }

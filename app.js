@@ -11446,18 +11446,25 @@ const cltNorm_ = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").t
 async function chargerResultatsFfbb_(force) {
   if (typeof SB === "undefined" || !SB.actif || (CLT.charge && !force)) return;
   CLT.charge = true;
+  // b211 — seulement les compétitions des matchs dont un classement peut s'afficher (à venir ou joués depuis moins de 7 jours,
+  // comme renderClassementMatch_) : 1 700 lignes en moyenne au lieu des 13 263 de la table (mesure du 12/12, -87 %).
+  const depuis = Date.now() - 7 * 86400000;
+  const codes = [...new Set((state.allRows || []).filter(r => r._isActive && r._format === "5x5" && r._date && r._date.getTime() >= depuis)
+    .map(r => cleanText(get(r, "Code compétition")).toUpperCase()).filter(c => c && /^[A-Z0-9-]+$/.test(c) && !/^(AMI|CPE|3X3|\d)/.test(c)))].sort();
+  const sig = codes.join(",");
   if (!force) {
     try {
       const c = JSON.parse(localStorage.getItem(CLT_LS_) || "null");
-      if (c && Date.now() - c.t < 6 * 3600e3 && Array.isArray(c.l)) { CLT.lignes = c.l; CLT.maj = c.m; CLT.cache = {}; renderAllSoon_(); return; }
+      if (c && c.s === sig && Date.now() - c.t < 6 * 3600e3 && Array.isArray(c.l)) { CLT.lignes = c.l; CLT.maj = c.m; CLT.cache = {}; renderAllSoon_(); return; }
     } catch (e) { /* stockage indisponible */ }
   }
+  if (!codes.length) { CLT.lignes = []; CLT.cache = {}; return; }   // aucun championnat à venir : rien à télécharger
   try {
-    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&order=date.asc,id.asc");
+    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&or=(" + encodeURIComponent(codes.map(c => "competition.ilike." + c + "*").join(",")) + ")&order=date.asc,id.asc");
     let m = null; try { const meta = await SB.get("ffbb_meta?select=last_update&order=last_update.desc&limit=1"); m = meta && meta[0] ? meta[0].last_update : null; } catch (e) {}
     CLT.lignes = cltSansDoublons_(l).map(r => [String(r.date || "").slice(0, 10), String(r.competition || "").toUpperCase(), r.equipe1 || "", r.equipe2 || "", r.score1, r.score2, r.joue ? 1 : 0]);
     CLT.maj = m; CLT.cache = {};
-    try { localStorage.setItem(CLT_LS_, JSON.stringify({ t: Date.now(), l: CLT.lignes, m })); } catch (e) { /* quota : on garde en mémoire */ }
+    try { localStorage.setItem(CLT_LS_, JSON.stringify({ t: Date.now(), s: sig, l: CLT.lignes, m })); } catch (e) { /* quota : on garde en mémoire */ }
     renderAllSoon_();
   } catch (e) { console.warn("Résultats FFBB indisponibles :", e.message); CLT.charge = false; }
 }

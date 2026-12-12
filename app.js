@@ -21,6 +21,10 @@ const BENEVOLE = "Bénévole";
 
 /* Bloc 9 (25/09/2026) — Perf & fiabilité */
 const APP_VERSION = window.RT_VERSION || "2026-10-12-b36";
+/* b189 — marque affichée (nom, nom des fichiers…) : lue dans rt-marque.js. Secours si ce fichier ne s'est pas chargé. */
+const MARQUE_SECOURS_ = { nom: "Referee Tracker", nomMajuscules: "REFEREE TRACKER", fichier: "referee-tracker" };
+/* b191 — la marque peut changer après la connexion (OTM seul → OTM Tracker) : chaque lecture va chercher la marque du moment. */
+const MARQUE = new Proxy({}, { get: (_, k) => (window.RT_MARQUE || MARQUE_SECOURS_)[k] });
 const RT_NET = { retries: 0, echecs: 0, keepWarm: 0, dernierPing: null };
 const RT_ACTIONS_LECTURE = ["ping", "matchs", "stats", "config", "classements", "qcmStats", "formations", "niveaux", "evaluations", "contacts", "procedures", "hotels", "enjeux", "elicence", "rapports"];
 
@@ -59,6 +63,7 @@ let state = {
   filterNiveau: "",   // MODIFICATION 19/09/2026 — filtres rapides toolbar
   filterStatut: "",
   filterFormat: "",
+  filterRole: "",   // b190 — OTM Tracker : "" (tous), "arbitre" ou "otm"
   classements: null   // MODIFICATION 19/09/2026 — classement équipes / enjeu du match
 };
 
@@ -128,7 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
   bindUi();
   buildSeasonSelect();
   rtStartKeepWarm_();
-  console.log("%cReferee Tracker " + APP_VERSION, "font-weight:bold");
+  console.log("%c" + MARQUE.nom + " " + APP_VERSION, "font-weight:bold");
   // loadData() est déclenché par rt-auth.js une fois l'utilisateur authentifié.
   setTimeout(verifierAffichageInitial, 1500);
   setTimeout(verifierAffichageInitial, 5000);
@@ -343,8 +348,16 @@ const ONGLETS_MON_ESPACE_ = ["elicence", "contacts"];
 window.RT_FONCTIONS = window.RT_FONCTIONS || {};
 function fonctionActive_(k) { const v = window.RT_FONCTIONS[k]; return v !== false; }
 function appliquerFonctions_() {
-  const prog = document.querySelectorAll('[data-tab="progression"]'); prog.forEach(b => { b.hidden = !fonctionActive_("evaluations"); });
-  if (!fonctionActive_("evaluations") && document.querySelector('.tab.active[data-tab="progression"]')) setActiveTab("accueil");
+  // b191 — OTM seul (sans arbitrage) : QCM arbitre et Progression (filière arbitre) masqués en attendant leur version OTM.
+  const otmSeul = officielUtilisateur_() === "otm";
+  const progOk = fonctionActive_("evaluations") && !otmSeul;
+  const prog = document.querySelectorAll('[data-tab="progression"]'); prog.forEach(b => { b.hidden = !progOk; });
+  document.querySelectorAll('[data-tab="qcm"]').forEach(b => { b.hidden = otmSeul; });
+  const actif = document.querySelector('.tab.active[data-tab]');
+  if (actif && ((actif.dataset.tab === "progression" && !progOk) || (actif.dataset.tab === "qcm" && otmSeul))) setActiveTab("accueil");
+  // b191 — la marque suit le profil, seulement une fois connecté et le profil connu (avant : l'adresse du site décide).
+  const connecte = typeof SB !== "undefined" && SB.actif;
+  if (connecte && (officielChoisi_() || state.allRows.length) && typeof window.rtMarqueSuivre === "function") window.rtMarqueSuivre(otmSeul ? "otm" : "rt");
 }
 function chargerFonctions_() {
   if (!SB.actif) return;
@@ -381,12 +394,12 @@ const RECH = {
   TITRES: { matchs: "5×5", troisx3: "3×3", paiements: "Paiements", stats: "Analyse", hotel: "Hôtel", export: "Export", progression: "Progression", rapports: "Rapports" },
   parPage: {},
   ouvert: false,
-  defaut() { return { season: getCurrentSeason(), search: "", niveau: "", statut: "", format: "" }; },
-  lire() { return { season: state.selectedSeason, search: state.search || "", niveau: state.filterNiveau, statut: state.filterStatut, format: state.filterFormat }; },
+  defaut() { return { season: getCurrentSeason(), search: "", niveau: "", statut: "", format: "", role: "" }; },
+  lire() { return { season: state.selectedSeason, search: state.search || "", niveau: state.filterNiveau, statut: state.filterStatut, format: state.filterFormat, role: state.filterRole }; },
   appliquer(f) {
     const saisonChange = state.selectedSeason !== f.season;
     state.selectedSeason = f.season; state.search = f.search || ""; state.searchTokens = state.search ? state.search.split(" ") : [];
-    state.filterNiveau = f.niveau || ""; state.filterStatut = f.statut || ""; state.filterFormat = f.format || "";
+    state.filterNiveau = f.niveau || ""; state.filterStatut = f.statut || ""; state.filterFormat = f.format || ""; state.filterRole = f.role || "";
     if (saisonChange) { state.serverStats = null; AN.statsCache = {}; if (typeof buildQuickFilterSelects_ === "function") buildQuickFilterSelects_(); }
     return saisonChange;
   },
@@ -397,7 +410,7 @@ const RECH = {
     if (this.appliquer(cible) && typeof loadStats === "function") loadStats();
     this.fermer();
   },
-  actifs() { const f = this.lire(); return (f.season !== getCurrentSeason() ? 1 : 0) + (f.search ? 1 : 0) + (f.niveau ? 1 : 0) + (f.statut ? 1 : 0) + (f.format ? 1 : 0); },
+  actifs() { const f = this.lire(); return (f.season !== getCurrentSeason() ? 1 : 0) + (f.search ? 1 : 0) + (f.niveau ? 1 : 0) + (f.statut ? 1 : 0) + (f.format ? 1 : 0) + (f.role ? 1 : 0); },
   majBouton() {
     let b = document.getElementById("rtSearchFab");
     if (!b) {
@@ -432,13 +445,14 @@ const RECH = {
     const opts = (liste, cour) => `<option value="">Tous</option>` + liste.map(v => `<option value="${escapeHtml(v)}"${v === cour ? " selected" : ""}>${escapeHtml(v)}</option>`).join("");
     const avecPaiement = ["paiements", "matchs", "troisx3", "export", "stats"].includes(page);
     const avecFormat = ["paiements", "stats", "export", "hotel"].includes(page);
+    const avecRole = page !== "export" && aDesOtm_() && droitOutilsOtm_();   // b190 — OTM Tracker : filtre Arbitre / OTM, seulement si un match OTM existe
     const el = document.createElement("div");
     el.id = "rtSearchLayer"; el.className = "rt-search-layer";
     /* b69 (E) — panneau revu : champ grand, suggestions (<datalist>), historique en chips, chips saison,
        sélecteurs alignés, compteur toujours visible, bouton principal plein, fermeture claire. */
     const hist = rechHistLire_();
     const sugg = rechSuggestions_(rowsSaison.length ? rowsSaison : state.allRows);
-    const nbSel = 1 + (avecPaiement ? 1 : 0) + (avecFormat ? 1 : 0);
+    const nbSel = 1 + (avecPaiement ? 1 : 0) + (avecFormat ? 1 : 0) + (avecRole ? 1 : 0);
     el.innerHTML = `<div class="rt-search-backdrop"></div>
       <section class="rt-search" role="dialog" aria-modal="true" aria-label="Recherche">
         <header class="rt-search-head"><div><span class="rt-search-kicker">${escapeHtml(this.TITRES[page] || "Recherche")}</span><h3>Recherche &amp; Filtre</h3></div><button type="button" class="rt-search-close" id="rtSearchClose" aria-label="Fermer"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
@@ -450,6 +464,7 @@ const RECH = {
           <div class="rt-search-sec"><label for="rtSearchNiveau">Niveau</label><select id="rtSearchNiveau">${opts(vals("Niveau administratif"), f.niveau)}</select></div>
           ${avecPaiement ? `<div class="rt-search-sec"><label for="rtSearchStatut">Paiement</label><select id="rtSearchStatut">${opts(vals("Statut paiement"), f.statut)}</select></div>` : ""}
           ${avecFormat ? `<div class="rt-search-sec"><label for="rtSearchFormat">Format</label><select id="rtSearchFormat">${opts(["5x5", "3x3"], f.format)}</select></div>` : ""}
+          ${avecRole ? `<div class="rt-search-sec"><label for="rtSearchRole">Rôle</label><select id="rtSearchRole"><option value="">Tous</option><option value="arbitre"${f.role === "arbitre" ? " selected" : ""}>Arbitre</option><option value="otm"${f.role === "otm" ? " selected" : ""}>OTM (table de marque)</option></select></div>` : ""}
         </div>
         <footer class="rt-search-foot"><span class="rt-search-count" id="rtSearchCount" aria-live="polite"></span><div><button type="button" class="rt-btn rt-btn-ghost" id="rtSearchReset">Réinitialiser</button><button type="button" class="rt-btn rt-btn-primary" id="rtSearchOk">Voir les résultats</button></div></footer>
       </section>`;
@@ -468,7 +483,7 @@ const RECH = {
     this.ouvert = true;
     const fab = document.getElementById("rtSearchFab"); if (fab) fab.classList.add("is-cache");   // b157 — la loupe s'efface, le panneau prend sa place
     const maj = () => {
-      const nf = { season: el.querySelector(".rt-chip.is-on[data-saison]").dataset.saison, search: normaliserRecherche(el.querySelector("#rtSearchInput").value), niveau: (el.querySelector("#rtSearchNiveau") || {}).value || "", statut: (el.querySelector("#rtSearchStatut") || {}).value || "", format: (el.querySelector("#rtSearchFormat") || {}).value || "" };
+      const nf = { season: el.querySelector(".rt-chip.is-on[data-saison]").dataset.saison, search: normaliserRecherche(el.querySelector("#rtSearchInput").value), niveau: (el.querySelector("#rtSearchNiveau") || {}).value || "", statut: (el.querySelector("#rtSearchStatut") || {}).value || "", format: (el.querySelector("#rtSearchFormat") || {}).value || "", role: (el.querySelector("#rtSearchRole") || {}).value || "" };
       const saisonChange = this.appliquer(nf);
       if (saisonChange && typeof loadStats === "function") loadStats();
       renderAll(); this.majBouton();
@@ -980,6 +995,7 @@ function normalizeRows(rows) {
     r._km = toNumber(get(r, "Km A/R stats"));
     r._kmEff = r._km;   // km à compter (carburant/km parcourus) — ajusté pour les doublés
     r._format = get(r, "Format");
+    r._role = roleFamille_(get(r, "Mon rôle"));   // b190 — « arbitre » ou « otm »
     r._season = normalizeSeason(get(r, "Saison"), r._date);
     r._isActive = !/annul|alerte|ignor/i.test(cleanText(get(r, "Statut"))) && r._format !== "Alerte";
     r._ignore = /ignor/i.test(cleanText(get(r, "Statut")));
@@ -1576,6 +1592,7 @@ function renderTab_(tab) {
 
 function renderAll() {
   state.filteredRows = filterRows(state.allRows);
+  try { appliquerFonctions_(); } catch (e) { console.warn("Fonctions :", e); }   // b191 — profil OTM
   try { hotelScan_(); } catch (e) { console.warn("Hôtel :", e); }
   renderTab_(state.activeTab || "accueil");
   safeRender_(renderTabBadges_, null, "Badges");
@@ -1728,6 +1745,7 @@ function filterRows(rows) {
     if (state.filterNiveau && cleanText(get(row, "Niveau administratif")) !== state.filterNiveau) return false;
     if (state.filterStatut && cleanText(get(row, "Statut paiement")) !== state.filterStatut) return false;
     if (state.filterFormat && row._format !== state.filterFormat) return false;
+    if (!passeRole_(row)) return false;
     return correspondRecherche_(row, state.searchTokens);
   });
 }
@@ -1743,13 +1761,64 @@ function isExaminateur_(r) {
   if (r._exam) return true;
   return /examinateur|observateur|[ée]valuateur/i.test([get(r, "Collègue rôle"), get(r, "Collègue nom"), get(r, "Mon rôle")].join(" "));
 }
+/* b190 — OTM Tracker : rôle par match (Arbitre ou OTM).
+   Quand tu es convoqué à la table de marque, le moteur écrit « OTM – Marqueur », « OTM – Chronométreur »…
+   dans « Mon rôle ». Tout ce qui concerne les OTM n'apparaît que si au moins un match OTM existe :
+   pour un arbitre seul, l'app ne change pas. Totaux réunis par défaut (même argent, même voiture, même
+   déclaration), filtre « Rôle » dans la loupe, franchise fiscale commune. */
+// [motif lu dans « Mon rôle », case du formulaire de rapport officiel, nom court affiché]
+const OTM_POSTES_ = [
+  [/chronom[eéè]treur\s+des\s+tirs|\b24\s*s/i, "Chronométreur des tirs", "24 s"],
+  [/aide[\s-]*marqueur/i, "Aide-marqueur", "Aide-marqueur"],
+  [/marqueur/i, "Marqueur", "Marqueur"],
+  [/chronom[eéè]tr/i, "Chronométreur", "Chrono"],
+  [/responsable/i, "Responsable de l’organisation", "Responsable de salle"],
+  [/statisticien/i, "", "Statisticien"]
+];
+function roleFamille_(role) { return /^\s*OTM\b/i.test(String(role || "")) ? "otm" : "arbitre"; }
+function posteOtm_(role) {
+  const t = String(role || "").replace(/^\s*OTM\s*[–—-]?\s*/i, "");
+  const p = OTM_POSTES_.find(x => x[0].test(t));
+  return p ? { formulaire: p[1], court: p[2] } : { formulaire: "", court: "Sans fonction" };
+}
+function aDesOtm_() { return (state.allRows || []).some(r => r._role === "otm"); }
+function passeRole_(r) { return !state.filterRole || r._role === state.filterRole; }
+/* Ligne « dont OTM » sous un total : rien si aucun match OTM, ou si tous les matchs listés sont OTM. */
+function dontOtm_(rows) {
+  const o = (rows || []).filter(r => r._role === "otm");
+  if (!o.length || o.length === rows.length) return "";
+  const montant = o.reduce((t, r) => t + (r._amount || 0), 0);
+  return `<p class="card-sub otm-dont">dont table de marque (OTM) : ${o.length} match${o.length > 1 ? "s" : ""} · ${formatMoney(montant)}</p>`;
+}
+/* b191 — OTM Tracker : « Mes fonctions » (Arbitre / OTM / les deux) et niveau OTM.
+   Choix enregistré dans le profil (clés « officiel » et « niveau_otm », gardées par le moteur quand il les connaîtra)
+   et sur l'appareil. Sans choix, on le devine d'après les matchs : que des matchs OTM → OTM seul. */
+const OFFICIELS_ = [["arbitre", "Arbitre"], ["otm", "OTM (table de marque)"], ["les-deux", "Arbitre et OTM"]];
+const NIVEAUX_OTM_ = ["Club", "Départemental", "Régional", "Fédéral (championnat de France)", "Haut niveau"];
+function officielChoisi_() {
+  let v = "";
+  try { const p = (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; v = p.officiel || localStorage.getItem("rt_officiel") || ""; } catch (e) {}
+  return OFFICIELS_.some(o => o[0] === v) ? v : "";
+}
+function officielDevine_(rows) {
+  const actifs = (rows || []).filter(r => r._isActive && r._format !== "Alerte");
+  const nOtm = actifs.filter(r => r._role === "otm").length;
+  if (!nOtm) return "arbitre";
+  return nOtm === actifs.length ? "otm" : "les-deux";
+}
+function officielUtilisateur_() { return officielChoisi_() || officielDevine_(state.allRows); }
+/* Droit aux outils OTM (filtre Rôle, puis guide e-Marque, QCM table, rapport de table…).
+   Règle de Clément (09/12/2026) : un arbitre qui est aussi OTM a la partie OTM GRATUITE, incluse dans son
+   abonnement Referee Tracker (aucun supplément). Un OTM seul (pas arbitre) paie un abonnement OTM Tracker
+   aux mêmes tarifs. Les packs n'existent pas encore dans l'app : tout le monde y a droit pour l'instant. À brancher ici. */
+function droitOutilsOtm_() { return true; }
 /* b157 — retour de Yassine : « ajouter un match, c'est galère ». Bouton visible sur les listes de matchs qui explique
    les deux cas : nouvelle convocation (transfert du mail FFBB) et anciens matchs (import des PDF). */
 const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout-match aria-label="Ajouter un match" title="Ajouter un match"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg></button>`;   // b160 — même forme que le « i »
 document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
-  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : "ton adresse Referee Tracker (dans Mon profil)";
+  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
     <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
@@ -1904,7 +1973,7 @@ function briefInviter_(col, tel) {
   const F = window.FIDELITE; if (!F || !F.par) return "";
   const prenom = String(col || "").trim().split(/\s+/).slice(-1)[0] || "ton collègue";
   const sms = tel ? `<a class="small-btn secondary" href="sms:${tel}?&body=${encodeURIComponent(F.message(F.par.code))}">Par SMS</a>` : "";
-  return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore Referee Tracker ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
+  return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore ${MARQUE.nom} ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fid-inviter]"); if (b && window.FIDELITE) window.FIDELITE.partager(); });
 /* b211 — DOSSIER DE MATCH (maquette du 12/12, décision D9) : 8 blocs dans l'ordre, chacun dit « non disponible » plutôt que
@@ -2235,7 +2304,7 @@ function accSilence_(actifs) {
   const j = Math.floor((auj - dernier) / 86400000);
   if (j < 30) return "";
   return `<div class="acc-alerte-silence" role="status"><strong>Aucune convocation depuis ${j} jours</strong>
-    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse Referee Tracker (règle de transfert de ta boîte mail).</span></div>`;
+    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse ${MARQUE.nom} (règle de transfert de ta boîte mail).</span></div>`;
 }
 
 /* b88 — checklist de début de saison (15 juillet → 31 octobre), cochée sur l'appareil, masquable. */
@@ -2246,7 +2315,7 @@ const CHECKLIST_SAISON_ = [
   ["tenue", "Tenue complète et en bon état (chemises, pantalon, veste)", "equipement"],
   ["profil", "Adresse de départ, véhicule et carburant vérifiés", "profil"],
   ["baremes", "Indemnité kilométrique de la saison vérifiée", "profil"],
-  ["transfert", "Convocations bien transférées vers Referee Tracker", "auto"],
+  ["transfert", "Convocations bien transférées vers " + MARQUE.nom, "auto"],
   ["regles", "Règles de la saison révisées (QCM)", "qcm"]
 ];
 function checklistEtat_() { try { return JSON.parse(localStorage.getItem("rt-checklist-" + getCurrentSeason()) || "{}") || {}; } catch (e) { return {}; } }
@@ -2367,7 +2436,7 @@ function accImport_(z, actifs) {
   if (!_importEtat_) _importEtat_ = SB.write("POST", "rpc/rt_import_etat", {});
   Promise.all([_importEtat_, SB.get("profils?select=adresse_reception&limit=1").catch(() => [])]).then(([j, pr]) => {
     const n = Number(j && j.declares) || 0; if (!n) return;
-    const adr = (pr && pr[0] && pr[0].adresse_reception) || "ton adresse Referee Tracker";
+    const adr = (pr && pr[0] && pr[0].adresse_reception) || "ton adresse " + MARQUE.nom;
     z.innerHTML = `<div class="acc-alerte-silence" role="status"><strong>${n > 1 ? "Tes " + n + " convocations jointes à l'inscription ne sont pas arrivées" : "Ta convocation jointe à l'inscription n'est pas arrivée"}</strong>
       <span>Un souci technique (corrigé depuis) ${n > 1 ? "les a bloquées" : "l'a bloquée"}. Transfère-${n > 1 ? "les" : "la"} simplement à <strong>${escapeHtml(adr)}</strong> : ${n > 1 ? "les matchs apparaissent" : "le match apparaît"} ici en quelques minutes.</span>
       <button type="button" class="small-btn secondary" id="accImportOk" style="margin-top:8px">C'est fait</button></div>`;
@@ -2382,7 +2451,7 @@ async function rtImportHistorique_() {
   if (estTel_()) { toast("L'import de tes anciennes convocations se fait depuis un ordinateur."); return; }   // b100 — PC seulement
   if (document.getElementById("rtImpH")) return;
   const cfgApp = window.rtPubApp ? await window.rtPubApp() : {};
-  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse Referee Tracker."); return; }
+  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse " + MARQUE.nom + "."); return; }
   const maxPdf = Math.max(1, Number(cfgApp.import_max) || 400);
   const d = document.createElement("div"); d.id = "rtImpH"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
   d.innerHTML = `<div class="rt-consent-box">
@@ -2458,9 +2527,9 @@ function accHistorique_(z) {
       let adr = "";
       try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (e) {}
       box.innerHTML = adr
-        ? `<p class="card-sub" style="margin:8px 0 4px">Ton adresse Referee Tracker :</p><p style="margin:0 0 6px"><code style="user-select:all;word-break:break-all">${escapeHtml(adr)}</code> <button type="button" class="small-btn secondary" data-histo-copier>Copier</button></p>
+        ? `<p class="card-sub" style="margin:8px 0 4px">Ton adresse ${MARQUE.nom} :</p><p style="margin:0 0 6px"><code style="user-select:all;word-break:break-all">${escapeHtml(adr)}</code> <button type="button" class="small-btn secondary" data-histo-copier>Copier</button></p>
            <p class="card-sub" style="margin:0">Dans ta boîte mail, ouvre une ancienne convocation → <strong>Transférer</strong> → colle cette adresse → Envoyer. Tu peux en transférer plusieurs d'un coup (sélectionne-les puis « Transférer »). Chaque match apparaît ici en quelques minutes.</p>`
-        : `<p class="card-sub" style="margin:8px 0 0">Ton adresse Referee Tracker est dans Mon profil. Transfère-y tes anciennes convocations : chaque match apparaît ici en quelques minutes.</p>`;
+        : `<p class="card-sub" style="margin:8px 0 0">Ton adresse ${MARQUE.nom} est dans Mon profil. Transfère-y tes anciennes convocations : chaque match apparaît ici en quelques minutes.</p>`;
       box.hidden = false;
       const c = box.querySelector("[data-histo-copier]");
       if (c) c.addEventListener("click", () => { try { navigator.clipboard.writeText(adr).then(() => { c.textContent = "Copiée ✓"; }); } catch (e) { window.prompt("Copie cette adresse :", adr); } });
@@ -2642,7 +2711,7 @@ function mrowMeta_(row) {
     if (j >= 0 && j <= 14) dans = j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans " + j + " j";
   }
   const it = [];
-  if (role) it.push(`<span>${ICO_.role}${escapeHtml(role)}</span>`);
+  if (role && row._role !== "otm") it.push(`<span>${ICO_.role}${escapeHtml(role)}</span>`);   // b190 — OTM : le badge « OTM · poste » suffit
   if (km > 0) it.push(`<span>${ICO_.km}${formatNumber(Math.round(km), " km")}</span>`);
   if (dans) it.push(`<span class="mrow-dans${dans === "aujourd'hui" || dans === "demain" ? " is-proche" : ""}">${ICO_.temps}${escapeHtml(dans)}</span>`);
   return it.length ? `<div class="mrow-meta">${it.join("")}</div>` : "";
@@ -2688,6 +2757,7 @@ function renderMatchCard(row) {
           <div class="badges">
             <span class="badge-niveau">${escapeHtml(niv.badge)}</span>
             ${examCF ? `<span class="badge badge-examinateur">Examinateur</span>` : ""}
+            ${row._role === "otm" ? `<span class="badge badge-otm" title="Convoqué à la table de marque">OTM · ${escapeHtml(posteOtm_(get(row, "Mon rôle")).court)}</span>` : ""}
             ${reglement ? `<span class="badge badge-regime" title="Payé par : ${escapeHtml(reglement)}">${escapeHtml(regimeCourt_(row, reglement))}</span>` : ""}
             ${badge(get(row, "Genre"), get(row, "Genre") === "Féminin" ? "red" : get(row, "Genre") === "Mixte" ? "gold" : "")}
             ${renderHotelBadge_(row)}
@@ -3617,6 +3687,7 @@ function renderArgentTel_(root, rows) {
   };
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
+    ${dontOtm_(rows)}
     <div class="tel-kpis">
       <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
       <div class="tel-kpi tel-kpi--att"><strong>${formatMoney(sum(aVenir, "_reste"))}</strong><span>à venir</span></div>
@@ -3665,6 +3736,7 @@ function renderPaiements() {
   root.innerHTML = `
     ${barre}
     <h2 class="section-title">Paiements</h2>
+    ${dontOtm_(rows)}
     <div class="kpi-grid pay-kpis">
       <div class="kpi hero pay-kpi-attente"><label>À percevoir</label><strong>${formatMoneyC(totalDu)}</strong><span class="pay-mois-l">${moisEtSuivant_()}</span><span class="sub">${rows.filter(r => (r._reste || 0) > 0).length} mission(s) jouées ou désignées, pas encore soldées · saison ${escapeHtml(state.selectedSeason || "")}</span></div>
       <div class="kpi"><label>Déjà reçu</label><strong>${formatMoneyC(totalRecu)}</strong><span class="sub">${rows.filter(r => (r._encaisse || 0) > 0).length} paiement(s) encaissé(s)${benevoles.length ? " · " + benevoles.length + " bénévole(s)" : ""}</span></div>
@@ -4568,6 +4640,7 @@ function renderAnalyseTel_() {
   const n5 = rows.filter(r => r._format === "5x5").length, n3 = rows.length - n5;
   root.innerHTML = `
     <h2 class="section-title">Analyse <span class="count">${escapeHtml(periode)}</span></h2>
+    ${dontOtm_(rows)}
     <div class="evt-kpis">
       <div class="evt-k"><span class="evt-v" style="color:var(--green, #1F9D61)">${fmt0(gross - cost)}</span><span class="evt-l">Net (indemnités − carburant)</span><span class="evt-s">${rows.length} matchs · ${n5} en 5×5 · ${n3} en 3×3</span></div>
       <div class="evt-k"><span class="evt-v">${fmt0(gross)}</span><span class="evt-l">Indemnités</span><span class="evt-s">dont ${fmt0(recu)} reçus</span></div>
@@ -4793,12 +4866,15 @@ function renderRepartitionRoles() {
   if (!rows.length) return "";
   const n1 = rows.filter(r => get(r, "Mon rôle") === "Crew Chief").length;
   const n2 = rows.filter(r => get(r, "Mon rôle") === "Arbitre n°2").length;
-  const autre = rows.length - n1 - n2;
+  const otm = rows.filter(r => r._role === "otm");   // b190 — matchs à la table de marque
+  const autre = rows.length - n1 - n2 - otm.length;
+  const postes = {}; otm.forEach(r => { const p = posteOtm_(get(r, "Mon rôle")).court; postes[p] = (postes[p] || 0) + 1; });
   const pct = n => rows.length ? Math.round((n / rows.length) * 100) : 0;
   return foldable_("Répartition des rôles (5×5)", `
     <div class="kpi-grid">
-      <div class="kpi"><label>1er arbitre (Crew Chief)</label><strong>${n1}</strong><span class="sub">${pct(n1)} % des missions</span></div>
-      <div class="kpi"><label>2ème arbitre</label><strong>${n2}</strong><span class="sub">${pct(n2)} % des missions</span></div>
+      ${n1 + n2 || !otm.length ? `<div class="kpi"><label>1er arbitre (Crew Chief)</label><strong>${n1}</strong><span class="sub">${pct(n1)} % des missions</span></div>
+      <div class="kpi"><label>2ème arbitre</label><strong>${n2}</strong><span class="sub">${pct(n2)} % des missions</span></div>` : ""}
+      ${otm.length ? `<div class="kpi"><label>Table de marque (OTM)</label><strong>${otm.length}</strong><span class="sub">${pct(otm.length)} % · ${Object.entries(postes).sort((a, b) => b[1] - a[1]).map(([p, n]) => n + " " + escapeHtml(p)).join(" · ")}</span></div>` : ""}
       ${autre ? `<div class="kpi"><label>Rôle non renseigné</label><strong>${autre}</strong></div>` : ""}
     </div>`);
 }
@@ -5358,7 +5434,9 @@ function renderEvalListe_(evaluations) {
 }
 
 function renderDesignationsParNiveau_() {
-  const rows = state.allRows.filter(r => r._isActive && r._format === "5x5");
+  const tous = state.allRows.filter(r => r._isActive && r._format === "5x5");
+  const rows = tous.filter(r => r._role !== "otm");   // b190 — un niveau OTM n'est pas un niveau d'arbitre
+  const nOtm = tous.length - rows.length;
   if (!rows.length) return "";
   const parSaison = {};
   rows.forEach(r => {
@@ -5377,7 +5455,7 @@ function renderDesignationsParNiveau_() {
         <td>${escapeHtml(s)}</td>
         ${niveaux.map(n => `<td class="num">${parSaison[s][n] || 0}</td>`).join("")}
       </tr>`).join("")}</tbody>
-    </table></div></div>`;
+    </table></div></div>${nOtm ? `<p class="card-sub otm-note">Désignations d'arbitre seulement : ${nOtm} match${nOtm > 1 ? "s" : ""} à la table de marque (OTM) non compté${nOtm > 1 ? "s" : ""}.</p>` : ""}`;
 }
 
 /* « GES - LIGUE REGIONALE GRAND EST » (extranet FFBB) → libellé lisible. */
@@ -7558,6 +7636,7 @@ function renderExport() {
       <div class="kpi"><label>Missions</label><strong>${rows.length}</strong><span class="sub">${t.five} en 5×5 · ${t.three} en 3×3</span></div>
       <div class="kpi"><label>Kilomètres A/R</label><strong>${formatNumber(t.km, " km")}</strong></div>
     </div>
+    ${dontOtm_(rows)}
 
     <div class="actions" style="margin-top:14px">
       <button class="small-btn" type="button" id="genPdfBtn"${rows.length ? "" : " disabled"}>${annuel ? "PDF annuel" : "Générer le PDF"}</button>
@@ -7850,7 +7929,7 @@ function downloadExportCsv() {
   const a = document.createElement("a");
   a.href = url;
   try { window.rtUsage && rtUsage.action("export_csv"); } catch (e) {}
-  a.download = `referee-tracker-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"))}.csv`;
+  a.download = `${MARQUE.fichier}-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"))}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -7889,7 +7968,7 @@ function generateExportPdf() {
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text("REFEREE TRACKER", 12, 12);
+  doc.text(MARQUE.nomMajuscules, 12, 12);
   doc.setTextColor(gold[0], gold[1], gold[2]);
   doc.setFontSize(10);
   doc.text(pdfSafe(`Arbitrage — ${exportPeriodLabel()}`), 12, 19);
@@ -7982,7 +8061,7 @@ function generateExportPdf() {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7.5);
       doc.setTextColor(grey[0], grey[1], grey[2]);
-      doc.text("Referee Tracker — net réel = indemnité versée moins coût carburant réel",
+      doc.text(MARQUE.nom + " — net réel = indemnité versée moins coût carburant réel",
         data.settings.margin.left, doc.internal.pageSize.getHeight() - 8);
       doc.text(`Page ${page}`, pageW - 12, doc.internal.pageSize.getHeight() - 8, { align: "right" });
     }
@@ -7993,7 +8072,7 @@ function generateExportPdf() {
   catch (e) { console.warn("Carte PDF ignorée :", e && e.message); }
 
   const suffix = state.exportMonth || (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"));
-  doc.save(`referee-tracker-${suffix}.pdf`);
+  doc.save(`${MARQUE.fichier}-${suffix}.pdf`);
   setStatus(`PDF généré — ${rows.length} mission(s)`, "ok");
 }
 
@@ -8489,6 +8568,7 @@ function renderAnalyse() {
     <div class="analysis-toolbar"><div class="toolbar-summary"><strong>${escapeHtml(AN.saison)}</strong> · ${rows.length} mission(s) · ${formatNumber(kmTotal, " km")} · ${formatHeures(heuresTotal)}</div></div>
 
     ${renderAnalyseHero(brut, carburant, net, partGardee, rows.length, kmTotal, heuresTotal)}
+    ${dontOtm_(rows)}
 
     <div id="analyseAvancee">${empty("Chargement des analyses avancées…")}</div>
 
@@ -9060,6 +9140,7 @@ function analyseRowsToutesSaisons() {
   return state.allRows
     .filter(r => r._isActive && r._format !== "Alerte")
     .filter(r => correspondRecherche_(r, mots))
+    .filter(passeRole_)
     .map(enrichirPourAnalyse_);
 }
 
@@ -10585,7 +10666,7 @@ function modelePdf_(m) {
   const ligne = (lab, x2) => { d.setFontSize(10); d.text(pdfSafe(lab), L, y); d.line(L + d.getTextWidth(pdfSafe(lab)) + 2, y + 0.5, x2 || R, y + 0.5); y += 8; };
   const cadre = (titre, h) => { d.setFontSize(10); d.text(pdfSafe(titre), L, y); y += 2; d.rect(L, y, R - L, h); y += h + 6; };
   d.setFontSize(16); d.text(pdfSafe(m.titre), L, y); y += 5;
-  d.setFontSize(9); d.setTextColor(110); d.text(pdfSafe("Modele vierge - Referee Tracker"), L, y); d.setTextColor(0); y += 9;
+  d.setFontSize(9); d.setTextColor(110); d.text(pdfSafe("Modele vierge - " + MARQUE.nom), L, y); d.setTextColor(0); y += 9;
   ligne("Rencontre :"); ligne("Date :   ______ / ______ / __________      Salle :", R); ligne("Arbitres :");
   y += 2;
   if (m.role) {
@@ -10781,6 +10862,7 @@ function rfZoneAjout_(dispo) {
 function rfEtat_() { return state.rappForm || (state.rappForm = { id: "", uid: "", champs: {}, cases: {}, rep: {}, notes: "", description: "", manques: [], dq: [{}, {}, {}, {}], signes: {}, bin: {} }); }
 function rfProfil_() { return (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; }
 function rfFonction_(r) {
+  if (roleFamille_(get(r, "Mon rôle")) === "otm") return posteOtm_(get(r, "Mon rôle")).formulaire;   // b190 — OTM : case de la table (Marqueur, Chronométreur…)
   const role = String(get(r, "Mon rôle") || "").toLowerCase();
   if (/2|second|deuxi/.test(role)) return "2° Arbitre";
   if (/3|troisi/.test(role)) return "3° Arbitre";

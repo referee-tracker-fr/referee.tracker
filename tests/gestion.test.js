@@ -1,0 +1,47 @@
+/* Comptabilité et codes-barres de l'admin (b212) : les calculs, sans navigateur. Chiffres et clients inventés. */
+"use strict";
+const assert = require("assert"), fs = require("fs"), path = require("path");
+global.window = { RT_ADMIN_PAGES: [] }; global.document = { addEventListener() {} };
+for (const f of ["admin-gestion.js", "admin-scan.js"]) (0, eval)(fs.readFileSync(path.join(__dirname, "..", f), "utf8"));
+const A = { SECTIONS: {}, rendus: {}, bq: { eurC: (c) => (c / 100).toFixed(2) + " €" }, aFaire: { ajouter() {} }, esc: String, jourIso: () => "2027-06-15", regle: () => C0 };
+const C0 = { stripe_pct: 1.5, stripe_fixe: 0.25, emballage_cout: 0.4, marge_pack: 30, stock_bas: 2, taux_m: 12.4, taux_s: 21.4, acre: false, acre_pct: 25, acre_fin: "", liberatoire: false, rythme: "trimestre", pl_micro: 203100, pl_services: 83600, pl_tva: 85000, pl_tva_s: 37500 };
+window.RT_ADMIN_PAGES.forEach((f) => f(A));
+const { recettesBoutique, recettesLivre, parMois, cotisations, echeance } = A.compta, de = (T, m) => T[m - 1];
+
+// Boutique seule : vente, remboursement partiel daté, remboursement total, changement d'année à minuit (heure de Paris).
+const C = [{ cree_le: "2027-03-31T22:30:00Z", total: 5000, statut: "payee", cout_envoi: 400 }, { cree_le: "2027-02-10T10:00:00Z", total: 3000, statut: "remboursee_partiel", rembourse: 1000, remboursements: [{ le: "2027-04-02T10:00:00Z", montant: 1000 }] },
+  { cree_le: "2027-01-05T10:00:00Z", total: 2000, statut: "remboursee", rembourse: 2000, remboursements: [] }, { cree_le: "2026-12-31T23:30:00Z", total: 700, statut: "payee" }];
+let T = parMois(2027, recettesBoutique(C), [{ statut: "recu", cout: 1500, cree_le: "2027-02-01T10:00:00Z" }, { statut: "annule", cout: 9900, cree_le: "2027-02-01T10:00:00Z" }, { statut: "commande", cout: null, cree_le: "2027-02-02T10:00:00Z" }], C);
+assert.strictEqual(de(T, 1).m, 700, "vente du 31/12 à 23 h 30 UTC = 1er janvier à Paris ; commande remboursée = 0");
+assert.strictEqual(de(T, 2).m, 3000); assert.strictEqual(de(T, 4).m, 5000 - 1000, "remboursement compté au mois où il est fait");
+assert.strictEqual(de(T, 2).achats, 1500, "achat annulé ou sans montant ignoré"); assert.strictEqual(de(T, 4).port, 400);
+
+// Livre des recettes : guillemets, point-virgule dans un nom, virgule décimale, remboursement, ligne « Total » ignorée.
+const csv = "﻿Date d'encaissement;Référence de la pièce;Client;Nature de la prestation;Montant (€);Mode de règlement\r\n05/03/2027;F-1;\"Nom; \"\"Test\"\"\";Abonnement;39,99;Carte\r\n2027-03-09;F-2;X;Vente de marchandises;1 061,49;Carte\r\n01/04/2027;R-1;X;Vente de marchandises;-10,00;Carte\r\n;;;Total;1091,48;\r\n";
+T = parMois(2027, recettesLivre(csv), [], []);
+assert.deepStrictEqual([de(T, 3).s, de(T, 3).m, de(T, 4).m], [3999, 106149, -1000]);
+assert.strictEqual(cotisations({ m: 10000, s: 10000 }), 1240 + 2140); assert.strictEqual(cotisations({ m: -500, s: 0 }), 0);
+const e = (a, m, j) => { const x = echeance(new Date(a, m - 1, j)); return [x.quoi, x.dans]; };
+assert.deepStrictEqual(e(2027, 1, 31), ["4e trimestre 2026", 0]); assert.deepStrictEqual(e(2027, 2, 1)[0], "1er trimestre 2027"); assert.deepStrictEqual(e(2027, 11, 1)[0], "4e trimestre 2027");
+
+C0.acre = true; C0.acre_fin = "2027-06-30"; assert.strictEqual(cotisations({ m: 10000, s: 0 }, "2027-06-15"), 930, "ACRE : 25 % de moins"); assert.strictEqual(cotisations({ m: 10000, s: 0 }, "2027-07-15"), 1240, "ACRE terminée");
+C0.acre = false; C0.liberatoire = true; assert.strictEqual(cotisations({ m: 10000, s: 10000 }), 1340 + 2310); C0.liberatoire = false;
+C0.rythme = "mois"; assert.deepStrictEqual(e(2027, 1, 10), ["Décembre 2026", 21]); C0.rythme = "trimestre";
+T = parMois(2027, [], [], [], [{ le: "2027-05-03", montant: 1299 }, { le: "2026-05-03", montant: 5 }]); assert.strictEqual(de(T, 5).dep, 1299);
+
+// Codes-barres (Code 39) : 5 barres par caractère, étoiles de début et de fin comprises ; un caractère interdit ne donne rien.
+const barres = (t) => (A.codeBarres(t).match(/<rect x="/g) || []).length;
+assert.strictEqual(barres("TT-A1B2C3-1"), 13 * 5); assert.strictEqual(A.codeBarres("<x>"), "");
+console.log("gestion : OK (recettes, achats, cotisations, échéances, codes-barres)");
+
+// D20 : aucune vente à perte ; pack ≥ 30 % après Stripe ; stock de sécurité des 5 meilleures ventes (chiffres inventés).
+const d20 = (id, prix, cout, mq) => A.prixD20({ id, prix, atelier: cout == null ? {} : { cout, cout_marquage: mq || 0 } });
+assert.strictEqual(d20("tee", 2500, null).etat, "inconnu");
+assert.strictEqual(d20("tee", 2500, 900, 400).etat, "ok", "2500 − 63 Stripe − 310 cotisations − 1340 = 787");
+assert.strictEqual(d20("fox", 1000, 900).etat, "perte", "sifflet à 10 € acheté 9 € : perte après emballage et frais");
+assert.strictEqual(d20("pack-match", 1890, 1100).etat, "ok", "(1890 − 53 Stripe − 1140) / 1890 = 36,9 %");
+assert.strictEqual(d20("pack-match", 1890, 1250).etat, "pack", "(1890 − 53 − 1290) / 1890 = 28,9 % < 30 %");
+const S = A.stockD20([1, 2, 3, 4, 5, 6].map((n) => ({ cree_le: new Date().toISOString(), statut: "livree", lignes: [{ id: "a" + n, couleur: "noir", qte: 10 - n }] })), [{ article: "a1", couleur: "noir", qte: 1 }, { article: "a6", couleur: "noir", qte: 3 }]);
+assert.deepStrictEqual(S.manque.map((m) => m.k), ["a1|noir", "a2|noir", "a3|noir", "a4|noir", "a5|noir"]); assert.deepStrictEqual(S.enTrop.map((x) => x.article), ["a6"], "6e vente : rien en stock");
+console.log("gestion : OK (règle de prix D20 et stock de sécurité)");
+

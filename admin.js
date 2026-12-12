@@ -1,7 +1,7 @@
 /* Referee Tracker — interface d'administration « super admin » (b69).
    Accès : compte présent dans la table `admins` + double authentification (TOTP, session aal2).
    Toutes les lectures et écritures passent par l'Edge Function « admin » (clé service côté serveur), qui journalise chaque action.
-   Vanilla JS, aucune dépendance. Sections : #dashboard #arbitres #inscriptions #config #tickets #sante #stats. */
+   Vanilla JS, aucune dépendance. Trois espaces (Application, Arbitres, REF CLIPS) : voir SECTIONS et le menu de admin.html. Banc local : tests/banc-admin/. */
 "use strict";
 (function () {
   const SB_URL = "https://jlstedchnmdteazuqbly.supabase.co";
@@ -14,7 +14,8 @@
   const euro = (n) => (Number(n) || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
   const pct = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "—");
   // b71 — minutes d'utilisation → « 1 h 05 » / « 12 min »
-  const minutesTxt = (m) => { m = Number(m) || 0; if (!m) return "—"; if (m < 60) return m + " min"; return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
+  // b200 — arrondi (avant : « 12.5 min » ou « 1 h 15.5 »)
+  const minutesTxt = (m) => { m = Math.round(Number(m) || 0); if (!m) return "—"; if (m < 60) return m + " min"; return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
   const depuis = (d) => { if (!d) return "jamais"; const h = (Date.now() - new Date(d)) / 36e5; return h < 1 ? "il y a " + Math.round(h * 60) + " min" : h < 48 ? "il y a " + Math.round(h) + " h" : "il y a " + Math.round(h / 24) + " j"; };
   const heures = (d) => (d ? (Date.now() - new Date(d)) / 36e5 : Infinity);
   // b158 — historique des réglages lisible : une ligne par rubrique (« cd67 : Loisir 18 · U11-U13 20 … ») au lieu du JSON brut
@@ -54,13 +55,18 @@
   const session = () => { try { return JSON.parse(localStorage.getItem(cleSession()) || "null"); } catch (e) { return null; } };
   const sauver = (s, cle) => { try { localStorage.setItem(cle || cleSession(), JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600) })); } catch (e) {} };
   const claims = (t) => { try { let b = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "="; return JSON.parse(atob(b)); } catch (e) { return {}; } };
+  // b200 — un seul renouvellement de session à la fois : les lectures parties ensemble attendent le même (avant : chacune renouvelait)
+  let renouvellement = null;
   async function jeton() {
     const s = session();
     if (!s || !s.refresh_token) throw new Error("AUTH_REQUIRED");
     if (s.expires_at - Math.floor(Date.now() / 1000) > 60) return s.access_token;
-    const r = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
-    const j = await r.json(); if (!r.ok) throw new Error("AUTH_REQUIRED");
-    sauver(j); return j.access_token;
+    if (!renouvellement) renouvellement = (async () => {
+      const r = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error("AUTH_REQUIRED");
+      sauver(j); return j.access_token;
+    })().finally(() => { renouvellement = null; });
+    return renouvellement;
   }
   async function auth(chemin, methode, corps) {
     const t = await jeton();
@@ -79,6 +85,19 @@
       const j = await r.json().catch(() => ({}));
       if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
       if (!r.ok || j.ok === false) throw new Error(j.error || "Erreur " + r.status);
+      return j;
+    } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
+  }
+  // b195 — catalogue de la boutique : géré par la fonction « boutique » (elle contrôle chaque fiche et facture d'après elles).
+  // Une fiche refusée renvoie la liste des erreurs à afficher (e.erreurs).
+  async function boutiqueFn(action, extra) {
+    enCours++; $("chargement").classList.remove("hidden");
+    try {
+      const t = await jeton();
+      const r = await fetch(SB_URL + "/functions/v1/boutique", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, extra || {})) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
+      if (!r.ok || j.ok === false) { const e = new Error(j.error === "FICHE" ? (j.erreurs || []).join(" ") : j.error || "Erreur " + r.status); e.erreurs = j.erreurs || null; throw e; }
       return j;
     } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
   }
@@ -107,8 +126,11 @@
     }
     return false;
   }
+  let mfaEnCours = false;   // b200 — le code part une seule fois (validation automatique au 6e chiffre puis Entrée l'envoyaient deux fois)
   $("btnCode").addEventListener("click", async () => {
+    if (mfaEnCours) return;
     $("mfaMsg").textContent = "";
+    mfaEnCours = true; $("btnCode").disabled = true;
     try {
       const code = $("code").value.replace(/\D/g, "");
       if (code.length !== 6) throw new Error("6 chiffres attendus");
@@ -117,6 +139,7 @@
       sauver(s);
       demarrer();
     } catch (e) { $("mfaMsg").textContent = e.message; }
+    finally { mfaEnCours = false; $("btnCode").disabled = false; }
   });
   $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnCode").click(); });
   $("code").addEventListener("input", (e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); e.target.value = v; if (v.length === 6) $("btnCode").click(); });   // b157 — validé tout seul au 6e chiffre
@@ -177,8 +200,9 @@
       if (opts.clic) cible.querySelectorAll("tr.clic").forEach((tr) => tr.addEventListener("click", (ev) => { if (ev.target.closest("button,a")) return; opts.clic(rows[Number(tr.dataset.i)]); }));
       if (opts.action) cible.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => opts.action(b.dataset.act, rows[Number(b.closest("tr").dataset.i)], b)));
     }
-    rendre(); return { rendre };
+    rendre(); const t = { rendre, cible }; tablesVues.add(t); return t;
   }
+  const tablesVues = new Set();   // b200 — tous les tableaux dessinés : la recherche filtre ceux de la page affichée
   function barres(serie, cl) { // [{l: libellé, v: valeur}] → barres verticales CSS
     const max = Math.max(1, ...serie.map((s) => s.v));
     return '<div class="bars">' + serie.map((s) => '<div class="b ' + (cl || "") + '"><b>' + esc(s.v) + '</b><i style="height:' + Math.max(2, Math.round((s.v / max) * 100)) + '%"></i><span>' + esc(s.l) + "</span></div>").join("") + "</div>";
@@ -187,30 +211,80 @@
     const max = Math.max(1, ...serie.map((s) => s.v));
     return '<div class="hbars">' + serie.map((s) => '<span class="lbl" title="' + esc(s.l) + '">' + esc(s.l) + '</span><span class="trk"><i class="' + (s.cl || cl || "") + '" style="width:' + Math.round((s.v / max) * 100) + '%"></i></span><span class="val">' + esc(fmtV ? fmtV(s.v) : s.v) + "</span>").join("") + "</div>";
   }
-  function moisLbl(ym) { const [y, m] = ym.split("-"); return ["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][Number(m) - 1] + " " + y.slice(2); }
 
   // ---------- navigation ----------
-  const SECTIONS = { accueil: "Accueil", services: "Services & quotas", pilotage: "Pilotage", kpiapp: "Indicateurs application", dashboard: "Tableau de bord", usage: "Connexions & usage", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Configuration", tickets: "Tickets", sante: "Santé technique", moteurs: "Moteurs", journal: "Journal d'audit",
-    kpiarb: "Indicateurs arbitres", arbitres: "Arbitres", inscriptions: "Inscriptions", stats: "Statistiques arbitres", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Statistiques techniques", appstats: "Utilisation", cockpit: "Stats", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA" };   // b86 : 2 espaces
-  // b97 — tout dans la barre de gauche (plus de sous-onglets) ; anciennes sections encore joignables par leur adresse.
-  const ESPACE_DE = { analyses: "app", accueil: "app", services: "app", assistant: "app", cockpit: "app", appstats: "app", usage: "app", tech: "app", sante: "app", moteurs: "app", config: "app", journal: "app", pilotage: "app", dashboard: "app", kpiapp: "app" };
-  const PAGES = Object.keys(SECTIONS).map((k) => ({ id: (ESPACE_DE[k] || "arb") + "-" + k, secs: [k] }));
-  function espace(e) {
-    document.querySelectorAll("#espaces button").forEach((b, i) => { const on = b.dataset.esp === e; b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false"); if (on) $("espaces").style.setProperty("--i", i); });
-    document.querySelectorAll("#nav > div[data-esp]").forEach((d) => d.classList.toggle("hidden", d.dataset.esp !== e));
+  // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
+  const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
+    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", apps: "Applications", rapports: "Rapports de la semaine et du mois",
+    boutique: "Commandes de la boutique", atelier: "Atelier", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
+  // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
+  // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
+  const MODULES = [
+    { g: "Pilotage" },
+    { id: "accueil", ic: "⌂", nom: "Accueil", pages: ["accueil", "cockpit", "analyses"] },
+    { id: "apps", ic: "▦", nom: "Applications", pages: ["apps"] },
+    { id: "assistant", ic: "✦", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
+    { g: "Arbitres" },
+    { id: "arbitres", ic: "◉", nom: "Arbitres", pages: ["arbitres", "suivi", "inscriptions", "userstats", "qualite"] },
+    { id: "utilisation", ic: "◷", nom: "Utilisation", pages: ["appstats", "usage"] },
+    { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
+    { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
+    { g: "Boutique & gestion" },
+    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["boutique", "atelier", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
+    { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
+    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["compta"] },
+    { g: "Technique" },
+    { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
+    { id: "seo", ic: "◎", nom: "Référencement", pages: ["seo"] },
+    { id: "refclips", ic: "▶", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
+    { g: "Réglages" },
+    { id: "auto", ic: "↻", nom: "Automatismes", pages: ["auto"] },
+    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config"] },
+    { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
+  ];
+  // Nom court de chaque page dans les onglets de son module.
+  const ONGLETS = { assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+    agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
+    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
+  const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
+  const moduleDe = (sec) => MODULES.find((m) => m.pages && m.pages.includes(sec)) || MODULES.find((m) => m.pages);
+  // Pastilles du menu : ce qui attend une action, page par page. Le module affiche le total de ses pages.
+  // « arbitres » est un simple effectif : il reste sur son onglet et ne gonfle pas la pastille du module.
+  const compteurs = {}, COMPTE_INFO = { arbitres: true };
+  function compter(page, n) { compteurs[page] = n || ""; majCompteurs(); }
+  function majCompteurs() {
+    MODULES.forEach((m) => { if (!m.pages) return; const b = document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (!b) return;
+      b.textContent = m.pages.reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : Number(compteurs[p]) || 0), 0) || ""; });
+    document.querySelectorAll("#sousNav a[data-page]").forEach((a) => { a.querySelector(".nav-count").textContent = compteurs[a.dataset.page] || ""; });
   }
-  document.querySelectorAll("#espaces button").forEach((b) => b.addEventListener("click", () => { location.hash = { app: "#accueil", arb: "#userstats", rcl: "#rcaccueil" }[b.dataset.esp] || "#accueil"; }));   // REF CLIPS : 3e espace
+  function dessinerMenu() {
+    const caches = regle("admin.interface").masques || [], vus = MODULES.filter((m) => m.g || m.id === "accueil" || m.id === "config" || !caches.includes(m.id));   // b213 : modules masqués par réglage
+    $("nav").innerHTML = vus.filter((m, i) => !m.g || (vus[i + 1] && !vus[i + 1].g)).map((m) => (m.g ? '<p class="nav-g">' + esc(m.g) + "</p>"
+      : '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '"><i aria-hidden="true">' + esc(m.ic) + "</i><span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>')).join("");
+  }
+  // b213 — réglages décrits dans admin-reglages.js, lus partout par regle("admin.atelier").stock_bas (valeurs d'origine si rien n'est enregistré).
+  const REGLES = {}, regle = (cle) => REGLES[cle] || {};
   const cache = {}; let courant = null;
+  /* b200 — après une modification d'un compte (fiche, inscription, suspension, alertes…) : toutes les listes qui peuvent
+     en dépendre sont relues à la prochaine visite, et la page affichée est rafraîchie (la fiche ouverte reste ouverte). */
+  const invalider = (rafraichir) => {
+    ["arbitres", "inscriptions", "userstats", "moteurs", "tickets", "alertesG", "paiements", "journal", "kpi", "analyses", "agenda", "usage"].forEach((k) => { cache[k] = null; });
+    if (rafraichir !== false && courant && rendus[courant] && courant !== "accueil") Promise.resolve().then(() => rendus[courant](true)).catch(erreur);
+  };
   const rendus = {};
   async function naviguer(force) {
-    const h = (location.hash || "#accueil").slice(1).split("/"); const sec = SECTIONS[h[0]] ? h[0] : "accueil";
+    const h = (location.hash || "#accueil").slice(1).split("/"); const sec = estPage(h[0]) && rendus[h[0]] ? h[0] : "accueil";   // b203 : une adresse inconnue (« #toString »…) ramène à l'accueil
     const avant = courant; courant = sec; effacerMsg(); if (!$("drawer").classList.contains("hidden")) fermerDrawer();   // b86 : changer de section ferme la fiche
-    // b89 — 2 espaces (Application / Arbitres), des pages, et des onglets dans chaque page
-    const pg = PAGES.find((x) => x.secs.includes(sec)) || PAGES[0];
-    document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + sec));
-    espace(pg.id.slice(0, 3));
+    // b203 — le module de la page est allumé dans le menu ; ses pages s'affichent en onglets (rien si le module n'a qu'une page)
+    const mod = moduleDe(sec), sn = $("sousNav");
+    document.querySelectorAll("#nav a").forEach((a) => { const on = a.dataset.mod === mod.id; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    sn.innerHTML = mod.pages.length > 1 ? mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + ">" + esc(ONGLETS[p] || SECTIONS[p]) + '<b class="nav-count"></b></a>').join("") : "";
+    sn.classList.toggle("hidden", mod.pages.length < 2);
+    const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
+    if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
+    majCompteurs();
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = SECTIONS[sec];
+    $("topTitre").textContent = mod.pages.length > 1 ? mod.nom : SECTIONS[sec];
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
     if (avant !== sec && courant === sec) animerSection($("sec-" + sec));
@@ -219,7 +293,7 @@
      les grands chiffres défilent, les barres se remplissent. Jamais aux actualisations ; rien si « réduire les animations ». */
   const MOINS_ANIM = matchMedia("(prefers-reduced-motion: reduce)");
   function animerSection(el) {
-    if (!el || MOINS_ANIM.matches) return;
+    if (!el || MOINS_ANIM.matches || regle("admin.interface").animations === false) return;
     el.classList.remove("entre"); void el.offsetWidth; el.classList.add("entre");
     clearTimeout(el._entre); el._entre = setTimeout(() => el.classList.remove("entre"), 1000);
     el.querySelectorAll(".vz-v, .tile .v, .tuile .v").forEach((n) => {
@@ -235,8 +309,10 @@
   }
   window.addEventListener("hashchange", () => naviguer(false));
   $("btnRefresh").addEventListener("click", () => naviguer(true));
-  const recherches = {}; let tableCourante = null;
-  $("recherche").addEventListener("input", () => { recherches[courant] = $("recherche").value; if (tableCourante) tableCourante.rendre(); });
+  const recherches = {};
+  // b200 — la recherche filtre tous les tableaux de la page affichée (avant : seulement le dernier dessiné, parfois celui d'une autre page)
+  $("recherche").addEventListener("input", () => { recherches[courant] = $("recherche").value; const sec = $("sec-" + courant);
+    tablesVues.forEach((t) => { if (!t.cible.isConnected) { tablesVues.delete(t); return; } if (sec && sec.contains(t.cible)) t.rendre(); }); });
   document.addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("recherche").focus(); $("recherche").select(); } if (e.key === "Escape" && !$("drawer").classList.contains("hidden")) fermerDrawer(); });
   const rechercheCourante = () => $("recherche").value;
 
@@ -250,107 +326,19 @@
   $("drawerClose").addEventListener("click", fermerDrawer); $("voile").addEventListener("click", fermerDrawer);
 
   // =====================================================================
-  // 1. TABLEAU DE BORD
-  // =====================================================================
-  rendus.dashboard = async function (force) {
-    const el = $("sec-dashboard");
-    if (force || !cache.stats) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.stats = await admin("stats"); }
-    const s = cache.stats, t = s.tuiles || {};
-    const tuile = (v, l, cl, sub, lien) => '<div class="tile ' + cl + (lien ? " clic" : "") + '"' + (lien ? ' data-lien="' + lien + '"' : "") + "><b>" + esc(v) + "</b><span>" + l + "</span>" + (sub ? "<small>" + sub + "</small>" : "") + "</div>";
-    const sante = (s.sante || []).slice();
-    const rouge = (x) => x.moteur && heures(x.derniere_synchro) > 48;
-    // b77 — « À traiter » : la liste d'actions du jour, cliquable, avant les chiffres.
-    const aFaire = [];
-    if (t.inscrits_attente) aFaire.push(["orange", t.inscrits_attente + " inscription(s) en attente", "Accepter ou rejeter", "#inscriptions"]);
-    if (t.tickets_ouverts) aFaire.push(["red", t.tickets_ouverts + " ticket(s) ouvert(s)", "Répondre (l'arbitre est prévenu)", "#tickets"]);
-    const muets = sante.filter(rouge); if (muets.length) aFaire.push(["red", muets.length + " moteur(s) sans synchro depuis 48 h", muets.map((x) => x.prenom || x.email).slice(0, 3).join(", "), "#sante"]);
-    if (t.moteurs_prets) aFaire.push(["gold", t.moteurs_prets + " compte(s) prêt(s), jamais connecté(s)", "Renvoyer le code de 1re connexion depuis la fiche", "#arbitres"]);
-    // b78e — un arbitre d'un comité / d'une ligue sans barème ni échéancier : dates de paiement seulement estimées.
-    try {
-      if (!cache.config) cache.config = await admin("config.get");
-      if (!cache.arbitres) cache.arbitres = (await admin("arbitres.liste")).data || [];
-      const cfgV = (k) => ((cache.config.data || []).find((r) => r.cle === k) || {}).valeur || {};
-      const bar = cfgV("pub.baremes"), per = cfgV("pub.periodes_paiement"), sais = Object.values(per);
-      const manque = new Set();
-      cache.arbitres.filter((a) => (a.profil || {}).statut === "actif" || (a.profil || {}).statut === "inscrit").forEach((a) => { const z = (a.profil || {}).zones || {};
-        const cd = String(z.cd || "").toLowerCase(), lg = String(z.ligue || "").toLowerCase();
-        // b204 — un délai en jours ou un jour fixe du mois suivant vaut échéancier.
-        const regleCd = bar[cd] && (bar[cd].delai_jours != null || bar[cd].jour_mois != null), regleLg = (bar.delais || {})[lg] != null || (bar.jours_mois || {})[lg] != null;
-        if (cd && cd !== "cd67" && (!bar[cd] || !(regleCd || sais.some((x) => x && x[cd])))) manque.add(cd.toUpperCase());
-        if (lg && lg !== "lrgeb" && !(regleLg || sais.some((x) => x && x[lg]))) manque.add(lg.toUpperCase()); });
-      // b78f — barèmes saisis par des arbitres (comité inconnu), en attente de validation.
-      if (!cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || [];
-      const nbp = cache.bp.filter((x) => x.statut === "a_valider").length;
-      if (nbp) aFaire.push(["orange", nbp + " barème(s) proposé(s) par des arbitres", "À vérifier puis valider : Configuration → Barèmes des comités", "#config"]);
-      if (manque.size) aFaire.push(["gold", "Barème / échéancier à renseigner : " + [...manque].join(", "), "Sans eux, les dates de paiement de ces arbitres sont estimées. Configuration → Barèmes / Échéanciers", "#config"]);
-    } catch (e) {}
-    if (t.alertes_non_traitees) aFaire.push(["orange", t.alertes_non_traitees + " alerte(s) à traiter (« À régler » / « Avant le match »)", (t.alertes_infos ? t.alertes_infos + " info(s) en plus · " : "") + "même tri que dans l'app des arbitres", "#alertes"]);
-    const aFaireHtml = '<div class="card afaire"><div class="card-head"><h2>À traiter</h2><span class="sub">' + (aFaire.length ? aFaire.length + " point(s)" : "rien en attente") + "</span></div>" +
-      (aFaire.length ? '<ul class="afaire-l">' + aFaire.map((a) => '<li class="clic" data-lien="' + a[3] + '"><span class="dot ' + a[0] + '"></span><div><strong>' + esc(a[1]) + '</strong><span class="mut tiny">' + esc(a[2]) + '</span></div><span class="afaire-go">→</span></li>').join("") + "</ul>" : '<p class="vide">Tout est à jour. ✓</p>') + "</div>";
-    el.innerHTML = aFaireHtml +
-      '<div class="tiles">' +
-      tuile(t.arbitres_actifs ?? 0, "Arbitres actifs", "green", (t.comptes ?? 0) + " comptes", "#arbitres") + tuile(t.inscrits_attente ?? 0, "Inscrits en attente", "orange", "", "#inscriptions") +
-      tuile(t.moteurs_prets ?? 0, "Moteurs prêts", "gold", "en attente de 1re connexion", "#arbitres") + tuile(t.suspendus ?? 0, "Suspendus", "red", "", "#arbitres") +
-      tuile(t.matchs_total ?? 0, "Matchs total", "", (t.matchs_30j ?? 0) + " sur 30 j") + tuile(t.convocations_7j ?? 0, "Convocations 7 j", "", "reçues toutes instances") +
-      tuile(t.connexions_7j ?? 0, "Connexions 7 j", "green", "comptes vus") + tuile(t.actifs_7j ?? 0, "Utilisateurs actifs 7 j", "green", (t.minutes_7j ?? 0) >= 60 ? Math.round((t.minutes_7j || 0) / 60) + " h d'utilisation cumulée" : (t.minutes_7j ?? 0) + " min cumulées") +
-      tuile(minutesTxt(t.minutes_30j || 0), "Temps d'écran 30 j", "", "téléphone " + minutesTxt(t.minutes_tel_30j || 0) + " · ordinateur " + minutesTxt(t.minutes_pc_30j || 0)) + tuile(t.tickets_ouverts ?? 0, "Tickets ouverts", t.tickets_ouverts ? "red" : "gray", "", "#tickets") +
-      tuile(t.push_actifs ?? 0, "Appareils push", "", "actifs (< 5 échecs)", "#sante") + tuile(t.alertes_non_traitees ?? 0, "Alertes non traitées", t.alertes_non_traitees ? "orange" : "gray", "warnings hors INFO") +
-      "</div>" +
-      '<div class="grid-3">' +
-      '<div class="card"><div class="card-head"><h2>Matchs reçus par semaine</h2><span class="sub">12 dernières semaines · toutes instances</span></div>' + barres((s.semaines || []).map((w) => ({ l: fmtD(w.debut).slice(0, 5), v: w.n }))) + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Derniers événements</h2></div><ul class="events">' + ((s.evenements || []).map((e) => "<li><time>" + fmt(e.at) + "</time><span>" + badge(e.type, { inscription: "gold", ticket: "red", suspension: "red" }[e.type]) + " " + esc(e.libelle) + (e.detail ? ' <span class="err tiny">' + esc(e.detail) + "</span>" : "") + "</span></li>").join("") || '<li class="vide">Rien à signaler</li>') + "</ul></div>" +
-      "</div>" +
-      '<div class="card"><div class="card-head"><h2>État de santé par arbitre</h2><span class="sub">rouge = moteur prêt mais aucune synchro depuis 48 h</span></div><div id="dashSante"></div></div>';
-    el.querySelectorAll(".tile.clic, .afaire-l li.clic").forEach((x) => x.addEventListener("click", () => (location.hash = x.dataset.lien)));
-    tableCourante = tableau($("dashSante"), [
-      { t: "Arbitre", k: (r) => r.prenom || r.email, r: (r) => '<span class="dot ' + (rouge(r) ? "red" : r.moteur ? "green" : "") + '"></span><strong>' + esc(r.prenom || "—") + '</strong> <span class="mut">' + esc(r.email) + "</span>" },
-      { t: "Statut", k: "statut", r: (r) => badgeStatut(r.statut) },
-      { t: "Moteur", k: (r) => (r.moteur ? 1 : 0), r: (r) => ouiNon(r.moteur) },
-      { t: "Dernier match reçu", k: (r) => r.dernier_match || "", r: (r) => fmt(r.dernier_match) + ' <span class="mut tiny">' + depuis(r.dernier_match) + "</span>" },
-      { t: "Dernière synchro", k: (r) => r.derniere_synchro || "", r: (r) => '<span class="' + (rouge(r) ? "err" : "") + '">' + fmt(r.derniere_synchro) + ' <span class="tiny">' + depuis(r.derniere_synchro) + "</span></span>" },
-      { t: "Convoc. 7 j / 30 j", k: (r) => (r.convocations || {}).j30 || 0, cl: "num right", r: (r) => ((r.convocations || {}).j7 || 0) + " / " + ((r.convocations || {}).j30 || 0) },
-      { t: "Utilisation 7 j", k: (r) => (r.usage || {}).minutes_7j || 0, cl: "num right", r: (r) => minutesTxt((r.usage || {}).minutes_7j) + ' <span class="mut tiny">' + ((r.usage || {}).jours_actifs_30j || 0) + " j actifs / 30</span>" },
-      // b84 — répartition de l'écran : téléphone / ordinateur, et durée moyenne par jour d'utilisation
-      { t: "Téléphone / PC 30 j", k: (r) => (r.usage || {}).minutes_30j || 0, cl: "num right", r: (r) => { const u = r.usage || {}; const tot = (u.tel_30j || 0) + (u.pc_30j || 0) + (u.tab_30j || 0); const pct = tot ? Math.round((u.tel_30j || 0) * 100 / tot) : 0; return tot ? "Tél. " + minutesTxt(u.tel_30j) + " · PC " + minutesTxt(u.pc_30j) + (u.tab_30j ? " · tab. " + minutesTxt(u.tab_30j) : "") + '<br><span class="mut tiny">' + pct + " % sur téléphone · " + minutesTxt(u.moy_jour_actif) + " / jour actif</span>" : '<span class="mut">—</span>'; } },
-      { t: "Dernière activité", k: (r) => (r.usage || {}).derniere_activite || "", cl: "nw", r: (r) => esc(depuis((r.usage || {}).derniere_activite)) },
-    ], sante, { recherche: rechercheCourante, tri: "Dernière synchro", sens: 1, clic: (r) => (location.hash = "#arbitres/" + r.user_id) });
-  };
-
-  // =====================================================================
-  // 0. PILOTAGE (b74) — tableau de bord type Power BI (admin-pilotage.js)
-  // =====================================================================
-  rendus.pilotage = async function (force) {
-    const el = $("sec-pilotage");
-    if (force || !cache.pilotage) {
-      el.innerHTML = '<p class="mut">Chargement…</p>';
-      enCours++; $("chargement").classList.remove("hidden");
-      try {
-        const t = await jeton();
-        const r = await fetch(SB_URL + "/functions/v1/admin-pilotage", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: "{}" });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.ok === false) throw new Error(j.error || "Erreur " + r.status);
-        cache.pilotage = j;
-      } finally { if (--enCours <= 0) { enCours = 0; $("chargement").classList.add("hidden"); } }
-    }
-    if (!window.RT_PILOTAGE) throw new Error("Module de pilotage non chargé");
-    window.RT_PILOTAGE.render(el, cache.pilotage, { fiche: (u) => (location.hash = "#arbitres/" + u) });
-    tableCourante = null;
-  };
-
-  // =====================================================================
   // 2. ARBITRES
   // =====================================================================
   let filtreStatut = "";
   rendus.arbitres = async function (force, params) {
     const el = $("sec-arbitres");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
-    const l = cache.arbitres; $("navArbitres").textContent = l.length;
+    const l = cache.arbitres; compter("arbitres", l.length);
+    const statut = (u) => (u.banni ? "suspendu" : (u.profil || {}).statut || (u.invite ? "inscrit" : "actif"));   // b200 : même règle pour les compteurs et le filtre
     el.innerHTML = '<div class="toolbar"><span class="pill' + (filtreStatut === "" ? " on" : "") + '" data-f="">Tous</span>' +
-      ["actif", "moteur_pret", "inscrit", "suspendu"].map((s) => '<span class="pill' + (filtreStatut === s ? " on" : "") + '" data-f="' + s + '">' + esc(s.replace("_", " ")) + " (" + l.filter((u) => (u.profil || {}).statut === s || (s === "suspendu" && u.banni)).length + ")</span>").join("") +
+      ["actif", "moteur_pret", "inscrit", "suspendu"].map((s) => '<span class="pill' + (filtreStatut === s ? " on" : "") + '" data-f="' + s + '">' + esc(s.replace("_", " ")) + " (" + l.filter((u) => statut(u) === s).length + ")</span>").join("") +
       '<span class="sp"></span><input id="invEmail" type="email" placeholder="E-mail d\'un nouvel arbitre" style="width:240px"><button class="btn sm" id="btnCreate">Créer sans mail</button><button class="btn sm" id="btnInvite">Inviter</button><button class="btn sm" id="btnCsvArb">CSV</button></div><p class="mut tiny" style="margin:0 0 6px">Clique sur une ligne pour ouvrir la fiche (profil, matchs, alertes, tickets, compte).</p><div id="tblArb"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreStatut = p.dataset.f; rendus.arbitres(false); }));
-    const statut = (u) => (u.banni ? "suspendu" : (u.profil || {}).statut || (u.invite ? "inscrit" : "actif"));
-    tableCourante = tableau($("tblArb"), [
+    tableau($("tblArb"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil || {}, ""), cl: "nw", r: (u) => "<strong>" + esc((u.profil || {}).prenom || "—") + "</strong> " + esc(nomFamille(u.profil || {})) + (u.admin ? " " + badge("admin", "navy") : "") + (u.mfa ? " " + badge("2FA") : "") },
       { t: "E-mail", k: "email", cl: "nw", r: (u) => '<span class="ellip" title="' + esc(u.email) + '">' + esc(u.email) + "</span>" },
       { t: "Réception", k: (u) => (u.profil || {}).adresse_reception || "", cl: "nw", r: (u) => { const a = (u.profil || {}).adresse_reception; return a ? '<span class="mono" title="' + esc(a) + '">' + esc(a.split("@")[0]) + '<span class="mut">@…</span></span>' : "—"; } },
@@ -364,7 +352,7 @@
       { t: "Usage 7 j", k: (u) => (u.usage || {}).minutes_7j || 0, cl: "num right", r: (u) => minutesTxt((u.usage || {}).minutes_7j) },
       { t: "Synchro", k: (u) => u.derniere_synchro || "", cl: "nw", r: (u) => '<span class="' + ((u.profil || {}).api_url && heures(u.derniere_synchro) > 48 ? "err" : "") + '" title="' + esc(fmt(u.derniere_synchro)) + '">' + esc(depuis(u.derniere_synchro)) + "</span>" },
       { t: "Push", k: (u) => (u.push || {}).n || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " app." + (u.push.echecs ? " · " + u.push.echecs + " éch." : ""), u.push.echecs ? "orange" : "green") : badge("—", "gray")) },
-      { t: "CGU", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("✓ " + u.consentement.version.slice(2), "green") : badge("non", "red")) },
+      { t: "CGU", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("✓ " + String(u.consentement.version || "").slice(2), "green") : badge("non", "red")) },
       { t: "Offres", k: (u) => (comm(u).offres ? 1 : 0) + (comm(u).whatsapp ? 1 : 0), r: (u) => (comm(u).offres ? badge("e-mail", "green") : badge("non", "gray")) + (comm(u).whatsapp ? " " + badge("WhatsApp", "green") : "") },
     ], l, { recherche: rechercheCourante, tri: "Arbitre", filtre: (u) => !filtreStatut || statut(u) === filtreStatut, clic: (u) => ouvrirFiche(u.id),
       texte: (u) => [u.email, (u.profil || {}).prenom, (u.profil || {}).nom_ffbb, (u.profil || {}).adresse_reception, (u.profil || {}).niveau, zonesTxt((u.profil || {}).zones), statut(u)].join(" ").toLowerCase() });
@@ -410,7 +398,8 @@
         (nonTraitees ? badge(nonTraitees + " alerte(s) non traitée(s)", "orange") : "") + "</div>" +
       '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
         '<button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + "</button>" + '<button class="btn sm" id="fPing">Tester le moteur</button><span id="fPingRes" class="mut tiny"></span></div>' +
-      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
+      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"abo\">Abonnement</button><button data-tab=\"bout\">Boutique</button><button data-tab=\"histo\">Historique</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
+      '<div class="tabpane on" data-pane="profil"><div id="fCompte"><p class="mut">Compte : chargement…</p></div>' +   // b200 — conteneur de l'onglet Profil (il manquait : le profil restait affiché sous les autres onglets)
       // b88l — carte « Identité » lisible en 5 secondes (avant le formulaire d'édition)
       (function () {
         const v = (ME.vehicules || []).slice(-1)[0] || {}, tel = p.telephone || "", wa = waNum(tel);
@@ -424,7 +413,7 @@
       })() +
       '<details class="card"><summary><b>Modifier le profil</b></summary><div class="form-grid">' +
         inp("pPrenom", "Prénom", p.prenom) + inp("pNom", "Nom officiel", p.nom_ffbb) + inp("pEmailF", "E-mail fédération", p.email_ffbb, ME.email_ffbb ? "moteur : " + ME.email_ffbb : "non renseigné", "email") + inp("pTel", "Téléphone", p.telephone) + inp("pNiveau", "Niveau", p.niveau, "ex. Départemental, Région, CF") +
-        sel("pStatut", "Statut", [["inscrit", "inscrit"], ["moteur_pret", "moteur prêt"], ["actif", "actif"], ["suspendu", "suspendu"]], p.statut || "inscrit") +
+        sel("pStatut", "Statut", [["inscrit", "inscrit"], ["moteur_pret", "moteur prêt"], ["actif", "actif"], ["suspendu", "suspendu"]], p.statut || (u.invite ? "inscrit" : "actif")) +   // b200 : même défaut que la liste
         inp("pCd", "Zone CD", z.cd, "CD67") + inp("pLigue", "Ligue", z.ligue, "LRGEB") + '<label class="f">Championnat de France<span style="padding-top:8px">' + chk("pCf", "Oui", z.cf) + "</span></label>" +
         inp("pRecep", "Adresse de réception", p.adresse_reception, "prenom@referee-tracker.fr") + '</div><label class="f" style="margin-top:10px">URL du moteur (Apps Script /exec)<input id="pApi" value="' + esc(p.api_url || "") + '" placeholder="https://script.google.com/macros/s/…/exec" class="mono"></label>' +
         '<div class="subtab">Fonctions activées</div><div class="row">' + ["ia", "evaluations", "elicence", "classements"].map((k) => chk("fn_" + k, LIB_FN[k] || k, fn[k] !== false)).join("") + "</div>" +
@@ -434,6 +423,7 @@
       '<div class="tabpane" data-pane="matchs"><div class="toolbar"><span class="mut">50 derniers · consultation journalisée</span><span class="sp"></span><button class="btn sm" id="fSolder" title="Historique importé jamais pointé (saisons passées)">Solder l\'historique…</button><select id="fSaison"><option value="">Toutes saisons</option>' + (f.saisons || []).map((s) => '<option value="' + esc(s) + '"' + (s === saison ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select></div>" + matchsHtml + "</div>" +
       '<div class="tabpane" data-pane="alertes"><div class="card">' + alertesHtml + '</div><div class="card" id="alZ"><p class="mut">Chargement des alertes…</p></div></div>' +
       '<div class="tabpane" data-pane="tickets">' + ticketsHtml + '<p style="margin-top:8px"><a href="#tickets/' + esc(u.id) + '" id="fTickets">Ouvrir dans Tickets →</a></p></div>' +
+      '<div class="tabpane" data-pane="abo"><div id="fAbo"><p class="mut">Chargement…</p></div></div><div class="tabpane" data-pane="bout"><div id="fBout"><p class="mut">Chargement…</p></div></div><div class="tabpane" data-pane="histo"><div id="fHisto"><p class="mut">Chargement…</p></div></div>' +
       '<div class="tabpane" data-pane="notes"><div class="grid-2"><div class="card"><div class="card-head"><h3>Notes internes</h3><span class="sub">visibles par toi seul · jamais par l\'arbitre</span></div>' +
         '<div class="row"><select id="nCat"><option value="retour">Retour client</option><option value="demande">Demande</option><option value="bug">Bug</option><option value="suivi" selected>Suivi</option><option value="autre">Autre</option></select></div><textarea id="nTxt" rows="3" placeholder="Ex. : souhaite un export par mois ; a signalé un écart sur un match du 12/10…" style="width:100%;margin-top:8px;font-family:inherit"></textarea><div class="row" style="margin-top:8px"><button class="btn pri sm" id="nAdd">Ajouter la note</button></div><div id="nListe" style="margin-top:12px"><p class="mut">Chargement…</p></div></div>' +
         '<div class="card"><div class="card-head"><h3>Écrire à cet arbitre</h3><span class="sub">e-mail au design Referee Tracker et/ou notification</span></div>' +
@@ -442,7 +432,43 @@
       '<div class="tabpane" data-pane="moteur"><div class="card" id="mtZ"><p class="mut">Ouvre cet onglet pour piloter le moteur.</p></div></div>' +
       '<div class="tabpane" data-pane="danger"><div class="card danger-zone"><h3>Supprimer le compte</h3><p>Supprime définitivement : matchs, évaluations, tickets, appareils push, consentements, profil, inscription, fichiers Storage import/, puis le compte de connexion. Irréversible.</p><button class="btn danger" id="fSuppr">Supprimer le compte…</button></div></div>';
     const body = $("drawerBody");
-    body.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { body.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); body.querySelectorAll(".tabpane").forEach((x) => x.classList.toggle("on", x.dataset.pane === b.dataset.tab)); if (b.dataset.tab === "moteur") rendMoteur(); if (b.dataset.tab === "alertes") rendAlertes(); }));
+    if (OUTILS.compte) OUTILS.compte.remplir(body.querySelector("#fCompte"), { userId }).catch(erreur);   // b215 — compte unique (D10)
+    body.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { body.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); body.querySelectorAll(".tabpane").forEach((x) => x.classList.toggle("on", x.dataset.pane === b.dataset.tab)); if (b.dataset.tab === "moteur") rendMoteur(); if (b.dataset.tab === "alertes") rendAlertes(); const suite = { abo: rendAbo, bout: rendBoutique, histo: rendHisto }[b.dataset.tab]; if (suite) suite().catch((e) => { const z = body.querySelector({ abo: "#fAbo", bout: "#fBout", histo: "#fHisto" }[b.dataset.tab]); if (z) z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }); }));
+    // ---------- b212 : tout ce qui concerne l'arbitre au même endroit (abonnement, commandes de la boutique, historique) ----------
+    // Une commande est la sienne par son compte, sinon par une de ses adresses e-mail.
+    const sesMails = new Set([u.email, p.email_connexion, p.email_ffbb].filter(Boolean).map((x) => String(x).toLowerCase()));
+    const sesCommandes = async () => { try { const d = await chargerBoutique(false); return { c: (d.commandes || []).filter((x) => x.user_id === userId || sesMails.has(String(x.email || "").toLowerCase())), sav: (d.sav || []).filter((x) => sesMails.has(String(x.email || "").toLowerCase())) }; }
+      catch (e) { if (bqAbsente(e)) return null; throw e; } };
+    const rendAbo = async () => {
+      const z = body.querySelector("#fAbo"); if (cache.abos === undefined) cache.abos = await OUTILS.lireAbos();
+      const D = cache.abos, a = D && (D.liste || []).find((x) => x.user_id === userId);
+      z.innerHTML = D ? aboCarteHtml(Object.assign({}, D, { liste: a ? [a] : [] }), true) : aboCarteHtml(null);
+    };
+    const rendBoutique = async () => {
+      const z = body.querySelector("#fBout"), d = await sesCommandes(); if (!d) return bqPasInstallee(z);
+      try { await chargerCatalogue(false); } catch (e) { /* noms écrits dans la commande */ }
+      const paye = d.c.reduce((t, x) => t + (x.statut === "remboursee" ? 0 : (Number(x.total) || 0) - (Number(x.rembourse) || 0)), 0);
+      z.innerHTML = '<div class="card"><div class="card-head"><h3>Commandes</h3><span class="sub">' + d.c.length + " commande(s) · " + esc(eurC(paye)) + "</span></div>" + (d.c.length ? '<div class="tbl"><table><thead><tr><th>Commande</th><th>Articles</th><th class="right">Total</th><th>Statut</th><th></th></tr></thead><tbody>' +
+        d.c.map((x) => "<tr><td><b>" + esc(refCmd(x.session)) + "</b><br><span class=\"mut tiny\">" + esc(fmt(x.cree_le)) + "</span></td><td>" + (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") + '</td><td class="num right">' + esc(eurC(x.total)) + "</td><td>" + bqBadge(x.statut) + '</td><td><button class="btn sm" data-cmd="' + esc(x.session) + '">Ouvrir</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune commande</p>') + "</div>" +
+        (d.sav.length ? '<div class="card"><div class="card-head"><h3>Service client</h3></div><ul class="an-l">' + d.sav.map((x) => "<li>SAV-" + esc(x.id) + " · " + esc(SAV_MOTIFS[x.motif] || x.motif) + " " + savBadge(x.statut) + '<br><span class="mut tiny">' + esc(String(x.message || "").slice(0, 160)) + "</span></li>").join("") + '</ul><a class="btn sm" href="#bqsav">Ouvrir le service client</a></div>' : "");
+      z.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => { bqAOuvrir = b.dataset.cmd; if (courant === "boutique") { fermerDrawer(); rendus.boutique(false).catch(erreur); } else location.hash = "#boutique"; }));
+    };
+    const rendHisto = async () => {
+      const z = body.querySelector("#fHisto"), H = [], plus = (le, ic, t, d) => { const x = new Date(le); if (le && !isNaN(x)) H.push({ le: x, ic, t, d: d || "" }); };
+      const pannes = [], lire = (nom, f2, defaut) => f2().catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; pannes.push(nom); return defaut; });
+      const [jl, notes, d] = await Promise.all([lire("journal", () => admin("journal.liste", { user_id: userId }), {}), lire("notes", () => admin("notes.liste", { user_id: userId }), {}), lire("boutique", sesCommandes, null)]);
+      plus(u.cree, "◉", "Compte créé"); if (f.inscription) { plus(f.inscription.created_at, "✚", "Demande d'inscription"); plus(f.inscription.traite_le, "✓", "Inscription traitée"); }
+      (f.consentements || []).forEach((x) => plus(x.accepte_le || x.created_at || x.at, "✓", "Conditions acceptées", x.version));
+      (f.matchs || []).forEach((m) => plus(m.date_match, "▦", [m.recevant, m.visiteur_evenement].filter(Boolean).join(" – ") || m.libelle_competition || "Match", [m.libelle_competition, m.indemnite_totale != null ? m.indemnite_totale + " €" : "", m.statut_paiement].filter(Boolean).join(" · ")));
+      (f.tickets || []).forEach((t) => plus(t.created_at, "✉", "Ticket : " + (t.categorie || "demande"), String(t.description || "").slice(0, 120)));
+      (notes.data || []).forEach((n) => plus(n.cree || n.cree_le, "✎", "Note interne", n.texte));
+      (jl.data || []).forEach((x) => { if (!/fiche|liste|consult/.test(x.action)) plus(x.at, "⚙", "Action de l'admin", x.action); });
+      ((d || {}).c || []).forEach((x) => { plus(x.cree_le, "⬢", "Commande " + refCmd(x.session) + " · " + eurC(x.total), (x.lignes || []).map(bqLigneTxt).join(", ")); plus(x.livree_le, "⬢", "Commande " + refCmd(x.session) + " livrée"); });
+      ((d || {}).sav || []).forEach((x) => plus(x.cree_le, "⬢", "Service client SAV-" + x.id, String(x.message || "").slice(0, 120)));
+      H.sort((a, b) => b.le - a.le); const jourde = (x) => x.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      let mois = ""; z.innerHTML = (pannes.length ? '<p class="warn tiny">Pas lu : ' + esc(pannes.join(", ")) + "</p>" : "") + (H.length ? '<ul class="hi">' + H.map((h) => { const m = jourde(h.le), tete = m !== mois ? '<li class="hi-m">' + esc(m) + "</li>" : ""; mois = m;
+        return tete + '<li><i aria-hidden="true">' + h.ic + "</i><time>" + esc(h.le.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })) + (h.le > new Date() ? " · à venir" : "") + "</time><div><b>" + esc(h.t) + "</b>" + (h.d ? "<small>" + esc(h.d) + "</small>" : "") + "</div></li>"; }).join("") + '</ul><p class="mut tiny">Les 50 derniers matchs et les 100 dernières actions de l\'admin au plus.</p>' : '<p class="vide">Rien pour l\'instant</p>');
+    };
     // ---------- b85 : traiter les alertes de l'arbitre (mêmes règles que son app ; le moteur est prévenu) ----------
     let alFiltre = "actives";
     const rendAlertes = async () => {
@@ -460,7 +486,7 @@
       const coches = () => [...z.querySelectorAll(".alC:checked")].map((c) => c.value);
       const go = async (btn, corps, txt) => {
         btn.disabled = true;
-        try { const r = await admin("alertes.traiter", { user_id: userId, ...corps }); toast(r.n + " alerte(s) " + txt + (r.moteur ? " · moteur prévenu (≤ 10 min)" : ""), "ok"); rendAlertes(); }
+        try { const r = await admin("alertes.traiter", { user_id: userId, ...corps }); toast(r.n + " alerte(s) " + txt + (r.moteur ? " · moteur prévenu (≤ 10 min)" : ""), "ok"); invalider(); rendAlertes(); }
         catch (e) { btn.disabled = false; toast(e.message, "err"); }
       };
       z.querySelector("#alOk").onclick = (e) => { const u = coches(); if (!u.length) return toast("Coche au moins une alerte", "err"); go(e.target, { uids: u }, "marquée(s) traitée(s)"); };
@@ -502,7 +528,7 @@
         try { await admin("commande.creer", { user_id: userId, action_moteur: "vehicule_set", params: { index: Number(sel.dataset.vcarb), carburant: sel.value } }); toast("Carburant envoyé au moteur (≤ 10 min)", "ok"); rendMoteur(); } catch (e) { toast(e.message, "err"); }
       }));
       z.querySelector("#mtMaj").onclick = rendMoteur;
-      z.querySelectorAll("[data-annul]").forEach((b) => b.addEventListener("click", async () => { try { await admin("commande.annuler", { id: Number(b.dataset.annul) }); toast("Commande annulée", "ok"); rendMoteur(); } catch (e) { toast(e.message, "err"); } }));
+      z.querySelectorAll("[data-annul]").forEach((b) => b.addEventListener("click", async () => { if (b.disabled) return; b.disabled = true; try { await admin("commande.annuler", { id: Number(b.dataset.annul) }); toast("Commande annulée", "ok"); rendMoteur(); } catch (e) { b.disabled = false; toast(e.message, "err"); } }));
       z.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", async () => {
         const a = b.dataset.cmd, v = (id) => (z.querySelector("#" + id).value || "").trim(); let params = {};
         if (a === "adresse") params = { adresse: v("mtAdr"), code_postal: v("mtCp"), ville: v("mtVille") };
@@ -516,13 +542,13 @@
     body.querySelector("#fSaison").addEventListener("change", (e) => ouvrirFiche(userId, e.target.value));
     // b85 — saisons passées importées sans pointage (ex. historique d'un nouvel arbitre) : « Reçu » en une fois, à la demande de l'arbitre.
     body.querySelector("#fSolder").addEventListener("click", async (e) => {
+      const bt = e.currentTarget; if (bt.disabled) return; bt.disabled = true;   // b200 : bloqué dès le clic (avant : seulement après la question)
       const d = new Date(), y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1, avant = y + "/" + (y + 1);
-      let c; try { c = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: "comptage", compter: true }); } catch (er) { return toast(er.message, "err"); }
-      if (!c.n) return toast("Rien à solder : toutes les saisons avant " + avant + " sont pointées", "ok");
+      let c; try { c = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: "comptage", compter: true }); } catch (er) { bt.disabled = false; return toast(er.message, "err"); }
+      if (!c.n) { bt.disabled = false; return toast("Rien à solder : toutes les saisons avant " + avant + " sont pointées", "ok"); }
       const motif = prompt(c.n + " match(s) des saisons avant " + avant + " ne sont pas marqués payés (" + String(c.total).replace(".", ",") + " €).\nIls passeront en « Reçu » (montant = indemnité). À faire seulement si l'arbitre confirme qu'ils sont payés.\n\nMotif (journalisé), ex. : confirmé par l'arbitre le " + d.toLocaleDateString("fr-FR") + " :");
-      if (!motif || motif.trim().length < 5) return;
-      e.target.disabled = true;
-      try { const r = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: motif.trim() }); toast(r.n + " match(s) passé(s) en « Reçu » · le moteur les reprend au prochain passage", "ok"); ouvrirFiche(userId, saison); } catch (er) { e.target.disabled = false; toast(er.message, "err"); }
+      if (!motif || motif.trim().length < 5) { bt.disabled = false; return; }
+      try { const r = await admin("paiements.solder", { user_id: userId, saison_avant: avant, motif: motif.trim() }); toast(r.n + " match(s) passé(s) en « Reçu » · le moteur les reprend au prochain passage", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (er) { bt.disabled = false; toast(er.message, "err"); }
     });
     // b77 — notes internes + message direct
     const CAT_NOTE = { retour: ["Retour client", "gold"], demande: ["Demande", "blue"], bug: ["Bug", "red"], suivi: ["Suivi", "gray"], autre: ["Autre", "gray"] };
@@ -534,15 +560,17 @@
       } catch (e) { z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
     }
     chargerNotes();
-    body.querySelector("#nAdd").addEventListener("click", async () => { const t = body.querySelector("#nTxt").value.trim(); if (t.length < 2) return toast("Note vide", "err"); try { await admin("note.ajouter", { user_id: userId, texte: t, categorie: body.querySelector("#nCat").value }); body.querySelector("#nTxt").value = ""; toast("Note ajoutée", "ok"); chargerNotes(); } catch (e) { toast(e.message, "err"); } });
+    body.querySelector("#nAdd").addEventListener("click", async (ev) => { const bt = ev.currentTarget, t = body.querySelector("#nTxt").value.trim(); if (t.length < 2) return toast("Note vide", "err"); if (bt.disabled) return; bt.disabled = true;   // b200 : pas de note en double
+      try { await admin("note.ajouter", { user_id: userId, texte: t, categorie: body.querySelector("#nCat").value }); body.querySelector("#nTxt").value = ""; toast("Note ajoutée", "ok"); chargerNotes(); } catch (e) { toast(e.message, "err"); } finally { bt.disabled = false; } });
     { const st = body.querySelector("#mStop"); if (st) st.addEventListener("click", async () => { if (!(await confirmer("Retirer des nouveautés et offres", "Plus aucun message promotionnel (e-mail et WhatsApp) ne sera envoyé à " + esc(p.prenom || "cet arbitre") + ". Les informations de service continuent. Il pourra se réinscrire depuis Mon profil.", "Retirer"))) return;
       try { await admin("communications.retirer", { user_id: userId, canal: "tout" }); body.querySelector("#mStopEtat").textContent = "offres : non · WhatsApp : non"; p.communications = { ...(p.communications || {}), offres: false, whatsapp: false }; cache.arbitres = null; toast("Retiré : plus de nouveautés ni d'offres", "ok"); } catch (e) { toast(e.message, "err"); } }); }
     { const w = body.querySelector("#mWa"); if (w) w.addEventListener("click", () => { const sujet = body.querySelector("#mSujet").value.trim(), texte = body.querySelector("#mTxt").value.trim(); window.open(waLien(p.telephone, "Bonjour " + (p.prenom || "") + ",\n\n" + (sujet ? "*" + sujet + "*\n\n" : "") + texte + "\n\n— Referee Tracker"), "_blank", "noopener"); }); }
     body.querySelector("#mEnv").addEventListener("click", async () => {
       const sujet = body.querySelector("#mSujet").value.trim(), texte = body.querySelector("#mTxt").value.trim(), canal = body.querySelector("#mCanal").value;
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");
-      if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » à <strong>" + esc(nomDe(p, u.email)) + "</strong> ?", "Envoyer"))) return;
-      try { const j = await admin("message.envoyer", { cible: userId, sujet, texte, canal }); toast("Envoyé · " + j.mails + " e-mail · " + j.pushs + " notification", "ok"); body.querySelector("#mTxt").value = ""; } catch (e) { toast(e.message, "err"); }
+      const bt = body.querySelector("#mEnv"); if (bt.disabled) return; bt.disabled = true;   // b200 : pas de double envoi
+      if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » à <strong>" + esc(nomDe(p, u.email)) + "</strong> ?", "Envoyer"))) { bt.disabled = false; return; }
+      try { const j = await admin("message.envoyer", { cible: userId, sujet, texte, canal }); toast("Envoyé · " + j.mails + " e-mail · " + j.pushs + " notification", "ok"); body.querySelector("#mTxt").value = ""; cache.journal = null; } catch (e) { toast(e.message, "err"); } finally { bt.disabled = false; }
     });
     body.querySelector("#fTickets").addEventListener("click", fermerDrawer);
     body.querySelector("#pSave").addEventListener("click", async () => {
@@ -551,22 +579,23 @@
       if (api && !API_RE.test(api)) { msg.textContent = "URL du moteur invalide (https://script.google.com/macros/s/…/exec)"; msg.className = "err"; return; }
       if (recep && !RECEP_RE.test(recep)) { msg.textContent = "Adresse de réception invalide (…@referee-tracker.fr)"; msg.className = "err"; return; }
       const fonctions = {}; ["ia", "evaluations", "elicence", "classements"].forEach((k) => (fonctions[k] = body.querySelector("#fn_" + k).checked));
+      if (body.querySelector("#pSave").disabled) return; body.querySelector("#pSave").disabled = true;   // b200 : pas de double enregistrement
       msg.textContent = "Enregistrement…"; msg.className = "mut";
       try {
         const rProf = await admin("profil.set", { user_id: userId, prenom: v("pPrenom"), nom_ffbb: v("pNom"), email_ffbb: v("pEmailF"), telephone: v("pTel"), niveau: v("pNiveau"), statut: v("pStatut"), zones: { cd: v("pCd"), ligue: v("pLigue"), cf: body.querySelector("#pCf").checked }, adresse_reception: recep, api_url: api, fonctions });
-        msg.textContent = "Enregistré ✓"; msg.className = "ok"; toast("Profil enregistré" + (rProf && rProf.moteur ? " · envoyé au moteur (appliqué sous 10 min)" : ""), "ok"); cache.arbitres = null; cache.stats = null; if (courant === "arbitres") rendus.arbitres(true);
-      } catch (e) { msg.textContent = e.message; msg.className = "err"; }
+        msg.textContent = "Enregistré ✓"; msg.className = "ok"; toast("Profil enregistré" + (rProf && rProf.moteur ? " · envoyé au moteur (appliqué sous 10 min)" : ""), "ok"); invalider();
+      } catch (e) { msg.textContent = e.message; msg.className = "err"; } finally { body.querySelector("#pSave").disabled = false; }
     });
     body.querySelector("#fLien").addEventListener("click", async () => { if (!(await confirmer("Lien mot de passe", "Envoyer à <strong>" + esc(u.email) + "</strong> le mail « définis ton mot de passe » ?", "Envoyer"))) return; try { await admin("user.lien", { user_id: userId }); toast("Lien envoyé", "ok"); } catch (e) { toast(e.message, "err"); } });
-    body.querySelector("#fCode").addEventListener("click", async () => { if (!(await confirmer("Code de première connexion", "Régénérer le code (l'ancien devient invalide) et l'envoyer par mail à <strong>" + esc(p.email_connexion || u.email) + "</strong> ?", "Régénérer et envoyer"))) return; try { await admin("code.regenerer", { user_id: userId }); toast("Code envoyé", "ok"); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
-    body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); cache.arbitres = null; cache.stats = null; ouvrirFiche(userId, saison); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); } });
+    body.querySelector("#fCode").addEventListener("click", async () => { if (!(await confirmer("Code de première connexion", "Régénérer le code (l'ancien devient invalide) et l'envoyer par mail à <strong>" + esc(p.email_connexion || u.email) + "</strong> ?", "Régénérer et envoyer"))) return; try { await admin("code.regenerer", { user_id: userId }); toast("Code envoyé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
+    body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fPing").addEventListener("click", async () => { const r = body.querySelector("#fPingRes"); r.textContent = "Test en cours…"; try { const j = await admin("sante.ping", { user_id: userId }); r.innerHTML = j.ping ? badge("OK · " + j.latence_ms + " ms", "green") : badge("KO · HTTP " + (j.http || "—") + " · " + (j.detail || "") , "red"); } catch (e) { r.innerHTML = badge(e.message, "red"); } });
     body.querySelector("#fSuppr").addEventListener("click", async () => {
       const attendu = "SUPPRIMER " + (p.prenom || u.email || "").trim();
       if (!(await confirmer("Supprimer le compte", "Tu vas supprimer <strong>" + esc(nomDe(p, u.email)) + "</strong> (" + esc(u.email) + ") et <u>toutes</u> ses données. Cette action est irréversible et journalisée.", "Continuer", true))) return;
       const v = await saisir("Confirmation finale", "Saisis exactement <code>" + esc(attendu) + "</code> pour confirmer.", attendu, (x) => (x === attendu ? null : "Texte incorrect"), "Supprimer définitivement");
       if (v == null) return;
-      try { const j = await admin("user.supprimer", { user_id: userId, confirmation: v }); toast("Compte supprimé", "ok"); fermerDrawer(); cache.arbitres = null; cache.stats = null; cache.inscriptions = null; dialogue("Compte supprimé", '<pre class="code">' + esc(JSON.stringify(j.supprime || {}, null, 1)) + "</pre>"); if (courant === "arbitres") rendus.arbitres(true); } catch (e) { toast(e.message, "err"); }
+      try { const j = await admin("user.supprimer", { user_id: userId, confirmation: v }); toast("Compte supprimé", "ok"); fermerDrawer(); invalider(); dialogue("Compte supprimé", '<pre class="code">' + esc(JSON.stringify(j.supprime || {}, null, 1)) + "</pre>"); } catch (e) { toast(e.message, "err"); }
     });
   }
 
@@ -577,20 +606,20 @@
   rendus.inscriptions = async function (force) {
     const el = $("sec-inscriptions");
     if (force || !cache.inscriptions) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.inscriptions = (await admin("inscriptions.liste")).data || []; }
-    const l = cache.inscriptions; $("navInscriptions").textContent = l.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || "";
+    const l = cache.inscriptions; compter("inscriptions", l.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || "");
     el.innerHTML = '<div class="toolbar"><span class="pill' + (!filtreInsc ? " on" : "") + '" data-f="">Toutes (' + l.length + ")</span>" + ["attente", "recue", "moteur_attribue", "moteur_cree", "prete", "erreur"].map((s) => '<span class="pill' + (filtreInsc === s ? " on" : "") + '" data-f="' + s + '">' + esc(({ attente: "En attente", recue: "Reçues", moteur_attribue: "Moteur en route", moteur_cree: "Moteur créé", prete: "Prêtes", erreur: "En erreur" })[s] || s) + " (" + l.filter((i) => i.statut === s).length + ")</span>").join("") +
       '<span class="sp"></span><button class="btn sm" id="btnCmdFile">Copier la commande file d\'attente</button><button class="btn sm" id="btnCsvInsc">Export CSV</button></div>' +
       '<p class="mut tiny">Places : <code>pub.beta</code> (Configuration) — au-delà de <em>max</em>, les demandes arrivent en « attente » et tu les acceptes ici une par une. Parcours : inscription reçue → <code>zsh rt-beta.sh --file-attente</code> crée le moteur → « Marquer moteur créé » (api_url) → « Envoyer le code » (statut prête). Une erreur de route Cloudflare se lève avec « Route faite ».</p><div id="tblInsc"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreInsc = p.dataset.f; rendus.inscriptions(false); }));
     $("btnCmdFile").addEventListener("click", () => copier("zsh rt-beta.sh --file-attente"));
     $("btnCsvInsc").addEventListener("click", () => csv([["date", "email", "prenom", "nom_ffbb", "zones", "niveau", "fichiers", "fichiers_ok", "statut", "erreur", "api_url", "adresse_reception"]].concat(l.map((i) => [i.created_at, i.email, i.prenom, i.nom_ffbb, zonesTxt(i.zones), i.niveau, i.fichiers, i.fichiers_ok ? "oui" : "non", i.statut, i.erreur, i.api_url, i.adresse_reception])), "inscriptions.csv"));
-    tableCourante = tableau($("tblInsc"), [
+    tableau($("tblInsc"), [
       { t: "Date", k: "created_at", r: (i) => fmt(i.created_at) },
       { t: "E-mail", k: "email", r: (i) => '<span class="ellip" title="' + esc(i.email) + '">' + esc(i.email) + "</span>" },
       { t: "Prénom", k: "prenom", r: (i) => "<strong>" + esc(i.prenom || "—") + "</strong>" },
       { t: "Nom officiel", k: "nom_ffbb", r: (i) => esc(i.nom_ffbb || "—") },
       { t: "Zones", k: (i) => zonesTxt(i.zones), cl: "nw", r: (i) => esc(zonesTxt(i.zones)) },
-      { t: "Fichiers", k: "fichiers", cl: "right", r: (i) => '<span class="num">' + i.fichiers + "</span> " + (i.fichiers_ok ? badge("ok", "green") : i.fichiers ? badge("à vérifier", "orange") : "") },
+      { t: "Fichiers", k: "fichiers", cl: "right", r: (i) => '<span class="num">' + esc(i.fichiers) + "</span> " + (i.fichiers_ok ? badge("ok", "green") : i.fichiers ? badge("à vérifier", "orange") : "") },
       { t: "Statut", k: "statut", r: (i) => badgeStatut(i.statut) + (i.api_url ? " " + badge("moteur", "green") : "") },
       // b122 — une inscription terminée (« prête ») peut garder le texte d'une ancienne tentative ratée : on ne l'affiche plus comme une erreur.
       { t: "Erreur", k: "erreur", r: (i) => i.erreur && i.statut === "prete" ? '<span class="mut tiny" title="' + esc(i.erreur) + '">ancienne erreur, corrigée</span>' : '<span class="err tiny">' + esc(i.erreur || "") + "</span>" },
@@ -603,19 +632,19 @@
             dialogue("Commande de provisionnement — " + i.email, '<p>Dans le terminal (dossier du script) :</p><pre class="code">zsh rt-beta.sh --file-attente</pre><p>Ligne d\'inscription :</p><pre class="code">' + esc(json) + '</pre><div class="dlg-actions"><button class="btn" id="cp1">Copier la commande</button><button class="btn pri" id="cp2">Copier le JSON</button></div>', (b) => { b.querySelector("#cp1").onclick = () => copier("zsh rt-beta.sh --file-attente"); b.querySelector("#cp2").onclick = () => copier(json); });
           } else if (act === "moteur") {
             const api = await saisir("Marquer le moteur créé", "URL /exec du moteur Apps Script de <strong>" + esc(i.prenom || i.email) + "</strong> :", "https://script.google.com/macros/s/…/exec", (v) => (API_RE.test(v) ? null : "Format attendu : https://script.google.com/macros/s/<id>/exec"), "Enregistrer");
-            if (!api) return; await admin("inscription.moteur", { id: i.id, api_url: api }); toast("Moteur enregistré (profil moteur_pret)", "ok"); cache.inscriptions = null; cache.arbitres = null; rendus.inscriptions(true);
+            if (!api) return; await admin("inscription.moteur", { id: i.id, api_url: api }); toast("Moteur enregistré (profil moteur_pret)", "ok"); invalider();
           } else if (act === "code") {
             if (!(await confirmer("Envoyer le code", "Générer et envoyer le code de première connexion à <strong>" + esc(i.email) + "</strong> ? L'inscription passera en « prête ».", "Envoyer"))) return;
-            await admin("code.regenerer", { user_id: i.user_id }); toast("Code envoyé", "ok"); cache.inscriptions = null; rendus.inscriptions(true);
+            await admin("code.regenerer", { user_id: i.user_id }); toast("Code envoyé", "ok"); invalider();
           } else if (act === "route") {
             if (!(await confirmer("Route Cloudflare manuelle", "Confirmer que la route e-mail Cloudflare de <strong>" + esc(i.adresse_reception || i.email) + "</strong> a été créée à la main ? L'erreur sera effacée.", "Route faite"))) return;
-            await admin("inscription.route_ok", { id: i.id }); toast("Erreur effacée", "ok"); cache.inscriptions = null; rendus.inscriptions(true);
+            await admin("inscription.route_ok", { id: i.id }); toast("Erreur effacée", "ok"); invalider();
           } else if (act === "rejeter") {
             const motif = await saisir("Rejeter l'inscription", "Motif (facultatif) du rejet de <strong>" + esc(i.email) + "</strong>. Le compte n'est pas supprimé (voir sa fiche pour cela).", "Doublon, demande invalide…", null, "Rejeter");
-            if (motif === null) return; await admin("inscription.rejeter", { id: i.id, motif }); toast("Inscription rejetée", "ok"); cache.inscriptions = null; rendus.inscriptions(true);
+            if (motif === null) return; await admin("inscription.rejeter", { id: i.id, motif }); toast("Inscription rejetée", "ok"); invalider();
           } else if (act === "accepter") {
             if (!(await confirmer("Accepter la demande", "Créer le compte de <strong>" + esc(i.email) + "</strong> (adresse de réception, route, mail « nous configurons ton compte ») ? Elle passera dans la file « reçue ».", "Accepter"))) return;
-            await admin("inscription.accepter", { id: i.id }); toast("Demande acceptée : compte créé", "ok"); cache.inscriptions = null; cache.arbitres = null; rendus.inscriptions(true);
+            await admin("inscription.accepter", { id: i.id }); toast("Demande acceptée : compte créé", "ok"); invalider();
           } else if (act === "fiche") ouvrirFiche(i.user_id);
         } catch (e) { toast(e.message, "err"); }
       } });
@@ -637,84 +666,7 @@
   const pc1 = (v) => (v == null ? "—" : String(v).replace(".", ",") + " %");
   const etat = (v, bon, moyen, inverse) => { if (v == null) return "gray"; return inverse ? (v <= bon ? "green" : v <= moyen ? "orange" : "red") : (v >= bon ? "green" : v >= moyen ? "orange" : "red"); };
   const carte = (t, sub, html, cl) => '<div class="card' + (cl ? " " + cl : "") + '"><div class="card-head"><h3>' + t + "</h3>" + (sub ? '<span class="sub">' + sub + "</span>" : "") + "</div>" + html + "</div>";
-  const listeKN = (l, fmtV) => (l && l.length ? hbarres(l.map((x) => ({ l: x.k, v: x.n })), fmtV) : '<p class="vide">Aucune donnée</p>');
   const entete = (d, id) => '<div class="toolbar"><span class="mut tiny">Calculé ' + esc(depuis(d.genere)) + " · saison " + esc(d.saison) + ' · recalcul automatique toutes les 5 min</span><span class="sp"></span><button class="btn sm" id="' + id + 'Csv">Export CSV</button><button class="btn sm" id="' + id + 'Maj">↻ Recalculer</button></div>';
-  const lignesCsv = (o, pre, out) => { Object.entries(o || {}).forEach(([k, v]) => { if (v && typeof v === "object" && !Array.isArray(v)) lignesCsv(v, pre + k + ".", out); else if (!Array.isArray(v)) out.push([pre + k, v]); }); return out; };
-
-  rendus.kpiapp = async function (force) {
-    const el = $("sec-kpiapp"); if (force || !cache.kpi) el.innerHTML = '<p class="mut">Calcul des indicateurs…</p>';
-    const d = await kpiCharger(force), A = d.app, M = A.moteurs, T = A.tickets, P = A.push;
-    const S = A.serie_60j || [], app = A.appareils_30j || {}, totApp = (app.tel || 0) + (app.pc || 0) + (app.tab || 0);
-    el.innerHTML = entete(d, "ka") +
-      '<div class="subtab">Audience</div><div class="tiles">' +
-        tuileB(A.dau, "Actifs aujourd'hui (DAU)", "", "sur " + A.comptes + " comptes") + tuileB(A.wau, "Actifs 7 j (WAU)", "", pct(A.wau, A.comptes) + " des comptes") + tuileB(A.mau, "Actifs 30 j (MAU)", etat(A.mau / Math.max(1, A.comptes) * 100, 70, 40), pct(A.mau, A.comptes) + " des comptes") +
-        tuileB(pc1(A.stickiness), "Fidélité DAU / MAU", etat(A.stickiness, 30, 15), "≥ 30 % = usage quotidien") + tuileB(pc1(A.wau_mau), "WAU / MAU", etat(A.wau_mau, 60, 35), "usage hebdomadaire") + tuileB(A.actifs_90j, "Actifs 90 j", "", "au moins 1 connexion") +
-        tuileB(hm(A.minutes_moy_actif_30j), "Temps moyen / actif", "", "30 jours") + tuileB(String(A.jours_actifs_moy).replace(".", ","), "Jours actifs / arbitre", "", "sur 30 jours") + tuileB(ent(A.sessions_30j), "Sessions (≈5 min)", "", "30 jours") +
-        tuileB(A.decrocheurs, "Décrocheurs", A.decrocheurs ? "orange" : "green", "actifs il y a 15-30 j, plus depuis") + tuileB(A.jamais_connectes, "Jamais connectés", A.jamais_connectes ? "orange" : "green", "compte créé, aucune connexion") + tuileB(A.comptes_30j, "Nouveaux comptes", "", "30 derniers jours") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Arbitres actifs par jour", "60 derniers jours", barres(S.slice(-45).map((x) => ({ l: x.jour.slice(8, 10), v: x.actifs })))) +
-        carte("Temps d'écran par jour", "minutes, 60 j", barres(S.slice(-45).map((x) => ({ l: x.jour.slice(8, 10), v: x.minutes })), "gold")) + "</div>" +
-      '<div class="grid-2">' + carte("Appareils", "part du temps d'écran (30 j)", hbarres([{ l: "Téléphone", v: app.tel || 0 }, { l: "Ordinateur", v: app.pc || 0 }, { l: "Tablette", v: app.tab || 0 }], (v) => hm(v) + " · " + pct(v, totApp))) +
-        carte("Jour de la semaine", "minutes cumulées (90 j)", barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i) => ({ l, v: (A.jours_semaine || [])[i] || 0 })))) + "</div>" +
-      '<div class="grid-2">' + carte("Heure de dernière activité", "heure de Paris (90 j)", barres((A.heures_derniere_activite || []).map((v, h) => ({ l: String(h), v })))) +
-        carte("Rétention par cohorte", "mois de création du compte → part active sur 30 j", (A.cohortes || []).length ? hbarres(A.cohortes.map((c) => ({ l: c.mois + " (" + c.n + ")", v: c.pct, cl: c.pct >= 60 ? "green" : c.pct >= 30 ? "orange" : "red" })), (v) => v + " %") : '<p class="vide">—</p>') + "</div>" +
-      '<div class="subtab">Acquisition & activation</div><div class="grid-2">' + carte("Entonnoir d'activation", "du compte créé à l'usage régulier", hbarres((A.entonnoir || []).map((e) => ({ l: e.k, v: e.n })), (v) => v + " · " + pct(v, (A.entonnoir[0] || {}).n))) +
-        carte("Inscriptions", "statuts", listeKN(A.inscriptions) + '<dl class="kv-mini"><dt>Délai d\'activation</dt><dd>' + (A.activation_h.mediane == null ? "—" : "médiane " + A.activation_h.mediane + " h · moyenne " + String(A.activation_h.moyenne).replace(".", ",") + " h (" + A.activation_h.n + ")") + "</dd><dt>Inscriptions en erreur</dt><dd>" + (A.inscriptions_erreur ? badge(A.inscriptions_erreur, "red") : badge("0", "green")) + "</dd><dt>Comptes confirmés</dt><dd>" + A.confirmes + " / " + A.comptes + "</dd><dt>Comptes suspendus</dt><dd>" + A.suspendus + "</dd></dl>") + "</div>" +
-      '<div class="subtab">Fonctions utilisées</div>' + carte("Adoption des fonctions", "arbitres ayant au moins 1 élément", (A.adoption || []).length ? hbarres(A.adoption.map((a) => ({ l: a.k, v: a.utilisateurs, cl: a.pct >= 50 ? "green" : a.pct >= 20 ? "orange" : "red" })), (v) => v + " arbitre(s) · " + pct(v, A.comptes)) + '<p class="mut tiny">Lignes enregistrées : ' + A.adoption.map((a) => esc(a.k) + " " + ent(a.lignes)).join(" · ") + "</p>" : '<p class="vide">—</p>') +
-      '<div class="subtab">Support & communication</div><div class="tiles">' +
-        tuileB(T.ouverts, "Tickets ouverts", T.ouverts ? "orange" : "green", T.ouverts_7j + " nouveau(x) en 7 j") + tuileB(T.resolution_h_mediane == null ? "—" : T.resolution_h_mediane + " h", "Résolution (médiane)", etat(T.resolution_h_mediane, 24, 72, true), T.fermes + " ticket(s) fermé(s)") + tuileB(T.age_ouverts_j_max + " j", "Plus vieux ticket ouvert", etat(T.age_ouverts_j_max, 3, 7, true), "") +
-        tuileB(P.arbitres, "Arbitres avec notifications", etat(P.taux, 60, 30), pc1(P.taux) + " des comptes") + tuileB(P.actifs + " / " + P.abonnements, "Abonnements push valides", "", P.livres_30j + " livré(s) en 30 j") + tuileB(A.optout_communications, "Désinscrits des communications", "", "RGPD") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Tickets par catégorie", "", listeKN(T.par_categorie)) + carte("Tickets par gravité", "", listeKN(T.par_gravite)) + "</div>" +
-      '<div class="grid-2">' + carte("Consentements", A.consentements.arbitres + " arbitre(s) ont accepté", listeKN(A.consentements.versions)) + carte("Actions de l'administration", A.journal_30j.total + " entrée(s) au journal en 30 j", listeKN(A.journal_30j.top)) + "</div>" +
-      '<div class="subtab">Moteurs (Google Apps Script)</div><div class="tiles">' +
-        tuileB(M.installes, "Moteurs installés", "", "") + tuileB(M.sante.ok, "En bonne santé", "green", "nouvelles < 75 min (calcul serveur : < 30 min)") + tuileB(M.sante.lent, "Lents", M.sante.lent ? "orange" : "green", "calcul serveur : 30 min à 3 h") + tuileB(M.sante.arrete, "Arrêtés", M.sante.arrete ? "red" : "green", "> 3 h sans passage") + tuileB(M.sante.inconnu, "État inconnu", M.sante.inconnu ? "orange" : "green", "pas encore publié (b86)") +
-        tuileB(M.latence_min_mediane == null ? "—" : M.latence_min_mediane + " min", "Dernier passage (médiane)", etat(M.latence_min_mediane, 15, 60, true), "") +
-        tuileB(M.commandes_30j, "Commandes envoyées", "", "30 jours") + tuileB(pc1(M.taux_succes), "Commandes réussies", etat(M.taux_succes, 95, 80), M.commandes_erreur + " en erreur") + tuileB(M.delai_cmd_min_median == null ? "—" : M.delai_cmd_min_median + " min", "Délai d'exécution", etat(M.delai_cmd_min_median, 10, 30, true), "médiane") +
-        tuileB(M.adresse_non_localisee, "Adresse non localisée", M.adresse_non_localisee ? "red" : "green", "km et carburant faux") + tuileB(M.synchro_ancienne_48h, "Sans synchro depuis 48 h", M.synchro_ancienne_48h ? "orange" : "green", "") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Versions des moteurs", "à jour = b86 ou plus", listeKN(M.versions)) + carte("Commandes par type", "30 jours", listeKN(M.par_action)) + "</div>";
-    el.querySelector("#kaMaj").onclick = () => rendus.kpiapp(true);
-    el.querySelector("#kaCsv").onclick = () => csv([["Indicateur", "Valeur"], ...lignesCsv(A, "", [])], "indicateurs-application-" + new Date().toISOString().slice(0, 10) + ".csv");
-  };
-
-  rendus.kpiarb = async function (force) {
-    const el = $("sec-kpiarb"); if (force || !cache.kpi) el.innerHTML = '<p class="mut">Calcul des indicateurs…</p>';
-    const d = await kpiCharger(force), R = d.arbitres, F = d.franchise;
-    el.innerHTML = entete(d, "kr") +
-      '<div class="subtab">Activité</div><div class="tiles">' +
-        tuileB(ent(R.matchs_total), "Matchs enregistrés", "", ent(R.matchs_passes) + " joués") + tuileB(R.a_venir_7j, "Matchs dans les 7 j", "", R.a_venir_30j + " sur 30 j · " + R.a_venir + " au total") + tuileB(euro(R.indemnite_moy_match), "Indemnité moyenne", "", "par match") +
-        tuileB(ent(R.km_total) + " km", "Km parcourus", "", "moyenne " + R.km_moyen_match + " km A/R") + tuileB(ent(R.km_conduits) + " km", "Km conduits", "", "hors covoiturage / transport") + tuileB(ent(R.co2_kg_estime) + " kg", "CO₂ estimé", "", "5,5 L/100 · 2,25 kg/L") +
-        tuileB(R.sans_convocation_30j, "Sans convocation 30 j", R.sans_convocation_30j ? "orange" : "green", "moteur installé") + tuileB(R.franchise_proches, "Proches du plafond fiscal", R.franchise_proches ? "orange" : "green", "≥ 70 % de " + euro(F.plafond) + " (" + F.annee + ")") + tuileB(R.benevoles, "Matchs bénévoles", "", "") + (R.equipement ? tuileB(euro(R.equipement.saison), "Équipement acheté", "", "saison · " + R.equipement.achats + " achat(s), " + euro(R.equipement.total) + " au total") : "") +
-      "</div>" +
-      '<div class="subtab">Argent</div><div class="tiles">' +
-        tuileB(euro(R.montant_total), "Indemnités totales", "", "tous matchs") + tuileB(euro(R.recu), "Encaissé", "green", "") + tuileB(euro(R.a_recevoir), "À recevoir", "gold", "matchs joués, dans les délais") +
-        tuileB(euro(R.en_retard), "En retard", R.en_retard ? "red" : "green", R.n_retard + " match(s)") + tuileB(pc1(R.taux_encaissement), "Taux d'encaissement", etat(R.taux_encaissement, 80, 50), "matchs joués payés") + tuileB(R.delai_paiement_j.mediane == null ? "—" : R.delai_paiement_j.mediane + " j", "Délai de paiement", etat(R.delai_paiement_j.mediane, 30, 60, true), "médiane · " + R.delai_paiement_j.n + " paiement(s) daté(s)") +
-      "</div>" +
-      '<div class="grid-2">' + carte("Matchs par mois", "12 mois glissants", barres((R.mois || []).map((m) => ({ l: moisLbl(m.mois), v: m.matchs })))) + carte("Indemnités par mois", "€ — dû et encaissé", barres((R.mois || []).map((m) => ({ l: moisLbl(m.mois), v: Math.round(m.montant) })), "gold")) + "</div>" +
-      '<div class="grid-2">' + carte("Convocations reçues par semaine", "12 semaines", barres((R.convocations_semaines || []).map((x) => ({ l: x.debut.slice(8, 10) + "/" + x.debut.slice(5, 7), v: x.n })))) + carte("Payeurs", "montant, retard, délai médian", (R.payeurs || []).length ? '<div class="tbl"><table><thead><tr><th>Payeur</th><th class="num right">Matchs</th><th class="num right">Montant</th><th class="num right">En retard</th><th class="num right">Délai</th></tr></thead><tbody>' + R.payeurs.map((x) => "<tr><td>" + esc(x.k) + '</td><td class="num right">' + x.n + '</td><td class="num right">' + euro(x.montant) + '</td><td class="num right">' + (x.retard ? '<span class="neg">' + euro(x.retard) + "</span>" : "—") + '</td><td class="num right">' + (x.delai_median_j == null ? "—" : x.delai_median_j + " j") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">—</p>') + "</div>" +
-      '<div class="grid-2">' + carte("Saisons", "", (R.saisons || []).length ? '<div class="tbl"><table><thead><tr><th>Saison</th><th class="num right">Matchs</th><th class="num right">Indemnités</th><th class="num right">Km</th><th class="num right">Arbitres</th></tr></thead><tbody>' + R.saisons.map((x) => "<tr><td>" + esc(x.saison) + '</td><td class="num right">' + x.matchs + '</td><td class="num right">' + euro(x.montant) + '</td><td class="num right">' + ent(x.km) + '</td><td class="num right">' + x.arbitres + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">—</p>') +
-        carte("Mode de trajet", "", listeKN((R.transport || []).map((x) => ({ k: { voiture: "Je conduis", passager: "Covoiturage (passager)", transport: "Train / bus / tram" }[x.k] || x.k, n: x.n })))) + "</div>" +
-      '<div class="grid-2">' + carte("Niveaux des matchs", "", listeKN(R.niveaux)) + carte("Formats", "", listeKN(R.formats)) + "</div>" +
-      '<div class="grid-2">' + carte("Jour des matchs", "", listeKN(R.jours_match)) + carte("Heure des matchs", "", barres(Object.entries((R.heures_match || []).reduce((o, x) => { const h = parseInt(x.k, 10); if (!isNaN(h)) { const k = String(h).padStart(2, "0") + "h"; o[k] = (o[k] || 0) + x.n; } return o; }, {})).sort((a, c) => a[0].localeCompare(c[0])).map(([l, v]) => ({ l, v })))) + "</div>" +
-      '<div class="grid-2">' + carte("Compétitions les plus arbitrées", "top 10", listeKN(R.competitions)) + carte("Clubs recevants les plus fréquents", "top 10", listeKN(R.clubs)) + "</div>" +
-      '<div class="grid-2">' + carte("Niveau des arbitres", "profil", listeKN(R.niveaux_profils)) + carte("Comités", "profil", listeKN(R.comites)) + "</div>" +
-      carte("Tableau de bord par arbitre", "saison " + esc(d.saison) + " · clic = fiche", '<div id="krT"></div>');
-    tableCourante = tableau(el.querySelector("#krT"), [
-      { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + (x.moteur ? "" : " " + badge("sans moteur", "")) },
-      { t: "Niveau", k: "niveau", r: (x) => '<span class="tiny">' + esc(x.niveau || "—") + "</span>" },
-      { t: "Matchs saison", k: "matchs_saison", cl: "num right", r: (x) => esc(x.matchs_saison) }, { t: "À venir", k: "a_venir", cl: "num right", r: (x) => esc(x.a_venir) },
-      { t: "Indemnités saison", k: "montant_saison", cl: "num right", r: (x) => euro(x.montant_saison) }, { t: "Encaissé", k: "recu_saison", cl: "num right", r: (x) => euro(x.recu_saison) },
-      { t: "En retard", k: "retard", cl: "num right", r: (x) => (x.retard ? '<span class="neg">' + euro(x.retard) + "</span>" : "—") }, { t: "Km saison", k: "km_saison", cl: "num right", r: (x) => ent(x.km_saison) },
-      { t: "Plafond fiscal " + F.annee, k: "franchise_pct", cl: "num right", r: (x) => badge(x.franchise_pct + " %", x.franchise_pct >= 90 ? "red" : x.franchise_pct >= 70 ? "orange" : "green") + '<br><span class="tiny mut">' + euro(x.franchise_annee) + "</span>" },
-      { t: "Équipement saison", k: "equipement_saison", cl: "num right", r: (x) => (x.equipement_saison ? euro(x.equipement_saison) : "—") },
-      { t: "Usage 30 j", k: "minutes_30j", cl: "num right", r: (x) => hm(x.minutes_30j) + '<br><span class="tiny mut">' + x.jours_actifs_30j + " j actif(s)</span>" },
-      { t: "Alertes", k: "alertes", cl: "num right", r: (x) => (x.alertes ? badge(x.alertes, "orange") : "—") },
-      { t: "Dernière convocation", k: "derniere_convocation", r: (x) => (x.sans_convocation_30j && x.moteur ? badge(depuis(x.derniere_convocation), "orange") : esc(depuis(x.derniere_convocation))) },
-    ], R.par_arbitre || [], { recherche: rechercheCourante, tri: "Matchs saison", sens: -1, clic: (x) => ficheDe(x.user_id) });
-    el.querySelector("#krMaj").onclick = () => rendus.kpiarb(true);
-    el.querySelector("#krCsv").onclick = () => { const L = R.par_arbitre || []; csv([["Prénom", "Nom", "Niveau", "Matchs saison", "À venir", "Indemnités saison", "Encaissé", "En retard", "Km saison", "Plafond fiscal %", "Minutes 30 j", "Jours actifs 30 j", "Alertes", "Dernière convocation"], ...L.map((x) => [x.prenom, x.nom, x.niveau, x.matchs_saison, x.a_venir, x.montant_saison, x.recu_saison, x.retard, x.km_saison, x.franchise_pct, x.minutes_30j, x.jours_actifs_30j, x.alertes, x.derniere_convocation])], "indicateurs-arbitres-" + new Date().toISOString().slice(0, 10) + ".csv"); };
-  };
 
   // =====================================================================
   // b91 — COCKPIT D'EXPLOITATION (inspiré des consoles SAP : tuiles KPI, moniteur d'alertes, vue système)
@@ -734,22 +686,38 @@
   const fTuile = (o) => '<div class="ft ' + (o.etat ? "ft-" + o.etat : "") + (o.lien ? " clic" : "") + '"' + (o.lien ? ' data-lien="' + o.lien + '"' : "") + ' title="' + esc(o.aide || "") + '"><div class="ft-h"><b>' + esc(o.titre) + "</b><span>" + esc(o.sous || "") + '</span></div><div class="ft-k"><em>' + esc(o.val) + "</em>" + (o.unite ? "<small>" + esc(o.unite) + "</small>" : "") + "</div>" + (o.tdc || "") + (o.spark || "") + '<div class="ft-f">' + esc(o.pied || "") + "</div></div>";
   const fGroupe = (titre, tuiles) => '<section class="fg"><h3>' + esc(titre) + '</h3><div class="fg-t">' + tuiles.join("") + "</div></section>";
   const SEV = { 1: ["Critique", "red"], 2: ["Élevée", "orange"], 3: ["Moyenne", "gold"], 4: ["Info", "gray"] };
+  // b205 — SEUILS D'ALERTE de l'admin : avant écrits en dur un peu partout, maintenant réglables dans Paramètres › Technique
+  // (clé admin.seuils, lisible par un administrateur seulement). Sans réglage enregistré, ce sont les valeurs d'origine.
+  // Ils ne changent que ce que l'admin affiche : le rappel aux arbitres et la surveillance des moteurs gardent leurs délais sur le serveur.
+  const SEUILS_DEFAUT = { moteur_marche_min: 90, moteur_critique_min: 360, moteur_retard_min: 75, moteur_arrete_min: 180, sans_convoc_jours: 21 };
+  const SEUILS_BORNES = { moteur_marche_min: [30, 720], moteur_critique_min: [60, 2880], moteur_retard_min: [30, 720], moteur_arrete_min: [60, 2880], sans_convoc_jours: [7, 90] };
+  const SEUILS = Object.assign({}, SEUILS_DEFAUT);
+  function seuilsAppliquer(v) { Object.keys(SEUILS_DEFAUT).forEach((k) => { const n = Math.round(Number(v && v[k])), B = SEUILS_BORNES[k]; SEUILS[k] = Number.isFinite(n) && n >= B[0] && n <= B[1] ? n : SEUILS_DEFAUT[k]; });
+    if (SEUILS.moteur_critique_min <= SEUILS.moteur_marche_min) SEUILS.moteur_critique_min = SEUILS_DEFAUT.moteur_critique_min > SEUILS.moteur_marche_min ? SEUILS_DEFAUT.moteur_critique_min : SEUILS.moteur_marche_min * 2;
+    if (SEUILS.moteur_arrete_min <= SEUILS.moteur_retard_min) SEUILS.moteur_arrete_min = SEUILS_DEFAUT.moteur_arrete_min > SEUILS.moteur_retard_min ? SEUILS_DEFAUT.moteur_arrete_min : SEUILS.moteur_retard_min * 2; }
+  let seuilsLus = null;
+  const seuilsLire = (force) => (seuilsLus && !force ? seuilsLus : (seuilsLus = sbRest("config_globale?select=valeur&cle=eq.admin.seuils").then((l) => seuilsAppliquer(l && l[0] && l[0].valeur), () => { seuilsLus = null; })));
+  const enMarche = (m) => m.minutes != null && m.minutes <= SEUILS.moteur_marche_min;
   rendus.cockpit = async function (force) {
     const el = $("sec-cockpit");
-    if (force || !cache.cockpit) { if (!cache.cockpit) el.innerHTML = '<p class="mut">Chargement du cockpit…</p>'; cache.cockpit = await rpcAdmin("rt_cockpit"); try { cache.cockpit.stock = await rpcAdmin("rt_stock_etat"); } catch (e) { cache.cockpit.stock = null; } try { const l = await sbRest("config_globale?select=valeur&cle=eq.pub.app"); cache.cockpit.pubApp = (l && l[0] && l[0].valeur) || {}; } catch (e) { cache.cockpit.pubApp = {}; } }
+    if (force || !cache.cockpit) { if (!cache.cockpit) el.innerHTML = '<p class="mut">Chargement du cockpit…</p>';
+      // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
+      const [ck, stock, pubApp] = await Promise.all([rpcAdmin("rt_cockpit"), rpcAdmin("rt_stock_etat").catch(() => null),
+        sbRest("config_globale?select=valeur&cle=eq.pub.app").then((l) => (l && l[0] && l[0].valeur) || {}, () => ({})), seuilsLire()]);
+      cache.cockpit = Object.assign(ck || {}, { stock, pubApp }); }
     const C = cache.cockpit, S = C.series || [], col = (k) => S.map((d) => d[k]), som = (k, n) => col(k).slice(-n).reduce((t, x) => t + (Number(x) || 0), 0);
     const M = C.moteurs || [], F = C.file || {}, B = C.base || {}, E = C.env || {}, P = {}; (C.perf || []).forEach((p) => (P[p.metrique] = p));
-    const vRef = M.map((m) => m.version).filter(Boolean).sort().pop() || "";
-    const enLigne = M.filter((m) => m.minutes != null && m.minutes <= 90), horsLigne = M.filter((m) => !(m.minutes != null && m.minutes <= 90));
+    const vNum = (v) => Number((String(v || "").match(/b(\d+)/i) || [])[1]) || 0;   // b200 : « b184 » est plus récent que « b98 » (avant : tri alphabétique)
+    const vRef = M.map((m) => m.version).filter(Boolean).sort((a, b) => vNum(a) - vNum(b) || String(a).localeCompare(String(b))).pop() || "";
+    const enLigne = M.filter(enMarche), horsLigne = M.filter((m) => !enMarche(m));   // b205 : seuil réglable (Paramètres › Technique)
     const dispo = M.length ? Math.round(M.reduce((t, m) => t + (m.dispo_7j ?? 0), 0) / M.length) : null;
     const err7 = som("erreurs", 7), fin = C.finances || {}, reste = (fin.du || 0) - (fin.recu || 0), recouv = fin.du ? Math.round((100 * fin.recu) / fin.du) : null;
-    const moy = (k) => { const v = col(k).filter((x) => x != null); return v.length ? Math.round(v.slice(-7).reduce((t, x) => t + Number(x), 0) / Math.min(7, v.length)) : null; };
     const eur = (v) => Math.round(v || 0).toLocaleString("fr-FR");
     const nNotifOk = (E.notifications || {}).granted || 0, kpiActifs = S.length ? S[S.length - 1].actifs : 0;
     // ---- moniteur d'alertes (règles)
     const AL = [];
-    horsLigne.forEach((m) => AL.push({ s: m.minutes == null || m.minutes > 360 ? 1 : 2, d: "Moteurs", m: "Moteur sans nouvelles depuis " + (m.minutes == null ? "toujours" : hm(m.minutes)), o: m.prenom, l: "#moteurs" }));
-    { const vieux = M.filter((m) => vRef && m.version && m.version !== vRef);   // b150 — une seule ligne au lieu d'une par moteur
+    horsLigne.forEach((m) => AL.push({ s: m.minutes == null || m.minutes > SEUILS.moteur_critique_min ? 1 : 2, d: "Moteurs", m: "Moteur sans nouvelles depuis " + (m.minutes == null ? "toujours" : hm(m.minutes)), o: m.prenom, l: "#moteurs" }));
+    { const vieux = M.filter((m) => vRef && m.version && vNum(m.version) < vNum(vRef));   // b150 — une seule ligne au lieu d'une par moteur
       if (vieux.length) AL.push({ s: 3, d: "Moteurs", m: vieux.length + " moteur" + (vieux.length > 1 ? "s" : "") + " pas à jour (dernière version : " + vRef + ")", o: vieux.map((m) => m.prenom).filter(Boolean).slice(0, 4).join(", ") + (vieux.length > 4 ? "…" : ""), l: "#moteurs" }); }
     if (err7) AL.push({ s: err7 > 50 ? 2 : 3, d: "Application", m: err7 + " erreur(s) JavaScript sur 7 jours", o: (C.erreurs || []).length + " type(s)", l: "#cockpit" });
     if (F.tickets_bloquants) AL.push({ s: 1, d: "Support", m: F.tickets_bloquants + " ticket(s) bloquant(s) ouvert(s)", o: "Tickets", l: "#tickets" });
@@ -777,7 +745,7 @@
     el.innerHTML =
       '<div class="ck-bar"><span class="sema ' + etatG[1] + '"></span><div><b>État global : ' + etatG[0] + '</b><span class="mut tiny">' + AL.filter((a) => a.s <= 2).length + " alerte(s) critique(s) ou élevée(s) · " + AL.length + " au total · saison " + esc(C.saison) + " · " + fmt(C.genere) + '</span></div><label class="ck-auto"><input type="checkbox" id="ckAuto"' + (cockpitAuto ? " checked" : "") + '> Actualisation auto (1 min)</label><button class="btn" id="ckXlsx">⬇ Excel</button></div>' +
       fGroupe("Santé du système", [
-        fTuile({ titre: "Moteurs en ligne", sous: "passage < 90 min", val: enLigne.length + " / " + M.length, etat: horsLigne.length ? (horsLigne.some((m) => m.minutes == null || m.minutes > 360) ? "err" : "warn") : "ok", pied: horsLigne.length ? "Hors ligne : " + horsLigne.map((m) => m.prenom).join(", ") : "Tous les moteurs répondent", lien: "#moteurs" }),
+        fTuile({ titre: "Moteurs en ligne", sous: "passage < " + hm(SEUILS.moteur_marche_min), val: enLigne.length + " / " + M.length, etat: horsLigne.length ? (horsLigne.some((m) => m.minutes == null || m.minutes > SEUILS.moteur_critique_min) ? "err" : "warn") : "ok", pied: horsLigne.length ? "Hors ligne : " + horsLigne.map((m) => m.prenom).join(", ") : "Tous les moteurs répondent", lien: "#moteurs" }),
         fTuile({ titre: "Disponibilité", sous: "moteurs, 7 jours", val: dispo == null ? "—" : dispo, unite: "%", etat: dispo == null ? "" : dispo >= 95 ? "ok" : dispo >= 80 ? "warn" : "err", pied: "heures couvertes / heures écoulées", lien: "#moteurs", aide: "Mesure démarrée en b91" }),
         fTuile({ titre: "Mails traités", sous: "24 h", val: som("mails", 1), tdc: tendance(col("mails"), 7), spark: spark(col("mails")), pied: "7 j : " + som("mails", 7), lien: "#moteurs" }),
         fTuile({ titre: "Erreurs application", sous: "7 jours", val: err7, etat: err7 > 50 ? "err" : err7 ? "warn" : "ok", tdc: tendance(col("erreurs"), 7), spark: spark(col("erreurs"), "red"), pied: (C.erreurs || []).length + " type(s) distinct(s)" }),
@@ -825,12 +793,12 @@
     tableau($("ckAl"), [
       { t: "Sévérité", k: "s", r: (a) => badge(SEV[a.s][0], SEV[a.s][1]) }, { t: "Domaine", k: "d", r: (a) => esc(a.d) },
       { t: "Alerte", k: "m", r: (a) => "<strong>" + esc(a.m) + "</strong>" }, { t: "Objet", k: "o", r: (a) => esc(a.o || "") },
-      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="go">Ouvrir →</button>' }], AL, { action: (act, a) => (location.hash = a.l) });
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="go">Ouvrir →</button>' }], AL, { action: (act, a) => { if (location.hash === a.l) naviguer(true); else location.hash = a.l; } });   // b200 : même page = on la rafraîchit (avant : rien ne se passait)
     const bande = (m) => { const h = new Date().getHours(), mk = Number(m.heures_masque) || 0; return '<span class="ck-h" title="' + (m.heures_24h || 0) + ' heure(s) couvertes aujourd\'hui">' + Array.from({ length: 24 }, (_, i) => '<i class="' + (i > h ? "f" : (mk >> i) & 1 ? "on" : "") + '" title="' + i + 'h"></i>').join("") + "</span>"; };
     tableau($("ckMo"), [
-      { t: "", k: "minutes", r: (m) => '<span class="sema ' + (m.minutes != null && m.minutes <= 90 ? "green" : m.minutes != null && m.minutes <= 360 ? "orange" : "red") + '"></span>' },
+      { t: "", k: "minutes", r: (m) => '<span class="sema ' + (enMarche(m) ? "green" : m.minutes != null && m.minutes <= SEUILS.moteur_critique_min ? "orange" : "red") + '"></span>' },
       { t: "Arbitre", k: "prenom", r: (m) => "<strong>" + esc(m.prenom) + "</strong>" },
-      { t: "Version", k: "version", r: (m) => esc(m.version || "—") + (vRef && m.version && m.version !== vRef ? " " + badge("ancienne", "orange") : "") },
+      { t: "Version", k: "version", r: (m) => esc(m.version || "—") + (vRef && m.version && vNum(m.version) < vNum(vRef) ? " " + badge("ancienne", "orange") : "") },
       { t: "Dernier passage", k: (m) => m.minutes ?? 1e9, r: (m) => (m.minutes == null ? "—" : "il y a " + hm(m.minutes)) },
       { t: "Aujourd'hui", k: "heures_24h", r: bande },
       { t: "Dispo 7 j", k: (m) => m.dispo_7j ?? -1, cl: "num right", r: (m) => (m.dispo_7j == null ? "—" : m.dispo_7j + " %") },
@@ -857,8 +825,8 @@
   // =====================================================================
   // b90 — UTILISATION DE L'APPLICATION (rt_stats_app) et STATISTIQUES PAR ARBITRE (rt_stats_users)
   // =====================================================================
-  async function rpcAdmin(nom) {
-    const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: "{}" });
+  async function rpcAdmin(nom, args) {
+    const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify(args || {}) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(/acces_refuse/.test(JSON.stringify(j)) ? "AUTH_REQUIRED" : (j.message || "Erreur " + r.status));
     return j;
@@ -936,7 +904,7 @@
       '<div class="card"><div class="card-head"><h2>Profils</h2></div>' + hbarres(Object.entries(U.reduce((m, u) => { const k = (u.comite || "?") + (u.cf ? " · CF" : ""); m[k] = (m[k] || 0) + 1; return m; }, {})).map(([l, v]) => ({ l, v }))) + "</div></div>" +
       '<div class="card"><div class="card-head"><h2>Détail par arbitre</h2><span class="sub">clique sur une colonne pour trier</span></div><div id="usT"></div></div>';
     const fv = (v) => (v === true ? "oui" : v === false ? "non" : v == null || v === "" ? '<span class="mut">—</span>' : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? fmt(v) : esc(v));
-    tableCourante = tableau($("usT"), Object.keys(US_COLS).map((k) => ({ t: US_COLS[k], k, r: (u) => (k === "onglet_prefere" && u[k] ? esc(libO(u[k])) : k === "niveau" && u[k] ? esc(libN(u[k])) : fv(u[k])) })), U, { recherche: rechercheCourante });
+    tableau($("usT"), Object.keys(US_COLS).map((k) => ({ t: US_COLS[k], k, r: (u) => (k === "onglet_prefere" && u[k] ? esc(libO(u[k])) : k === "niveau" && u[k] ? esc(libN(u[k])) : fv(u[k])) })), U, { recherche: rechercheCourante });
     $("usXlsx").onclick = () => { window.rtXlsx("Referee-Tracker-arbitres-" + new Date().toISOString().slice(0, 10), [{ nom: "Arbitres " + String(cache.userstats.saison || "").replace("/", "-"), lignes: [Object.values(US_COLS)].concat(U.map((u) => Object.keys(US_COLS).map((k) => (k === "onglet_prefere" && u[k] ? libO(u[k]) : k === "niveau" && u[k] ? libN(u[k]) : u[k])))) }]); toast("Export Excel téléchargé", "ok"); };
   };
 
@@ -953,14 +921,14 @@
     ["journal", "Journal admin 30 j", { action: "Action", nombre_30j: "Nombre", derniere: "Dernière" }]];
   rendus.tech = async function (force) {
     const el = $("sec-tech");
-    if (force || !cache.tech) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.tech = await rpcAdmin("rt_stats_tech"); }
+    if (force || !cache.tech) { el.innerHTML = '<p class="mut">Chargement…</p>'; [cache.tech] = await Promise.all([rpcAdmin("rt_stats_tech"), seuilsLire()]); }
     const T = cache.tech, M = T.moteurs || [], somme = (l, k) => l.reduce((t, x) => t + (Number(x[k]) || 0), 0);
-    const actifs = M.filter((m) => m.moteur_relie), lents = actifs.filter((m) => !(m.minutes_depuis_battement < 90));
+    const actifs = M.filter((m) => m.moteur_relie), lents = actifs.filter((m) => !(m.minutes_depuis_battement < SEUILS.moteur_marche_min));
     const P = T.paiements || [], Mt = T.matchs || [], C = T.commandes || [];
     const echecsCmd = C.filter((c) => /erreur|echec|échec/i.test(c.statut)).reduce((t, c) => t + c.nombre, 0);
     el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Données du ' + fmt(T.genere) + '</span><button class="btn pri" id="techXlsx">⬇ Exporter en Excel</button></div>' +
       '<div class="tiles">' +
-      tuileB(actifs.length - lents.length + " / " + actifs.length, "Moteurs à l'heure", lents.length ? "orange" : "green", lents.length ? lents.map((m) => m.prenom).join(", ") + " en retard" : "battement < 90 min") +
+      tuileB(actifs.length - lents.length + " / " + actifs.length, "Moteurs à l'heure", lents.length ? "orange" : "green", lents.length ? lents.map((m) => m.prenom).join(", ") + " en retard" : "battement < " + hm(SEUILS.moteur_marche_min)) +
       tuileB(somme(M, "ia_cout_mois").toFixed(2) + " $", "Coût IA du mois", "", "tous moteurs") +
       tuileB(somme(Mt, "total"), "Lignes en base", "", somme(Mt, "crees_30j") + " créées sur 30 j") +
       tuileB(somme(Mt, "warning_finance") + somme(Mt, "warning_general"), "Avertissements ouverts", somme(Mt, "warning_finance") ? "orange" : "gray", somme(Mt, "sans_km") + " match(s) sans km") +
@@ -997,18 +965,22 @@
   let usageJours = 30;
   rendus.usage = async function (force) {
     const el = $("sec-usage");
-    if (force || !cache.usage || cache.usage.j !== usageJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.usage = { j: usageJours, d: await admin("usage.detail", { jours: usageJours }) }; }
+    if (force || !cache.usage || cache.usage.j !== usageJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; const j = usageJours, d = await admin("usage.detail", { jours: j });
+      if (j !== usageJours || courant !== "usage") return;   // b200 — période changée pendant le chargement : la réponse la plus récente gagne
+      cache.usage = { j, d }; }
     const d = cache.usage.d, J = d.jours || [], U = d.par_arbitre || [];
     const tot = J.reduce((t, x) => t + x.minutes, 0), tel = J.reduce((t, x) => t + x.tel, 0), pc = J.reduce((t, x) => t + x.pc, 0), tab = J.reduce((t, x) => t + x.tab, 0);
-    const actifsJ = J.length ? Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / J.length * 10) / 10 : 0;
+    // b200 — graphique par jour sans trou : les jours sans activité valent 0 (avant : sautés)
+    const Jp = (() => { const m = new Map(J.map((x) => [x.jour, x])), o = []; for (let i = usageJours - 1; i >= 0; i--) { const k = jourIso(Date.now() - i * 864e5); o.push(m.get(k) || { jour: k, minutes: 0, tel: 0, pc: 0, tab: 0, utilisateurs: 0 }); } return o; })();
+    const actifsJ = Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / usageJours * 10) / 10;   // b200 : moyenne sur toute la période (le serveur ne renvoie que les jours avec activité)
     el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
       '<div class="tiles">' + tuileB(hm(tot), "Temps d'écran total", "", usageJours + " jours") + tuileB(pct(tel, tel + pc + tab), "Sur téléphone", "", hm(tel)) + tuileB(pct(pc, tel + pc + tab), "Sur ordinateur", "", hm(pc)) + tuileB(pct(tab, tel + pc + tab), "Sur tablette", "", hm(tab)) +
-        tuileB(U.length, "Arbitres connectés", "", "sur la période") + tuileB(actifsJ, "Arbitres actifs / jour", "", "moyenne") + tuileB(U.length ? hm(tot / U.length) : "—", "Temps moyen / arbitre", "", "sur la période") + "</div>" +
-      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Minutes par jour</h3><span class="sub">toutes plateformes</span></div>' + barres(J.slice(-31).map((x) => ({ l: x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7), v: x.minutes }))) + "</div>" +
+        tuileB(U.length, "Arbitres connectés", "", "sur la période") + tuileB(actifsJ.toLocaleString("fr-FR"), "Arbitres actifs / jour", "", "moyenne") + tuileB(U.length ? hm(tot / U.length) : "—", "Temps moyen / arbitre", "", "sur la période") + "</div>" +
+      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Minutes par jour</h3><span class="sub">toutes plateformes</span></div>' + barres(Jp.slice(-31).map((x) => ({ l: x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7), v: x.minutes }))) + "</div>" +
       '<div class="card"><div class="card-head"><h3>Par jour de la semaine</h3><span class="sub">minutes cumulées</span></div>' + barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i) => ({ l, v: (d.semaine || [])[i] || 0 }))) + "</div></div>" +
-      '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usT"></div></div>';
+      '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usgT"></div></div>';
     el.querySelector("#usJ").onchange = (e) => { usageJours = Number(e.target.value); rendus.usage(true); };
-    tableCourante = tableau(el.querySelector("#usT"), [
+    tableau(el.querySelector("#usgT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Total", k: "minutes", cl: "num right", r: (x) => hm(x.minutes) },
       { t: "Téléphone", k: "tel", cl: "num right", r: (x) => hm(x.tel) }, { t: "Ordinateur", k: "pc", cl: "num right", r: (x) => hm(x.pc) }, { t: "Tablette", k: "tab", cl: "num right", r: (x) => hm(x.tab) },
       { t: "Jours actifs", k: "jours", cl: "num right", r: (x) => esc(x.jours) }, { t: "Moyenne / jour actif", k: (x) => x.minutes / Math.max(1, x.jours), cl: "num right", r: (x) => hm(x.minutes / Math.max(1, x.jours)) },
@@ -1028,9 +1000,11 @@
     dispo: { t: "{prenom}, pense à mettre à jour tes indisponibilités pour les prochaines semaines : ça évite les désignations impossibles.", a: "", l: "" },
     profil: { t: "{prenom}, ton profil est incomplet (adresse de départ, véhicule) : sans lui, les km et les frais ne peuvent pas être calculés.", a: "profil", l: "Compléter mon profil" } };
   async function bannieres(box) {
-    if (!cache.arbitres) cache.arbitres = (await admin("arbitres.liste")).data || [];
-    const A = cache.arbitres.filter((a) => a.profil && a.profil.statut !== "suspendu");
-    const ann = (await sbRest("annonces?select=id,user_id,texte,action,lib_action,style,cree_le,expire_le,masque_le&order=cree_le.desc&limit=200")) || [];
+    const [, annL] = await Promise.all([   // b200 — ensemble
+      cache.arbitres ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }),
+      sbRest("annonces?select=id,user_id,texte,action,lib_action,style,cree_le,expire_le,masque_le&order=cree_le.desc&limit=200")]);
+    const A = cache.arbitres.filter((a) => a.profil && a.profil.statut !== "suspendu" && !a.banni);
+    const ann = annL || [];
     const nom = (id) => { const a = cache.arbitres.find((x) => x.id === id); return a ? nomDe(a.profil, a.email) : id.slice(0, 8); };
     box.innerHTML = '<div class="card-head"><h3>Bannières dans l\'app</h3><span class="sub">un message affiché en haut de l\'accueil de chaque arbitre ciblé, jusqu\'à ce qu\'il clique « OK »</span></div>' +
       '<div class="ann-f"><label>Destinataires<select id="annCible"><option value="tous">Tous les arbitres (' + A.length + ')</option><option value="sans">Sans aucun match (' + A.filter((a) => !a.matchs).length + ')</option><option value="choix">Choisir…</option></select></label>' +
@@ -1054,13 +1028,14 @@
       if (!(await confirmer("Publier la bannière", "Afficher ce message à <strong>" + cibles.length + "</strong> arbitre(s) ?<br><br><em>" + esc(txt.slice(0, 200)) + "</em>", "Publier"))) return;
       const fin = $b("annFin").value ? new Date($b("annFin").value + "T23:59:00").toISOString() : null, act = $b("annAct").value;
       const lignes = cibles.map((a) => ({ user_id: a.id, texte: txt.replace(/\{prenom\}/g, a.profil.prenom || "").replace(/\{adresse\}/g, a.profil.adresse_reception || "ton adresse Referee Tracker"), action: act || null, lib_action: act ? ($b("annLib").value.trim() || "Ouvrir") : null, style: $b("annStyle").value, expire_le: fin }));
-      try { await sbRest("annonces", "POST", lignes); toast(lignes.length + " bannière(s) publiée(s)", "ok"); bannieres(box); } catch (e) { erreur(e); }
+      const bt = $b("annGo"); if (bt.disabled) return; bt.disabled = true;   // b200 — pas de double publication
+      try { await sbRest("annonces", "POST", lignes); toast(lignes.length + " bannière(s) publiée(s)", "ok"); bannieres(box); } catch (e) { erreur(e); bt.disabled = false; }
     };
     tableau($b("annT"), [
       { t: "Arbitre", k: (x) => nom(x.user_id), r: (x) => esc(nom(x.user_id)) },
       { t: "Message", k: "texte", r: (x) => '<span class="tiny">' + esc(x.texte.slice(0, 140)) + (x.texte.length > 140 ? "…" : "") + "</span>" },
       { t: "Publiée", k: "cree_le", r: (x) => fmt(x.cree_le) },
-      { t: "État", k: (x) => (x.masque_le ? 2 : x.expire_le && new Date(x.expire_le) < new Date() ? 1 : 0), r: (x) => (x.masque_le ? badge("lue le " + fmt(x.masque_le).slice(0, 8), "green") : x.expire_le && new Date(x.expire_le) < new Date() ? badge("expirée", "gray") : badge("affichée", "gold")) },
+      { t: "État", k: (x) => (x.masque_le ? 2 : x.expire_le && new Date(x.expire_le) < new Date() ? 1 : 0), r: (x) => (x.masque_le ? badge("lue le " + fmtD(x.masque_le), "green") : x.expire_le && new Date(x.expire_le) < new Date() ? badge("expirée", "gray") : badge("affichée", "gold")) },
       { t: "", cl: "actions", r: () => '<button class="btn sm danger" data-act="suppr">Retirer</button>' },
     ], ann, { action: async (act, x) => { if (act !== "suppr") return; if (!(await confirmer("Retirer la bannière", "Retirer la bannière de " + esc(nom(x.user_id)) + " ?", "Retirer"))) return; try { await sbRest("annonces?id=eq." + x.id, "DELETE"); toast("Bannière retirée", "ok"); bannieres(box); } catch (e) { erreur(e); } } });
   }
@@ -1087,18 +1062,24 @@
         if (e && (e.statut === "ok" || e.statut === "erreur")) {
           const lignes = String(e.resultat || "").replace(/^[^:]*:\s*/, "").split(" · ").filter(Boolean);
           res.innerHTML = '<p><b>' + esc(String(e.resultat || "").split(" — ")[0]) + "</b> · " + lignes.length + ' e-mail(s)</p><ul class="ca-l">' + lignes.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>";
-          if (e.statut === "ok" && !(e.params && e.params.envoyer)) box.querySelector("#caEnv").disabled = false;
+          // b200 — « Envoyer » ne s'ouvre qu'après une simulation réussie, et seulement si aucun envoi n'a déjà eu lieu depuis cette carte
+          if (e.statut === "ok" && !(e.params && e.params.envoyer) && !caEnvoye && caSimule === id) box.querySelector("#caEnv").disabled = false;
           return;
         }
         if (Date.now() - t0 < 20 * 60000) setTimeout(tour, 20000); else res.innerHTML += '<p class="err">Pas de réponse du moteur principal après 20 min.</p>';
       };
       tour();
     };
-    box.querySelector("#caSim").onclick = async () => { const s = segs(); if (!s.length) return toast("Coche au moins un groupe", "err");
-      try { const id = await rpcP("rt_campagne", { segments: s, envoyer: false }); box.querySelector("#caEnv").disabled = true; suivre(id, "Simulation"); } catch (e) { toast(e.message, "err"); } };
-    box.querySelector("#caEnv").onclick = async () => { const s = segs(); if (!s.length) return toast("Coche au moins un groupe", "err");
-      if (!(await confirmer("Envoyer la campagne", "Envoyer l'e-mail aux arbitres des groupes " + s.join(", ") + " (liste de la simulation) ? Cette action est définitive.", "Envoyer"))) return;
-      try { const id = await rpcP("rt_campagne", { segments: s, envoyer: true }); box.querySelector("#caEnv").disabled = true; suivre(id, "Envoi"); } catch (e) { toast(e.message, "err"); } };
+    // b200 — l'envoi part vers les groupes SIMULÉS (et non ceux cochés au moment du clic) ; changer une case referme « Envoyer »
+    let caSimule = null, caSegs = [], caEnvoye = false;
+    box.querySelectorAll(".ca-s input").forEach((i) => i.addEventListener("change", () => { caSimule = null; box.querySelector("#caEnv").disabled = true; }));
+    box.querySelector("#caSim").onclick = async (ev) => { const s = segs(); if (!s.length) return toast("Coche au moins un groupe", "err");
+      const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true;
+      try { box.querySelector("#caEnv").disabled = true; const id = await rpcP("rt_campagne", { segments: s, envoyer: false }); caSimule = id; caSegs = s; suivre(id, "Simulation"); } catch (e) { toast(e.message, "err"); } finally { bt.disabled = false; } };
+    box.querySelector("#caEnv").onclick = async (ev) => { const s = caSegs; if (!s.length || !caSimule || caEnvoye) return toast("Refais une simulation avant d'envoyer", "err");
+      const bt = ev.currentTarget; bt.disabled = true;
+      if (!(await confirmer("Envoyer la campagne", "Envoyer l'e-mail aux arbitres des groupes " + esc(s.join(", ")) + " (liste de la simulation n° " + esc(caSimule) + ") ? Cette action est définitive.", "Envoyer"))) { bt.disabled = false; return; }
+      try { const id = await rpcP("rt_campagne", { segments: s, envoyer: true }); caEnvoye = true; suivre(id, "Envoi"); } catch (e) { toast(e.message, "err"); bt.disabled = false; } };
   }
   // b132 — MAIL « LES GRANDES NOUVEAUTÉS » : rédaction, aperçu, simulation, test à soi, puis envoi (2 par mois maximum).
   // Envoi par la fonction Supabase admin-nouveautes (désinscription en un clic dans chaque mail). Brouillon gardé sur cet appareil.
@@ -1263,9 +1244,12 @@
     box.querySelector("#nmTest").onclick = async () => { const a = to.value.trim(); try { localStorage.setItem(CLE + "_to", a); } catch (e) {}
       if (!(await confirmer("Envoyer un test", "Envoyer le mail marqué [TEST] à <strong>" + esc(a || "l'adresse admin") + "</strong> seulement ?", "Envoyer le test"))) return;
       try { const j = await nvMail("test", lire(), a); toast("Test envoyé à " + j.envoye_a, "ok"); } catch (e) { erreur(e); } };
-    env.onclick = async () => { const c = lire();
-      try { const j = await nvMail("simuler", c); quota(j); nbDest = j.destinataires.length; if (j.envois_ce_mois >= j.max) return toast("Limite de " + j.max + " envois atteinte ce mois-ci", "err"); if (!nbDest) return toast("Aucun arbitre n'accepte les nouveautés", "err"); } catch (e) { return erreur(e); }
-      if (!(await confirmer("Envoyer le mail", "Envoyer « " + esc(c.sujet) + " » maintenant à <strong>" + nbDest + " arbitre(s)</strong> ? Cette action est définitive et compte pour un des 2 envois du mois.", "Envoyer"))) return;
+    env.onclick = async () => { const c = lire(); if (env.disabled) return; let prevus = 0;
+      try { const j = await nvMail("simuler", c); quota(j); nbDest = j.destinataires.length; prevus = Number(j.prevus_ce_mois) || 0; if (j.envois_ce_mois >= j.max) return toast("Limite de " + j.max + " envois atteinte ce mois-ci", "err"); if (!nbDest) return toast("Aucun arbitre n'accepte les nouveautés", "err"); } catch (e) { return erreur(e); }
+      // b200 — un envoi programmé ce mois-ci compte aussi : prévenir s'il sera refusé à cause de cet envoi immédiat
+      const j0 = { envois: 0 }; try { const et = await nvMail("etat"); j0.envois = Number(et.envois_ce_mois) || 0; j0.max = Number(et.max) || 2; prevus = prevus || Number(et.prevus_ce_mois) || 0; } catch (e) { j0.max = 2; }
+      const bloquePrevu = prevus && j0.envois + 1 + prevus > j0.max;
+      if (!(await confirmer("Envoyer le mail", "Envoyer « " + esc(c.sujet) + " » maintenant à <strong>" + nbDest + " arbitre(s)</strong> ? Cette action est définitive et compte pour un des " + j0.max + " envois du mois." + (bloquePrevu ? "<br><strong>Attention :</strong> " + prevus + " envoi(s) déjà programmé(s) ce mois-ci ne pourra(ont) plus partir (limite atteinte). Annule-le(s) d'abord si tu préfères les garder." : ""), "Envoyer"))) return;
       env.disabled = true; const lib = env.textContent; env.textContent = "Envoi en cours…"; res.innerHTML = '<p class="nm-cours"><span class="nm-spin"></span>Envoi en cours, 4 arbitres à la fois : ne ferme pas la page (environ 30 s).</p>';
       try { const j = await nvMail("envoyer", c); quota(j); res.innerHTML = '<p class="nm-ok"><b>Envoyé à ' + j.envoyes + " arbitre(s)</b>" + (j.echecs.length ? " · échec : " + j.echecs.map(esc).join(", ") : "") + "</p>"; toast("Mail envoyé", "ok"); viderForm(); }
       catch (e) { res.innerHTML = '<p class="err">Envoi impossible : ' + esc(e.message) + "</p>"; erreur(e); } finally { env.textContent = lib; env.disabled = false; } };
@@ -1275,7 +1259,9 @@
   // b134 — sortie de « Messages » : vit maintenant dans « Dans l'app », avec les autres affichages dans l'app.
   async function bandeauCarte(z) {
     if (!z) return; const rendBandeau = () => bandeauCarte(z);
-    let v = {}; try { if (!cache.config) cache.config = await admin("config.get"); v = ((cache.config.data || []).find((r) => r.cle === "pub.textes") || {}).valeur || {}; } catch (e) {}
+    // b200 — si les réglages ne se lisent pas, on n'affiche pas le formulaire : republier aurait effacé les autres textes (dont la maintenance)
+    let v = {}; try { if (!cache.config) cache.config = await admin("config.get"); v = ((cache.config.data || []).find((r) => r.cle === "pub.textes") || {}).valeur || {}; }
+    catch (e) { z.innerHTML = '<div class="card-head"><h2>Bandeau dans l\'app</h2></div><p class="err">Réglages illisibles pour l\'instant (' + esc(e.message) + ') : rien n\'est modifiable ici. Clique sur « Actualiser » dans un moment.</p>'; return; }
     const actif = String(v.bandeau || "").trim(), dt = (x) => (x ? String(x).slice(0, 16) : "");
     z.innerHTML = '<div class="card-head"><h2>Bandeau dans l\'app</h2><span class="sub">' + (() => { if (!actif) return "aucun bandeau affiché";   // b135 — état réel selon les dates (un bandeau expiré n'est plus « en ligne »)
       const txt = "« " + esc(actif.slice(0, 80)) + (actif.length > 80 ? "…" : "") + " »", deb = Date.parse(v.bandeau_debut || ""), fin = Date.parse(v.bandeau_fin || ""), now = Date.now();
@@ -1291,8 +1277,15 @@
     z.querySelector(".card-head").insertAdjacentHTML("afterend", '<div class="bd-ia"></div>');   // b136
     assistantIA(z.querySelector(".bd-ia"), { format: "bandeau", max: 3, appliquer: (r) => { if (r.texte) z.querySelector("#bdTxt").value = r.texte; } });
     z.querySelector("#bdMod").addEventListener("change", (e) => { const m = MODELES_BANDEAU[Number(e.target.value)]; if (m && m[0]) { z.querySelector("#bdTxt").value = m[1]; z.querySelector("#bdSty").value = m[2]; } });
-    const ecrire = async (nv) => { try { await admin("config.set", { cle: "pub.textes", valeur: Object.assign({}, v, nv) }); cache.config = null; toast(nv.bandeau ? "Bandeau publié" : "Bandeau retiré", "ok"); rendBandeau(); } catch (e) { toast(e.message, "err"); } };
-    z.querySelector("#bdPub").addEventListener("click", () => { const t = z.querySelector("#bdTxt").value.trim(); if (t.length < 5) return toast("Texte trop court", "err"); ecrire({ bandeau: t, bandeau_style: z.querySelector("#bdSty").value, bandeau_debut: z.querySelector("#bdDeb").value || "", bandeau_fin: z.querySelector("#bdFin").value || "" }); });
+    const ecrire = async (nv) => { const bts = z.querySelectorAll("#bdPub, #bdOff"); if ([...bts].some((b) => b.disabled)) return; bts.forEach((b) => (b.disabled = true));
+      try { await admin("config.set", { cle: "pub.textes", valeur: Object.assign({}, v, nv) }); cache.config = null; cache.journal = null; toast(nv.bandeau ? "Bandeau publié" : "Bandeau retiré", "ok"); rendBandeau(); } catch (e) { toast(e.message, "err"); bts.forEach((b) => (b.disabled = false)); } };
+    // b200 — confirmation avant de publier (comme pour retirer)
+    z.querySelector("#bdPub").addEventListener("click", async () => { const t = z.querySelector("#bdTxt").value.trim(); if (t.length < 5) return toast("Texte trop court", "err");
+      const deb = z.querySelector("#bdDeb").value || "", fin = z.querySelector("#bdFin").value || "";
+      if (fin && deb && fin <= deb) return toast("La fin doit être après le début", "err");
+      const quand = deb ? "à partir du " + new Date(deb).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "tout de suite";
+      if (!(await confirmer("Publier le bandeau", "Afficher ce bandeau dans l'app de <strong>tous les arbitres</strong> " + esc(quand) + (fin ? " jusqu'au " + esc(new Date(fin).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })) : "") + " ?<br><em>« " + esc(t) + " »</em>", "Publier"))) return;
+      ecrire({ bandeau: t, bandeau_style: z.querySelector("#bdSty").value, bandeau_debut: deb, bandeau_fin: fin }); });
     const off = z.querySelector("#bdOff"); if (off) off.addEventListener("click", async () => { if (!(await confirmer("Retirer le bandeau", "Retirer le bandeau de l'app de <strong>tous les arbitres</strong> maintenant ?", "Retirer pour tous"))) return; ecrire({ bandeau: "", bandeau_debut: "", bandeau_fin: "" }); });
   }
 
@@ -1314,22 +1307,30 @@
   // ---- Moteurs (tous les arbitres)
   // b122 — un moteur publie son état une fois par heure (Code.gs publierEtatMoteur_) : « en retard » seulement après 75 min
   // sans nouvelles, « arrêté » après 3 h (avant : 30 min → la moitié des moteurs paraissaient lents alors qu'ils tournaient).
-  const santeMoteur = (x) => { if (x.battement_min == null) return x.sante; return x.battement_min < 75 ? "ok" : x.battement_min < 180 ? "lent" : "arrete"; };
+  const santeMoteur = (x) => { if (x.battement_min == null) return x.sante; return x.battement_min < SEUILS.moteur_retard_min ? "ok" : x.battement_min < SEUILS.moteur_arrete_min ? "lent" : "arrete"; };
   const moteursNorm = (l) => { (l || []).forEach((x) => { x.sante = santeMoteur(x); }); return l || []; };
   rendus.moteurs = async function (force) {
     const el = $("sec-moteurs");
-    if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.moteurs = moteursNorm((await admin("moteurs.liste")).data); }
+    if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; const [j] = await Promise.all([admin("moteurs.liste"), seuilsLire()]); cache.moteurs = moteursNorm(j.data); }   // b205 : seuils lus avant de classer les moteurs
     const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length;
-    $("navMoteurs").textContent = (n("arrete") + n("lent")) || "";
-    el.innerHTML = '<p class="mut tiny">Chaque arbitre a son moteur (Google Apps Script) qui lit ses convocations toutes les 5 min. Vert : nouvelles il y a moins de 75 min (chaque moteur se signale une fois par heure) · orange : moins de 3 h · rouge : arrêté. « Inconnu » : moteur antérieur à b86 (pas encore d\'état publié).</p>' +
+    compter("moteurs", (n("arrete") + n("lent")) || "");
+    el.innerHTML = '<p class="mut tiny">Chaque arbitre a son moteur (Google Apps Script) qui lit ses convocations toutes les 5 min. Vert : nouvelles il y a moins de ' + hm(SEUILS.moteur_retard_min) + ' (chaque moteur se signale une fois par heure) · orange : moins de ' + hm(SEUILS.moteur_arrete_min) + ' · rouge : arrêté. Ces délais se règlent dans <a href="#config/admin.seuils">Paramètres › Seuils d\'alerte</a>. « Inconnu » : moteur antérieur à b86 (pas encore d\'état publié).</p>' +
       '<div class="tiles">' + tuileB(l.length, "Moteurs", "") + tuileB(n("ok"), "En marche", "green") + tuileB(n("lent"), "En retard", "orange") + tuileB(n("arrete"), "Arrêtés", "red") + tuileB(n("inconnu"), "État inconnu", "") +
         tuileB(l.reduce((t, x) => t + x.commandes.attente, 0), "Commandes en attente", "") + tuileB(l.reduce((t, x) => t + x.commandes.erreur, 0), "Commandes en erreur (7 j)", "") + "</div>" +
       '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button><button class="btn sm" id="moSync">Synchroniser tous les moteurs</button></div><div id="moT"></div>';
-    const tous = async (act, lib) => { if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + l.length + " moteur(s) ? Exécution dans les 5 minutes.", "Envoyer"))) return; let ok = 0; for (const m of l) { try { await admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} }); ok++; } catch (e) {} } toast(ok + " commande(s) envoyée(s)", "ok"); rendus.moteurs(true); };
+    // b200 — envoi en parallèle, boutons bloqués pendant l'envoi, échecs signalés (avant : un par un, échecs muets, message vert même à 0)
+    const tous = async (act, lib) => { const bts = el.querySelectorAll("#moDiag, #moSync"); if ([...bts].some((b) => b.disabled)) return;
+      if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + l.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
+      bts.forEach((b) => (b.disabled = true));
+      try { const res = await Promise.allSettled(l.map((m) => admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} })));
+        const ok = res.filter((x) => x.status === "fulfilled").length, ko = res.length - ok;
+        toast(ok + " commande(s) envoyée(s)" + (ko ? " · " + ko + " échec(s) : " + ((res.find((x) => x.status === "rejected").reason || {}).message || "") : ""), ko ? "err" : "ok"); }
+      finally { bts.forEach((b) => (b.disabled = false)); }
+      cache.journal = null; rendus.moteurs(true); };
     el.querySelector("#moDiag").onclick = () => tous("diagnostic", "Diagnostic complet");
     el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
     const S = { ok: badge("en marche", "green"), lent: badge("en retard", "orange"), arrete: badge("arrêté", "red"), inconnu: badge("inconnu", "gray") };
-    tableCourante = tableau(el.querySelector("#moT"), [
+    tableau(el.querySelector("#moT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + '<br><span class="mut tiny mono">' + esc(x.reception || "") + "</span>" },
       { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
       { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") },
@@ -1353,7 +1354,13 @@
     "tickets.liste": ["voir", "A consulté les tickets"], "moteurs.liste": ["voir", "A consulté les moteurs"], "journal.liste": ["voir", "A consulté le journal"], "matchs.avenir": ["voir", "A consulté les matchs à venir"],
     "sante.ping": ["tech", "A testé un moteur"], "commande.creer": ["tech", "A envoyé une commande au moteur"],
     "message.envoyer": ["envoi", "A envoyé un message"], "ticket.repondre": ["envoi", "A répondu à un ticket"], "code.regenerer": ["envoi", "A renvoyé un code de connexion"],
-    "config.set": ["modif", "A modifié un réglage"], "profil.set": ["modif", "A modifié un profil"], "paiements.solder": ["modif", "A soldé des paiements"]
+    "config.set": ["modif", "A modifié un réglage"], "profil.set": ["modif", "A modifié un profil"], "paiements.solder": ["modif", "A soldé des paiements"],
+    // b202 — rapport automatique de l'assistant (fait par le serveur, ou lancé à la main)
+    "rapport_ia.envoye": ["envoi", "Rapport de l'assistant fait"], "rapport_ia.sans_ia": ["envoi", "Rapport de l'assistant fait sans l'analyse de l'IA"],
+    "rapport_ia.echec": ["tech", "Rapport de l'assistant en échec"], "rapport_ia.regler": ["modif", "A modifié le rapport automatique"],
+    // b203 — automatismes : interrupteurs et passages automatiques
+    "auto.regler": ["modif", "A allumé ou éteint un automatisme"], "bilan.activer": ["modif", "A allumé le bilan mensuel"], "bilan.couper": ["modif", "A éteint le bilan mensuel"],
+    "bilan.envoye": ["envoi", "Bilan mensuel envoyé (automatique)"], "rappel_convoc.envoye": ["envoi", "Rappel « aucune convocation » envoyé (automatique)"], "rappel_brief.envoye": ["envoi", "Rappel la veille d'un match envoyé (automatique)"], "surveillance.moteur_muet": ["tech", "Moteur muet signalé (automatique)"]
   };
   const JR_TYPE = { voir: ["Consultation", "#64748B"], tech: ["Technique", "#2563EB"], envoi: ["Envoi", "#7C3AED"], modif: ["Modification", "#EA580C"], autre: ["Action", "#0B1F3B"] };
   const JR_CANAL = { les2: "mail + notification", mail: "mail", push: "notification" };
@@ -1366,12 +1373,21 @@
     else if (x.action === "config.set" && d.cle) plus = " : " + d.cle;
     else if (x.action === "paiements.solder" && d.paiements_soldes) plus = " : " + d.paiements_soldes + " match(s)" + (d.motif ? " · " + d.motif : "");
     else if (x.action === "code.regenerer") plus = d.envoye ? " (envoyé)" : d.erreur ? " (échec)" : "";
+    else if (x.action === "rapport_ia.envoye" || x.action === "rapport_ia.sans_ia") plus = (d.envoye_a ? ", envoyé à " + d.envoye_a : "") + (d.declencheur === "minuteur" ? " (automatique)" : "");
+    else if (x.action === "rapport_ia.echec") plus = " : " + (d.erreur || d.erreur_mail || "raison inconnue") + (d.declencheur === "minuteur" ? " (automatique)" : "");
+    else if (x.action === "auto.regler" && d.automatisme) plus = " : " + String(d.automatisme).replace(/_/g, " ") + (d.actif ? " allumé" : " éteint");
+    else if (x.action === "rappel_brief.envoye" && d.envoyes != null) plus = " : " + d.envoyes + " notification(s)" + (d.sans_appareil ? ", " + d.sans_appareil + " sans appareil" : "") + (d.echecs ? ", " + d.echecs + " échec(s)" : "");
+    else if ((x.action === "bilan.envoye" || x.action === "rappel_convoc.envoye") && d.envoyes != null) plus = " : " + d.envoyes + " mail(s)" + ((d.echecs || []).length ? ", " + d.echecs.length + " échec(s)" : "");
     else if (x.action === "sante.ping" && d.http) plus = d.http === 200 ? " : répond (" + (d.latence_ms ? Math.round(d.latence_ms / 100) / 10 + " s" : "ok") + ")" : " : ne répond pas";
     return { type: lib[0], texte: lib[1] + plus };
   }
   rendus.journal = async function (force) {
     const el = $("sec-journal");
-    if (force || !cache.journal || cache.journal.p !== jrPage || cache.journal.f !== jrFiltre) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.journal = { p: jrPage, f: jrFiltre, d: await admin("journal.liste", { page: jrPage, filtre_action: jrFiltre || undefined }) }; }
+    if (force || !cache.journal || cache.journal.p !== jrPage || cache.journal.f !== jrFiltre) { el.innerHTML = '<p class="mut">Chargement…</p>';
+      // b200 — noms des arbitres chargés en même temps s'ils manquent (avant : noms vides à l'ouverture directe) ; page ou filtre changés pendant le chargement = réponse ignorée
+      const p = jrPage, f = jrFiltre, [d] = await Promise.all([admin("journal.liste", { page: p, filtre_action: f || undefined }), cache.arbitres ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }, () => {})]);
+      if (p !== jrPage || f !== jrFiltre || courant !== "journal") return;
+      cache.journal = { p, f, d }; }
     const d = cache.journal.d, tout = d.data || [];
     const nomU = (id) => { const a = (cache.arbitres || []).find((x) => x.id === id); return a ? nomDe(a.profil, a.email) : ""; };
     const l = tout.map((x) => Object.assign({}, x, jrPhrase(x))).filter((x) => jrConsult || x.type !== "voir");
@@ -1398,19 +1414,20 @@
     el.querySelector("#jrV").onchange = (e) => { jrConsult = e.target.checked; rendus.journal(false); };
     el.querySelector("#jrP").onclick = () => { jrPage = Math.max(0, jrPage - 1); rendus.journal(true); };
     el.querySelector("#jrN").onclick = () => { jrPage++; rendus.journal(true); };
-    tableCourante = null;
   };
 
   // ---- Matchs à venir (tous les arbitres)
   let agJours = 14;
   rendus.agenda = async function (force) {
     const el = $("sec-agenda");
-    if (force || !cache.agenda || cache.agenda.j !== agJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.agenda = { j: agJours, d: (await admin("matchs.avenir", { jours: agJours })).data || [] }; }
+    if (force || !cache.agenda || cache.agenda.j !== agJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; const j = agJours, d = (await admin("matchs.avenir", { jours: j })).data || [];
+      if (j !== agJours || courant !== "agenda") return;   // b200 — horizon changé pendant le chargement : la réponse la plus récente gagne
+      cache.agenda = { j, d }; }
     const l = cache.agenda.d;
     el.innerHTML = '<div class="card ag-carte"><div class="card-head"><h3>Carte des matchs</h3><span class="sub" id="agCarteEtat">une épingle par salle · clic = détails</span></div><div id="agMap" class="ag-map"></div></div>' +
       '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Horizon <select id="agJ">' + [7, 14, 30, 60].map((n) => '<option value="' + n + '"' + (n === agJours ? " selected" : "") + ">" + n + " jours</option>").join("") + '</select></label><span class="sp"></span><span class="mut tiny">' + l.length + " match(s) · " + euro(l.reduce((t, x) => t + (Number(x.indemnite_totale) || 0), 0)) + " d'indemnités · " + Math.round(l.reduce((t, x) => t + (Number(x.km_a_r_stats) || 0), 0)) + ' km A/R</span></div><div id="agT"></div>';
     el.querySelector("#agJ").onchange = (e) => { agJours = Number(e.target.value); rendus.agenda(true); };
-    tableCourante = tableau(el.querySelector("#agT"), [
+    tableau(el.querySelector("#agT"), [
       { t: "Date", k: "date_match", r: (x) => esc(fmtD(x.date_match)) + ' <span class="mut tiny">' + esc(x.heure_rdv || "") + "</span>" }, { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") },
       { t: "Compétition", k: "libelle_competition", r: (x) => esc(x.libelle_competition || "") + '<br><span class="mut tiny">' + esc(x.niveau_administratif || x.format || "") + "</span>" },
       { t: "Rencontre", k: "recevant", r: (x) => esc([x.recevant, x.visiteur_evenement].filter(Boolean).map(casseNom).join(" – ")) + '<br><span class="mut tiny">' + esc(casseNom(x.salle ? x.salle + " · " + (x.ville || "") : x.ville || "")) + "</span>" },
@@ -1452,7 +1469,8 @@
     for (const g of groupes) {
       const p = await geoSalle(g[0]); faits++;
       if (etat) etat.textContent = faits < groupes.length ? "Placement des salles… " + faits + " / " + groupes.length : groupes.length + " salle(s) · clic = détails";
-      if (!p || !box.isConnected) continue;
+      if (!box.isConnected) { carte.remove(); return; }   // b200 — carte retirée (page quittée ou redessinée) : on arrête de chercher les adresses
+      if (!p) continue;
       points.push(p);
       const html = "<b>" + esc(casseNom(g[0].salle || g[0].ville || "")) + "</b><br><span>" + esc(casseNom(g[0].ville || "")) + "</span><hr style=\"border:0;border-top:1px solid #ddd;margin:6px 0\">" +
         g.map((m) => "<div style=\"margin:4px 0\"><b>" + esc(fmtD(m.date_match)) + "</b> " + esc(m.heure_rdv || "") + " · <b>" + esc(m.prenom || "") + "</b>" + (m.collegue_nom ? " avec " + esc(casseNom(m.collegue_nom)) : "") + "<br>" + esc([m.recevant, m.visiteur_evenement].filter(Boolean).map(casseNom).join(" – ")) + (m.mon_role ? " <i>(" + esc(m.mon_role) + ")</i>" : "") + "</div>").join("");
@@ -1476,7 +1494,7 @@
       { t: "À recevoir", k: "attendu", cl: "num right", r: (x) => euro(x.attendu) + ' <span class="mut tiny">(' + x.n_attendu + ")</span>" }, { t: "En retard", k: "retard", cl: "num right", r: (x) => (x.retard ? '<b class="err">' + euro(x.retard) + "</b>" : euro(0)) + ' <span class="mut tiny">(' + x.n_retard + ")</span>" },
       { t: "Bénévole", k: "benevole", cl: "num right", r: (x) => esc(x.benevole) }, { t: "Saisons en retard", k: (x) => Object.keys(x.saisons).filter((k) => x.saisons[k].retard).length, r: (x) => esc(Object.keys(x.saisons).filter((k) => x.saisons[k].retard).sort().join(", ") || "—") },
     ], l, { tri: "En retard", sens: -1, clic: (x) => ficheDe(x.user_id) });
-    tableCourante = tableau(el.querySelector("#paR"), [
+    tableau(el.querySelector("#paR"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Match", k: "date", r: (x) => esc(fmtD(x.date)) }, { t: "Prévu le", k: "attendue", r: (x) => esc(x.attendue ? fmtD(x.attendue) : "—") },
       { t: "Compétition", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Payeur", k: "payeur", r: (x) => esc(x.payeur || "—") }, { t: "Montant", k: "montant", cl: "num right", r: (x) => esc(x.montant) + " €" },
     ], d.retards || [], { recherche: rechercheCourante, clic: (x) => ficheDe(x.user_id) });
@@ -1489,7 +1507,7 @@
     if (force || !cache.alertesG) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.alertesG = await admin("alertes.global"); }
     const d = cache.alertesG, P = d.par_arbitre || [], I = d.items || [];
     const nR = P.reduce((t, x) => t + x.regler, 0), nA = P.reduce((t, x) => t + x.avant, 0), nI = P.reduce((t, x) => t + x.infos, 0);
-    $("navAlertes").textContent = (nR + nA) || "";
+    compter("alertes", (nR + nA) || "");
     el.innerHTML = '<p class="mut tiny">Même tri que l\'onglet Alertes de l\'app : <b>À régler</b> (badge rouge chez l\'arbitre), <b>Avant le match</b> (match à venir incomplet), <b>Infos</b> (rien d\'obligatoire). Traiter / rétablir : fiche de l\'arbitre → Alertes.</p>' +
       '<div class="tiles">' + tuileB(nR, "À régler", "red") + tuileB(nA, "Avant le match", "orange") + tuileB(nI, "Infos", "") + tuileB(P.reduce((t, x) => t + x.traitees, 0), "Traitées", "green") + "</div>" +
       '<div class="card"><div class="card-head"><h3>Par arbitre</h3></div><div id="alP"></div></div><div class="card"><div class="card-head"><h3>Détail</h3><select id="alS"><option value="action">À régler + avant le match</option><option value="regler">À régler</option><option value="avant">Avant le match</option><option value="infos">Infos</option><option value="tout">Tout</option></select></div><div id="alI"></div></div>';
@@ -1499,12 +1517,1064 @@
       { t: "Avant le match", k: "avant", cl: "num right", r: (x) => (x.avant ? badge(x.avant, "orange") : "0") }, { t: "Infos", k: "infos", cl: "num right", r: (x) => esc(x.infos) }, { t: "Traitées", k: "traitees", cl: "num right", r: (x) => esc(x.traitees) },
     ], P, { tri: "À régler", sens: -1, clic: (x) => ficheDe(x.user_id) });
     const vue = I.filter((x) => alSec === "tout" || (alSec === "action" ? x.section !== "infos" : x.section === alSec));
-    tableCourante = tableau(el.querySelector("#alI"), [
+    tableau(el.querySelector("#alI"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Date", k: "date", r: (x) => esc(fmtD(x.date)) },
       { t: "Type", k: "section", r: (x) => ({ regler: badge("À régler", "red"), avant: badge("Avant le match", "orange"), infos: badge("Info", "gray") }[x.section] || "") + '<br><span class="tiny">' + esc(x.titre) + "</span>" },
       { t: "Mission", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Détail", k: (x) => (x.alertes || []).join(" "), r: (x) => '<span class="warn tiny">' + (x.alertes || []).map(esc).join("<br>") + "</span>" },
     ], vue, { recherche: rechercheCourante, clic: (x) => ficheDe(x.user_id) });
   };
+
+  // ---- Boutique Third Team (b195) : commandes et logistique, bon de commande fournisseur, stock sifflets, codes promos, dons
+  // Tout passe par la fonction « admin » (actions boutique.*) ; la base doit avoir les tables boutique_* (boutique.sql).
+  const eurC = (c) => ((Number(c) || 0) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+  const BQ_STATUTS = { payee: ["Reçue", "orange"], fournisseur: ["Chez le fournisseur", "blue"], marquage: ["Marquage", "gold"], expediee: ["Expédiée", "green"], livree: ["Livrée", "green"],
+    remise: ["Remise en main propre", "green"], remboursee: ["Remboursée", "red"], remboursee_partiel: ["Remb. partiel", "red"], contestee: ["Contestée", "red"] };
+  const bqBadge = (s) => { const x = BQ_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
+  // Service client (formulaire du site → table boutique_sav). Promesse faite au client : réponse sous 2 jours ouvrés.
+  const SAV_MOTIFS = { question: "Question avant d'acheter", suivi: "Où en est ma commande ?", echange: "Échanger une taille", defaut: "Article abîmé / défaut de flocage",
+    colis: "Colis non reçu / livraison", retour: "Retour", groupe: "Commande de groupe", autre: "Autre demande" };
+  const SAV_STATUTS = { ouvert: ["À traiter", "orange"], en_cours: ["En cours", "blue"], attente_retour: ["Attente du retour", "gold"], resolu: ["Résolu", "green"] };
+  const SAV_ERREURS = { BOXTAL_ABSENT: "Boxtal n'est pas encore branché (clés à poser dans Supabase).", EXPEDITEUR: "Ton adresse d'expéditeur n'est pas complète dans Supabase.",
+    DEJA_ECHANGE: "Échange déjà créé pour cette demande.", REMBOURSEE: "Commande remboursée ou contestée : pas d'échange.", PAS_EN_COURS: "Commande sortie du circuit.",
+    DEJA_CREEE: "Étiquette déjà créée pour cette demande.", ADRESSE: "La commande n'a pas d'adresse.", TAILLE: "Taille inconnue pour cet article.", INCONNUE: "Commande ou demande introuvable." };
+  const savBadge = (s) => { const x = SAV_STATUTS[s] || [s || "—", "gray"]; return badge(x[0], x[1]); };
+  const savEnRetard = (s) => s.statut === "ouvert" && Date.now() - new Date(s.cree_le).getTime() > regle("admin.atelier").sav_h * 3600e3;
+  const savAge = (s) => { const h = Math.max(0, Math.floor((Date.now() - new Date(s.cree_le).getTime()) / 3600e3));
+    return s.statut === "resolu" ? "" : badge(h < 1 ? "à l'instant" : h < 24 ? "il y a " + h + " h" : "il y a " + Math.floor(h / 24) + " j", savEnRetard(s) ? "red" : "gray"); };
+  // Achats, réception et flocage se font dans l'Atelier (le statut y avance tout seul) ; ici, seule l'expédition reste à la main.
+  const BQ_SUIVANT = { marquage: ["expediee", "→ Expédiée…"], expediee: ["livree", "→ Livrée"] };   // « Livrée » : à la main tant que le suivi transporteur n'est pas branché
+  const BQ_ENCOURS = ["payee", "fournisseur", "marquage"];
+  // Lignes de stock proposées d'office (sifflets et cordons achetés d'avance) ; celles enregistrées en base s'y ajoutent.
+  const BQ_STOCK = [["fox40-classic", "noir", "Fox 40 Classic édition RT · Noir"], ["fox40-classic", "bleu", "Fox 40 Classic édition RT · Bleu"], ["fox40-classic", "rose", "Fox 40 Classic édition RT · Rose (sur demande)"],
+    ["sonik-blast", "noir", "Sonik Blast · Noir"], ["dolfin-b", "noir", "Dolfin B · Noir"], ["dolfin-b", "grisclair", "Dolfin B · Gris"], ["blazza", "noir", "Blazza · Noir"],
+    ["cordon-breakaway", "noir", "Cordon Fox 40 Break-away (seul et packs Match)"], ["mini-cordon", "noir", "Mini cordon Smitty 9\" (seul et packs Maillot)"], ["cordon-pts", "", "Cordon Fox 40 P.T. System (packs PT)"]];
+  // Noms des designs (mêmes listes que le site et la fonction boutique) : affichés pour l'atelier de marquage.
+  const BQ_DESIGNS = { "hoodie-arch": { A: "Wave", B: "Third Team / Courtside Film" }, "crewneck-varsity": { A: "Wave", B: "Signals / Third Team" }, "tee-whistle": { A: "Third Team / Courtside Film", B: "Make the Call" },
+    "jogger-travel": { A: "Third Team", B: "Signals" }, "tee-everyday": { A: "Wave", B: "Signals" }, "tee-long-sleeve": { D01: "Read the Game", D02: "Signature RT", D03: "Third Team" },
+    "polo-arrival": { A: "Third Team", B: "Signature RT" }, "tee-session": { A: "Read the Play", B: "Third Team / Signals" }, "debardeur-session": { A: "Make the Call", B: "Third Team / Signals" },
+    "short-session": { A: "Third Team", B: "Signals" }, "haut-warmup": { A: "Third Team", B: "Signals" }, "pantalon-warmup": { A: "Third Team", B: "Make the Call" },
+    "veste-run-shell": { A: "Third Team", B: "Signals" }, "serviette-courtside": { A: "Wave", B: "Signals" }, "chaussettes-court": { A: "RT essentiel", B: "RT / Third Team" } };
+  // Fiches du catalogue en base (rubrique Catalogue) : elles priment sur les tables écrites ici, gardées en secours.
+  let FICHES = {};
+  const ficheBq = (id) => FICHES[id] || null;
+  const nomDesignBq = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? d.nom : (BQ_DESIGNS[l.id] || {})[l.design] || "?"; };
+  const bqDesign = (l) => (l.design ? l.design + " « " + nomDesignBq(l) + " »" : "");
+  // 06/12 : une pièce Table Crew porte le même nom que la pièce Third Team (même vêtement) : la collection est écrite devant, à l'atelier.
+  const collBq = (l) => { const f = ficheBq(l.id); return f && f.collection === "tc" ? "Table Crew · " : ""; };
+  const bqCoupe = (l) => (l.coupe === "F" ? "femme" : l.coupe === "H" ? "homme" : "");
+  // Nom français du coloris d'après la fiche du catalogue (repli : quelques codes connus).
+  const bqCouleur = (l) => { const c = ((ficheBq(l.id) || {}).couleurs || []).find((x) => x.k === l.couleur); return c ? String(c.fr || c.k).toLowerCase() : (l.couleur || "").replace(/^navy$/, "marine").replace(/^grisclair$/, "gris"); };
+  const bqLigneTxt = (l) => l.qte + " × " + collBq(l) + (l.nom || l.id) + [bqDesign(l), bqCouleur(l), bqCoupe(l), l.taille].filter(Boolean).map((x) => " · " + x).join("");
+  // Références fournisseur (vérifiées le 03/12, ETUDES-2026-12-02/verification-fournisseurs.md) : le bon de commande dit quoi acheter et où.
+  // F = modèle femme ; coul = nom du coloris chez le fournisseur.
+  const BQ_REFS = {
+    "hoodie-arch": { f: "TopTex (Kariban)", H: "K476", F: "K473", coul: { navy: "Navy", noir: "Black", gris: "Oxford Grey" } },
+    "crewneck-varsity": { f: "TopTex (Kariban)", H: "K4025", coul: { navy: "Navy", noir: "Black", gris: "Oxford Grey (gris à confirmer)" } },
+    "tee-whistle": { f: "TopTex (Native Spirit)", H: "NS332", F: "NS313", coul: { noir: "Black", ivoire: "Ivory" } },
+    "jogger-travel": { f: "SOL'S", H: "03810 Jumbo", coul: { navy: "French navy", noir: "Black", gris: "Grey melange" } },
+    "tee-everyday": { f: "TopTex (Kariban)", H: "K3032ORG", F: "K3052ORG", coul: { navy: "Navy", noir: "Black", blanc: "White" } },
+    "polo-arrival": { f: "TopTex (Kariban)", H: "K254", F: "K255", coul: { navy: "Navy", blanc: "White" } },
+    "tee-long-sleeve": { f: "TopTex (Proact)", H: "PA443", F: "PA444", coul: { navy: "Sporty Navy", blanc: "White" } },
+    "tee-session": { f: "TopTex (Proact)", H: "PA438", F: "PA439", coul: { navy: "Sporty Navy", blanc: "White" } },
+    "debardeur-session": { f: "TopTex (Proact)", H: "PA4050", F: "PA4051", coul: { navy: "Navy / White", noir: "Black / White" } },
+    "short-session": { f: "TopTex (Proact)", H: "PA1050", F: "PA1051", coul: { navy: "Navy", noir: "Black" } },
+    "haut-warmup": { f: "Result", H: "R033X", coul: { noir: "Black" } },
+    "pantalon-warmup": { f: "TopTex (Proact)", H: "PA1008", F: "PA1009", coul: { noir: "Black" } },
+    "veste-run-shell": { f: "TopTex (Kariban)", H: "K616", coul: { noir: "Black" } },
+    "sac-matchday": { f: "TopTex (Kimood)", H: "KI0617", coul: { noir: "Black" } }, "sac-a-dos": { f: "TopTex (Kimood)", H: "KI0102", coul: { noir: "Black" } },
+    "casquette-rt": { f: "TopTex (K-up)", H: "KP912", coul: { navy: "Navy", noir: "Black" } }, "serviette-courtside": { f: "TopTex (Proact)", H: "PA574", coul: { noir: "Black" } },
+    "chaussettes-court": { f: "TopTex (Proact)", H: "PA036", coul: { navy: "Navy", noir: "Black", blanc: "White" } }, "gourde-rt": { f: "TopTex (Kimood)", H: "KI3120", coul: { noir: "Black" } },
+    "gourde-inox": { f: "VK Gravure", H: "Gourde inox 510 ml", coul: { inox: "Inox" } } };
+  const bqRef = (l) => {
+    const f = ficheBq(l.id);
+    if (f && f.fournisseur && (f.fournisseur.nom || f.fournisseur.ref)) {
+      const c = (f.couleurs || []).find((x) => x.k === l.couleur);
+      return { f: f.fournisseur.nom || "?", ref: (l.coupe === "F" && f.femme && f.femme.ref) || f.fournisseur.ref || f.nom[0], coul: (c && (c.fournisseur || c.fr)) || l.couleur || "" };
+    }
+    const r = BQ_REFS[l.id]; if (!r) return { f: "Sifflets (revendeur)", ref: l.nom || l.id, coul: l.couleur || "" };
+    return { f: r.f, ref: (l.coupe === "F" && r.F) || r.H, coul: (r.coul || {})[l.couleur] || l.couleur || "" }; };
+  async function chargerCatalogue(force) {
+    if (force || !cache.catalogue) { cache.catalogue = await boutiqueFn("catalogue.liste"); }
+    FICHES = {}; (cache.catalogue.produits || []).forEach((p) => { FICHES[p.id] = p.fiche; });
+    return cache.catalogue;
+  }
+  // Expédition : transporteur + n° de suivi (+ prix de l'étiquette pour la marge) ; avec un n° de suivi, le client reçoit
+  // « Ta commande est en route » (une seule fois). Utilisé par la rubrique Boutique et par l'Atelier.
+  const bqExpedierDlg = (x) => new Promise((res) => {
+    const pds = poidsCmd(x);
+    dialogue("Expédier la commande " + refCmd(x.session), "<p>" + esc(x.nom || x.email || "") + " · " + esc(x.livraison === "relais" ? "point relais" + (x.point_relais ? " (" + x.point_relais + ")" : "") : "à domicile") +
+      " · colis d'environ " + esc(pds.p) + " g" + (pds.inconnu ? " (poids d'un article non renseigné)" : "") + "</p>" +
+      '<label>Transporteur<br><select id="bqTr"><option value="mondialrelay">Mondial Relay</option><option value="colissimo">Colissimo</option></select></label>' +
+      '<label style="display:block;margin-top:10px">N° de suivi<br><input id="bqSv" placeholder="ex. MR123456789" autocomplete="off" style="width:100%"></label>' +
+      '<label style="display:block;margin-top:10px">Prix payé pour l\'étiquette (€, pour ta marge)<br><input id="bqCe" inputmode="decimal" placeholder="ex. 4,30" maxlength="8" style="width:140px"></label>' +
+      '<p class="mut tiny">Avec un n° de suivi, le client reçoit le mail « Ta commande est en route » avec le lien du transporteur. Sans n° : statut changé, aucun mail.</p>' +
+      '<p id="bqSvErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="bqSvNon">Annuler</button><button class="btn pri" id="bqSvOui">Expédier</button></div>', (bo) => {
+        bo.querySelector("#bqTr").value = x.livraison === "domicile" ? "colissimo" : "mondialrelay";
+        const est = etiquetteEstimee(x); if (est != null) { bo.querySelector("#bqCe").value = (est / 100).toFixed(2).replace(".", ","); bo.querySelector("#bqCe").title = "Estimation d'après le poids : corrige avec le prix réel payé"; }
+        bo.querySelector("#bqSv").focus();
+        bo.querySelector("#bqSvNon").onclick = () => { fermerDlg(); res(null); };
+        bo.querySelector("#bqSvOui").onclick = () => {
+          const sv = bo.querySelector("#bqSv").value.trim(), ce = bo.querySelector("#bqCe").value.trim().replace(",", ".");
+          if (sv && !/^[A-Za-z0-9 ._/-]{3,60}$/.test(sv)) { bo.querySelector("#bqSvErr").textContent = "N° de suivi : 3 à 60 lettres, chiffres, espaces ou - . _ /"; return; }
+          if (ce && !(Number(ce) >= 0 && Number(ce) <= 1000)) { bo.querySelector("#bqSvErr").textContent = "Prix de l'étiquette : entre 0 et 1 000 €"; return; }
+          fermerDlg(); res(Object.assign({ suivi: sv, transporteur: bo.querySelector("#bqTr").value }, ce ? { cout_envoi: Math.round(Number(ce) * 100) } : {}));
+        };
+        dlgAnnuler = () => res(null);
+      });
+  });
+  let bqFiltre = "encours", bqSavFiltre = "ouvertes";
+  // b212 — une seule lecture à la fois : l'accueil, la recherche, la comptabilité et l'Atelier demandent la même liste.
+  let bqLecture = null, bqAOuvrir = null;
+  async function chargerBoutique(force) {
+    if (cache.boutique && !force) return cache.boutique;
+    if (!bqLecture) bqLecture = admin("boutique.liste").then((d) => (cache.boutique = d)).finally(() => { bqLecture = null; });
+    return bqLecture;
+  }
+  // Le serveur en ligne ne connaît pas encore la boutique (fonction « admin » et tables à installer) : on l'explique au lieu d'afficher une erreur.
+  const bqAbsente = (e) => /Action inconnue|boutique_[a-z]+.*(does not exist|schema cache)|Erreur serveur \(boutique\.liste\)/.test(String((e && e.message) || e));
+  const bqPasInstallee = (el) => { el.innerHTML = '<div class="card bq-absente"><h3>La boutique est prête, mais pas encore installée</h3><p>Commandes, Atelier, service client, catalogue, stock et codes promo sont construits et testés. Ils se rempliront quand la partie serveur sera installée, avec ton accord.</p><p class="mut tiny">Ordre : base de la boutique, catalogue de départ, fonctions « boutique » et « admin ». Aucune vente n\'est possible avant.</p></div>'; };
+  // b212 — la page unique de la boutique est devenue un module : même code, chaque onglet ne montre que ses cartes (data-bq).
+  const BQ_PAGES = ["boutique", "bqsav", "bqstock", "bqpromos", "bqreglages"];
+  rendus.boutique = (force) => dessinerBoutique("boutique", force);
+  rendus.bqsav = (force) => dessinerBoutique("bqsav", force);
+  rendus.bqstock = (force) => dessinerBoutique("bqstock", force);
+  rendus.bqpromos = (force) => dessinerBoutique("bqpromos", force);
+  rendus.bqreglages = (force) => dessinerBoutique("bqreglages", force);
+  async function dessinerBoutique(page, force) {
+    const el = $("sec-" + page), relire = (f) => rendus[page](f).catch(erreur);
+    if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
+      try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
+    try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites ici */ }
+    if (courant !== page) return;
+    BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
+    const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
+    const recues = C.filter((x) => x.statut === "payee"), prep = C.filter((x) => x.statut === "fournisseur" || x.statut === "marquage");
+    const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
+    const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
+    compter("boutique", recues.length); compter("bqsav", savATraiter.length);
+    el.innerHTML = '<p class="mut tiny" data-bq="boutique">' + (cfg.actif === true ? "Boutique OUVERTE" : "Boutique fermée : aucune vente possible") + ' (<a href="#bqreglages">Réglages</a>).' +
+      " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
+      '<div class="tiles" data-bq="boutique">' + tuileB(recues.length, "Reçues (à commander)", recues.length ? "orange" : "gray") + tuileB(prep.length, "En préparation", prep.length ? "gold" : "gray") +
+      tuileB(C.filter((x) => x.statut === "expediee").length, "Expédiées", "green") + tuileB(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0)), "Encaissé (hors remboursées)", "green") +
+      tuileB(savATraiter.length, "Demandes clients à traiter", SAV.some(savEnRetard) ? "red" : savATraiter.length ? "orange" : "gray", SAV.some(savEnRetard) ? "réponse promise sous 2 jours ouvrés : en retard" : savOuverts.length ? savOuverts.length + " non résolue(s)" : "") + "</div>" +
+      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><select id="bqF"><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select></div><div id="bqT"></div></div>' +
+      '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Service client</h3><select id="bqSavF"><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select></div>' +
+      '<p class="mut tiny">Les demandes du formulaire « Service client » du site arrivent ici et dans ta boîte boutique@ (réponds directement au mail : ta réponse part au client). Le client a reçu un accusé avec la marche à suivre et la promesse d\'une réponse sous 2 jours ouvrés.</p><div id="bqSav"></div></div>' +
+      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
+      '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
+      '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
+      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">ouverture, frais de port, vendeur affiché, dons · lus par le site au chargement</span></div><div id="bqCfg"></div></div>' +
+      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Automatisations</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois · tout est éteint tant que tu ne l\'allumes pas</span></div><div id="bqAuto"></div></div>' +
+      '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
+      '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
+      '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
+      '<p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. « achat mini » : montant d\'articles à partir duquel le code marche (vide = aucun). Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p>' +
+      '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p>' +
+      '<h4 style="margin:14px 0 6px">Codes uniques (un client = un code, valable une fois)</h4>' +
+      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
+      '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></div>' +
+      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Dons solidaires</h3><span class="sub">1 € par sifflet rose ou bleu vendu, toute l\'année · montant et preuve publiés chaque trimestre</span></div><div id="bqD"></div></div>';
+    el.querySelectorAll("[data-bq]").forEach((x) => { x.hidden = x.dataset.bq !== page; });
+    // --- commandes
+    el.querySelector("#bqF").value = bqFiltre; el.querySelector("#bqF").onchange = (e) => { bqFiltre = e.target.value; relire(false); };
+    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x) : x.statut === bqFiltre);
+    const avancer = async (x) => {
+      const s = BQ_SUIVANT[x.statut]; if (!s) return;
+      let exp = null;
+      if (s[0] === "expediee") { exp = await bqExpedier(x); if (!exp) return; }
+      else if (!(await confirmer("Changer le statut", "Passer la commande de " + esc(x.nom || x.email || x.session) + " au statut « " + BQ_STATUTS[s[0]][0] + " » ?", "Oui"))) return;
+      try {
+        const r = await admin("boutique.statut", Object.assign({ session: x.session, statut: s[0] }, exp || {}));
+        toast(s[0] !== "expediee" ? "Statut mis à jour ✓" : !exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "envoye" ? "Expédiée ✓ · mail « en route » envoyé au client"
+          : r.mail_expedition === "deja" ? "Expédiée ✓ · mail déjà envoyé" : "Expédiée ✓ · mail au client NON parti : préviens-le à la main", r.mail_expedition === "echec" ? "err" : "ok");
+        relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    };
+    const bqExpedier = bqExpedierDlg;   // dialogue commun avec l'Atelier
+    tableau(el.querySelector("#bqT"), [
+      { t: "Date", k: "cree_le", r: (x) => esc(fmt(x.cree_le)) },
+      { t: "Client", k: "nom", r: (x) => "<strong>" + esc(x.nom || "—") + '</strong><br><span class="mut tiny">' + esc(x.email || "") + "</span>" },
+      { t: "Articles", k: (x) => (x.lignes || []).length, r: (x) => (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
+      { t: "Livraison", k: "livraison", r: (x) => esc(x.livraison === "relais" ? "Point relais" : "Domicile") + (x.point_relais ? '<br><span class="mut tiny">' + esc(x.point_relais) + "</span>" : "") + (x.suivi ? '<br><span class="tiny">suivi ' + esc(x.suivi) + "</span>" : "") },
+      { t: "Total", k: "total", cl: "num right", r: (x) => esc(eurC(x.total)) + (x.promo ? '<br><span class="mut tiny">' + esc(x.promo) + " −" + esc(eurC(x.remise)) + "</span>" : "") },
+      { t: "Statut", k: "statut", r: (x) => bqBadge(x.statut) + (retractionDe(x) ? "<br>" + badge((retractionDe(x).hors_delai ? "rétractation HORS DÉLAI " : "rétractation ") + new Date(retractionDe(x).le).toLocaleDateString("fr-FR"), retractationATraiter(x) || retractionDe(x).hors_delai ? "red" : "gray") : "") +
+        (x.contestation ? "<br>" + badge("contestation " + ({ ouverte: "ouverte", won: "gagnée", lost: "perdue" }[x.contestation.etat] || "close"), x.contestation.etat === "ouverte" || x.contestation.etat === "lost" ? "red" : "gray") : "") +
+        (Number(x.rembourse) > 0 && x.statut !== "remboursee" ? "<br>" + badge("remboursé " + eurC(x.rembourse), "orange") : "") + (x.note ? '<br><span class="mut tiny" title="' + esc(x.note) + '">✎ note</span>' : "") },
+      { t: "", cl: "actions", r: (x) => (BQ_SUIVANT[x.statut] ? '<button class="btn sm" data-act="suite">' + esc(BQ_SUIVANT[x.statut][1]) + "</button>" : x.statut === "payee" || x.statut === "fournisseur" ? '<a class="btn sm" href="#atelier">Atelier</a>' : "") + ' <button class="btn sm" data-act="fiche">Détail</button>' },
+    ], vues, { recherche: rechercheCourante, vide: "Aucune commande", action: (act, x) => (act === "suite" ? avancer(x) : bqDetail(x)) });
+    if (page === "boutique" && bqAOuvrir) { const x = C.find((c) => c.session === bqAOuvrir); bqAOuvrir = null; if (x) bqDetail(x); }   // demandée par la recherche ou une fiche d'arbitre
+    // b215 — ce que le client a vu de sa commande, étape par étape (fiche « une commande de A à Z ») : statut, étiquette, mails partis, état chez le transporteur.
+    function suiviClientHtml(x) {
+      const M = x.mails || {}, mail = (k) => { const v = Object.keys(M).find((y) => y.replace(/:.*$/, "") === k); return v ? M[v] : null; }, e = x.etiquette || {}, j = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "");
+      const T = { en_transit: "en route", en_relais: "arrivée au point relais", livre: "livrée", incident: "incident chez le transporteur" };
+      const E = [["Paiement reçu", x.cree_le, x.mail_envoye || mail("confirmation") ? "confirmation" : null],
+        ["Commande lancée chez le fournisseur", mail("fabrication") || (x.statut !== "payee" ? x.cree_le : null), mail("fabrication") ? "« Ta commande est lancée »" : null],
+        ["Étiquette d'envoi", e.cree_le || (e.id ? x.expediee_le : null), null, e.id ? (e.service || "transporteur") + (e.document ? "" : ", PDF en attente") : e.incertain ? "incertaine : vérifie dans Boxtal" : null],
+        ["Expédiée", x.expediee_le, x.mail_expedition === true || mail("expedition") ? "« En route » avec le suivi" : null, x.suivi ? "suivi " + x.suivi : null],
+        ["Au point relais", x.suivi_etat === "en_relais" || mail("relais") ? mail("relais") || x.expediee_le : null, mail("relais") ? "« Elle t'attend »" : null],
+        ["Livrée", x.livree_le, mail("livraison") ? "confirmation de livraison" : null],
+        ["Avis demandé", mail("avis"), mail("avis") ? "demande d'avis" : null]];
+      const extra = ["retard", "remboursement", "annulation"].filter(mail).map((k) => ({ retard: "retard (avec proposition de remboursement)", remboursement: "remboursement", annulation: "annulation" }[k] + " le " + j(mail(k))));
+      return '<div class="sc"><b>Suivi vu par le client</b>' + (x.suivi_etat ? " · " + badge(T[x.suivi_etat] || x.suivi_etat, x.suivi_etat === "incident" ? "red" : x.suivi_etat === "livre" ? "green" : "blue") : "") + '<ol class="sc-l">' +
+        E.map(([t, d, m, info]) => '<li class="' + (d ? "fait" : "") + '"><span>' + (d ? "✓" : "·") + "</span><div>" + esc(t) + (d ? ' <span class="mut">' + esc(j(d)) + "</span>" : "") + (info ? '<br><span class="mut">' + esc(info) + "</span>" : "") + (m ? '<br><span class="mut">✉ mail : ' + esc(m) + "</span>" : d && t !== "Étiquette d'envoi" ? '<br><span class="mut">aucun mail noté</span>' : "") + "</div></li>").join("") + "</ol>" +
+        (extra.length ? '<p class="mut">Autres mails : ' + esc(extra.join(" · ")) + "</p>" : "") + "</div>";
+    }
+    function bqDetail(x) {
+      const ad = x.adresse || {};
+      dialogue("Commande " + (x.nom || "—"), '<div class="tiny">' +
+        "<p><b>" + esc(fmt(x.cree_le)) + "</b> · " + bqBadge(x.statut) + (x.expediee_le ? " · expédiée " + esc(fmt(x.expediee_le)) : "") + "</p>" +
+        "<p>" + (x.lignes || []).map((l) => esc(bqLigneTxt(l)) + " — " + esc(eurC(l.prix * l.qte))).join("<br>") + "</p>" +
+        "<p>" + (x.promo ? "Code promo " + esc(x.promo) + " : −" + esc(eurC(x.remise)) + "<br>" : "") + "Port : " + esc(eurC(x.port)) + " · <b>Total payé : " + esc(eurC(x.total)) + "</b></p>" +
+        "<p>" + esc(x.email || "—") + " · " + esc(x.telephone || "—") + "<br>" + esc([ad.line1, ad.line2, [ad.postal_code, ad.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—") +
+        (x.point_relais ? "<br>Point relais souhaité : " + esc(x.point_relais) : "") + (x.relais_id ? " [" + esc(x.relais_id) + "]" : "") + "</p>" +
+        "<p>Expédition promise : " + esc(x.expedition ? fmtD(x.expedition) : "—") + (x.suivi ? " · suivi " + esc(x.suivi) : "") + "<br>Référence : <b>" + esc(refCmd(x.session)) + "</b> · session Stripe : <code>" + esc(x.session) + "</code></p>" +
+        margeHtml(x) +
+        (Array.isArray(x.retractations) && x.retractations.length ? '<div class="cat-err"><b>Rétractation(s) faite(s) en ligne :</b><ul>' + x.retractations.map((r) => "<li>" + esc(new Date(r.le).toLocaleString("fr-FR")) + " · " +
+          esc(r.articles === "tout" ? "toute la commande" : (r.articles || []).map((i) => bqLigneTxt((x.lignes || [])[i] || { qte: "?", nom: "?" })).join(", ")) + (r.message ? " · « " + esc(r.message) + " »" : "") + "</li>").join("") +
+          "</ul>Le client a reçu un accusé de réception. Rembourse (bouton ci-dessous : prix + port de départ si toute la commande) sous 14 jours, au plus tard à réception des articles ou de la preuve d'envoi.</div>" : "") +
+        suiviClientHtml(x) +
+        '<label>Note interne<br><textarea id="bqNote" rows="2" maxlength="400" style="width:100%">' + esc(x.note || "") + "</textarea></label>" +
+        '<div class="dlg-actions">' + (x.email ? '<button class="btn" id="bqClient">Fiche client</button>' : "") + (["remboursee", "contestee"].includes(x.statut) ? "" : '<button class="btn danger" id="bqRemb">Rembourser…</button>') + '<button class="btn" id="bqNoteSave">Garder la note</button></div></div>', (bo) => {
+          const cl = bo.querySelector("#bqClient"); if (cl) cl.onclick = () => { fermerDlg(); OUTILS.compte.ouvrir({ email: x.email }).catch(erreur); };
+          bo.querySelector("#bqNoteSave").onclick = async () => {
+            try { await admin("boutique.statut", { session: x.session, note: bo.querySelector("#bqNote").value.trim() }); fermerDlg(); toast("Note gardée ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
+          };
+          const rb = bo.querySelector("#bqRemb"); if (rb) rb.onclick = () => bqRembourser(x);
+        });
+    }
+    // Remboursement en un clic (rétractation, défaut, retard) : montant proposé = articles rétractés (+ port si toute la commande), sinon tout.
+    function bqRembourser(x) {
+      // Une clé par fenêtre : un double clic ou une requête renvoyée ne rembourse jamais deux fois (Stripe la reconnaît).
+      const cleRb = Array.from(crypto.getRandomValues(new Uint8Array(12)), (o) => o.toString(16).padStart(2, "0")).join("");
+      const R = new Set(); (x.retractations || []).forEach((r) => { if (r.articles === "tout") (x.lignes || []).forEach((_, i) => R.add(i)); else (r.articles || []).forEach((i) => R.add(Number(i))); });
+      const tout = !R.size || R.size === (x.lignes || []).length;
+      const deja = Number(x.rembourse) || 0, reste = x.total - deja;   // déjà remboursé en partie : jamais plus que ce qui reste
+      // 05/12 : rétractation partielle = prix PAYÉ des pièces (remise du code promo répartie), moins ce qui est déjà remboursé.
+      const propose = R.size ? Math.max(0, Math.min(reste, valeurRetractee(x) - rembourseDepuisRetractation(x))) : reste;
+      // Commande pas encore partie : les pièces remboursées peuvent sortir de la préparation (ni achetées, ni floquées, ni envoyées).
+      const L = lignesAt(x), prepa = BQ_ENCOURS.includes(x.statut);
+      const cases = prepa && (x.lignes || []).length > 1 ? '<p class="tiny" style="margin:10px 0 4px"><b>Pièces qui ne partiront pas</b> (retirées de la préparation) :</p>' +
+        (x.lignes || []).map((l, i) => '<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-ret="' + i + '"' + (L[i].x ? " checked disabled" : R.has(i) && !tout ? " checked" : "") + "> " + esc(bqLigneTxt(l)) + (L[i].x ? " (déjà retirée)" : "") + "</label>").join("") : "";
+      dialogue("Rembourser " + refCmd(x.session), "<p>" + esc(x.nom || "") + " · payé " + esc(eurC(x.total)) + (deja ? " · <b>déjà remboursé " + esc(eurC(deja)) + "</b>" : "") + (R.size ? " · rétractation : " + (tout ? "toute la commande (prix + port de départ)" : R.size + " article(s), sans le port" + (x.remise ? ", remise du code promo déduite" : "")) : "") + "</p>" +
+        '<label>Montant à rembourser (€)<br><input id="rbM" inputmode="decimal" value="' + esc((propose / 100).toFixed(2).replace(".", ",")) + '" style="width:140px"></label>' +
+        '<label style="display:block;margin-top:10px">Motif (pour toi)<br><input id="rbMotif" maxlength="200" value="' + esc(R.size ? "Rétractation" : "") + '" style="width:100%"></label>' + cases +
+        '<p class="mut tiny">Le remboursement part tout de suite chez Stripe sur la carte du client. Le statut se met à jour et le client est prévenu (si le mail « remboursement » est allumé).</p>' +
+        '<p id="rbErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="rbNon">Annuler</button><button class="btn danger" id="rbOui">Rembourser</button></div>', (bo) => {
+          bo.querySelector("#rbNon").onclick = fermerDlg;
+          bo.querySelector("#rbOui").onclick = async () => {
+            const m = Math.round(Number(bo.querySelector("#rbM").value.trim().replace(",", ".")) * 100);
+            if (!(m >= 1 && m <= reste)) { bo.querySelector("#rbErr").textContent = "Montant entre 0,01 € et " + eurC(reste); return; }
+            bo.querySelector("#rbOui").disabled = true;
+            const aRetirer = [...bo.querySelectorAll("[data-ret]:checked:not(:disabled)")].map((cb) => Number(cb.dataset.ret));
+            try {
+              await boutiqueFn("admin.rembourser", { session: x.session, montant: m, motif: bo.querySelector("#rbMotif").value.trim(), cle: cleRb });
+              let nonRetirees = 0;
+              for (const i of aRetirer) { try { await admin("boutique.ligne", { session: x.session, i, op: "retirer", v: true }); } catch (e) { nonRetirees++; } }
+              fermerDlg(); toast("Remboursement de " + eurC(m) + " lancé ✓" + (aRetirer.length ? (nonRetirees ? " · " + nonRetirees + " pièce(s) à retirer à la main dans l'Atelier" : " · " + aRetirer.length + " pièce(s) retirée(s) de la préparation") : ""), nonRetirees ? "err" : "ok");
+              setTimeout(() => relire(true), 1500);
+            }
+            catch (e) { bo.querySelector("#rbOui").disabled = false; bo.querySelector("#rbErr").textContent = e.message; }
+          };
+        });
+    }
+    // --- service client : demandes du formulaire du site, avec les gestes du SAV (étiquette retour, échange, remboursement)
+    const commandeDe = new Map(C.map((x) => [x.session, x]));
+    el.querySelector("#bqSavF").value = bqSavFiltre; el.querySelector("#bqSavF").onchange = (e) => { bqSavFiltre = e.target.value; relire(false); };
+    tableau(el.querySelector("#bqSav"), [
+      { t: "Reçue", k: "cree_le", r: (s) => esc(fmt(s.cree_le)) + "<br>" + savAge(s) },
+      { t: "Demande", k: "motif", r: (s) => "<strong>SAV-" + esc(s.id) + "</strong> · " + esc(SAV_MOTIFS[s.motif] || s.motif) + '<br><span class="mut tiny">' + esc(String(s.message || "").slice(0, 140)) + (String(s.message || "").length > 140 ? "…" : "") + "</span>" },
+      { t: "Client", k: "email", r: (s) => "<strong>" + esc(s.nom || "—") + '</strong><br><span class="mut tiny">' + esc(s.email || "") + "</span>" },
+      { t: "Commande", k: "session", r: (s) => (s.session ? esc(refCmd(s.session)) + "<br>" + bqBadge((commandeDe.get(s.session) || {}).statut) : '<span class="mut">—</span>') },
+      { t: "État", k: "statut", r: (s) => savBadge(s.statut) + (s.note ? '<br><span class="mut tiny" title="' + esc(s.note) + '">✎ note</span>' : "") },
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="ouvrir">Ouvrir</button>' },
+    ], SAV.filter((s) => bqSavFiltre === "tout" || s.statut !== "resolu"), { vide: bqSavFiltre === "tout" ? "Aucune demande pour l'instant" : "Rien à traiter", action: (act, s) => savDetail(s) });
+    function savDetail(s) {
+      const c = s.session ? commandeDe.get(s.session) : null, et = s.etiquette || {}, lignes = c ? c.lignes || [] : [];
+      const taillesDe = (l) => { const f = FICHES[l.id] || {}; return ((l.coupe === "F" ? (f.femme || {}).tailles : f.tailles) || []).filter((t) => t !== l.taille); };
+      const sujet = "SAV-" + s.id + (c ? " · commande " + refCmd(c.session) : "") + " · Third Team";
+      dialogue("SAV-" + s.id + " · " + (SAV_MOTIFS[s.motif] || s.motif), '<div class="tiny">' +
+        "<p><b>" + esc(fmt(s.cree_le)) + "</b> · " + savBadge(s.statut) + " " + savAge(s) + "<br>" + esc(s.nom || "—") + " · " + esc(s.email || "") + "</p>" +
+        '<pre class="bq-apercu">' + esc(s.message || "") + "</pre>" +
+        (c ? "<p>Commande <b>" + esc(refCmd(c.session)) + "</b> · " + bqBadge(c.statut) + " · payé " + esc(eurC(c.total)) + (c.suivi ? " · suivi " + esc(c.suivi) : "") + (c.livree_le ? " · livrée le " + esc(fmtD(c.livree_le)) : "") + "<br>" + lignes.map((l) => esc(bqLigneTxt(l))).join("<br>") + "</p>" : "") +
+        (et.id ? '<p class="mut">Étiquette retour créée le ' + esc(fmtD(et.cree_le)) + (et.envoyee_le ? " · envoyée au client le " + esc(fmtD(et.envoyee_le)) : " · PDF en attente chez Boxtal (il part tout seul au client)") + (et.recu_le ? " · <b>colis revenu le " + esc(fmtD(et.recu_le)) + "</b>" : "") + "</p>" : "") +
+        (s.echange ? "<p>Échange lancé : commande <b>" + esc(refCmd(s.echange)) + "</b> (à 0 €, dans l'Atelier).</p>" : "") +
+        '<label>État<br><select id="svSt">' + Object.entries(SAV_STATUTS).map(([k, v]) => '<option value="' + k + '"' + (k === s.statut ? " selected" : "") + ">" + esc(v[0]) + "</option>").join("") + "</select></label>" +
+        '<label style="display:block;margin-top:8px">Note interne<br><textarea id="svNote" rows="2" maxlength="1000" style="width:100%">' + esc(s.note || "") + "</textarea></label>" +
+        (c && !s.echange && lignes.length ? '<fieldset style="margin-top:10px"><legend>Échange de taille</legend><select id="svL">' + lignes.map((l, i) => '<option value="' + i + '">' + esc(bqLigneTxt(l)) + "</option>").join("") +
+          '</select> → <span id="svTw"></span> <input id="svQ" type="number" min="1" value="1" style="width:60px" title="quantité"> <button class="btn" id="svEch">Lancer l\'échange</button>' +
+          '<p class="mut tiny">Crée une commande à 0 € pour la nouvelle taille (elle passe par l\'Atelier comme les autres) et prévient le client par mail. À lancer quand l\'article est revenu, ou tout de suite si tu le décides.</p></fieldset>' : "") +
+        '<p id="svErr" class="err tiny"></p><div class="dlg-actions">' +
+        '<a class="btn" href="mailto:' + esc(s.email || "") + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' +
+        (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
+        (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
+        '<button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
+          const err = (e) => { bo.querySelector("#svErr").textContent = SAV_ERREURS[e.message] || e.message; };
+          bo.querySelector("#svOk").onclick = async () => {
+            try { await admin("boutique.sav.maj", { id: s.id, statut: bo.querySelector("#svSt").value, note: bo.querySelector("#svNote").value.trim() }); fermerDlg(); toast("Demande SAV-" + s.id + " mise à jour ✓", "ok"); relire(true); } catch (e) { err(e); }
+          };
+          const rb = bo.querySelector("#svRemb"); if (rb) rb.onclick = () => bqRembourser(c);
+          // Étiquette retour : deux clics (elle est facturée par Boxtal) ; le PDF part au client par mail dès que Boxtal le fournit.
+          const eb = bo.querySelector("#svEtq");
+          if (eb) eb.onclick = async () => {
+            if (!eb.dataset.ok) { eb.dataset.ok = "1"; eb.textContent = "Confirmer : acheter l'étiquette (payée par toi)"; eb.classList.add("danger"); return; }
+            eb.disabled = true;
+            try { await boutiqueFn("admin.etiquette_retour", { sav: s.id }); fermerDlg(); toast("Étiquette retour commandée ✓ · le client la reçoit par mail dans quelques minutes", "ok"); relire(true); }
+            catch (e) { eb.disabled = false; err(e); }
+          };
+          const ls = bo.querySelector("#svL");
+          if (ls) {
+            const dessiner = () => { const l = lignes[Number(ls.value)] || {}, T = taillesDe(l);
+              bo.querySelector("#svTw").innerHTML = T.length ? '<select id="svT">' + T.map((t) => '<option value="' + esc(t) + '">' + esc(t) + "</option>").join("") + "</select>" : '<input id="svT" maxlength="12" placeholder="taille" style="width:80px">';
+              bo.querySelector("#svQ").max = String(l.qte || 1); };
+            ls.onchange = dessiner; dessiner();
+            const xb = bo.querySelector("#svEch");
+            xb.onclick = async () => {
+              const i = Number(ls.value), taille = bo.querySelector("#svT").value.trim(), qte = Number(bo.querySelector("#svQ").value) || 1;
+              if (!taille) return err(new Error("Choisis la nouvelle taille."));
+              if (!xb.dataset.ok) { xb.dataset.ok = "1"; xb.textContent = "Confirmer : " + bqLigneTxt(Object.assign({}, lignes[i], { taille, qte })) + " (mail au client)"; return; }
+              xb.disabled = true;
+              try { const r = await boutiqueFn("admin.echange", { session: c.session, i, taille, qte, sav: s.id }); fermerDlg();
+                toast("Échange lancé ✓ · commande " + r.reference + (r.mail === "envoye" ? " · client prévenu" : " · mail NON parti : préviens-le"), r.mail === "envoye" ? "ok" : "err"); relire(true); }
+              catch (e) { xb.disabled = false; err(e); }
+            };
+          }
+        });
+    }
+    // --- réglages de base (pub.boutique : actif, livraison, vendeur, dons) → action boutique.config.set
+    {
+      const G0 = { seuil: 5900, relais: [449, 0], domicile: [749, 399] };   // grille de départ (doc LIVRAISON du 29/11)
+      const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {};
+      const e2 = (c) => ((Number(c) || 0) / 100).toFixed(2).replace(".", ",");
+      const champE = (id, v, lib) => '<label class="mut tiny bq-cfg-c">' + lib + '<br><input id="' + id + '" inputmode="decimal" value="' + e2(v) + '" style="width:80px"> €</label>';
+      el.querySelector("#bqCfg").innerHTML =
+        '<label class="chk"><input type="checkbox" id="bqCfgActif"' + (cfg.actif === true ? " checked" : "") + "> <span><b>Boutique ouverte</b> : les clients peuvent payer (sinon le site affiche les articles sans bouton d'achat)</span></label>" +
+        '<h4 style="margin:12px 0 4px">Frais de port' + (g ? "" : ' <span class="badge orange">pas encore réglés : sans grille, aucune commande possible</span>') + "</h4>" +
+        '<div class="row" style="flex-wrap:wrap;gap:12px">' + champE("bqCfgSeuil", gg.seuil, "Port réduit dès") +
+        champE("bqCfgR0", gg.relais[0], "Point relais, sous le seuil") + champE("bqCfgR1", gg.relais[1], "Point relais, dès le seuil") +
+        champE("bqCfgD0", gg.domicile[0], "Domicile, sous le seuil") + champE("bqCfgD1", gg.domicile[1], "Domicile, dès le seuil") + "</div>" +
+        '<h4 style="margin:12px 0 4px">Vendeur (mentions légales, bons de livraison)</h4>' +
+        '<input id="bqCfgVend" maxlength="200" style="width:100%" placeholder="Prénom Nom EI, adresse complète, SIRET" value="' + esc(cfg.vendeur || "") + '">' +
+        '<h4 style="margin:12px 0 4px">Dons (1 € par pièce rose ou bleue)</h4>' +
+        '<div class="row" style="flex-wrap:wrap;gap:12px"><label class="mut tiny">Organisme « rose »<br><input id="bqCfgRose" maxlength="120" style="width:260px" value="' + esc(dons.rose || "") + '"></label>' +
+        '<label class="mut tiny">Organisme « bleu »<br><input id="bqCfgBleu" maxlength="120" style="width:260px" value="' + esc(dons.bleu || "") + '"></label></div>' +
+        '<p class="mut tiny">La loi demande de nommer l\'organisme qui reçoit le don. Tant qu\'il est vide, la fiche dit seulement « 1 € reversé à… » sans nom.</p>' +
+        '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
+      const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
+      el.querySelector("#bqCfgOk").onclick = async (ev) => {
+        const bt = ev.currentTarget;   // à lire avant tout await : currentTarget redevient null après
+        const actif = el.querySelector("#bqCfgActif").checked, vendeur = el.querySelector("#bqCfgVend").value.trim();
+        const L = { seuil: cents("bqCfgSeuil"), relais: [cents("bqCfgR0"), cents("bqCfgR1")], domicile: [cents("bqCfgD0"), cents("bqCfgD1")] };
+        if ([L.seuil, ...L.relais, ...L.domicile].some((x) => x == null)) return toast("Montant mal écrit : chiffres seulement, ex. 4,49", "err");
+        if (L.relais.concat(L.domicile).some((x) => x > 5000)) return toast("Frais de port : 50 € au plus", "err");
+        if (L.relais[1] > L.relais[0] || L.domicile[1] > L.domicile[0]) return toast("Au-dessus du seuil, le port ne peut pas être plus cher qu'en dessous", "err");
+        if (actif && vendeur.length < 10) return toast("Pour ouvrir, remplis d'abord le vendeur (Prénom Nom EI, adresse)", "err");
+        if (actif && cfg.actif !== true && !(await confirmer("Ouvrir la boutique", "Les clients pourront <strong>payer pour de vrai</strong> dès maintenant. Vérifie que Stripe est en mode réel et que les fiches sont prêtes.", "Ouvrir"))) return;
+        if (!actif && cfg.actif === true && !(await confirmer("Fermer la boutique", "Plus aucun achat possible. Les commandes déjà payées continuent normalement.", "Fermer", true))) return;
+        bt.disabled = true;
+        try {
+          await admin("boutique.config.set", { actif, livraison: L, vendeur, dons: { rose: el.querySelector("#bqCfgRose").value.trim(), bleu: el.querySelector("#bqCfgBleu").value.trim() } });
+          toast("Réglages enregistrés ✓ (le site les prend au prochain chargement)", "ok"); relire(true);
+        } catch (e) { toast(e.message, "err"); bt.disabled = false; }
+      };
+    }
+    // --- automatisations (interrupteurs pub.boutique.auto, aperçu des textes, tâche du matin)
+    const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
+      ["nouvelles", "« Des nouvelles de ta commande »", "au client, 7 jours après sa commande si elle n'est pas encore partie : où elle en est et la date d'envoi prévue"],
+      ["fabrication", "« Ta commande est à l'atelier »", "au client, quand toutes ses pièces sont reçues"],
+      ["relais", "« Ton colis t'attend en point relais »", "au client, quand le transporteur le signale (suivi automatique)"],
+      ["livraison", "« Ta commande est livrée »", "au client, à la livraison (transporteur, ou ton clic « → Livrée »), avec entretien et rétractation"],
+      ["avis", "« Alors, ça te plaît ? »", "au client, 5 jours après la livraison"],
+      ["retard", "« Ta commande prend un peu de retard »", "au client, une fois, si la date d'expédition promise est en danger"],
+      ["remboursement", "« Ton remboursement est en route »", "au client, à chaque remboursement fait dans Stripe ou ici"],
+      ["annulation", "Annulation en ligne", "le client peut annuler sur sa page de commande tant que rien n'est commandé : remboursement intégral immédiat"],
+      ["recap", "Récap du matin", "pour toi, vers 7 h, s'il y a quelque chose à faire : commandes, retards, bon fournisseur joint"],
+      ["compta", "Bilan du mois", "pour toi, le 1er du mois : chiffre d'affaires à déclarer, livre des recettes, registre des achats"],
+      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"],
+      ["etiquette_auto", "Étiquette achetée toute seule", "dès que la dernière pièce d'une commande est floquée (Atelier), l'étiquette Boxtal est créée sans clic ; sinon tu es prévenu"]];
+    const auto = cfg.auto || {};
+    el.querySelector("#bqAuto").innerHTML = '<div class="bq-auto">' + AUTOS.map(([k, t, d]) => '<label class="chk bq-auto-l"><input type="checkbox" data-auto="' + k + '"' + (auto[k] === true ? " checked" : "") + "> <span><b>" + esc(t) + '</b><br><span class="mut tiny">' + esc(d) + "</span></span></label>").join("") + "</div>" +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqAutoOk">Enregistrer</button><button class="btn" id="bqAutoVoir">Relire les mails</button><button class="btn" id="bqAutoGo">Lancer la tâche du matin maintenant</button></div>' +
+      '<p class="mut tiny">Chaque mail part une seule fois par commande. La tâche du matin tourne toute seule chaque jour (fichier boutique_automatisations.sql) ; le bouton la lance tout de suite.</p>';
+    el.querySelector("#bqAutoOk").onclick = async () => {
+      const a = {}; el.querySelectorAll("[data-auto]").forEach((x) => { a[x.dataset.auto] = x.checked; });
+      try { await admin("boutique.auto.set", { auto: a }); toast("Automatisations enregistrées ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
+    };
+    el.querySelector("#bqAutoVoir").onclick = async () => {
+      try { const r = await boutiqueFn("admin.apercu");
+        dialogue("Mails automatiques au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") +
+          '<p class="mut tiny">Textes modifiables dans la fonction « boutique » (mails.ts). Dis-moi ce que tu veux changer.</p>');
+      } catch (e) { toast(e.message, "err"); }
+    };
+    el.querySelector("#bqAutoGo").onclick = async () => {
+      if (!(await confirmer("Lancer la tâche du matin", "Retards, nouvelles à J+7, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
+      try { const r = await boutiqueFn("admin.tache"), x = r.resultat || {};
+        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · nouvelles J+7 : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
+      } catch (e) { toast(e.message, "err"); }
+    };
+    // --- stock
+    const stockDe = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), s]));
+    const lignesStock = BQ_STOCK.map(([a, c, lib]) => ({ article: a, couleur: c, lib, qte: (stockDe.get(a + "|" + c) || {}).qte ?? "", maj: (stockDe.get(a + "|" + c) || {}).maj_le }));
+    (d.stock || []).forEach((s) => { if (!BQ_STOCK.some(([a, c]) => a === s.article && c === (s.couleur || ""))) lignesStock.push({ article: s.article, couleur: s.couleur || "", lib: s.article + (s.couleur ? " · " + s.couleur : ""), qte: s.qte, maj: s.maj_le }); });
+    el.querySelector("#bqS").innerHTML = '<div class="tbl"><table><thead><tr><th>Article</th><th class="num right">En stock</th><th>Mis à jour</th><th></th></tr></thead><tbody>' +
+      lignesStock.map((s, i) => "<tr><td>" + esc(s.lib) + '</td><td class="num right"><input type="number" min="0" max="10000" style="width:80px" id="bqSt' + i + '" value="' + esc(s.qte) + '"></td><td class="mut tiny">' + (s.maj ? esc(fmt(s.maj)) : "—") + '</td><td><button class="btn sm" data-st="' + i + '">Enregistrer</button></td></tr>').join("") + "</tbody></table></div>";
+    el.querySelectorAll("#bqS button[data-st]").forEach((b) => b.addEventListener("click", async () => {
+      const s = lignesStock[Number(b.dataset.st)], v = Number($("bqSt" + b.dataset.st).value);
+      if (!Number.isInteger(v) || v < 0) return toast("Quantité invalide", "err");
+      try { await admin("boutique.stock.set", { article: s.article, couleur: s.couleur, qte: v }); toast("Stock enregistré ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
+    }));
+    // --- codes promos (les codes uniques d'un même lot tiennent sur une ligne, avec leur fichier)
+    const euros = (v) => (v === "" || v == null ? null : Math.round(Number(String(v).replace(",", ".")) * 100));
+    const lotsP = new Map(); promos.filter((x) => x.lot).forEach((x) => { if (!lotsP.has(x.lot)) lotsP.set(x.lot, []); lotsP.get(x.lot).push(x); });
+    const lignesP = promos.filter((x) => !x.lot).concat([...lotsP].map(([lot, L]) => ({ lot, L, code: lot, type: L[0].type, valeur: L[0].valeur, debut: L[0].debut, fin: L[0].fin, min_panier: L[0].min_panier, note: L[0].note,
+      usages: L.reduce((t, x) => t + (x.usages || 0), 0), max_usages: L.length, actif: L.some((x) => x.actif) })));
+    tableau(el.querySelector("#bqP"), [
+      { t: "Code", k: "code", r: (x) => "<strong>" + esc(x.code) + "</strong>" + (x.lot ? " · " + x.L.length + " codes uniques" : "") + (x.note ? '<br><span class="mut tiny">' + esc(x.note) + "</span>" : "") },
+      { t: "Remise", k: "valeur", r: (x) => esc(x.type === "pourcent" ? "−" + x.valeur + " %" : "−" + eurC(x.valeur)) + (x.min_panier ? '<br><span class="mut tiny">dès ' + esc(eurC(x.min_panier)) + "</span>" : "") },
+      { t: "Période", k: "debut", r: (x) => esc((x.debut ? "du " + fmtD(x.debut) : "") + (x.fin ? " au " + fmtD(x.fin) : x.debut ? "" : "sans limite")) },
+      { t: "Usages", k: "usages", cl: "num right", r: (x) => esc(x.usages + (x.max_usages ? " / " + x.max_usages : "")) },
+      { t: "État", k: "actif", r: (x) => (x.actif ? badge("actif", "green") : badge("désactivé", "gray")) },
+      { t: "", cl: "actions", r: (x) => (x.lot ? '<button class="btn sm" data-act="csv">Fichier des codes</button> ' : "") + '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + "</button>" + (x.lot ? "" : ' <button class="btn sm danger" data-act="suppr">Supprimer</button>') },
+    ], lignesP, { vide: "Aucun code promo", action: async (act, x) => {
+      try {
+        if (act === "csv") return csv([["code", "remise", "des", "jusqu_au", "deja_utilise"]].concat(x.L.map((p) => [p.code, p.type === "pourcent" ? p.valeur + " %" : (p.valeur / 100).toFixed(2) + " €", p.min_panier ? (p.min_panier / 100).toFixed(2) + " €" : "", p.fin || "", p.usages ? "oui" : "non"])), "codes-" + x.lot.toLowerCase() + ".csv");
+        if (act === "bascule" && x.lot) { await admin("boutique.promo.lot.actif", { lot: x.lot, actif: !x.actif }); toast(x.actif ? "Lot désactivé" : "Lot activé", "ok"); }
+        else if (act === "bascule") { await admin("boutique.promo.set", { code: x.code, type: x.type, valeur: x.valeur, debut: x.debut, fin: x.fin, max_usages: x.max_usages, min_panier: x.min_panier, note: x.note, actif: !x.actif }); toast(x.actif ? "Code désactivé" : "Code activé", "ok"); }
+        else if (act === "suppr") { if (!(await confirmer("Supprimer le code " + esc(x.code), "Les commandes déjà payées avec ce code ne changent pas. Supprimer ?", "Supprimer", true))) return; await admin("boutique.promo.supprimer", { code: x.code }); toast("Code supprimé", "ok"); }
+        relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    } });
+    el.querySelector("#bqPAdd").onclick = async () => {
+      const t = el.querySelector("#bqPType").value, brut = el.querySelector("#bqPVal").value;
+      const valeur = t === "montant" ? euros(brut) : Number(brut);   // saisie en euros pour un montant fixe
+      try {
+        await admin("boutique.promo.set", { code: el.querySelector("#bqPCode").value.trim().toUpperCase(), type: t, valeur, debut: el.querySelector("#bqPDeb").value || null, fin: el.querySelector("#bqPFin").value || null, max_usages: el.querySelector("#bqPMax").value || null, min_panier: euros(el.querySelector("#bqPMin").value), note: el.querySelector("#bqPNote").value.trim() });
+        toast("Code promo enregistré ✓", "ok"); relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    };
+    el.querySelector("#bqLGo").onclick = async () => {
+      const t = el.querySelector("#bqLType").value, brut = el.querySelector("#bqLVal").value, pre = el.querySelector("#bqLPre").value.trim().toUpperCase(), nb = Number(el.querySelector("#bqLNb").value);
+      const valeur = t === "montant" ? euros(brut) : Number(brut), min = euros(el.querySelector("#bqLMin").value);
+      if (!/^[A-Z0-9]{2,14}$/.test(pre)) return toast("Préfixe : 2 à 14 lettres ou chiffres, sans tiret", "err");
+      if (!(nb >= 1 && nb <= 200)) return toast("Nombre de codes : 1 à 200", "err");
+      if (!(await confirmer("Générer " + nb + " code(s) unique(s)", esc(pre) + "-XXXXXX · " + esc(t === "montant" ? "−" + eurC(valeur) : "−" + valeur + " %") + (min ? " dès " + esc(eurC(min)) + " d'articles" : "") + ". Chaque code ne sert qu'une fois.", "Générer"))) return;
+      try {
+        const r = await admin("boutique.promo.lot", { prefixe: pre, nombre: nb, type: t, valeur, min_panier: min, fin: el.querySelector("#bqLFin").value || null, note: el.querySelector("#bqLNote").value.trim() });
+        csv([["code"]].concat((r.codes || []).map((c) => [c])), "codes-" + String(r.lot || pre).toLowerCase() + ".csv");
+        toast((r.codes || []).length + " codes créés ✓ · fichier téléchargé", "ok"); relire(true);
+      } catch (e) { toast(e.message, "err"); }
+    };
+    // --- dons solidaires (mêmes règles que la requête du LISEZMOI : payées, remboursées exclues, heure de Paris)
+    // 05/12 : don toute l'année (1 € par sifflet rose ou bleu, tous modèles), compté par trimestre ; une commande remboursée ne compte pas.
+    const donCompte = (couleur, debut, fin) => {
+      let n = 0, averif = 0;
+      C.forEach((x) => { if (x.statut === "remboursee" || x.statut === "contestee") return;
+        const j = new Date(x.cree_le).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+        if (j < debut || j > fin) return;
+        (x.lignes || []).forEach((l) => { if (FICHES[l.id] && FICHES[l.id].cat === "equip" && l.couleur === couleur) { n += l.qte; if ((x.rembourse || 0) > 0) averif += l.qte; } });
+      });
+      return { n, averif };
+    };
+    const auj = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), an = auj.slice(0, 4), tr = Math.floor((Number(auj.slice(5, 7)) - 1) / 3);
+    const debT = an + "-" + String(tr * 3 + 1).padStart(2, "0") + "-01", finT = an + "-" + String(tr * 3 + 3).padStart(2, "0") + "-31";
+    const roseT = donCompte("rose", debT, finT), bleuT = donCompte("bleu", debT, finT), roseA = donCompte("rose", an + "-01-01", an + "-12-31"), bleuA = donCompte("bleu", an + "-01-01", an + "-12-31");
+    const avt = (d) => (d.averif ? d.averif + " sur commande remboursée en partie : à vérifier" : "");
+    el.querySelector("#bqD").innerHTML = '<div class="tiles">' +
+      tuileB(roseT.n + " rose(s)", "Ce trimestre → " + eurC(roseT.n * 100) + " (cancer du sein)", roseT.n ? "green" : "gray", avt(roseT)) +
+      tuileB(bleuT.n + " bleu(s)", "Ce trimestre → " + eurC(bleuT.n * 100) + " (cancers masculins)", bleuT.n ? "green" : "gray", avt(bleuT)) +
+      tuileB(eurC((roseA.n + bleuA.n) * 100), "Depuis le 1er janvier " + an, roseA.n + bleuA.n ? "green" : "gray") + "</div>" +
+      '<p class="mut tiny">Organismes bénéficiaires à nommer sur le site avant l\'ouverture (obligatoire). Publie chaque trimestre le montant et la preuve du don.</p>';
+  };
+
+  // =====================================================================
+  // BOUTIQUE › ATELIER (b195) : de la commande payée au colis, pour un vendeur seul qui achète le vierge, floque chez lui et réexpédie.
+  // 1. À commander (regroupé par fournisseur) → 2. Chez le fournisseur (achats, réception) → 3. À floquer → 4. À expédier.
+  // L'avancement de chaque ligne est gardé en base (boutique_commandes.atelier) ; le statut de la commande en découle (fonction « admin »).
+  // =====================================================================
+  const JOUR_MS = 864e5;
+  // x : pièce retirée de la préparation (rétractée avant l'envoi, ou remboursée à part) : elle ne compte plus nulle part (05/12).
+  const lignesAt = (c) => (c.lignes || []).map((_, i) => { const x = ((c.atelier || {}).l || [])[i] || {}; return { a: x.a == null ? null : Number(x.a), s: x.s === true, r: x.r === true, m: x.m === true, x: x.x === true }; });
+  // Ce que vaut une rétractation (prix payé des pièces, remise répartie ; port compris si toute la commande) : même calcul que le serveur.
+  const valeurRetractee = (c) => { const R = new Set(); (c.retractations || []).forEach((r) => { if (r.articles === "tout") (c.lignes || []).forEach((_, i) => R.add(i)); else (r.articles || []).forEach((i) => R.add(Number(i))); });
+    const L = c.lignes || []; if (!R.size) return 0; if (R.size === L.length) return Number(c.total) || 0;
+    const st = L.reduce((t, l) => t + (Number(l.prix) || 0) * (Number(l.qte) || 1), 0), part = st > 0 ? 1 - (Number(c.remise) || 0) / st : 1;
+    return Math.round([...R].reduce((t, i) => t + (Number((L[i] || {}).prix) || 0) * (Number((L[i] || {}).qte) || 1), 0) * part); };
+  // Remboursé APRÈS la première rétractation (un geste fait avant, pour un retard, ne la règle pas) : même calcul que le serveur.
+  const rembourseDepuisRetractation = (c) => { const R = (c.retractations || []).filter((r) => !r.hors_delai); if (!R.length) return 0;
+    const debut = R.map((r) => String(r.le)).sort()[0]; return (c.remboursements || []).filter((x) => String(x.le) >= debut).reduce((t, x) => t + (Number(x.montant) || 0), 0); };
+  const retractationATraiter = (c) => { const rt = (c.retractations || []).at(-1); return !!rt && !rt.hors_delai && rembourseDepuisRetractation(c) < valeurRetractee(c); };
+  const joursAvant = (c) => { if (!c.expedition) return null; const a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(c.expedition + "T00:00:00").getTime() - a.getTime()) / JOUR_MS); };
+  const badgeDelai = (j) => (j == null ? "" : j < 0 ? badge("en retard de " + -j + " j", "red") : j <= regle("admin.atelier").rouge_j ? badge("J-" + j, "red") : j <= regle("admin.atelier").orange_j ? badge("J-" + j, "orange") : badge("J-" + j, "gray"));
+  const refCmd = (s) => "TT-" + String(s || "").slice(-6).toUpperCase();
+  const codePiece = (c, i) => refCmd(c.session) + "-" + (i + 1);   // code-barres d'une pièce (admin-scan.js)
+  // Âge d'une commande (jours depuis le paiement) et alertes du rythme cible : commandée au fournisseur avant J+5, reçue avant J+10,
+  // expédiée avant J+15 (le maximum promis au client reste 21 jours). Étude du 03/12 (ETUDES-2026-12-03/supply-chain.md).
+  const ageCmd = (c) => { const a = new Date(); a.setHours(0, 0, 0, 0); const p = new Date(c.cree_le); p.setHours(0, 0, 0, 0); return Math.round((a - p) / JOUR_MS); };
+  const retractionDe = (c) => (Array.isArray(c.retractations) && c.retractations.length ? c.retractations[c.retractations.length - 1] : null);
+  const alerteCmd = (c) => {
+    const L = lignesAt(c).filter((x) => !x.x), age = ageCmd(c), j = joursAvant(c), rt = retractionDe(c);
+    // Rétractation pas encore remboursée : en premier ; remboursée : l'alerte disparaît et les autres (date promise…) reviennent.
+    if (rt && retractationATraiter(c)) return ["rétractation reçue le " + new Date(rt.le).toLocaleDateString("fr-FR") + (rt.articles === "tout" ? " (toute la commande)" : " (en partie)") + " : rembourse " + eurC(valeurRetractee(c) - rembourseDepuisRetractation(c)), "red"];
+    if (!L.length) return null;
+    const R = regle("admin.atelier");
+    if (j != null && j <= R.rouge_j) return [j < 0 ? "date d'expédition promise dépassée" : "date promise dans " + j + " j", "red"];
+    if (age >= R.expedier_j) return ["pas encore expédiée à J+" + age, "red"];
+    if (age >= R.recevoir_j && !L.every((x) => x.r)) return ["pièces pas encore reçues à J+" + age, "orange"];
+    if (age >= R.commander_j && !L.every((x) => x.a != null || x.r)) return ["pas encore commandée au fournisseur à J+" + age, "orange"];
+    return null;
+  };
+  // Prix d'étiquette estimé (TTC, tarifs publics relevés le 03/12/2026) : Boxtal → Mondial Relay en point relais ; Colissimo en ligne à domicile.
+  const ETIQUETTE = { relais: [[250, 365], [500, 377], [1000, 421]], domicile: [[250, 549], [500, 759], [1000, 959], [2000, 1099]] };
+  const etiquetteEstimee = (c) => { const p = poidsCmd(c).p, g = ETIQUETTE[c.livraison === "domicile" ? "domicile" : "relais"].find((x) => p <= x[0]); return g ? g[1] : null; };
+  // Poids du colis : sans les pièces retirées de la préparation (elles ne partent pas).
+  const poidsCmd = (c) => { let p = regle("admin.atelier").emballage_g, inconnu = false; const X = lignesAt(c); (c.lignes || []).forEach((l, i) => { if (X[i].x) return; const g = ((ficheBq(l.id) || {}).atelier || {}).poids; if (g) p += g * (l.qte || 1); else inconnu = true; }); return { p, inconnu }; };
+  // Marge estimée : prix payé − vierge et marquage (fiches du catalogue) − frais Stripe (1,5 % + 0,25 €) − cotisations URSSAF
+  // (12,4 % du chiffre d'affaires en vente de marchandises) − étiquette (saisie à l'expédition).
+  const fraisStripe = (t) => Math.round(t * regle("admin.compta").stripe_pct / 100 + regle("admin.compta").stripe_fixe * 100);
+  const coutsCmd = (c) => {
+    let mat = 0, manque = 0; (c.lignes || []).forEach((l) => { const a = (ficheBq(l.id) || {}).atelier || {}; if (a.cout == null) manque++; mat += ((a.cout || 0) + (a.cout_marquage || 0)) * (l.qte || 1); });
+    const t = Number(c.total) || 0, stripe = fraisStripe(t), urssaf = Math.round(t * OUTILS.compta.taux("m") / 100);
+    return { mat, stripe, urssaf, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: t - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
+  };
+  const margeHtml = (c) => {
+    const k = coutsCmd(c);
+    return '<p class="tiny">Marge estimée : <b>' + esc(eurC(k.marge)) + "</b> = payé " + esc(eurC(c.total)) + " − articles vierges et marquage " + esc(eurC(k.mat)) +
+      " − Stripe " + esc(eurC(k.stripe)) + " − URSSAF " + esc(eurC(k.urssaf)) + " − étiquette " + (k.envoi == null ? "(pas encore saisie)" : esc(eurC(k.envoi))) +
+      (k.manque ? '<br><span class="mut">' + k.manque + " article(s) sans coût dans le catalogue : marge surestimée.</span>" : "") + "</p>";
+  };
+  const adresseTxt = (c) => { const a = c.adresse || {}; return [c.nom, a.line1, a.line2, [a.postal_code, a.city].filter(Boolean).join(" "), a.country && a.country !== "FR" ? a.country : ""].filter(Boolean).join("\n"); };
+  const marquageTxt = (l) => { const f = ficheBq(l.id), d = f && (f.designs || []).find((x) => x.k === l.design); return d ? (d.desc || [])[0] || "" : ""; };
+  // Fenêtre à imprimer (fiche atelier, bons de livraison) : HTML simple, sans script.
+  const CSS_PRINT = "body{font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:18px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}" +
+    "table{width:100%;border-collapse:collapse;margin:6px 0}th,td{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eee}" +
+    ".case{width:18px;height:18px;border:2px solid #111;display:inline-block}.mut{color:#555;font-size:11px}.page{page-break-after:always;padding-bottom:10px}.page:last-child{page-break-after:auto}" +
+    ".etq{display:grid;grid-template-columns:repeat(2,1fr);gap:5mm}.etq>div{border:1px dashed #999;padding:4mm;break-inside:avoid;font-size:12px}.cb{display:block;margin-top:2mm;max-width:100%}.dest{border:2px solid #111;padding:10px 12px;font-size:15px;white-space:pre-line;max-width:340px}.ent{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}@media print{body{margin:8mm}}";
+  function imprimer(titre, corps) {
+    const w = window.open("", "_blank", "width=900,height=1000");
+    if (!w) return toast("Le navigateur a bloqué la fenêtre d'impression : autorise les fenêtres pour cette page.", "err");
+    w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + esc(titre) + "</title><style>" + CSS_PRINT + "</style></head><body>" + corps + "</body></html>");
+    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
+  }
+  // Bon de commande d'un fournisseur : une ligne par pièce vierge (référence, coloris chez lui, taille), quantités cumulées.
+  const csvAchat = (fournisseur, resume, nom) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
+    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
+  rendus.atelier = async function (force) {
+    const el = $("sec-atelier");
+    if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
+      try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
+    try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites dans l'admin */ }
+    if (courant !== "atelier") return;
+    const d = cache.boutique, C = (d.commandes || []).filter((c) => BQ_ENCOURS.includes(c.statut)), achats = d.achats || [];
+    const transporteurOn = ((d.config || {}).auto || {}).transporteur === true;   // Boxtal branché : étiquette en un clic
+    const stock = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), Number(s.qte) || 0]));
+    const aCommander = [], aFloquer = [], aExpedier = [];
+    // Pièces rétractées par le client (rétractation en ligne) : ni achetées ni floquées ; la commande garde son alerte jusqu'au remboursement.
+    const retractees = (c) => { const s = new Set(); (c.retractations || []).forEach((r) => { if (r.articles === "tout") (c.lignes || []).forEach((_, i) => s.add(i)); else (r.articles || []).forEach((i) => s.add(Number(i))); });
+      lignesAt(c).forEach((x, i) => { if (x.x) s.add(i); }); return s; };   // + pièces retirées de la préparation (05/12)
+    C.forEach((c) => { const L = lignesAt(c), R = retractees(c);
+      (c.lignes || []).forEach((l, i) => { if (R.has(i)) return; if (L[i].a == null && !L[i].r) aCommander.push({ c, l, i }); else if (L[i].r && !L[i].m) aFloquer.push({ c, l, i }); });
+      const actives = L.filter((_, i) => !R.has(i)); if (actives.length && actives.every((x) => x.m)) aExpedier.push(c); });
+    const enCours = achats.filter((a) => a.statut === "commande");
+    const risque = C.filter((c) => alerteCmd(c)).sort((a, b) => (joursAvant(a) ?? 99) - (joursAvant(b) ?? 99));
+    const pieces = (l) => l.reduce((t, x) => t + (Number(x.l.qte) || 1), 0);
+    compter("atelier", aFloquer.length + aExpedier.length);   // « à commander » est déjà compté dans l'onglet Commandes
+    el.innerHTML = '<p class="mut tiny">De la commande payée au colis : <b>1. À commander</b> (bon par fournisseur) → <b>2. Chez le fournisseur</b> (réception) → <b>3. À floquer</b> (fiche atelier) → <b>4. À expédier</b> (bon de livraison, n° de suivi). Le statut vu par le client avance tout seul. Expédition promise sous 21 jours : la date limite de chaque commande est affichée.</p>' +
+      '<form class="row at-scan" id="atScan"><label for="atCode"><b>Douchette</b></label><input id="atCode" placeholder="Scanne, ou tape le code : TT-XXXXXX-1" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"><button class="btn sm">Ouvrir</button><span class="mut tiny">Tu peux scanner depuis n\'importe quelle page.</span></form>' +
+      (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+" + regle("admin.atelier").commander_j + ", reçue à J+" + regle("admin.atelier").recevoir_j + ", expédiée à J+" + regle("admin.atelier").expedier_j + ") :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
+      '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
+      tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>1. À commander</h3><span class="sub">regroupé par fournisseur · un bon CSV par fournisseur</span></div><div id="at1"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>2. Chez le fournisseur</h3><span class="sub">achats passés, en attente de livraison chez toi</span></div><div id="at2"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>3. À floquer</h3><span class="sub">pièces reçues, à marquer</span><button class="btn sm" id="atPrint3"' + (aFloquer.length ? "" : " disabled") + '>Imprimer la fiche atelier</button><button class="btn sm" id="atEtiq"' + (C.some((c) => lignesAt(c).some((x) => x.r && !x.m && !x.x)) ? "" : " disabled") + '>Étiquettes des sachets</button></div><div id="at3"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>4. À expédier</h3><span class="sub">tout est floqué : emballer, étiqueter, expédier</span><button class="btn sm" id="atPrint4"' + (aExpedier.length ? "" : " disabled") + '>Imprimer les bons de livraison</button><button class="btn sm" id="atCsv4"' + (aExpedier.length ? "" : " disabled") + '>Adresses (CSV)</button></div><div id="at4"></div></div>';
+    const recharger = () => { cache.boutique = null; rendus.atelier(true).catch(erreur); };
+    el.querySelector("#atScan").onsubmit = (e) => { e.preventDefault(); const c = el.querySelector("#atCode"); if (OUTILS.lireCode(c.value)) c.value = ""; };
+    // Une étiquette par ligne de commande reçue et pas encore floquée, à coller sur le sachet (planche A4, nombre par rangée réglable).
+    el.querySelector("#atEtiq").onclick = () => imprimer("Étiquettes des sachets", '<div class="etq" style="grid-template-columns:repeat(' + Number(regle("admin.atelier").etiquettes) + ',1fr)">' + aFloquer.map((e) => "<div><b>" + esc(codePiece(e.c, e.i)) + "</b> " + esc(e.c.expedition ? "· avant le " + fmtD(e.c.expedition) : "") + "<br>" + esc(bqLigneTxt(e.l)) + OUTILS.codeBarres(codePiece(e.c, e.i)) + "</div>").join("") + "</div>");
+    const appel = async (action, corps, ok) => { try { const r = await admin(action, corps); if (ok) toast(ok, "ok"); return r; } catch (e) { toast(e.message, "err"); return null; } };
+
+    // --- commandes en cours (avancement + date limite)
+    const avancement = (c) => { const T = lignesAt(c), L = T.filter((x) => !x.x), n = L.length || 1, ret = T.length - L.length;
+      const cmd = L.filter((x) => x.a != null || x.r).length, rec = L.filter((x) => x.r).length, flo = L.filter((x) => x.m).length;
+      return '<span class="at-prog" title="commandées / reçues / floquées"><i style="width:' + Math.round((cmd + rec + flo) / (3 * n) * 100) + '%"></i></span><span class="tiny">' + cmd + "/" + n + " commandée(s) · " + rec + "/" + n + " reçue(s) · " + flo + "/" + n + " floquée(s)" + (ret ? " · " + ret + " retirée(s)" : "") + "</span>"; };
+    tableau(el.querySelector("#atC"), [
+      { t: "Commande", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") + '<br><span class="mut tiny">' + esc(fmt(c.cree_le)) + "</span>" },
+      { t: "Articles", k: (c) => (c.lignes || []).length, r: (c) => (c.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
+      { t: "Avancement", k: (c) => lignesAt(c).filter((x) => x.m).length, r: avancement },
+      { t: "Date limite", k: (c) => joursAvant(c), r: (c) => { const a = alerteCmd(c); return esc(c.expedition ? fmtD(c.expedition) : "—") + "<br>" + badgeDelai(joursAvant(c)) + '<br><span class="mut tiny">payée il y a ' + ageCmd(c) + " j</span>" + (a ? "<br>" + badge(a[0], a[1]) : ""); } },
+      { t: "Statut", k: "statut", r: (c) => bqBadge(c.statut) },
+    ], C, { recherche: rechercheCourante, tri: "Date limite", sens: 1, vide: "Aucune commande en cours" });
+
+    // --- 1. à commander : par fournisseur, lignes regroupées par pièce vierge
+    const parF = new Map();
+    // Un bon par fournisseur : « TopTex (Kariban) » et « TopTex (Proact) » partent dans la même commande TopTex.
+    aCommander.forEach((e) => { const r = bqRef(e.l), f = String(r.f || "Fournisseur à préciser").replace(/\s*\(.*\)\s*$/, "") || "Fournisseur à préciser";
+      const g = parF.get(f) || { f, rangs: new Map(), urgence: null }; parF.set(f, g);
+      const k = [r.ref, r.coul, e.l.taille || "", e.l.coupe || "", e.l.id, e.l.design || ""].join("|");
+      const x = g.rangs.get(k) || { ref: r.ref, coloris: r.coul, taille: e.l.taille || "", coupe: bqCoupe(e.l), article: e.l.nom || e.l.id, design: bqDesign(e.l), id: e.l.id, couleur: e.l.couleur || "", qte: 0, items: [], clients: [] };
+      x.qte += Number(e.l.qte) || 1; x.items.push({ session: e.c.session, i: e.i }); x.clients.push(refCmd(e.c.session)); g.rangs.set(k, x);
+      const j = joursAvant(e.c); if (j != null && (g.urgence == null || j < g.urgence)) g.urgence = j; });
+    const z1 = el.querySelector("#at1");
+    if (!parF.size) z1.innerHTML = '<p class="vide">Rien à commander.</p>';
+    const fournisseurs = [...parF.values()].sort((a, b) => (a.urgence ?? 999) - (b.urgence ?? 999));
+    // Commander au plus tard 7 jours avant la date limite : 2-3 jours de livraison fournisseur, 1-2 jours de flocage, 1 jour de marge.
+    const MARGE = regle("admin.atelier").marge_j;
+    const avantLe = (j) => (j - MARGE <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - MARGE) * JOUR_MS).toISOString().slice(0, 10))) + " (" + MARGE + " jours pour la livraison, le flocage et l'envoi)</span>");
+    if (parF.size) z1.innerHTML = fournisseurs.map((g, gi) => {
+      const rangs = [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr"));
+      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") +
+        '<span class="at-esp"></span><button class="btn sm" data-bon="' + gi + '">Bon CSV</button><button class="btn sm pri" data-passe="' + gi + '">J\'ai passé la commande</button></div>' +
+        '<div class="tbl"><table><thead><tr><th>Référence</th><th>Coloris chez lui</th><th>Taille</th><th class="num right">Qté</th><th>Article · design · coupe</th><th>Commandes</th><th></th></tr></thead><tbody>' +
+        rangs.map((x, ri) => { const st = stock.get(x.id + "|" + x.couleur);
+          return "<tr><td><b>" + esc(x.ref) + "</b></td><td>" + esc(x.coloris) + "</td><td>" + esc(x.taille || "—") + '</td><td class="num right"><b>' + esc(x.qte) + "</b></td><td>" + esc([x.article, x.design, x.coupe].filter(Boolean).join(" · ")) +
+            '</td><td class="tiny">' + esc([...new Set(x.clients)].join(", ")) + '</td><td><button class="btn sm" data-stock="' + gi + "-" + ri + '" title="La pièce est déjà chez toi : elle passe directement à « reçue »">Pris dans mon stock' + (st != null ? " (" + st + ")" : "") + "</button></td></tr>"; }).join("") +
+        "</tbody></table></div></div>";
+    }).join("");
+    const groupes = fournisseurs.map((g) => ({ f: g.f, rangs: [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr")) }));
+    const resumeDe = (g) => g.rangs.map((x) => ({ ref: x.ref, coloris: x.coloris, taille: x.taille, qte: x.qte, article: x.article, design: x.design, coupe: x.coupe }));
+    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g)); }));
+    z1.querySelectorAll("[data-stock]").forEach((b) => b.addEventListener("click", async () => {
+      const [gi, ri] = b.dataset.stock.split("-").map(Number), x = groupes[gi].rangs[ri];
+      if (!(await confirmer("Pris dans ton stock", x.qte + " × " + esc(x.article) + " " + esc([x.coloris, x.taille].filter(Boolean).join(" ")) + " : la pièce est déjà chez toi ? Elle passe à « reçue » (le compteur de stock baisse s'il existe).", "Oui"))) return;
+      let ok = 0; for (const it of x.items) { if (!(await appel("boutique.ligne", Object.assign({ op: "stock", v: true }, it)))) break; ok++; }
+      if (ok === x.items.length) toast("Pris dans le stock ✓ · à floquer", "ok"); recharger();
+    }));
+    z1.querySelectorAll("[data-passe]").forEach((b) => b.addEventListener("click", () => {
+      const g = groupes[Number(b.dataset.passe)], n = g.rangs.reduce((t, x) => t + x.qte, 0);
+      dialogue("Commande passée chez " + g.f, "<p>" + n + " pièce(s), " + g.rangs.length + " référence(s). Télécharge le bon si ce n'est pas fait, passe la commande sur le site du fournisseur, puis enregistre-la ici : les commandes clients passent à « Chez le fournisseur ».</p>" +
+        '<div class="row"><button class="btn" id="atBon">Télécharger le bon (CSV)</button></div>' +
+        '<label style="display:block;margin-top:10px">N° de commande chez ' + esc(g.f) + ' (facultatif)<br><input id="atRef" maxlength="60" autocomplete="off" style="width:100%"></label>' +
+        '<label style="display:block;margin-top:10px">Montant payé TTC, port compris (€, facultatif, pour ta marge)<br><input id="atCout" inputmode="decimal" placeholder="ex. 85,40" maxlength="10" style="width:160px"></label>' +
+        '<label style="display:block;margin-top:10px">Note (livraison prévue…)<br><input id="atNote" maxlength="400" style="width:100%"></label>' +
+        '<p id="atErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="atNon">Annuler</button><button class="btn pri" id="atOui">Enregistrer l\'achat</button></div>', (bo) => {
+          bo.querySelector("#atBon").onclick = () => csvAchat(g.f, resumeDe(g));
+          bo.querySelector("#atNon").onclick = fermerDlg;
+          bo.querySelector("#atOui").onclick = async () => {
+            const c = bo.querySelector("#atCout").value.trim().replace(",", ".");
+            if (c && !(Number(c) >= 0)) { bo.querySelector("#atErr").textContent = "Montant invalide"; return; }
+            const r = await appel("boutique.achat.creer", { fournisseur: g.f, ref: bo.querySelector("#atRef").value.trim(), cout: c ? Math.round(Number(c) * 100) : null, note: bo.querySelector("#atNote").value.trim(),
+              lignes: g.rangs.flatMap((x) => x.items), resume: resumeDe(g) }, null);
+            // 05/12 : une commande remboursée ou modifiée entre l'affichage et le clic est signalée (pièce à ne pas acheter pour elle).
+            if (r) { fermerDlg(); if (r.ignorees && r.ignorees.length) toast("Achat enregistré, mais " + r.ignorees.map(refCmd).join(", ") + " a changé entre-temps (remboursée ou pièce retirée) : n'achète pas sa pièce, ou retire-la de ta commande fournisseur.", "err"); else toast("Achat enregistré ✓ · commandes « Chez le fournisseur »", "ok"); recharger(); }
+          };
+        });
+    }));
+
+    // --- 2. chez le fournisseur
+    const lignesDeAchat = (a) => { const out = []; (d.commandes || []).forEach((c) => lignesAt(c).forEach((x, i) => { if (x.a === Number(a.id) && !x.x) out.push({ c, l: c.lignes[i], i, x }); })); return out; };
+    const z2 = el.querySelector("#at2"), recus = achats.filter((a) => a.statut === "recu").slice(0, 8);
+    z2.innerHTML = (enCours.length ? "" : '<p class="vide">Aucun achat en attente.</p>') + '<div id="at2t"></div>' +
+      (recus.length ? '<details class="at-hist"><summary class="mut tiny">Derniers achats reçus (' + recus.length + ")</summary>" + recus.map((a) => '<div class="tiny">n° ' + esc(a.id) + " · " + esc(a.fournisseur) + (a.ref ? " (" + esc(a.ref) + ")" : "") + " · commandé " + esc(fmt(a.cree_le)) + " · reçu " + esc(fmt(a.recu_le)) + (a.cout != null ? " · " + esc(eurC(a.cout)) : "") + "</div>").join("") + "</details>" : "");
+    if (enCours.length) tableau(z2.querySelector("#at2t"), [
+      { t: "Achat", k: "cree_le", r: (a) => "<strong>n° " + esc(a.id) + " · " + esc(a.fournisseur) + "</strong>" + (a.ref ? '<br><span class="tiny">réf. ' + esc(a.ref) + "</span>" : "") + '<br><span class="mut tiny">passé ' + esc(fmt(a.cree_le)) + " (il y a " + Math.floor((Date.now() - new Date(a.cree_le).getTime()) / JOUR_MS) + " j)</span>" },
+      { t: "Pièces", k: (a) => (a.lignes || []).reduce((t, x) => t + (Number(x.qte) || 0), 0), cl: "num right", r: (a) => esc((a.lignes || []).reduce((t, x) => t + (Number(x.qte) || 0), 0)) },
+      { t: "Pour", r: (a) => esc((a.commandes || []).map(refCmd).join(", ")) },
+      { t: "Coût", k: "cout", cl: "num right", r: (a) => (a.cout != null ? esc(eurC(a.cout)) : '<span class="mut tiny">à saisir</span>') + (a.note ? '<br><span class="mut tiny">' + esc(a.note) + "</span>" : "") },
+      { t: "", cl: "actions", r: () => '<button class="btn sm pri" data-act="recu">Tout est reçu</button> <button class="btn sm" data-act="partiel">Pièce par pièce</button> <button class="btn sm" data-act="bon">Bon</button> <button class="btn sm" data-act="maj">Modifier</button> <button class="btn sm danger" data-act="annuler">Annuler</button>' },
+    ], enCours, { action: async (act, a) => {
+      if (act === "bon") return csvAchat(a.fournisseur, a.lignes || [], "bon-achat-" + a.id + ".csv");
+      if (act === "recu") { if (!(await confirmer("Achat n° " + a.id + " reçu", "Toutes les pièces de cet achat sont arrivées et conformes ? Elles passent à « À floquer ».", "Oui, tout est là"))) return; if (await appel("boutique.achat.recu", { id: a.id }, "Pièces reçues ✓ · à floquer")) recharger(); return; }
+      if (act === "annuler") { if (!(await confirmer("Annuler l'achat n° " + a.id, "Les pièces redeviennent « à commander ». À faire seulement si la commande chez " + esc(a.fournisseur) + " n'a pas été passée ou a été annulée chez lui.", "Annuler l'achat", true))) return; if (await appel("boutique.achat.annuler", { id: a.id }, "Achat annulé")) recharger(); return; }
+      if (act === "maj") return dialogue("Achat n° " + a.id + " · " + a.fournisseur,
+        '<label>N° de commande chez le fournisseur<br><input id="amRef" maxlength="60" value="' + esc(a.ref || "") + '" style="width:100%"></label>' +
+        '<label style="display:block;margin-top:10px">Montant payé TTC, port compris (€)<br><input id="amCout" inputmode="decimal" maxlength="10" value="' + esc(a.cout != null ? (a.cout / 100).toFixed(2) : "") + '" style="width:160px"></label>' +
+        '<label style="display:block;margin-top:10px">Note<br><input id="amNote" maxlength="400" value="' + esc(a.note || "") + '" style="width:100%"></label>' +
+        '<div class="dlg-actions"><button class="btn" id="amNon">Annuler</button><button class="btn pri" id="amOui">Enregistrer</button></div>', (bo) => {
+          bo.querySelector("#amNon").onclick = fermerDlg;
+          bo.querySelector("#amOui").onclick = async () => { const c = bo.querySelector("#amCout").value.trim().replace(",", ".");
+            if (await appel("boutique.achat.maj", { id: a.id, ref: bo.querySelector("#amRef").value.trim(), cout: c ? Math.round(Number(c) * 100) : null, note: bo.querySelector("#amNote").value.trim() }, "Achat modifié ✓")) { fermerDlg(); recharger(); } };
+        });
+      if (act === "partiel") {
+        const L = lignesDeAchat(a);
+        return dialogue("Réception de l'achat n° " + a.id, '<p class="tiny">Coche les pièces arrivées et conformes (une pièce manquante ou abîmée : laisse-la décochée et réclame-la au fournisseur).</p>' +
+          L.map((e, k) => '<label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" data-k="' + k + '"' + (e.x.r ? " checked" : "") + (e.x.m ? " disabled" : "") + "> " + esc(refCmd(e.c.session)) + " · " + esc(bqLigneTxt(e.l)) + (e.x.m ? " (déjà floquée)" : "") + "</label>").join("") +
+          '<div class="dlg-actions"><button class="btn pri" id="apOk">Fermer</button></div>', (bo) => {
+            // 05/12 : toutes les cases bloquées pendant un enregistrement (une coche à la fois : aucune ne se perd).
+            const cases = [...bo.querySelectorAll("[data-k]")], bloquer = (b) => cases.forEach((x) => { x.disabled = b || L[Number(x.dataset.k)].x.m; });
+            cases.forEach((cb) => cb.addEventListener("change", async () => {
+              const e = L[Number(cb.dataset.k)]; bloquer(true);
+              const r = await appel("boutique.ligne", { session: e.c.session, i: e.i, op: "recu", v: cb.checked }, cb.checked ? "Pièce reçue ✓" : "Pièce remise en attente");
+              if (!r) cb.checked = !cb.checked; bloquer(false);
+            }));
+            bo.querySelector("#apOk").onclick = () => { fermerDlg(); recharger(); };
+            dlgAnnuler = recharger;
+          });
+      }
+    } });
+
+    // --- 3. à floquer : par article et design (même transfert, mêmes réglages de presse)
+    const z3 = el.querySelector("#at3"), parD = new Map();
+    aFloquer.forEach((e) => { const k = e.l.id + "|" + (e.l.design || ""); const g = parD.get(k) || { l: e.l, items: [] }; g.items.push(e); parD.set(k, g); });
+    const groupesD = [...parD.values()].sort((a, b) => String(a.l.nom).localeCompare(String(b.l.nom), "fr"));
+    z3.innerHTML = groupesD.length ? groupesD.map((g, gi) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
+      return '<div class="at-f"><div class="at-f-tete"><b>' + esc(collBq(g.l) + (g.l.nom || g.l.id)) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</b>" + (marquageTxt(g.l) ? '<br><span class="tiny">' + esc(marquageTxt(g.l)) + "</span>" : "") +
+        '<br><span class="tiny">Presse : ' + (at.presse ? "<b>" + esc(at.presse) + "</b>" : '<span class="mut">réglages à noter dans la fiche du produit (Catalogue › Atelier et coûts)</span>') + "</span>" + (at.note ? '<br><span class="mut tiny">' + esc(at.note) + "</span>" : "") + "</div>" +
+        g.items.map((e, k) => '<label class="chk at-ligne"><input type="checkbox" data-fl="' + gi + "-" + k + '"> ' + esc(e.l.qte) + " × " + esc([bqCouleur(e.l), bqCoupe(e.l), e.l.taille].filter(Boolean).join(" · ")) + ' <span class="mut tiny">' + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</span> " + badgeDelai(joursAvant(e.c)) + "</label>").join("") + "</div>";
+    }).join("") : '<p class="vide">Rien à floquer.</p>';
+    // 05/12 : toutes les cases bloquées pendant un enregistrement (le serveur relit avant d'écrire : aucune coche ne se perd).
+    const casesFl = [...z3.querySelectorAll("[data-fl]")];
+    casesFl.forEach((cb) => cb.addEventListener("change", async () => {
+      const [gi, k] = cb.dataset.fl.split("-").map(Number), e = groupesD[gi].items[k]; casesFl.forEach((x) => { x.disabled = true; });
+      const r = await appel("boutique.ligne", { session: e.c.session, i: e.i, op: "marque", v: cb.checked }, "Pièce floquée ✓");
+      if (!r) { cb.checked = !cb.checked; casesFl.forEach((x) => { x.disabled = false; }); return; }
+      // Dernière pièce floquée avec l'interrupteur « étiquette achetée toute seule » : on dit ce qui s'est passé.
+      if (r.etiquette === "creee") toast("Commande complète ✓ · étiquette d'envoi créée toute seule (À expédier)", "ok");
+      else if (r.etiquette && !["eteint", "deja"].includes(r.etiquette)) toast("Commande complète ✓ · étiquette NON créée (" + r.etiquette + ") : crée-la dans « À expédier »", "err");
+      recharger();
+    }));
+    el.querySelector("#atPrint3").onclick = () => imprimer("Fiche atelier " + new Date().toLocaleDateString("fr-FR"),
+      "<h1>Fiche atelier Third Team</h1><p class=\"mut\">" + esc(new Date().toLocaleString("fr-FR")) + " · " + pieces(aFloquer) + " pièce(s) à floquer. Avant chaque série : test sur une chute, pré-pressage 3-5 s pour sécher le textile, contrôle du centrage.</p>" +
+      groupesD.map((g) => { const at = (ficheBq(g.l.id) || {}).atelier || {};
+        return "<h2>" + esc(collBq(g.l) + (g.l.nom || g.l.id)) + (g.l.design ? " · design " + esc(bqDesign(g.l)) : "") + "</h2><p>" + esc(marquageTxt(g.l) || "") + "<br><b>Presse :</b> " + esc(at.presse || "à renseigner") + (at.note ? "<br>" + esc(at.note) : "") + "</p>" +
+          "<table><tr><th></th><th>Qté</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Commande</th><th>Date limite</th><th>Code-barres</th></tr>" +
+          g.items.map((e) => '<tr><td><span class="case"></span></td><td>' + esc(e.l.qte) + "</td><td>" + esc(bqCouleur(e.l)) + "</td><td>" + esc(bqCoupe(e.l)) + "</td><td>" + esc(e.l.taille || "—") + "</td><td>" + esc(refCmd(e.c.session)) + " " + esc(e.c.nom || "") + "</td><td>" + esc(e.c.expedition ? fmtD(e.c.expedition) : "") + "</td><td>" + OUTILS.codeBarres(codePiece(e.c, e.i), 9) + "</td></tr>").join("") + "</table>"; }).join(""));
+
+    // --- 4. à expédier
+    const z4 = el.querySelector("#at4");
+    z4.innerHTML = aExpedier.length ? '<div id="at4t"></div><p class="mut tiny">Pour chaque colis : imprime le bon de livraison (à glisser dans le colis), crée l\'étiquette chez le transporteur avec l\'adresse (bouton Copier), puis « Expédier » avec le n° de suivi : le client reçoit son mail.</p>' : '<p class="vide">Aucun colis prêt.</p>';
+    if (aExpedier.length) tableau(z4.querySelector("#at4t"), [
+      { t: "Colis", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") + "<br>" + badgeDelai(joursAvant(c)) },
+      { t: "Livraison", r: (c) => esc(c.livraison === "relais" ? "Point relais : " + (c.point_relais || "à confirmer avec le client") : "Domicile") + '<br><span class="mut tiny">' + esc(adresseTxt(c).replace(/\n/g, ", ")) + "</span>" },
+      { t: "Contenu", r: (c) => { const L = lignesAt(c); return (c.lignes || []).map((l, i) => L[i].x ? '<s class="mut">' + esc(bqLigneTxt(l)) + "</s> (retirée)" : esc(bqLigneTxt(l))).join("<br>"); } },
+      { t: "Poids", r: (c) => { const p = poidsCmd(c); return "≈ " + esc(p.p) + " g" + (p.inconnu ? '<br><span class="mut tiny">poids incomplet</span>' : ""); } },
+      // État de l'étiquette (05/12) : aucune ; demandée (en cours d'achat) ; incertaine (Boxtal n'a pas répondu : vérifier avant de refaire) ; prête.
+      { t: "", cl: "actions", r: (c) => '<button class="btn sm" data-act="bl">Bon de livraison</button> ' +
+        // « en cours » depuis plus de 10 minutes : traitée comme incertaine (la fonction a pu être coupée après l'achat chez Boxtal).
+        (transporteurOn ? (c.etiquette?.incertain || (c.etiquette?.en_cours && !c.etiquette?.id && Date.now() - new Date(c.etiquette.en_cours).getTime() > 600000) ? '<span class="tiny" style="color:#b45309">étiquette incertaine : vérifie dans Boxtal</span> <button class="btn sm" data-act="refaire">Refaire ou rattacher…</button>'
+          : !c.etiquette?.id && !c.etiquette?.en_cours ? '<button class="btn sm pri" data-act="etiq">Créer l\'étiquette</button>'
+          : c.etiquette?.document ? '<button class="btn sm pri" data-act="pdf">Imprimer l\'étiquette</button>' : '<span class="mut tiny">étiquette demandée, elle arrive…</span>') +
+          ' <button class="btn sm" data-act="exp">Expédier à la main…</button>'
+        : '<button class="btn sm" data-act="copie">Copier l\'adresse</button> <button class="btn sm pri" data-act="exp">Expédier…</button>') },
+    ], aExpedier, { action: async (act, c, bouton) => {
+      if (act === "bl") return imprimer("Bon de livraison " + refCmd(c.session), bonLivraison(c));
+      if (act === "refaire") {
+        // Si l'expédition existe chez Boxtal : on colle son numéro (rattachée, rien n'est racheté) ; sinon on en achète une nouvelle.
+        const num = await saisir("Étiquette de " + refCmd(c.session), "Regarde dans ton espace Boxtal si l'expédition " + esc(refCmd(c.session)) + " existe.<br><b>Elle existe</b> : colle son numéro ici (rien n'est racheté).<br><b>Elle n'existe pas</b> : laisse vide pour acheter une nouvelle étiquette.",
+          "numéro d'expédition Boxtal (facultatif)", (v) => (!v || /^[A-Za-z0-9_-]{6,60}$/.test(v) ? null : "Numéro invalide"), "Valider");
+        if (num === null || num === undefined) return;
+        if (!num && !(await confirmer("Acheter une nouvelle étiquette", "Tu as bien vérifié que l'expédition " + refCmd(c.session) + " n'existe PAS dans Boxtal ? Sinon tu paierais deux étiquettes.", "Acheter"))) return;
+        if (bouton) bouton.disabled = true;
+        try { await boutiqueFn("admin.etiquette", num ? { session: c.session, rattacher: num } : { session: c.session, refaire: true }); toast(num ? "Étiquette rattachée ✓" : "Nouvelle étiquette demandée ✓", "ok"); recharger(); }
+        catch (e) { if (bouton) bouton.disabled = false; toast(e.message, "err"); }
+        return;
+      }
+      if (act === "pdf") { try { const r = await boutiqueFn("admin.etiquette_pdf", { session: c.session }); window.open(r.url, "_blank", "noopener"); } catch (e) { toast(e.message === "PAS_ENCORE" ? "L'étiquette n'est pas encore arrivée : réessaie dans un instant." : e.message, "err"); } return; }
+      if (act === "etiq") {
+        // Étiquette Boxtal : le PDF arrive tout seul quelques secondes après ; dès que le colis est déposé, la commande passe
+        // « expédiée » et le client reçoit son mail, sans rien saisir.
+        // L'atelier se recharge tout seul (toutes les 4 s, 6 fois au plus) jusqu'à ce que le PDF soit arrivé.
+        const attendre = (n) => setTimeout(async () => { if (courant !== "atelier") return; cache.boutique = null; await rendus.atelier(true);
+          const c2 = ((cache.boutique || {}).commandes || []).find((x) => x.session === c.session); if (!c2?.etiquette?.document && n < 6) attendre(n + 1); }, 4000);
+        // 05/12 : bouton bloqué au premier clic (le serveur réserve aussi l'étiquette : jamais deux achetées).
+        if (bouton) { if (bouton.disabled) return; bouton.disabled = true; bouton.textContent = "Étiquette demandée…"; }
+        const creer = async (point) => { try { await boutiqueFn("admin.etiquette", Object.assign({ session: c.session }, point ? { point } : {})); toast("Étiquette demandée ✓ · « Imprimer l'étiquette » dans un instant", "ok"); attendre(1); }
+          catch (e) {
+            if (bouton && e.message !== "DEJA_CREEE") { bouton.disabled = false; bouton.textContent = "Créer l'étiquette"; }
+            if (e.message === "POINT_RELAIS") { const p = await saisir("Point relais du client", "Le client n'a pas choisi de point dans la liste. Indique le code du point relais (6 chiffres, visible sur mondialrelay.fr) : " + esc(c.point_relais || ""), "ex. 012345", (v) => (/^[A-Za-z0-9-]{1,20}$/.test(v) ? null : "Code invalide"), "Créer l'étiquette"); if (p) await creer(p); return; }
+            toast(e.message === "BOXTAL_ABSENT" ? "Boxtal n'est pas encore branché (clés à poser dans Supabase)." : e.message === "EXPEDITEUR" ? "Adresse d'expéditeur incomplète dans Supabase : " + (e.erreurs || []).join(", ") : e.message === "DEJA_CREEE" ? "Étiquette déjà créée (ou en cours) : recharge dans un instant." : e.message === "PAS_EN_COURS" ? "Commande remboursée, contestée ou déjà partie : pas d'étiquette." : e.message, "err");
+          } };
+        return creer(null);
+      }
+      if (act === "copie") { const t = adresseTxt(c) + (c.telephone ? "\n" + c.telephone : "") + (c.email ? "\n" + c.email : "") + (c.point_relais ? "\nPoint relais : " + c.point_relais : "");
+        try { await navigator.clipboard.writeText(t); toast("Adresse copiée ✓", "ok"); } catch (e) { dialogue("Adresse à recopier", '<textarea rows="7" style="width:100%">' + esc(t) + "</textarea>"); } return; }
+      const exp = await bqExpedierDlg(c); if (!exp) return;
+      const r = await appel("boutique.statut", Object.assign({ session: c.session, statut: "expediee" }, exp));
+      if (r) { toast(!exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "envoye" ? "Expédiée ✓ · mail « en route » envoyé au client" : r.mail_expedition === "deja" ? "Expédiée ✓ · mail déjà envoyé" : "Expédiée ✓ · mail au client NON parti : préviens-le à la main", r.mail_expedition === "echec" ? "err" : "ok"); recharger(); }
+    } });
+    el.querySelector("#atPrint4").onclick = () => imprimer("Bons de livraison", aExpedier.map(bonLivraison).join(""));
+    el.querySelector("#atCsv4").onclick = () => csv([["Référence", "Nom", "Adresse 1", "Adresse 2", "Code postal", "Ville", "Pays", "Téléphone", "E-mail", "Livraison", "Point relais", "Poids (g)", "Contenu"]]
+      .concat(aExpedier.map((c) => { const a = c.adresse || {}; return [refCmd(c.session), c.nom || "", a.line1 || "", a.line2 || "", a.postal_code || "", a.city || "", a.country || "FR", c.telephone || "", c.email || "", c.livraison === "relais" ? "Point relais" : "Domicile", c.point_relais || "", poidsCmd(c).p, (c.lignes || []).filter((_, i) => !lignesAt(c)[i].x).map(bqLigneTxt).join(" / ")]; })),
+      "colis-third-team-" + new Date().toISOString().slice(0, 10) + ".csv");
+  };
+  // Bon de livraison glissé dans le colis : destinataire, contenu, retours. Aucune donnée de paiement.
+  function bonLivraison(c) {
+    // 05/12 : pièces retirées (rétractées ou remboursées) absentes du colis ; identité du vendeur et n° de lot (sécurité des produits,
+    // règlement UE 2023/988) : la carte à glisser dans chaque colis, sans rien écrire à la main.
+    const L = lignesAt(c), vend = typeof ((cache.boutique || {}).config || {}).vendeur === "string" ? cache.boutique.config.vendeur : "";
+    return '<div class="page"><div class="ent"><div><h1>THIRD TEAM</h1><div class="mut">par Referee Tracker · www.referee-tracker.fr/boutique</div><h2>Bon de livraison ' + esc(refCmd(c.session)) + '</h2><div>Commande du ' + esc(new Date(c.cree_le).toLocaleDateString("fr-FR")) + "</div>" + OUTILS.codeBarres(refCmd(c.session)) + "</div>" +
+      '<div class="dest">' + esc(adresseTxt(c)) + (c.livraison === "relais" && c.point_relais ? "\nPoint relais : " + esc(c.point_relais) : "") + "</div></div>" +
+      "<table><tr><th>Article</th><th>Design</th><th>Coloris</th><th>Coupe</th><th>Taille</th><th>Qté</th></tr>" +
+      (c.lignes || []).filter((_, i) => !L[i].x).map((l) => "<tr><td>" + esc(collBq(l) + (l.nom || l.id)) + "</td><td>" + esc(bqDesign(l)) + "</td><td>" + esc(bqCouleur(l)) + "</td><td>" + esc(bqCoupe(l)) + "</td><td>" + esc(l.taille || "—") + "</td><td>" + esc(l.qte) + "</td></tr>").join("") + "</table>" +
+      '<p class="mut">Personnalisé et vendu par Referee Tracker' + (vend ? " (" + esc(vend) + ")" : "") + " · boutique@referee-tracker.fr · Lot : " + esc(refCmd(c.session)) + "</p>" +
+      "<p>Merci d'avoir choisi Third Team, la tenue de la troisième équipe.</p>" +
+      // Échange de taille (0 €) : pas de rétractation à proposer (05/12).
+      (String(c.session).startsWith("cs_ech_") ? '<p class="mut">C\'est ton échange de taille : on espère que la nouvelle te va parfaitement. Un souci ? Écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) + ". "
+      : '<p class="mut">Une taille ne va pas, tu changes d\'avis ? Tu as 14 jours après réception pour te rétracter : écris à boutique@referee-tracker.fr avec la référence ' + esc(refCmd(c.session)) +
+      ", puis renvoie l'article dans les 14 jours suivants (retour à tes frais). L'adresse de retour et le formulaire sont dans le mail de confirmation de ta commande. Sifflets : repris seulement si le sachet est encore scellé (hygiène). ") +
+      "Entretien du marquage : lavage à l'envers à 30 °C, pas de sèche-linge, pas de fer à repasser sur le marquage.</p></div>";
+  }
+
+  // =====================================================================
+  // BOUTIQUE › CATALOGUE (b195) : Clément crée et modifie les produits (prix, vente, textes, tailles, coloris, designs, photos).
+  // Chaque fiche est contrôlée puis enregistrée par la fonction « boutique » ; le site et le serveur lisent les mêmes fiches.
+  // =====================================================================
+  const RAYONS_CAT = { ext: "Hors terrain", sport: "Entraînement", acc: "Sacs & accessoires", equip: "Sifflets & équipement" };
+  // 05/12 : plus de vagues (drops). Une ancienne fiche « 2e vague » s'affiche et se vend comme « En vente ».
+  const VENTES = { 0: ["Pas en vente (masqué de la boutique)", "gray"], 1: ["En vente", "green"], 2: ["En vente", "green"] };
+  const LECTURES_CAT = { poitrine: "demi-poitrine (doublée en tour)", taille: "demi-taille (doublée)", bassin: "demi-bassin (doublé)", longueur: "longueur", cote: "longueur côté",
+    manche: "manche", entrejambe: "entrejambe", tige: "hauteur de tige", pied: "talon à pointe", autre: "autre mesure" };
+  const urlImg = (s) => (/^\//.test(s) && /referee-tracker\.fr$/.test(location.hostname) ? "https://www.referee-tracker.fr" + s : s);
+  const lienSite = (id) => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/.claude/e2e/boutique.html?article=" + encodeURIComponent(id) : "https://www.referee-tracker.fr/boutique/" + encodeURIComponent(id) + "/");
+  const FICHE_VIDE = () => ({ id: "", ordre: 500, cat: "ext", drop: 0, visible: true, prix: 2500, nom: ["", ""], type: ["", ""], accroche: ["", ""], points: [[], []], compo: ["", ""], soin: ["", ""], coupe: null,
+    tailles: ["S", "M", "L", "XL", "XXL"], couleurs: [{ k: "noir", fr: "Noir", en: "Black", hex: "#111111", fournisseur: "" }], surDemande: [], designs: [], femme: null, mesures: null, images: {},
+    fournisseur: { nom: "", ref: "" }, fabrique: true, equip: null });
+  const premiereImage = (f) => { for (const c of f.couleurs || []) { const g = (f.images || {})[c.k]; if (g) { const l = g[Object.keys(g)[0]]; if (l && l[0]) return l[0][0]; } } return ""; };
+  // Collection d'un vêtement (06/12) : « tc » = Table Crew (page /boutique/table-crew/), sinon Third Team. Les sifflets n'en ont pas.
+  const nomCollection = (f) => (f.cat === "equip" ? "" : f.collection === "tc" ? "Table Crew" : "Third Team");
+  let CAT = null;   // fiche en cours de modification : { f, nouveau, pour }
+  rendus.catalogue = async function (force, sub) {
+    const el = $("sec-catalogue");
+    if (force || !cache.catalogue) el.innerHTML = '<p class="mut">Chargement…</p>';
+    let d; try { await chargerBoutique(false); d = await chargerCatalogue(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; }
+    const quoi = (sub || [])[0];
+    if (!quoi) { CAT = null; return listeCatalogue(el, d); }
+    if (!CAT || CAT.pour !== quoi) {
+      if (quoi === "nouveau") CAT = { f: FICHE_VIDE(), nouveau: true, pour: quoi };
+      else if (quoi.startsWith("copie-") && FICHES[quoi.slice(6)]) {
+        const f = JSON.parse(JSON.stringify(FICHES[quoi.slice(6)])); f.id = ""; f.nom = [f.nom[0] + " (copie)", (f.nom[1] || f.nom[0]) + " (copy)"]; f.visible = false;
+        CAT = { f, nouveau: true, pour: quoi };
+      } else if (FICHES[quoi]) CAT = { f: JSON.parse(JSON.stringify(FICHES[quoi])), nouveau: false, pour: quoi };
+      else { toast("Produit introuvable", "err"); location.hash = "#catalogue"; return; }
+    }
+    editeurFiche(el);
+  };
+  function listeCatalogue(el, d) {
+    const P = d.produits || [];
+    // 06/12 : deux collections de vêtements. Table Crew (officiels de table de marque) s'ouvre et se ferme d'une seule case :
+    // elle affiche ou masque ses fiches d'un coup (champ « visible »), sans toucher à la mise en vente de chaque fiche.
+    const TC = P.filter((p) => p.fiche.collection === "tc"), tcMontrees = TC.filter((p) => p.fiche.visible !== false);
+    const carteTc = TC.length ? '<div class="card"><div class="card-head"><h3>Collection Table Crew (officiels de table de marque)</h3></div>' +
+      '<label class="cat-l cat-case"><input type="checkbox" id="tcOuverte"' + (tcMontrees.length ? " checked" : "") + "> Afficher la collection Table Crew dans la boutique</label>" +
+      '<p class="mut tiny">' + TC.length + " vêtements, dont " + tcMontrees.filter((p) => p.fiche.drop > 0).length + " affichés et en vente" + (tcMontrees.length && tcMontrees.length < TC.length ? " (" + (TC.length - tcMontrees.length) + " masqués à la main)" : "") +
+      ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></div>" : "";
+    el.innerHTML = '<p class="mut tiny">Les produits de la boutique, collections Third Team (arbitres) et Table Crew (officiels de table). Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. Achat à l\'unité : le coût saisi dans « Atelier » doit être le prix TTC d\'une pièce (port du fournisseur à part) ; une fiche vendue à perte est refusée.</p>' +
+      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' + carteTc +
+      (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
+    if (!P.length) return;
+    const caseTc = el.querySelector("#tcOuverte");
+    if (caseTc) caseTc.onchange = async () => {
+      const montrer = caseTc.checked;
+      const ok = await confirmer(montrer ? "Afficher la collection Table Crew ?" : "Masquer la collection Table Crew ?",
+        montrer ? "Les " + TC.length + " vêtements Table Crew reviennent dans la boutique, avec leur mise en vente actuelle. En ligne dans la minute."
+          : "Les " + TC.length + " vêtements Table Crew disparaissent de la boutique et ne peuvent plus être commandés. Les commandes déjà payées ne changent pas.",
+        montrer ? "Afficher" : "Masquer", !montrer);
+      if (!ok) { caseTc.checked = !montrer; return; }
+      caseTc.disabled = true;
+      const rates = [];
+      for (const p of TC) {
+        if ((p.fiche.visible !== false) === montrer) continue;
+        try { await boutiqueFn("catalogue.set", { fiche: { ...p.fiche, visible: montrer }, nouveau: false }); }
+        catch (e) { rates.push(p.fiche.nom[0] + " : " + (e.erreurs ? e.erreurs.join(" ") : e.message)); }
+      }
+      toast(rates.length ? "Non enregistré pour " + rates.length + " fiche(s) : " + rates.join(" · ") : "Collection Table Crew " + (montrer ? "affichée" : "masquée") + " ✓", rates.length ? "err" : "ok");
+      cache.catalogue = null; rendus.catalogue(true);
+    };
+    tableau(el.querySelector("#catT"), [
+      { t: "", r: (p) => { const im = premiereImage(p.fiche); return im ? '<img src="' + esc(urlImg(im)) + '" alt="" width="52" height="52" class="cat-mini">' : ""; } },
+      { t: "Produit", k: (p) => p.fiche.nom[0], r: (p) => "<strong>" + esc(p.fiche.nom[0]) + '</strong><br><span class="mut tiny">' + esc((p.fiche.type || [""])[0]) + " · " + esc(p.id) + "</span>" },
+      { t: "Rayon", k: (p) => p.fiche.cat, r: (p) => esc(RAYONS_CAT[p.fiche.cat] || p.fiche.cat) },
+      { t: "Collection", k: (p) => nomCollection(p.fiche), r: (p) => esc(nomCollection(p.fiche)) },
+      { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => { const v = OUTILS.prixD20(Object.assign({ id: p.id }, p.fiche)); return esc(eurC(p.fiche.prix)) + (v.etat === "perte" || v.etat === "pack" ? "<br>" + badge(v.etat === "perte" ? "à perte" : "marge < " + regle("admin.atelier").marge_pack + " %", "red") : ""); } },
+      { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
+      { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
+      { t: "Modifié", k: "maj_le", r: (p) => esc(fmt(p.maj_le)) },
+      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="mod">Modifier</button> <button class="btn sm" data-act="copie">Dupliquer</button>' },
+    ], P, { recherche: rechercheCourante, tri: "Ordre", sens: 1, action: (act, p) => { location.hash = act === "mod" ? "#catalogue/" + p.id : "#catalogue/copie-" + p.id; } });
+  }
+  // Réduit une photo avant l'envoi : 1 400 px au plus, JPEG, fond blanc (les vitrines du site fondent le blanc).
+  function reduirePhoto(fichier) {
+    return new Promise((ok, ko) => {
+      const img = new Image(), u = URL.createObjectURL(fichier);
+      img.onload = () => {
+        const r = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        c.toBlob((b) => (b ? ok(b) : ko(new Error("Photo illisible"))), "image/jpeg", 0.86);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); ko(new Error("« " + fichier.name + " » n'est pas une image lisible.")); };
+      img.src = u;
+    });
+  }
+  async function envoyerPhoto(fichier, produit) {
+    const b = await reduirePhoto(fichier);
+    const r = await boutiqueFn("catalogue.photo", { produit, type: "image/jpeg", taille: b.size });
+    const p = await fetch(r.url_envoi, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "false", "cache-control": "max-age=31536000" }, body: b });
+    if (!p.ok) throw new Error("Le stockage a refusé la photo (" + p.status + ").");
+    return r.url_publique;
+  }
+  // Écrit une valeur dans la fiche d'après un chemin « a.b.0.c » (créé au besoin).
+  function poserChemin(o, chemin, val) {
+    const p = chemin.split("."); let x = o;
+    for (let i = 0; i < p.length - 1; i++) { const k = p[i]; if (x[k] == null || typeof x[k] !== "object") x[k] = /^\d+$/.test(p[i + 1]) ? [] : {}; x = x[k]; }
+    x[p[p.length - 1]] = val;
+  }
+  const decouper = (s, sep) => String(s || "").split(sep).map((x) => x.trim()).filter(Boolean);
+  function editeurFiche(el) {
+    const f = CAT.f, nouveau = CAT.nouveau;
+    f.points = f.points || [[], []]; f.couleurs = f.couleurs || []; f.designs = f.designs || []; f.images = f.images || {}; f.surDemande = f.surDemande || []; f.fournisseur = f.fournisseur || { nom: "", ref: "" };
+    const v = (x) => esc(x == null ? "" : x);
+    const champ = (c, lib, val, o) => { o = o || {};
+      return '<label class="cat-l">' + esc(lib) + (o.zone ? '<textarea data-c="' + c + '" rows="' + (o.rows || 3) + '" maxlength="' + (o.max || 300) + '">' + v(val) + "</textarea>"
+        : '<input data-c="' + c + '"' + (o.type ? ' type="' + o.type + '"' : "") + (o.attr || "") + ' maxlength="' + (o.max || 60) + '" value="' + v(val) + '">') + (o.aide ? '<span class="mut tiny">' + esc(o.aide) + "</span>" : "") + "</label>"; };
+    const duo = (c, lib, val, o) => '<div class="cat-duo">' + champ(c + ".0", lib + " (français)", (val || [])[0], o) + champ(c + ".1", lib + " (anglais)", (val || [])[1], Object.assign({}, o, { aide: "" })) + "</div>";
+    const grille = (pref, m, tailles) => {
+      if (!tailles || !tailles.length) return '<p class="mut tiny">Pas de tailles : pas de guide.</p>';
+      m = m || { cols: [], l: [] };
+      let h = '<div class="tbl"><table class="cat-grille"><thead><tr><th>Taille</th>' + m.cols.map((c, j) => '<th><input data-c="' + pref + ".cols." + j + '.0" value="' + v(c[0]) + '" placeholder="Nom (français)" maxlength="30"><input data-c="' + pref + ".cols." + j + '.1" value="' + v(c[1]) + '" placeholder="Nom (anglais)" maxlength="30"><select data-c="' + pref + ".cols." + j + '.2">' +
+        Object.entries(LECTURES_CAT).map(([k, t]) => '<option value="' + k + '"' + (c[2] === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + '</select><button type="button" class="btn sm" data-grille="moins" data-p="' + pref + '" data-j="' + j + '">× colonne</button></th>').join("") +
+        '<th><button type="button" class="btn sm" data-grille="plus" data-p="' + pref + '">+ colonne</button></th></tr></thead><tbody>';
+      tailles.forEach((t, i) => { h += "<tr><th>" + esc(t) + "</th>" + m.cols.map((c, j) => '<td><input type="number" step="0.25" min="0" max="399" class="cat-nb" data-c="' + pref + ".l." + i + "." + j + '" value="' + v(((m.l || [])[i] || [])[j]) + '"></td>').join("") + "<td></td></tr>"; });
+      return h + '</tbody></table></div><p class="mut tiny">Mesures du vêtement posé à plat, en cm, relevées sur la fiche du fournisseur. Une demi-largeur est doublée sur le site pour donner le tour.</p>';
+    };
+    const groupes = f.designs.length ? f.designs.map((d) => d.k) : ["_"];
+    let photos = "";
+    f.couleurs.forEach((c) => groupes.forEach((g) => {
+      const l = ((f.images || {})[c.k] || {})[g] || [], att = ' data-pk="' + v(c.k) + '" data-pg="' + v(g) + '"';
+      photos += '<div class="cat-ph"><h4>' + esc(c.fr || c.k) + (g !== "_" ? " · design " + esc(g) + " « " + esc((f.designs.find((d) => d.k === g) || {}).nom || "") + " »" : "") + '</h4><div class="cat-ph-l">' +
+        l.map((im, i) => '<div class="cat-ph-i"><img src="' + esc(urlImg(im[0])) + '" alt="" width="120" height="120"><input data-c="images.' + c.k + "." + g + "." + i + '.1" value="' + v(im[1]) + '" placeholder="Vue : Face, Dos…" maxlength="40"><input data-c="images.' + c.k + "." + g + "." + i + '.2" value="' + v(im[2]) + '" placeholder="View: Front, Back…" maxlength="40">' +
+          '<div class="row"><button type="button" class="btn sm" data-ph="haut"' + att + ' data-pi="' + i + '" title="Avancer">↑</button><button type="button" class="btn sm" data-ph="bas"' + att + ' data-pi="' + i + '" title="Reculer">↓</button><button type="button" class="btn sm danger" data-ph="suppr"' + att + ' data-pi="' + i + '" title="Retirer">×</button></div></div>').join("") +
+        '<label class="btn sm cat-ajout">+ Photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-ajout="1"' + att + "></label></div></div>";
+    }));
+    const eq = f.cat === "equip";
+    el.innerHTML = '<div class="row cat-barre"><a class="btn" href="#catalogue">← Catalogue</a><h2 class="cat-titre">' + esc(nouveau ? "Nouveau produit" : f.nom[0]) + "</h2>" +
+      (!nouveau && f.visible !== false ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(lienSite(f.id)) + '">Voir sur la boutique ↗</a>' : "") + '<button class="btn pri" data-sauver="1">Enregistrer</button></div>' +
+      '<div id="catErr" class="cat-err" hidden></div>' +
+      '<div class="card"><div class="card-head"><h3>Produit et vente</h3></div><div class="cat-g">' +
+        champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
+        '<label class="cat-l">Rayon<select data-c="cat" data-refaire="1">' + Object.entries(RAYONS_CAT).map(([k, t]) => '<option value="' + k + '"' + (f.cat === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>" +
+        (f.cat === "equip" ? "" : '<label class="cat-l">Collection<select data-c="collection"><option value="">Third Team (arbitres)</option><option value="tc"' + (f.collection === "tc" ? " selected" : "") + '>Table Crew (officiels de table)</option></select><span class="mut tiny">La page de la boutique où le vêtement s\'affiche, et le nom écrit devant lui dans les mails.</span></label>') +
+        '<label class="cat-l">Vente<select data-c="drop">' + Object.entries(VENTES).filter(([k]) => k !== "2").map(([k, t]) => '<option value="' + k + '"' + (String(f.drop) === k ? " selected" : "") + ">" + esc(t[0]) + "</option>").join("") + '</select><span class="mut tiny">En vente : commandable tout de suite. Pas en vente : la fiche n\'apparaît pas dans la boutique.</span></label>' +
+        champ("prix", "Prix TTC (€)", (f.prix / 100).toFixed(2).replace(".", ","), { attr: ' inputmode="decimal"', max: 10 }) +
+        champ("ordre", "Ordre d'affichage", f.ordre, { type: "number", attr: ' step="10" min="0" max="9999"', max: 6, aide: "Plus petit = plus haut dans la boutique." }) +
+        '<label class="cat-l cat-case"><input type="checkbox" data-c="visible"' + (f.visible !== false ? " checked" : "") + "> Afficher dans la boutique</label></div>" +
+        duo("nom", "Nom", f.nom, { max: 60 }) + duo("type", "Désignation (ex. Sweat à capuche)", f.type, { max: 60 }) + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Textes de la fiche</h3></div>' +
+        duo("accroche", "Accroche", f.accroche, { zone: true, rows: 4, max: 700 }) +
+        '<div class="cat-duo">' + champ("points.0", "Points clés (français), un par ligne", (f.points[0] || []).join("\n"), { zone: true, rows: 4, max: 1200 }) + champ("points.1", "Points clés (anglais), un par ligne", (f.points[1] || []).join("\n"), { zone: true, rows: 4, max: 1200 }) + "</div>" +
+        (eq ? "" : duo("compo", "Composition (obligatoire pour vendre)", f.compo, { zone: true, rows: 2, max: 300 }) + duo("soin", "Entretien", f.soin, { zone: true, rows: 2, max: 300 }) +
+          duo("coupe", "Coupe (si pas de modèle femme, ex. Coupe unisexe)", f.coupe || ["", ""], { max: 140 })) + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Tailles et guide des tailles</h3></div>' +
+        champ("tailles", "Tailles, séparées par des virgules (vide = taille unique)", (f.tailles || []).join(", "), { max: 160, attr: ' data-refaire="1"' }) + grille("mesures", f.mesures, f.tailles) + "</div>" +
+      (eq ? "" : '<div class="card"><div class="card-head"><h3>Modèle femme</h3></div><label class="cat-l cat-case"><input type="checkbox" data-femme="1"' + (f.femme ? " checked" : "") + "> Ce produit existe aussi en modèle femme chez le fournisseur</label>" +
+        (f.femme ? champ("femme.tailles", "Tailles du modèle femme", (f.femme.tailles || []).join(", "), { max: 160, attr: ' data-refaire="1"' }) + champ("femme.ref", "Référence femme chez le fournisseur", f.femme.ref, { max: 40 }) +
+          duo("femme.compo", "Composition du modèle femme (si différente)", f.femme.compo || ["", ""], { max: 300 }) + grille("femme.mesures", f.femme.mesures, f.femme.tailles) : "") + "</div>") +
+      '<div class="card"><div class="card-head"><h3>Coloris</h3><span class="sub">le premier est celui affiché par défaut</span></div><div class="tbl"><table class="cat-t"><thead><tr><th>Code</th><th>Nom (français)</th><th>Nom (anglais)</th><th>Teinte</th><th>Nom chez le fournisseur</th><th>Sur demande</th><th></th></tr></thead><tbody>' +
+        f.couleurs.map((c, i) => '<tr><td><input data-c="couleurs.' + i + '.k" value="' + v(c.k) + '" maxlength="20" class="cat-code" data-refaire="1"></td><td><input data-c="couleurs.' + i + '.fr" value="' + v(c.fr) + '" maxlength="30" data-refaire="1"></td><td><input data-c="couleurs.' + i + '.en" value="' + v(c.en) + '" maxlength="30"></td><td><input type="color" data-c="couleurs.' + i + '.hex" value="' + v(/^#[0-9A-Fa-f]{6}$/.test(c.hex || "") ? c.hex : "#888888") + '"></td><td><input data-c="couleurs.' + i + '.fournisseur" value="' + v(c.fournisseur) + '" maxlength="40"></td><td><input type="checkbox" data-sd="' + i + '"' + (f.surDemande.includes(c.k) ? " checked" : "") + '></td><td><button type="button" class="btn sm danger" data-moins="couleurs" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="couleurs">+ Coloris</button><p class="mut tiny">Code : lettres minuscules sans espace (ex. navy, rouge). « Sur demande » : visible mais pas commandable en ligne.</p></div>' +
+      '<div class="card"><div class="card-head"><h3>Designs (marquages au choix)</h3><span class="sub">aucun design = une seule série de photos par coloris</span></div><div class="tbl"><table class="cat-t"><thead><tr><th>Code</th><th>Nom</th><th>Devant / dos (français)</th><th>Devant / dos (anglais)</th><th></th></tr></thead><tbody>' +
+        f.designs.map((d, i) => '<tr><td><input data-c="designs.' + i + '.k" value="' + v(d.k) + '" maxlength="4" class="cat-code" data-refaire="1"></td><td><input data-c="designs.' + i + '.nom" value="' + v(d.nom) + '" maxlength="40" data-refaire="1"></td><td><input data-c="designs.' + i + '.desc.0" value="' + v((d.desc || [])[0]) + '" maxlength="200"></td><td><input data-c="designs.' + i + '.desc.1" value="' + v((d.desc || [])[1]) + '" maxlength="200"></td><td><button type="button" class="btn sm danger" data-moins="designs" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="designs">+ Design</button></div>' +
+      '<div class="card"><div class="card-head"><h3>Photos</h3><span class="sub">la 1re photo s\'affiche sur la carte ; nomme « Dos » la vue de dos pour l\'effet au survol</span></div>' +
+        (nouveau && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? '<p class="mut">Remplis d\'abord l\'identifiant du produit, puis ajoute les photos.</p>' : "") + photos +
+        '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
+      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
+      (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
+        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);
+        return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
+          champ("atelier.cout", "Prix d'achat du vierge TTC (€)", eu(at.cout), { attr: ' inputmode="decimal"', max: 10 }) +
+          champ("atelier.cout_marquage", "Coût du marquage (transferts, €)", eu(at.cout_marquage), { attr: ' inputmode="decimal"', max: 10 }) +
+          champ("atelier.poids", "Poids emballé (g)", at.poids == null ? "" : at.poids, { type: "number", attr: ' step="10" min="1" max="10000"', max: 6, aide: "Pour choisir la bonne étiquette (tranche de poids)." }) + "</div>" +
+          champ("atelier.presse", "Réglages de presse (fiche atelier)", at.presse, { max: 200, aide: "ex. DTF coton : 160 °C · 12 s · pression moyenne · pelage à froid" }) +
+          champ("atelier.note", "Consignes de pose", at.note, { zone: true, rows: 2, max: 400, aide: "ex. logo cœur à 8 cm sous l'épaule gauche ; dos centré à 7 cm sous le col." }) +
+          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, Stripe et URSSAF ; hors port et emballage).</p>") +
+          (() => { const v = OUTILS.prixD20(f); return '<p class="tiny">Règle de prix (D20) : ' + badge(v.etat === "ok" ? "respectée" : v.etat === "inconnu" ? "à vérifier" : "NON respectée", v.etat === "ok" ? "green" : v.etat === "inconnu" ? "gray" : "red") + " " + esc(v.texte) + "</p>"; })() + "</div>"; })() +
+      (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
+        duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
+        '<div class="tbl"><table class="cat-t"><thead><tr><th>Caractéristique (fr)</th><th>Valeur (fr)</th><th>Caractéristique (en)</th><th>Valeur (en)</th><th></th></tr></thead><tbody>' +
+        ((f.equip || {}).car || []).map((r, i) => "<tr>" + [0, 1, 2, 3].map((j) => '<td><input data-c="equip.car.' + i + "." + j + '" value="' + v(r[j]) + '" maxlength="' + (j % 2 ? 120 : 40) + '"></td>').join("") + '<td><button type="button" class="btn sm danger" data-moins="car" data-i="' + i + '">×</button></td></tr>').join("") +
+        '</tbody></table></div><button type="button" class="btn sm" data-plus="car">+ Caractéristique</button></div>' : "") +
+      '<div class="row cat-barre"><button class="btn pri" data-sauver="1">Enregistrer</button><a class="btn" href="#catalogue">Annuler</a>' + (nouveau ? "" : '<button class="btn danger" data-supprimer="1">Supprimer ce produit</button>') + "</div>";
+    // --- lecture du formulaire dans la fiche (avant chaque changement de structure et avant l'enregistrement)
+    function lire() {
+      const avantC = f.couleurs.map((c) => c.k), avantD = f.designs.map((d) => d.k);
+      el.querySelectorAll("[data-c]").forEach((x) => {
+        const c = x.dataset.c; let val = x.type === "checkbox" ? x.checked : x.value;
+        if (c === "prix") val = Math.round(parseFloat(String(val).replace(",", ".")) * 100) || 0;
+        else if (c === "atelier.cout" || c === "atelier.cout_marquage") { const s = String(val).trim(), n = parseFloat(s.replace(",", ".")); val = s === "" ? null : isNaN(n) ? s : Math.round(n * 100); }   // illisible : gardé tel quel, le serveur le signale
+        else if (c === "atelier.poids") val = String(val).trim() === "" ? null : parseInt(val, 10);
+        else if (c === "ordre" || c === "drop") val = parseInt(val, 10) || 0;
+        else if (c === "tailles" || c === "femme.tailles") val = decouper(val, /[,;]+/);
+        else if (c === "points.0" || c === "points.1") val = decouper(val, /\n+/);
+        else if (c === "equip.marques") val = decouper(val, /,+/);
+        else if (/\.l\.\d+\.\d+$/.test(c)) val = val === "" ? null : Number(String(val).replace(",", "."));
+        else if (c === "couleurs." + c.split(".")[1] + ".k") val = String(val).trim().toLowerCase();
+        else if (/^designs\.\d+\.k$/.test(c)) val = String(val).trim().toUpperCase();
+        poserChemin(f, c, val);
+      });
+      f.tailles = f.tailles && f.tailles.length ? f.tailles : null;
+      // coloris ou design renommé : ses photos le suivent
+      f.couleurs.forEach((c, i) => { if (avantC[i] && avantC[i] !== c.k && f.images[avantC[i]] && !f.images[c.k]) { f.images[c.k] = f.images[avantC[i]]; delete f.images[avantC[i]]; } });
+      f.designs.forEach((d, i) => { if (avantD[i] && avantD[i] !== d.k) Object.values(f.images).forEach((g) => { if (g[avantD[i]] && !g[d.k]) { g[d.k] = g[avantD[i]]; delete g[avantD[i]]; } }); });
+      f.surDemande = [...el.querySelectorAll("[data-sd]")].filter((x) => x.checked).map((x) => (f.couleurs[Number(x.dataset.sd)] || {}).k).filter(Boolean);
+      if (f.coupe && !f.coupe[0] && !f.coupe[1]) f.coupe = null;
+      if (f.femme && f.femme.compo && !f.femme.compo[0]) f.femme.compo = null;
+      if (f.equip && f.equip.note && !f.equip.note[0]) f.equip.note = null;
+      const ajuster = (m, n) => { if (!m || !m.cols || !m.cols.length) return null; m.l = Array.from({ length: n }, (_, i) => m.cols.map((_c, j) => ((m.l || [])[i] || [])[j] ?? null)); return m; };
+      f.mesures = f.tailles ? ajuster(f.mesures, f.tailles.length) : null;
+      if (f.femme) f.femme.mesures = f.femme.tailles && f.femme.tailles.length ? ajuster(f.femme.mesures, f.femme.tailles.length) : null;
+    }
+    const refaire = () => { const y = window.scrollY; lire(); editeurFiche(el); window.scrollTo(0, y); };
+    el.querySelectorAll("[data-refaire]").forEach((x) => x.addEventListener("change", () => {
+      if (x.dataset.c === "cat") { lire(); if (f.cat === "equip") { f.equip = f.equip || { marques: [], delai: ["", ""], note: null, car: [] }; f.fabrique = false; f.femme = null; } else { f.equip = null; f.fabrique = true; } const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y); return; }
+      refaire();
+    }));
+    const femme = el.querySelector("[data-femme]");
+    if (femme) femme.addEventListener("change", () => { lire(); f.femme = femme.checked ? { tailles: (f.tailles || []).slice(), ref: "", compo: null, mesures: null } : null; const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y); });
+    el.querySelectorAll("[data-plus]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const t = b.dataset.plus;
+      if (t === "couleurs") f.couleurs.push({ k: "coloris" + (f.couleurs.length + 1), fr: "", en: "", hex: "#888888", fournisseur: "" });
+      if (t === "designs") f.designs.push({ k: String.fromCharCode(65 + f.designs.length), nom: "", desc: ["", ""] });
+      if (t === "car") (f.equip.car = f.equip.car || []).push(["", "", "", ""]);
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-moins]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const t = b.dataset.moins, i = Number(b.dataset.i);
+      if (t === "couleurs") { const k = f.couleurs[i].k; f.couleurs.splice(i, 1); delete f.images[k]; f.surDemande = f.surDemande.filter((x) => x !== k); }
+      if (t === "designs") { const k = f.designs[i].k; f.designs.splice(i, 1); Object.values(f.images).forEach((g) => delete g[k]);
+        if (!f.designs.length) Object.keys(f.images).forEach((c) => { const g = f.images[c], prem = Object.keys(g)[0]; f.images[c] = prem ? { _: g[prem] } : {}; }); }
+      if (t === "car") f.equip.car.splice(i, 1);
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-grille]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const p = b.dataset.p, m = p === "mesures" ? (f.mesures = f.mesures || { cols: [], l: [] }) : (f.femme.mesures = f.femme.mesures || { cols: [], l: [] });
+      if (b.dataset.grille === "plus") { m.cols.push(m.cols.length ? ["", "", "longueur"] : ["Demi-poitrine", "Half chest", "poitrine"]); (m.l || []).forEach((r) => r.push(null)); }
+      else { const j = Number(b.dataset.j); m.cols.splice(j, 1); (m.l || []).forEach((r) => r.splice(j, 1)); }
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-ph]").forEach((b) => b.addEventListener("click", () => {
+      lire(); const l = ((f.images[b.dataset.pk] || {})[b.dataset.pg]) || [], i = Number(b.dataset.pi);
+      if (b.dataset.ph === "suppr") l.splice(i, 1);
+      if (b.dataset.ph === "haut" && i > 0) [l[i - 1], l[i]] = [l[i], l[i - 1]];
+      if (b.dataset.ph === "bas" && i < l.length - 1) [l[i + 1], l[i]] = [l[i], l[i + 1]];
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    el.querySelectorAll("[data-ajout]").forEach((inp) => inp.addEventListener("change", async () => {
+      lire();
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "")) { toast("Remplis d'abord l'identifiant du produit (ex. tee-arbitre).", "err"); inp.value = ""; return; }
+      const k = inp.dataset.pk, g = inp.dataset.pg, fichiers = [...inp.files]; let n = 0;
+      for (const fi of fichiers) {
+        try { toast("Envoi de la photo " + (n + 1) + " sur " + fichiers.length + "…", ""); const url = await envoyerPhoto(fi, f.id);
+          ((f.images[k] = f.images[k] || {})[g] = f.images[k][g] || []).push([url, n === 0 && !(f.images[k][g].length) ? "Face" : "", ""]); n++; }
+        catch (e) { toast(e.message, "err"); }
+      }
+      if (n) toast(n + " photo(s) ajoutée(s) : pense à enregistrer la fiche.", "ok");
+      const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
+    }));
+    const erreurs = (l) => { const z = el.querySelector("#catErr"); z.innerHTML = "<b>À corriger avant d'enregistrer :</b><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; z.hidden = false; z.scrollIntoView({ block: "center" }); };
+    el.querySelectorAll("[data-sauver]").forEach((b) => b.addEventListener("click", async () => {
+      lire();
+      try {
+        const r = await boutiqueFn("catalogue.set", { fiche: f, nouveau });
+        toast((nouveau ? "Produit créé" : "Fiche enregistrée") + " ✓ · en ligne sur la boutique dans la minute", "ok");
+        cache.catalogue = null; CAT = null; location.hash = "#catalogue"; if (!nouveau && r.fiche) FICHES[r.fiche.id] = r.fiche;
+      } catch (e) { if (e.erreurs) erreurs(e.erreurs); else toast(e.message, "err"); }
+    }));
+    const sup = el.querySelector("[data-supprimer]");
+    if (sup) sup.addEventListener("click", async () => {
+      if (!(await confirmer("Supprimer « " + f.nom[0] + " »", "Le produit disparaît de la boutique et du catalogue. Les commandes déjà passées ne changent pas. Pour le retirer seulement de la vente, décoche plutôt « Afficher dans la boutique ».", "Supprimer", true))) return;
+      try { await boutiqueFn("catalogue.supprimer", { id: f.id }); toast("Produit supprimé", "ok"); cache.catalogue = null; CAT = null; location.hash = "#catalogue"; } catch (e) { toast(e.message, "err"); }
+    });
+  }
 
   // =====================================================================
   // 4. CONFIGURATION
@@ -1523,21 +2593,77 @@
   };
   const CARBS_ADM = [["", "— non précisé (E10) —"], ["e10", "SP95-E10"], ["sp95", "SP95"], ["sp98", "SP98"], ["gazole", "Gazole"], ["e85", "E85"], ["gplc", "GPL"], ["electrique", "Électrique"]];   // b86
   const LIB_FN = { ia: "IA (budget : Configuration → IA)", evaluations: "Progression (évaluations)", elicence: "e-Licence", classements: "Classements et enjeux" };   // b80
-  let cfgCle = "pub.baremes";
-  rendus.config = async function (force) {
-    const el = $("sec-config");
+  let cfgCle = "vue", cfgQ = "", cfgVersEditeur = false;
+  // b205 — PARAMÈTRES : tous les réglages au même endroit, rangés par rubrique, avec une recherche et une adresse par réglage (#config/pub.ia).
+  // Deux sortes d'entrées : une valeur enregistrée (CFG : formulaire, historique, « restaurer ») ou un réglage « spécial »
+  // (CFG_SPECIAUX : il dessine lui-même son contenu, ou il renvoie vers la page où il se règle). Un module peut y ajouter
+  // les siens avec OUTILS.reglages.ajouter({ id, rub, ic, coul, titre, desc, mots, rendre(box) ou lien }).
+  CFG["admin.seuils"] = { titre: "Seuils d'alerte", desc: "À partir de quand l'admin signale un moteur en retard ou arrêté, et un arbitre sans convocation · appliqué dans l'admin tout de suite" };
+  const CFG_RUBRIQUES = [["vue", "Résumé"], ["general", "Général"], ["arbitres", "Arbitres"], ["argent", "Matchs & argent"], ["echanges", "Échanges"], ["boutique", "Boutique"], ["compta", "Comptabilité"], ["ia", "Assistant IA"], ["technique", "Technique"], ["secrets", "Clés secrètes"], ["autres", "Autres"]];
+  const CFG_RUB = { "pub.textes": "general", "pub.beta": "arbitres", "pub.app": "arbitres", "pub.fonctions_defaut": "arbitres", "pub.baremes": "argent", "pub.periodes_paiement": "argent", "pub.carburant": "argent", "pub.institutions": "argent", "pub.mails": "echanges", "pub.ia": "ia", "admin.seuils": "technique" };
+  const CFG_MOTS = { "pub.baremes": "indemnité km kilomètre tarif montant comité part fixe proposition", "pub.periodes_paiement": "paiement date virement délai saison ligue", "pub.carburant": "essence gazole prix litre station électrique kwh trajet",
+    "pub.ia": "plafond budget dollar coût anthropic claude", "pub.textes": "maintenance pause fermer écran attente", "pub.beta": "inscription testeur ouvrir fermer places", "pub.mails": "mail e-mail texte sujet message bienvenue code",
+    "pub.app": "fiche obligatoire revalider saison import historique pdf stock moteurs réserve observations support brouillon réponse", "pub.fonctions_defaut": "modules progression évaluations e-licence classements",
+    "pub.institutions": "domaine ligue comité expéditeur officiel annulation", "admin.seuils": "moteur retard arrêté minutes heures 21 jours convocation alerte délai" };
+  const CFG_SPECIAUX = [
+    { id: "vue", rub: "vue", ic: "☷", coul: "#0B1F4D", titre: "Vue d'ensemble", desc: "L'état des réglages importants, les derniers changements, la sauvegarde", mots: "résumé état exporter importer sauvegarder restaurer", rendre: (box) => OUTILS.reglages.vue(box) },
+    { id: "boutique_page", rub: "boutique", ic: "⬢", coul: "#B45309", titre: "Ouverture, port et mails", desc: "Ouvrir la boutique, frais de port, vendeur, dons, mails automatiques", mots: "boutique ouvrir fermer livraison vendeur don mail", lien: "bqreglages" },
+    { id: "bandeau", rub: "general", ic: "⚑", coul: "#EA580C", titre: "Bandeau dans l'app", desc: "Message affiché en haut de l'app des arbitres, avec date de début et de fin", mots: "annonce message information", lien: "communication" },
+    { id: "automatismes", rub: "general", ic: "↻", coul: "#0B1F4D", titre: "Tâches automatiques", desc: "Allumer, éteindre ou lancer ce qui tourne tout seul", mots: "automatisme minuteur interrupteur bilan mensuel rappel envoi programmé surveillance", lien: "auto" },
+    { id: "rapport", rub: "ia", ic: "✉", coul: "#7C3AED", titre: "Rapport du soir", desc: "Heure d'envoi, adresse qui le reçoit, allumé ou éteint", mots: "rapport automatique 23h59 synthèse e-mail quotidien", nu: true, rendre: (box) => rapportAutoCarte(box, null) },
+    { id: "secrets", rub: "secrets", ic: "◈", coul: "#475569", titre: "Clés du serveur", desc: "Présentes ou absentes. Leur valeur n'est jamais affichée", mots: "secret clé token mot de passe api stripe resend anthropic", rendre: cfgSecrets },
+  ];
+  const CFG_HAUT = '<button type="button" class="btn sm cfg3-haut">↑ Tous les réglages</button>';   // sur téléphone seulement : l'éditeur est sous la liste
+  const cfgConnu = (k) => typeof k === "string" && (Object.prototype.hasOwnProperty.call(CFG, k) || CFG_SPECIAUX.some((s) => s.id === k));
+  rendus.config = async function (force, params) {
+    const el = $("sec-config"), navHaut = (el.querySelector(".cfg3-nav") || {}).scrollTop || 0;   // position de la colonne des réglages, gardée d'un affichage à l'autre
     if (force || !cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.config = await admin("config.get"); }
+    { let k = params && params[0]; if (k) { try { k = decodeURIComponent(k); } catch (e) { k = ""; } if (cfgConnu(k) && !(CFG_SPECIAUX.find((s) => s.id === k) || {}).lien) cfgCle = k; } }   // adresse directe d'un réglage
+    if (!cfgConnu(cfgCle)) cfgCle = "vue";
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
     const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
+    CFG_IC["admin.seuils"] = ["♥", "#DC2626", "Technique"];
+    (OUTILS.reglages.schemas || []).forEach((x) => { CFG_IC[x.cle] = [x.ic, x.coul, ""]; });
     const court = (d) => String(d || "").split(" · ")[0];
-    el.innerHTML = '<div class="cfg2"><div class="cfg2-tuiles">' + Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""]; const r = rows.find((x) => x.cle === k);
-        return '<button data-k="' + k + '" class="cfg2-t' + (k === cfgCle ? " on" : "") + '" style="--c:' + ic[1] + '"><span class="cfg2-ic">' + ic[0] + '</span><span class="cfg2-tx"><em>' + esc(ic[2]) + "</em><b>" + esc(CFG[k].titre) + "</b><small>" + esc(court(CFG[k].desc)) + "</small>" + (r ? '<small class="cfg2-maj">modifié ' + fmt(r.maj_le) + "</small>" : '<small class="cfg2-maj warn">valeurs par défaut</small>') + "</span></button>"; }).join("") + "</div>" +
-      '<div class="cfg2-ed"><div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + ((CFG_IC[cfgCle] || [])[1] || "#64748B") + '">' + ((CFG_IC[cfgCle] || [])[0] || "⚙") + '</span><div><h2>' + esc(CFG[cfgCle].titre) + '</h2><p class="mut">' + esc(CFG[cfgCle].desc) + '</p></div><span class="sub">' + (ligne.maj_le ? "modifié " + fmt(ligne.maj_le) : "") + '</span></div><div id="cfgForm"></div>' +
-      '<details class="cfg-avance"><summary class="mut tiny">Mode avancé (JSON brut)</summary><textarea id="cfgJson" rows="10"></textarea></details><p id="cfgErr" class="err tiny"></p><div class="row cfg2-save"><button class="btn pri" id="cfgSave">Enregistrer les modifications</button><button class="btn" id="cfgFormToJson">Formulaire → JSON</button><span class="mut tiny">Appliqué dans l\'app immédiatement, dans les moteurs sous 10 minutes. Chaque modification est journalisée.</span></div></div>' +
+    // b205 — colonne de gauche : la recherche, puis les réglages rangés par rubrique (une rubrique vide n'apparaît pas).
+    const entrees = Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""], r = rows.find((x) => x.cle === k);
+        return { id: k, rub: CFG_RUB[k] || "autres", ic: ic[0], coul: ic[1], titre: CFG[k].titre, desc: court(CFG[k].desc), mots: CFG[k].desc + " " + (CFG_MOTS[k] || ""), pied: r ? "modifié " + fmt(r.maj_le) : "valeurs par défaut", defaut: !r }; })
+      .concat(CFG_SPECIAUX.map((s) => ({ id: s.id, rub: CFG_RUBRIQUES.some((r) => r[0] === s.rub) ? s.rub : "autres", ic: s.ic || "⚙", coul: s.coul || "#64748B", titre: s.titre, desc: s.desc || "", mots: (s.desc || "") + " " + (s.mots || ""), pied: s.lien ? "ouvre « " + (ONGLETS[s.lien] || SECTIONS[s.lien] || s.lien) + " »" : "", lien: s.lien })));
+    const nav = '<div class="cfg3-nav"><input type="search" id="cfgQ" class="cfg3-q" placeholder="Chercher un réglage (km, maintenance, plafond…)" aria-label="Chercher un réglage" value="' + esc(cfgQ) + '">' +
+      CFG_RUBRIQUES.map(([rid, rnom]) => { const L = entrees.filter((e) => e.rub === rid);
+        return L.length ? '<section class="cfg3-r"><h3>' + esc(rnom) + "</h3>" + L.map((e) => '<button type="button" data-k="' + esc(e.id) + '" data-mots="' + esc(sansAcc_(e.titre + " " + e.mots + " " + rnom)) + '" class="cfg2-t' + (e.id === cfgCle ? " on" : "") + '"' + (e.id === cfgCle ? ' aria-current="true"' : "") + ' style="--c:' + esc(e.coul) + '"><span class="cfg2-ic">' + esc(e.ic) + '</span><span class="cfg2-tx"><b>' + esc(e.titre) + (e.lien ? ' <span aria-hidden="true">›</span>' : "") + "</b><small>" + esc(e.desc) + "</small>" + (e.pied ? '<small class="cfg2-maj' + (e.defaut ? " warn" : "") + '">' + esc(e.pied) + "</small>" : "") + "</span></button>").join("") + "</section>" : ""; }).join("") +
+      '<p class="vide cfg3-0" hidden>Aucun réglage ne correspond à cette recherche.</p></div>';
+    const brancherNav = () => {
+      const haut = el.querySelector(".cfg3-haut"); if (haut) haut.addEventListener("click", () => { el.querySelector(".cfg3-nav").scrollIntoView({ block: "start" }); });
+      el.querySelectorAll(".cfg3-nav button[data-k]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.k, s = CFG_SPECIAUX.find((x) => x.id === k);
+        if (s && s.lien) { location.hash = "#" + s.lien; return; }
+        cfgVersEditeur = true; const h = "#config/" + encodeURIComponent(k);
+        if (location.hash === h) { cfgCle = k; rendus.config(false).catch(erreur); } else location.hash = h; }));
+      const q = $("cfgQ"), filtrer = () => { cfgQ = q.value; const mots = sansAcc_(cfgQ).split(/\s+/).filter(Boolean); let vus = 0;
+        el.querySelectorAll(".cfg3-r").forEach((r) => { let n = 0; r.querySelectorAll("button[data-k]").forEach((b) => { const ok = mots.every((m) => b.dataset.mots.includes(m)); b.hidden = !ok; if (ok) n++; }); r.hidden = !n; vus += n; });
+        el.querySelector(".cfg3-0").hidden = vus > 0; };
+      q.addEventListener("input", filtrer); if (cfgQ) filtrer();
+      // la colonne garde sa position quand on change de réglage ; le réglage ouvert reste visible (arrivée par une adresse directe)
+      const col = el.querySelector(".cfg3-nav"), on = col.querySelector(".cfg2-t.on");
+      col.scrollTop = navHaut;
+      if (on && col.scrollHeight > col.clientHeight) { const h = on.getBoundingClientRect(), c = col.getBoundingClientRect(); if (h.top < c.top || h.bottom > c.bottom) col.scrollTop += h.top - c.top - 60; }
+      if (cfgVersEditeur) { cfgVersEditeur = false; const ed = el.querySelector(".cfg2-ed"); if (ed && matchMedia("(max-width: 900px)").matches) ed.scrollIntoView({ block: "start" }); }   // sur téléphone, l'éditeur est sous la liste
+    };
+    const special = CFG_SPECIAUX.find((s) => s.id === cfgCle && !s.lien);
+    if (special) {
+      el.innerHTML = '<div class="cfg3">' + nav + '<div class="cfg2-ed">' + CFG_HAUT + (special.nu ? '<div id="cfgSpecial"></div>' : '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + esc(special.coul || "#64748B") + '">' + esc(special.ic || "⚙") + '</span><div><h2>' + esc(special.titre) + '</h2><p class="mut">' + esc(special.desc || "") + '</p></div></div><div id="cfgSpecial"><p class="mut">Lecture…</p></div></div>') + "</div></div>";
+      brancherNav();
+      const box = $("cfgSpecial");
+      try { await special.rendre(box, OUTILS); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; if (box.isConnected) box.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
+      return;
+    }
+    el.innerHTML = '<div class="cfg3">' + nav +
+      '<div class="cfg2-ed">' + CFG_HAUT + '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + ((CFG_IC[cfgCle] || [])[1] || "#64748B") + '">' + ((CFG_IC[cfgCle] || [])[0] || "⚙") + '</span><div><h2>' + esc(CFG[cfgCle].titre) + '</h2><p class="mut">' + esc(CFG[cfgCle].desc) + '</p></div><span class="sub">' + (ligne.maj_le ? "modifié " + fmt(ligne.maj_le) : "") + '</span></div><div id="cfgForm"></div>' +
+      '<details class="cfg-avance"><summary class="mut tiny">Mode avancé (JSON brut)</summary><textarea id="cfgJson" rows="10"></textarea></details><p id="cfgErr" class="err tiny"></p><div class="row cfg2-save"><button class="btn pri" id="cfgSave">Enregistrer les modifications</button><button class="btn" id="cfgFormToJson">Formulaire → JSON</button><span class="mut tiny">' + (/^admin\./.test(cfgCle) ? "Appliqué dans l\'admin tout de suite." : "Appliqué dans l\'app immédiatement, dans les moteurs sous 10 minutes.") + ' Chaque modification est journalisée.</span></div></div>' +
       '<div class="card"><div class="card-head"><h3>Historique (10 dernières valeurs)</h3></div>' + ((hist[cfgCle] || []).length ? '<div class="tbl"><table><thead><tr><th>Remplacée le</th><th>Valeur précédente</th><th></th></tr></thead><tbody>' + hist[cfgCle].map((h, i) => "<tr><td>" + fmt(h.maj_le) + '</td><td class="cfg-hist-v" title="' + esc(JSON.stringify(h.valeur)) + '">' + resumeValeur(h.valeur) + '</td><td><button class="btn sm" data-h="' + i + '">Restaurer dans l\'éditeur</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune modification enregistrée</p>') + "</div></div></div>";
-    el.querySelectorAll(".cfg2-tuiles button").forEach((b) => b.addEventListener("click", () => { cfgCle = b.dataset.k; rendus.config(false); }));
+    brancherNav();
     const ta = $("cfgJson"); ta.value = JSON.stringify(ligne.valeur, null, 2);
     el.querySelectorAll("button[data-h]").forEach((b) => b.addEventListener("click", () => { ta.value = JSON.stringify(hist[cfgCle][Number(b.dataset.h)].valeur, null, 2); formulaire(JSON.parse(ta.value)); toast("Valeur chargée dans l'éditeur (non enregistrée)", ""); }));
     const lireJson = () => { try { const v = JSON.parse(ta.value); if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Un objet JSON { … } est attendu"); $("cfgErr").textContent = ""; return v; } catch (e) { $("cfgErr").textContent = "JSON invalide : " + e.message; return null; } };
@@ -1551,6 +2677,7 @@
     const chk = (id, lab, v) => '<label class="chk"><input type="checkbox" id="' + id + '"' + (v ? " checked" : "") + ">" + lab + "</label>";
     function formulaire(v) {
       v = v || {};
+      if (CFG[cfgCle].schema) { lireForm = OUTILS.reglages.formulaire(F, cfgCle, Object.keys(v).length ? v : null); return; }   // b213 — formulaire fabriqué d'après admin-reglages.js
       if (cfgCle === "pub.baremes") {
         // b78e — un barème PAR COMITÉ (clé « cd67 », « cd75 »…) : part fixe en € par catégorie ; le km (A/R × 0,40 €) s'ajoute toujours.
         const cles = Object.keys(v).filter((k) => /^cd/i.test(k) && v[k] && typeof v[k] === "object");
@@ -1576,8 +2703,9 @@
         setTimeout(async () => { F.appendChild(bpBox);
           try { if (!cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || []; bpBox.innerHTML = bpHtml(cache.bp); } catch (e) { bpBox.innerHTML = '<p class="err tiny">' + esc(e.message) + "</p>"; }
           bpBox.addEventListener("click", async (ev) => { const bt = ev.target.closest("[data-bpv],[data-bpr]"); if (!bt) return; const id = Number(bt.dataset.bpv || bt.dataset.bpr), statut = bt.dataset.bpv ? "valide" : "rejete";
-            if (statut === "valide" && !confirm("Copier ce barème dans la configuration ?")) return;
-            bt.disabled = true; try { await admin("bareme_propose.statut", { id, statut }); cache.bp = null; cache.config = null; cache.stats = null; toast(statut === "valide" ? "Barème validé et copié" : "Proposition refusée", "ok"); rendus.config(true); } catch (e) { bt.disabled = false; toast(e.message, "err"); } }); }, 0);
+            // b200 — confirmation pour les deux choix (Refuser n'en avait pas) ; prévient que le formulaire est rechargé
+            if (!(await confirmer(statut === "valide" ? "Valider la proposition" : "Refuser la proposition", (statut === "valide" ? "Copier ce barème dans la configuration ? " : "Refuser ce barème ? Le moteur de l'arbitre repassera au montant de la convocation. ") + "Les modifications non enregistrées de ce formulaire seront perdues.", statut === "valide" ? "Valider" : "Refuser", statut !== "valide"))) return;
+            bt.disabled = true; try { await admin("bareme_propose.statut", { id, statut }); cache.bp = null; cache.config = null; toast(statut === "valide" ? "Barème validé et copié" : "Proposition refusée", "ok"); rendus.config(true); } catch (e) { bt.disabled = false; toast(e.message, "err"); } }); }, 0);
         // b204 — on garde les autres réglages du comité (avant, enregistrer effaçait le délai de paiement copié par « Valider »).
         const lireN = (id, min, max) => { const e = F.querySelector("#" + id), x = e && e.value !== "" ? Math.round(Number(e.value)) : null; return x != null && isFinite(x) && x >= min && x <= max ? x : null; };
         const lireLg = (id, min, max) => { const o = {}; Object.entries(lireKv(id)).forEach(([a, n]) => { const x = Math.round(Number(n)); if (/^[a-z0-9]{2,8}$/i.test(a) && x >= min && x <= max) o[a.toLowerCase()] = x; }); return o; };
@@ -1676,6 +2804,20 @@
           '<div class="row" style="margin-top:8px">' + chk("tMaint", "Mode maintenance (l'app affiche un écran d'attente à tous, l'admin reste accessible)", v.maintenance) + "</div>" +
           '<label class="f">Texte de l\'écran de maintenance (vide = texte standard)<textarea id="tMaintTxt" rows="2" maxlength="300" style="font-family:inherit">' + esc(v.maintenance_texte || "") + "</textarea></label>";
         lireForm = () => Object.assign({}, v, { maintenance: F.querySelector("#tMaint").checked, maintenance_texte: F.querySelector("#tMaintTxt").value.trim() });   // b157 — garde les réglages du bandeau
+      } else if (cfgCle === "admin.seuils") {
+        // b205 — délais d'alerte de l'admin (avant écrits en dur dans le code). Hors limites : refusé ici, et la valeur d'origine s'applique.
+        const S = [["moteur_retard_min", "Moteur « en retard » après", "minutes sans nouvelles", "Page Moteurs : le moteur passe à l'orange. Un moteur se signale une fois par heure, donc pas moins de 60 à 75 minutes."],
+          ["moteur_arrete_min", "Moteur « arrêté » après", "minutes sans nouvelles", "Page Moteurs : le moteur passe au rouge."],
+          ["moteur_marche_min", "Moteur compté « en marche » pendant", "minutes après son dernier passage", "Accueil et Indicateurs : nombre de moteurs en marche. Au-delà, un point « moteur sans nouvelles » arrive dans la liste « À faire »."],
+          ["moteur_critique_min", "Ce point devient « critique » après", "minutes sans nouvelles", "Liste « À faire » : il passe de « à faire vite » à « critique » (un point critique ne peut pas être remis à plus tard)."],
+          ["sans_convoc_jours", "Arbitre « sans convocation » après", "jours", "Page Analyses. Le rappel automatique envoyé aux arbitres garde son propre délai de 21 jours, sur le serveur."]];
+        F.innerHTML = '<p class="mut tiny">Ces délais règlent ce que l\'admin te signale. Ils ne changent rien pour les arbitres ni pour les moteurs.</p>' +
+          S.map(([k, lab, unite, aide]) => '<div class="cfg-seuil">' + num("se_" + k, esc(lab) + ' <span class="mut tiny">(' + esc(unite) + " · d\'origine : " + SEUILS_DEFAUT[k] + " · de " + SEUILS_BORNES[k][0] + " à " + SEUILS_BORNES[k][1] + ")</span>", v[k] ?? SEUILS_DEFAUT[k], "1") + '<p class="mut tiny">' + esc(aide) + "</p></div>").join("");
+        lireForm = () => { const o = {}; let pb = "";
+          S.forEach(([k, lab]) => { const e = F.querySelector("#se_" + k), n = Math.round(Number(e.value)), B = SEUILS_BORNES[k]; if (e.value.trim() === "" || !Number.isFinite(n) || n < B[0] || n > B[1]) pb = pb || lab + " : un nombre entre " + B[0] + " et " + B[1]; o[k] = n; });
+          if (!pb && o.moteur_arrete_min <= o.moteur_retard_min) pb = "« Arrêté » doit venir après « en retard »";
+          if (!pb && o.moteur_critique_min <= o.moteur_marche_min) pb = "« Critique » doit venir après la fin de « en marche »";
+          $("cfgErr").textContent = pb; return pb ? null : o; };
       } else {
         // b88l — formulaire AUTOMATIQUE pour toutes les autres clés : oui/non, nombres, textes, listes, sous-blocs (2 niveaux). Plus de JSON à taper.
         const lib = (k) => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -1710,10 +2852,29 @@
       const fromForm = lireForm(); const avance = el.querySelector(".cfg-avance") && el.querySelector(".cfg-avance").open;
       const v = avance && ta.value.trim() ? lireJson() : fromForm; if (!v) return;
       if (JSON.stringify(v) !== JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Le JSON brut diffère du formulaire : c'est le <strong>JSON</strong> qui sera enregistré. Continuer ?", "Enregistrer"))) return;
-      else if (JSON.stringify(v) === JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Enregistrer <code>" + esc(cfgCle) + "</code> ? La valeur actuelle est conservée dans l'historique et l'app lira la nouvelle immédiatement.", "Enregistrer"))) return;
-      try { await admin("config.set", { cle: cfgCle, valeur: v }); toast("Configuration enregistrée", "ok"); cache.config = null; rendus.config(true); } catch (e) { toast(e.message, "err"); }
+      else if (JSON.stringify(v) === JSON.stringify(fromForm) && !(await confirmer("Enregistrer la configuration", "Enregistrer « " + esc(CFG[cfgCle].titre) + " » ? La valeur actuelle est conservée dans l'historique" + (/^admin\./.test(cfgCle) ?" et l'admin applique la nouvelle tout de suite." : " et l'app lira la nouvelle immédiatement."), "Enregistrer"))) return;
+      const bt = $("cfgSave"); if (bt.disabled) return; bt.disabled = true;   // b200 — pas de double enregistrement
+      try { await admin("config.set", { cle: cfgCle, valeur: v }); toast("Configuration enregistrée", "ok");
+        if (CFG[cfgCle].schema) { OUTILS.reglages.oublierIci(cfgCle); OUTILS.reglages.appliquer(cfgCle, v); }
+        if (cfgCle === "admin.seuils") { seuilsAppliquer(v); cache.cockpit = cache.cockpitAL = cache.moteurs = cache.tech = null; }   // b205 : les pages recalculent avec les nouveaux seuils
+        cache.config = null; cache.journal = null; rendus.config(true); }
+      catch (e) {
+        if (/Clé de configuration inconnue/.test(e.message) && OUTILS.reglages.garderIci(cfgCle, v)) { toast("Réglage appliqué sur cet appareil (le serveur ne le connaît pas encore)", "ok"); rendus.config(false).catch(erreur); return; }
+        toast(/Clé de configuration inconnue/.test(e.message) ? "Pas encore possible : le serveur ne connaît pas ce réglage. Il le connaîtra à la prochaine mise à jour du serveur." : e.message, "err"); bt.disabled = false; }
     });
   };
+  // b205 — Paramètres › Clés du serveur. Le serveur donne, pour une liste fermée, le nom de chaque clé, à quoi elle sert et
+  // « présente » ou « absente » : aucune valeur ne passe par le navigateur, et ce fichier (public) ne contient aucun nom de clé.
+  async function cfgSecrets(box) {
+    let j = null, raison = "";
+    try { j = await admin("secrets.etat"); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; raison = /Action inconnue/.test(e.message) ? "serveur" : e.message; }
+    if (!box.isConnected) return;
+    const L = j && Array.isArray(j.cles) ? j.cles : [], nAbs = L.filter((x) => x.present === false).length;
+    box.innerHTML = '<p class="mut tiny">Les clés restent sur le serveur (Supabase › Edge Functions › Secrets). Cette page dit seulement si elles y sont : leur valeur n\'est jamais lue ni affichée ici, et on ne peut pas les changer depuis l\'admin. Une clé absente n\'est un problème que si la fonction qu\'elle sert est en ligne.</p>' +
+      (raison === "serveur" ? '<div class="card au-note"><b>État pas encore lisible.</b> Le serveur de l\'admin doit d\'abord recevoir sa mise à jour (faite avec ton accord, à la publication). La liste des clés s\'affichera ensuite ici.</div>' : raison ? '<p class="err">Lecture impossible : ' + esc(raison) + "</p>" : "") +
+      (L.length ? '<ul class="cfg-cles">' + L.map((x) => "<li><div><code>" + esc(x.nom) + "</code><small>Pour " + esc(x.role || "une fonction du serveur") + "</small></div>" + (x.present === true ? badge("présente", "green") : x.present === false ? badge("absente", "orange") : badge("inconnu", "gray")) + "</li>").join("") + "</ul>" +
+        '<p class="mut tiny">' + (nAbs ? nAbs + " clé" + (nAbs > 1 ? "s absentes" : " absente") + " sur " + L.length + "." : "Les " + L.length + " clés sont présentes.") + " Lu à l\'instant sur le serveur.</p>" : "");
+  }
 
   // =====================================================================
   // 5. TICKETS
@@ -1722,17 +2883,20 @@
   rendus.tickets = async function (force, params) {
     const el = $("sec-tickets");
     if (params && params[0]) { filtreTkUser = params[0]; history.replaceState(null, "", "#tickets"); }
-    if (force || !cache.tickets) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.tickets = (await admin("tickets.liste")).data || []; }
-    if (!cache.arbitres) { try { cache.arbitres = (await admin("arbitres.liste")).data || []; } catch (e) { cache.arbitres = []; } }
-    const l = cache.tickets, arb = (id) => cache.arbitres.find((a) => a.id === id);
-    $("navTickets").textContent = l.filter((t) => t.statut !== "Fermé").length || "";
+    if (force || !cache.tickets) el.innerHTML = '<p class="mut">Chargement…</p>';
+    await Promise.all([   // b200 — ensemble
+      force || !cache.tickets ? admin("tickets.liste").then((j) => { cache.tickets = j.data || []; }) : null,
+      !cache.arbitres ? admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }, () => {}) : null,
+    ]);
+    const l = cache.tickets, arb = (id) => (cache.arbitres || []).find((a) => a.id === id);
+    compter("tickets", l.filter((t) => t.statut !== "Fermé").length || "");
     el.innerHTML = '<div class="toolbar"><span class="pill' + (!filtreTk ? " on" : "") + '" data-f="">Tous (' + l.length + ")</span>" + ["Ouvert", "En cours", "Fermé"].map((s) => '<span class="pill' + (filtreTk === s ? " on" : "") + '" data-f="' + s + '">' + s + " (" + l.filter((t) => (t.statut || "Ouvert") === s).length + ")</span>").join("") +
-      '<select id="tkUser"><option value="">Tous les arbitres</option>' + cache.arbitres.map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
+      '<select id="tkUser"><option value="">Tous les arbitres</option>' + (cache.arbitres || []).map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreTk = p.dataset.f; rendus.tickets(false); }));
     $("tkUser").addEventListener("change", (e) => { filtreTkUser = e.target.value; rendus.tickets(false); });
     $("btnCsvTk").addEventListener("click", () => csv([["date", "arbitre", "categorie", "gravite", "onglet", "description", "statut", "reponse"]].concat(l.map((t) => { const a = arb(t.user_id); return [t.created_at, a ? nomDe(a.profil, a.email) : t.user_id, t.categorie, t.gravite, t.onglet, t.description, t.statut, t.reponse]; })), "tickets.csv"));
     const grav = (g) => badge(g || "—", /bloquant|critique|haute/i.test(g || "") ? "red" : /moyen|gênant/i.test(g || "") ? "orange" : "");
-    tableCourante = tableau($("tblTk"), [
+    tableau($("tblTk"), [
       { t: "Date", k: "created_at", r: (t) => fmt(t.created_at) + (t.id_ref ? '<br><span class="mono mut tiny">' + esc(t.id_ref) + "</span>" : "") },
       { t: "Arbitre", k: (t) => { const a = arb(t.user_id); return a ? nomDe(a.profil, a.email) : t.user_id; }, r: (t) => { const a = arb(t.user_id); return a ? '<a href="#arbitres/' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</a>" : '<span class="mono tiny">' + esc(t.user_id) + "</span>"; } },
       { t: "Type", k: "categorie", r: (t) => esc(t.categorie || "—") + (t.onglet ? '<br><span class="mut tiny">' + esc(t.onglet) + "</span>" : "") },
@@ -1745,14 +2909,22 @@
       action: async (act, t) => {
         try {
           if (act === "rep") {
-            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="5" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif" checked>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
+            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><div class="row tk-aide"><button class="btn sm" type="button" id="tkIa">✦ Préparer la réponse</button><select id="tkMod" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + '</select><span class="mut tiny" id="tkIaMsg" role="status"></span></div><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="7" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif"' + (t.reponse ? "" : " checked") + '>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
               b.querySelector("#tkNon").onclick = fermerDlg;
-              b.querySelector("#tkOui").onclick = async () => { try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; cache.stats = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); } };
+              // b213 — l'IA propose un texte, rien n'est envoyé : il remplit la case, tu relis et tu enregistres. Nom, e-mail et téléphone sont masqués avant l'envoi à l'IA.
+              const poser = (x) => { const z = b.querySelector("#tkRep"); z.value = x; z.dispatchEvent(new Event("input", { bubbles: true })); z.focus(); };
+              b.querySelector("#tkMod").onchange = (e) => { const m = (regle("admin.modeles").liste || [])[Number(e.target.value)]; if (e.target.value !== "" && m) { const a = arb(t.user_id); poser(m.texte.replace(/\{prenom\}/g, ((a && a.profil) || {}).prenom || "")); } };
+              b.querySelector("#tkIa").onclick = async (e) => { const bt = e.currentTarget, ms = b.querySelector("#tkIaMsg"); bt.disabled = true; ms.textContent = "L'IA lit le ticket…";
+                try { poser(await OUTILS.ia.reponseTicket(t, b.querySelector("#tkRep").value.trim())); ms.textContent = "Proposition à relire avant d'enregistrer."; } catch (x) { ms.textContent = /AUTH_REQUIRED/.test(x.message) ? "Session expirée : reconnecte-toi." : "IA indisponible : " + x.message; }
+                bt.disabled = false; };
+              // b200 — « Prévenir » coché d'office seulement pour une 1re réponse ou quand le texte change ; bouton bloqué pendant l'envoi
+              b.querySelector("#tkRep").addEventListener("input", (e) => { b.querySelector("#tkNotif").checked = e.target.value.trim() !== String(t.reponse || "").trim(); });
+              b.querySelector("#tkOui").onclick = async (ev) => { const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true; try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; cache.journal = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); bt.disabled = false; } };
             });
           } else if (act === "fermer" || act === "rouvrir") {
             const st = act === "fermer" ? "Fermé" : "Ouvert";
             if (!(await confirmer(act === "fermer" ? "Fermer le ticket" : "Rouvrir le ticket", "Passer le ticket #" + t.id + " en « " + st + " » ?", st))) return;
-            await admin("ticket.repondre", { id: t.id, statut: st }); toast("Ticket " + st.toLowerCase(), "ok"); cache.tickets = null; cache.stats = null; rendus.tickets(true);
+            await admin("ticket.repondre", { id: t.id, statut: st }); toast("Ticket " + st.toLowerCase(), "ok"); cache.tickets = null; rendus.tickets(true);
           }
         } catch (e) { toast(e.message, "err"); }
       } });
@@ -1765,6 +2937,8 @@
   const waNum = (t) => { let d = String(t || "").replace(/[^\d+]/g, ""); if (/^0[1-9]\d{8}$/.test(d)) d = "33" + d.slice(1); d = d.replace(/^\+/, ""); return /^\d{10,15}$/.test(d) ? d : ""; };
   const waLien = (tel, texte) => "https://wa.me/" + waNum(tel) + "?text=" + encodeURIComponent(texte);
   const comm = (a) => (a.profil || {}).communications || {};
+  // Tes propres modèles (Paramètres › Réponses toutes prêtes) viennent après ceux d'origine. « {prenom} » y est retiré : le mail commence déjà par « Bonjour Prénom, ».
+  const modelesMsg = () => MODELES_MSG.concat((regle("admin.modeles").liste || []).map((m) => [m.nom, m.texte.replace(/^(salut|bonjour)\s*\{prenom\}\s*,?\s*/i, "").replace(/\s*\{prenom\}/g, ""), ""]));
   const MODELES_MSG = [
     ["", "— Partir d'un modèle —", ""],
     ["Nouvelle version de l'application", "Une nouvelle version de Referee Tracker est en ligne.\n\nCe qui change :\n- \n- \n\nPour l'avoir tout de suite : ferme puis rouvre l'application (ou touche « Actualiser »)."],
@@ -1786,7 +2960,7 @@
       '<div class="form-grid seg-grid"><label class="f">Comité<select id="msCd"><option value="">Tous</option>' + segOpts("cd") + '</select></label><label class="f">Ligue<select id="msLg"><option value="">Toutes</option>' + segOpts("ligue") + '</select></label><label class="f">Niveau<select id="msNiv"><option value="">Tous</option>' + segOpts("niveau") + "</select></label></div>" +
       '<p class="mut tiny" id="msCompte"></p>' +
       '<div id="msIa"></div>' +
-      '<label class="f">Modèle<select id="msModele">' + MODELES_MSG.map((m, i) => '<option value="' + i + '">' + esc(m[1] && i ? m[0] : m[1]) + "</option>").join("") + "</select></label>" +
+      '<label class="f">Modèle<select id="msModele">' + modelesMsg().map((m, i) => '<option value="' + i + '">' + esc(m[1] && i ? m[0] : m[1]) + "</option>").join("") + "</select></label>" +
       '<label class="f">Sujet<input id="msSujet" maxlength="120" placeholder="Ex. : Nouvelle version de l\'application"></label>' +
       '<label class="f">Message<textarea id="msTxt" rows="9" style="font-family:inherit" placeholder="Commence automatiquement par « Bonjour Prénom, »."></textarea></label>' +
       '<label class="f">Type<select id="msType"><option value="service">Information de service (nouvelle version, maintenance, compte) · tous les destinataires</option><option value="promo">Promotion / nouveautés commerciales · sauf ceux qui s\'y sont opposés</option></select></label>' +
@@ -1843,10 +3017,12 @@
       z.querySelectorAll("[data-drein]").forEach((b) => b.addEventListener("click", async () => { const a = l.find((x) => x.id === b.dataset.drein);
         const motif = await saisir("Réinscrire à la demande de l'arbitre", "Uniquement si <strong>" + esc(nomDe(a.profil, a.email)) + "</strong> l'a demandé. Indique comment et quand (journalisé).", "Ex. : demande par e-mail du 09/11", (v) => v.length < 5 ? "Motif obligatoire" : null, "Réinscrire");
         if (!motif) return;
-        try { const j = await admin("communications.reinscrire", { user_id: a.id, canal: (a.profil || {}).telephone ? "tout" : "offres", motif }); a.profil.communications = j.communications; toast("Réinscrit aux offres", "ok"); rendDiff(); majCompte(); } catch (e) { toast(e.message, "err"); } }));
+        // b200 — WhatsApp n'est plus réactivé d'office : seulement si l'arbitre l'a aussi demandé (question séparée)
+        const wa = !!waNum((a.profil || {}).telephone) && (await confirmer("WhatsApp aussi ?", "<strong>" + esc(nomDe(a.profil, a.email)) + "</strong> a-t-il aussi demandé à recevoir les offres par WhatsApp ? Réponds « Non » s'il n'a parlé que des e-mails.", "Oui, WhatsApp aussi"));
+        try { const j = await admin("communications.reinscrire", { user_id: a.id, canal: wa ? "tout" : "offres", motif }); a.profil.communications = j.communications; toast(wa ? "Réinscrit aux offres (e-mail et WhatsApp)" : "Réinscrit aux offres par e-mail", "ok"); rendDiff(); majCompte(); } catch (e) { toast(e.message, "err"); } }));
     };
     setTimeout(rendDiff, 0);
-    $("msModele").addEventListener("change", (e) => { const m = MODELES_MSG[Number(e.target.value)]; if (m && m[0] && Number(e.target.value)) { $("msSujet").value = m[0]; $("msTxt").value = m[1]; } });
+    $("msModele").addEventListener("change", (e) => { const m = modelesMsg()[Number(e.target.value)]; if (m && m[0] && Number(e.target.value)) { $("msSujet").value = m[0]; $("msTxt").value = m[1]; } });
     const apercu = () => { const sujet = $("msSujet").value.trim() || "Sujet", texte = $("msTxt").value.trim() || "…";
       $("msPrev").innerHTML = '<div class="mp-head">REFEREE <b>TRACKER</b></div><div class="mp-body"><h3>' + esc(sujet) + "</h3><p>Bonjour Prénom,</p>" + texte.split(/\n{2,}/).map((x) => "<p>" + esc(x).replace(/\n/g, "<br>") + "</p>").join("") + '<span class="mp-btn">Ouvrir l\'application</span><small>Message de l\'équipe Referee Tracker · une question ? contact@referee-tracker.fr</small></div>'; };
     $("msApercu").addEventListener("click", apercu); $("msTxt").addEventListener("input", apercu); $("msSujet").addEventListener("input", apercu);
@@ -1870,11 +3046,25 @@
     ["msCible", "msType", "msCanal", "msCd", "msLg", "msNiv"].forEach((id) => $(id).addEventListener("change", majWa)); ["msSujet", "msTxt"].forEach((id) => $(id).addEventListener("input", () => { if ($("msCanal").value === "wa") majWa(); }));
     $("msEnv").addEventListener("click", async () => {
       const cible = $("msCible").value, sujet = $("msSujet").value.trim(), texte = $("msTxt").value.trim(), canal = $("msCanal").value, type = $("msType").value;
+      if (canal === "wa") return toast("WhatsApp : utilise les boutons de la liste, un par arbitre", "err");   // b200 — jamais d'envoi groupé pour WhatsApp
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");
-      const lib = $("msCible").selectedOptions[0].textContent;
-      if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » à <strong>" + esc(lib) + "</strong> (" + destinataires().length + " destinataire(s) après filtres)" + (type === "promo" ? " (sauf ceux qui se sont opposés aux offres : " + destinataires().length + ")" : "") + " ? Chaque arbitre reçoit son propre e-mail (aucune adresse visible des autres).", "Envoyer"))) return;
-      try { const j = await admin("message.envoyer", { cible, sujet, texte, canal, type, filtres: filtres() }); try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) {} toast(j.destinataires + " destinataire(s) · " + j.mails + " e-mail(s) · " + j.pushs + " notification(s)", "ok");
-        $("msTxt").value = ""; $("msSujet").value = ""; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */ } catch (e) { toast(e.message, "err"); }
+      const bt = $("msEnv"), btT = $("msTest"); if (bt.disabled) return;
+      bt.disabled = true; btT.disabled = true;   // b200 — un double clic n'envoie plus deux fois
+      try {
+        const corps = { cible, sujet, texte, canal, type, filtres: filtres() };
+        // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus, 200 au plus)
+        const n = await admin("message.envoyer", Object.assign({ compter: true }, corps));
+        if (type === "promo") { const et = await nvMail("etat").catch(() => null); if (et && window.majCompteurEnvois) window.majCompteurEnvois(et);
+          if (et && et.envois_ce_mois >= et.max) return toast("Limite atteinte : " + et.envois_ce_mois + " communications commerciales ce mois-ci (" + et.max + " au plus). Prochain envoi possible le 1er du mois.", "err"); }
+        const lib = $("msCible").selectedOptions[0].textContent;
+        const canalLib = { les2: "par e-mail et notification", mail: "par e-mail", push: "par notification" }[canal] || "";
+        if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » " + canalLib + " à <strong>" + esc(lib) + "</strong> : <strong>" + n.destinataires + " destinataire(s)</strong>" + (type === "promo" ? " (ceux qui ont accepté les offres)" : "") + (n.destinataires >= 200 ? " — 200 au plus par envoi" : "") + ". Chaque arbitre reçoit son propre message (aucune adresse visible des autres). L'envoi peut prendre une minute : ne ferme pas la page.", "Envoyer"))) return;
+        bt.textContent = "Envoi en cours…";
+        const j = await admin("message.envoyer", corps); try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) {} toast(j.destinataires + " destinataire(s) · " + j.mails + " e-mail(s) · " + j.pushs + " notification(s)", "ok");
+        $("msTxt").value = ""; $("msSujet").value = ""; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */
+        cache.journal = null; if (type === "promo") nvMail("etat").then((et) => window.majCompteurEnvois && window.majCompteurEnvois(et), () => {});
+      } catch (e) { toast(e.message, "err"); }
+      finally { bt.disabled = false; btT.disabled = false; bt.textContent = "Envoyer"; }
     });
     // b136 — assistant IA : mail ou notification selon le canal choisi
     const iaMs = assistantIA($("msIa"), { format: () => ($("msCanal").value === "push" ? "notification" : "mail"), max: 5,
@@ -1882,10 +3072,17 @@
     // b80 — test à soi-même, brouillon (gardé dans ce navigateur)
     $("msTest").addEventListener("click", async () => { const sujet = $("msSujet").value.trim(), texte = $("msTxt").value.trim();
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");
-      try { const j = await admin("message.envoyer", { cible: $("msCible").value, sujet, texte, canal: "mail", type: $("msType").value, filtres: filtres(), test: true }); toast(j.ok ? "Test envoyé à " + j.a + " (" + j.destinataires_reels + " destinataire(s) réel(s))" : "Envoi du test impossible", j.ok ? "ok" : "err"); } catch (e) { toast(e.message, "err"); } });
-    $("msBrSave").addEventListener("click", () => { try { localStorage.setItem("rt-msg-brouillon", JSON.stringify({ sujet: $("msSujet").value, texte: $("msTxt").value, type: $("msType").value, canal: $("msCanal").value, cd: $("msCd").value, lg: $("msLg").value, nv: $("msNiv").value, le: Date.now() })); toast("Brouillon enregistré (dans ce navigateur)", "ok"); } catch (e) { toast("Impossible d'enregistrer", "err"); } });
+      const bt = $("msTest"); if (bt.disabled) return; bt.disabled = true;
+      try { const j = await admin("message.envoyer", { cible: $("msCible").value, sujet, texte, canal: "mail", type: $("msType").value, filtres: filtres(), test: true }); toast(j.ok ? "Test envoyé à " + j.a + " (" + j.destinataires_reels + " destinataire(s) réel(s))" : "Envoi du test impossible", j.ok ? "ok" : "err"); } catch (e) { toast(e.message, "err"); }
+      finally { bt.disabled = false; } });
+    // b200 — le brouillon garde aussi les destinataires, et sa reprise remet l'écran d'accord (bouton WhatsApp / Envoyer, compte)
+    $("msBrSave").addEventListener("click", () => { try { localStorage.setItem("rt-msg-brouillon", JSON.stringify({ sujet: $("msSujet").value, texte: $("msTxt").value, type: $("msType").value, canal: $("msCanal").value, cible: $("msCible").value, cd: $("msCd").value, lg: $("msLg").value, nv: $("msNiv").value, le: Date.now() })); toast("Brouillon enregistré (dans ce navigateur)", "ok"); } catch (e) { toast("Impossible d'enregistrer", "err"); } });
     $("msBrLoad").addEventListener("click", () => { let b = null; try { b = JSON.parse(localStorage.getItem("rt-msg-brouillon") || "null"); } catch (e) {} if (!b) return toast("Aucun brouillon", "err");
-      $("msSujet").value = b.sujet || ""; $("msTxt").value = b.texte || ""; $("msType").value = b.type || "service"; $("msCanal").value = b.canal || "les2"; $("msCd").value = b.cd || ""; $("msLg").value = b.lg || ""; $("msNiv").value = b.nv || ""; majCompte(); apercu(); toast("Brouillon repris", "ok"); });
+      const choix = (id, v, defaut) => { const s = $(id); s.value = v || defaut; if (s.value !== (v || defaut)) s.value = defaut; return s.value === (v || defaut); };
+      $("msSujet").value = b.sujet || ""; $("msTxt").value = b.texte || ""; choix("msType", b.type, "service"); choix("msCanal", b.canal, "les2");
+      const cibleOk = choix("msCible", b.cible, "actifs"); choix("msCd", b.cd, ""); choix("msLg", b.lg, ""); choix("msNiv", b.nv, "");
+      majCompte(); majWa(); apercu();
+      toast(b.cible && !cibleOk ? "Brouillon repris : le destinataire d'origine n'existe plus, vérifie les destinataires" : "Brouillon repris : vérifie les destinataires avant d'envoyer", b.cible && !cibleOk ? "err" : "ok"); });
     $("msHist").addEventListener("click", async () => {
       $("msHistZ").innerHTML = '<p class="mut">Chargement…</p>';
       try { const j = await admin("journal.liste", { page: 0, filtre_action: "message.envoyer" }); const d = j.data || [];
@@ -1902,10 +3099,10 @@
     const el = $("sec-sante");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
     const l = cache.arbitres;
-    el.innerHTML = '<div class="card"><div class="card-head"><h2>Moteurs & synchronisation</h2><span class="sub">ping depuis l\'Edge (délai 10 s) · synchro = max(updated_at) · push = échecs consécutifs</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
+    el.innerHTML = '<div class="card"><div class="card-head"><h2>Moteurs & synchronisation</h2><span class="sub">ping depuis l\'Edge (délai 10 s) · synchro = dernier passage du moteur · push = échecs consécutifs</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
       '<div class="card"><div class="card-head"><h2>Journal administrateur</h2><input id="jrnAct" placeholder="Filtrer par action (ex. profil.set)" style="width:220px"><select id="jrnUser"><option value="">Tous les arbitres</option>' + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><button class="btn sm" id="btnJournal">Afficher</button><button class="btn sm" id="btnJrnCsv">Export CSV</button></div><div id="jrn"><p class="mut tiny">Clique « Afficher » pour charger le journal (paginé par 100).</p></div></div>';
     const moteur = (u) => !!(u.profil || {}).api_url;
-    tableCourante = tableau($("tblSante"), [
+    const tblSante = tableau($("tblSante"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil, u.email), r: (u) => "<strong>" + esc(nomDe(u.profil, u.email)) + '</strong><br><span class="mut tiny">' + esc(u.email) + "</span>" },
       { t: "Moteur", k: (u) => (moteur(u) ? 1 : 0), r: (u) => (moteur(u) ? '<span class="mono tiny" title="' + esc(u.profil.api_url) + '">…' + esc(u.profil.api_url.slice(-28)) + "</span>" : badge("aucun", "gray")) },
       { t: "Ping", k: (u) => (pings[u.id] ? pings[u.id].latence_ms : null), r: (u) => { const p = pings[u.id]; return (p ? (p.erreur ? badge(p.erreur, "red") : p.ping ? badge("OK · " + p.latence_ms + " ms", p.latence_ms > 5000 ? "orange" : "green") : badge("KO · HTTP " + (p.http || "—") + (p.detail ? " · " + p.detail : ""), "red")) : "") + (moteur(u) ? ' <button class="btn sm" data-act="ping">Tester</button>' : ""); } },
@@ -1915,8 +3112,10 @@
       { t: "Push", k: (u) => (u.push || {}).echecs || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " appareil(s)", "green") + " " + (u.push.echecs ? badge(u.push.echecs + " échec(s)", u.push.echecs >= 5 ? "red" : "orange") : "") + (u.push.last_ok ? ' <span class="mut tiny">ok ' + depuis(u.push.last_ok) + "</span>" : "") : badge("—", "gray")) },
       { t: "Consentement", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("v" + u.consentement.version, "green") + ' <span class="mut tiny">' + fmtD(u.consentement.accepte_le) + "</span>" : badge("aucun", "red")) },
     ], l, { recherche: rechercheCourante, tri: "Dernière synchro", action: (a, u, b) => ping(u.id, b) });
-    async function ping(id, b) { if (b) b.disabled = true; try { pings[id] = await admin("sante.ping", { user_id: id }); } catch (e) { pings[id] = { erreur: e.message }; } tableCourante.rendre(); }
-    $("btnPingAll").addEventListener("click", async () => { for (const u of l.filter(moteur)) await ping(u.id); toast("Tests terminés", "ok"); });
+    // b200 — le tableau de CETTE page est redessiné (avant : la variable globale, qui change quand on change de page) ; tests par 5 en parallèle
+    async function ping(id, b) { if (b) b.disabled = true; try { pings[id] = await admin("sante.ping", { user_id: id }); } catch (e) { pings[id] = { erreur: e.message }; } if (tblSante.cible.isConnected) tblSante.rendre(); }
+    $("btnPingAll").addEventListener("click", async (ev) => { const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true;
+      try { const L = l.filter(moteur); for (let i = 0; i < L.length; i += 5) await Promise.all(L.slice(i, i + 5).map((u) => ping(u.id))); toast("Tests terminés", "ok"); } finally { bt.disabled = false; } });
     let page = 0;
     async function journal(p) {
       page = p || 0; $("jrn").innerHTML = '<p class="mut">Chargement…</p>';
@@ -1932,36 +3131,6 @@
     $("btnJournal").addEventListener("click", () => journal(0));
     $("btnJrnCsv").onclick = () => toast("Affiche d'abord le journal", "err");
     $("jrnAct").addEventListener("keydown", (e) => { if (e.key === "Enter") journal(0); });
-  };
-
-  // =====================================================================
-  // 7. STATISTIQUES
-  // =====================================================================
-  let statsUser = "";
-  rendus.stats = async function (force) {
-    const el = $("sec-stats");
-    if (force || !cache.statsDetail) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.statsDetail = await admin("stats.detail"); }
-    const s = cache.statsDetail, g = s.global || {}, arb = s.arbitres || [];
-    const sel = statsUser ? arb.find((a) => a.user_id === statsUser) : null, d = sel || g;
-    const bloc = (titre, html, sub) => '<div class="card"><div class="card-head"><h2>' + titre + "</h2>" + (sub ? '<span class="sub">' + sub + "</span>" : "") + "</div>" + html + "</div>";
-    const nom = (a) => nomDe(a, a.email || a.user_id.slice(0, 8));
-    el.innerHTML = '<div class="toolbar"><span class="pill' + (!statsUser ? " on" : "") + '" data-u="">Global</span>' + arb.map((a) => '<span class="pill' + (a.user_id === statsUser ? " on" : "") + '" data-u="' + a.user_id + '">' + esc(nom(a)) + "</span>").join("") + "</div>" +
-      '<div class="tiles"><div class="tile"><b>' + (d.matchs || 0) + '</b><span>Matchs</span><small>hors annulés, 12 mois glissants et plus</small></div><div class="tile gold"><b>' + euro(d.indemnites) + '</b><span>Indemnités</span><small>somme indemnite_totale</small></div><div class="tile green"><b>' + pct(d.payes, d.payables) + '</b><span>Taux payé</span><small>' + (d.payes || 0) + " reçus / " + (d.payables || 0) + ' payables</small></div><div class="tile"><b>' + (d.f5 || 0) + ' <span style="font-size:13px;color:var(--muted)">/ ' + (d.f3 || 0) + '</span></b><span>5x5 / 3x3</span><small>' + (d.autres || 0) + ' autre(s)</small></div><div class="tile red"><b>' + (d.evaluations || 0) + '</b><span>Évaluations</span></div><div class="tile gray"><b>' + (sel ? 1 : arb.length) + "</b><span>Arbitre(s)</span></div></div>" +
-      '<div class="grid-2">' + bloc("Matchs par mois", barres((s.mois || []).map((m) => ({ l: moisLbl(m), v: (d.par_mois || {})[m] || 0 }))), "12 derniers mois · date du match") +
-      bloc("Répartition 5x5 / 3x3 et paiement", '<div class="subtab">Format</div><div class="ratio"><i class="a" style="width:' + pct(d.f5, d.matchs).replace(" %", "%").replace("—", "0%") + '"></i><i class="b" style="width:' + pct(d.f3, d.matchs).replace(" %", "%").replace("—", "0%") + '"></i></div><div class="legend"><span><i style="background:var(--navy-600)"></i>5x5 ' + (d.f5 || 0) + "</span><span><i style=\"background:var(--gold)\"></i>3x3 " + (d.f3 || 0) + "</span><span><i style=\"background:var(--line)\"></i>autres " + (d.autres || 0) + "</span></div>" +
-        '<div class="subtab">Paiement</div><div class="ratio"><i class="a" style="width:' + pct(d.payes, d.payables).replace(" %", "%").replace("—", "0%") + '"></i></div><div class="legend"><span><i style="background:var(--navy-600)"></i>Reçu ' + (d.payes || 0) + "</span><span><i style=\"background:var(--surface-2);border:1px solid var(--line)\"></i>En attente " + ((d.payables || 0) - (d.payes || 0)) + "</span><span>Bénévole/annulé exclus</span></div>") + "</div>" +
-      (sel ? "" : bloc("Par arbitre", arb.length ? '<div class="grid-2">' + '<div><div class="subtab">Matchs</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: a.matchs }))) + "</div>" + '<div><div class="subtab">Indemnités</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: Math.round(a.indemnites) })), euro, "gold") + "</div>" + '<div><div class="subtab">Taux payé</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: a.payables ? Math.round((a.payes / a.payables) * 100) : 0 })), (v) => v + " %", "green") + "</div>" + '<div><div class="subtab">Évaluations</div>' + hbarres(arb.map((a) => ({ l: nom(a), v: a.evaluations })), null, "red") + "</div></div>" : '<p class="vide">Aucune donnée</p>')) +
-      (sel ? "" : '<div class="card"><div class="card-head"><h2>Tableau récapitulatif</h2><button class="btn sm" id="btnCsvStats">CSV</button></div><div id="tblStats"></div></div>');
-    el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { statsUser = p.dataset.u; rendus.stats(false); }));
-    if (!sel) {
-      tableCourante = tableau($("tblStats"), [
-        { t: "Arbitre", k: nom, r: (a) => '<a href="#arbitres/' + a.user_id + '">' + esc(nom(a)) + "</a>" },
-        { t: "Matchs", k: "matchs", cl: "num right", r: (a) => a.matchs }, { t: "5x5", k: "f5", cl: "num right", r: (a) => a.f5 }, { t: "3x3", k: "f3", cl: "num right", r: (a) => a.f3 },
-        { t: "Indemnités", k: "indemnites", cl: "num right", r: (a) => euro(a.indemnites) }, { t: "Reçus", k: "payes", cl: "num right", r: (a) => a.payes + " / " + a.payables }, { t: "Taux payé", k: (a) => (a.payables ? a.payes / a.payables : 0), cl: "num right", r: (a) => pct(a.payes, a.payables) },
-        { t: "Évaluations", k: "evaluations", cl: "num right", r: (a) => a.evaluations },
-      ], arb, { recherche: rechercheCourante, tri: "Matchs", sens: -1, texte: (a) => nom(a).toLowerCase() });
-      $("btnCsvStats").addEventListener("click", () => csv([["arbitre", "email", "matchs", "5x5", "3x3", "autres", "indemnites", "recus", "payables", "evaluations"].concat(s.mois)].concat(arb.map((a) => [nom(a), a.email, a.matchs, a.f5, a.f3, a.autres, a.indemnites, a.payes, a.payables, a.evaluations].concat(s.mois.map((m) => a.par_mois[m] || 0)))), "stats_arbitres.csv"));
-    } else tableCourante = null;
   };
 
   // b121 — connexion directe à l'admin (e-mail + mot de passe), puis code à 6 chiffres comme avant.
@@ -1997,15 +3166,17 @@
       if (!session()) return voir("vLogin");
       if (!(await preparerMfa())) return;
       voir("vAdmin");
+      await OUTILS.reglages.lire().catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; });   // b213 : sans réponse, valeurs d'origine ou de cet appareil
+      if (!location.hash) { const p = regle("admin.interface").page; if (p && p !== "accueil" && estPage(p)) history.replaceState(null, "", "#" + p); }
       await naviguer(true);
       // compteurs de navigation en arrière-plan (ne bloquent pas la section affichée)
       Promise.allSettled([
-        courant === "arbitres" ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; $("navArbitres").textContent = cache.arbitres.length; }),
-        courant === "inscriptions" ? null : admin("inscriptions.liste").then((j) => { cache.inscriptions = j.data || []; $("navInscriptions").textContent = cache.inscriptions.filter((i) => i.statut === "recue" || i.statut === "erreur").length || ""; }),
-        courant === "tickets" ? null : admin("tickets.liste").then((j) => { cache.tickets = j.data || []; $("navTickets").textContent = cache.tickets.filter((t) => t.statut !== "Fermé").length || ""; }),
-        courant === "alertes" ? null : admin("alertes.global").then((j) => { cache.alertesG = j; const P = j.par_arbitre || []; $("navAlertes").textContent = P.reduce((t, x) => t + x.regler + x.avant, 0) || ""; }),
+        courant === "arbitres" ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; compter("arbitres", cache.arbitres.length); }),
+        courant === "inscriptions" ? null : admin("inscriptions.liste").then((j) => { cache.inscriptions = j.data || []; compter("inscriptions", cache.inscriptions.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || ""); }),
+        courant === "tickets" ? null : admin("tickets.liste").then((j) => { cache.tickets = j.data || []; compter("tickets", cache.tickets.filter((t) => t.statut !== "Fermé").length || ""); }),
+        courant === "alertes" ? null : admin("alertes.global").then((j) => { cache.alertesG = j; const P = j.par_arbitre || []; compter("alertes", P.reduce((t, x) => t + x.regler + x.avant, 0) || ""); }),
         courant === "rcsignal" ? null : rcCompteur(),
-        courant === "moteurs" ? null : admin("moteurs.liste").then((j) => { cache.moteurs = moteursNorm(j.data); $("navMoteurs").textContent = cache.moteurs.filter((x) => x.sante === "arrete" || x.sante === "lent").length || ""; }),
+        courant === "moteurs" ? null : Promise.all([admin("moteurs.liste"), seuilsLire()]).then(([j]) => { cache.moteurs = moteursNorm(j.data); compter("moteurs", cache.moteurs.filter((x) => x.sante === "arrete" || x.sante === "lent").length || ""); }),
       ].filter(Boolean));
     } catch (e) {
       if (/AUTH_REQUIRED/.test(e.message)) return sortir(session() ? "Ce compte n'a pas accès à l'administration : connecte-toi avec le compte admin." : "");
@@ -2027,7 +3198,8 @@
     aire(series, labels, opts) {   // series [{nom, v:[...], c}] → courbes lissées avec aire dégradée
       // b157 — échelle « ronde » avec de la marge (avant : max = valeur max, courbe collée en haut ou écrasée), 5 lignes de fond,
       // courbes lissées, et dessin sans déformation (avant : preserveAspectRatio="none" écrasait textes et points).
-      opts = opts || {}; const W = 400, H = opts.h || 200, P = 30, n = labels.length;   // b157 — format moins allongé : plus haut et lisible dans une demi-carte if (!n) return '<p class="vide">Pas encore de données</p>';
+      opts = opts || {}; const W = 400, H = opts.h || 200, P = 30, n = labels.length;   // b157 — format moins allongé : plus haut et lisible dans une demi-carte
+      if (!n) return '<p class="vide">Pas encore de données</p>';   // b200 : cette garde était restée dans le commentaire ci-dessus
       const brut = Math.max(1, ...series.flatMap((s) => s.v)), ordre = Math.pow(10, Math.floor(Math.log10(brut))), pasY = [1, 2, 2.5, 5, 10].map((k) => k * ordre / 4).find((p) => p * 4 >= brut * 1.1) || ordre * 2.5;
       const max = pasY * 4, x = (i) => P + 8 + (n > 1 ? i * (W - 2 * P - 8) / (n - 1) : (W - 2 * P) / 2), y = (v) => H - P - (v / max) * (H - 2 * P);
       const lisse = (pts) => pts.reduce((acc, p, i) => { if (!i) return "M" + p[0].toFixed(1) + " " + p[1].toFixed(1); const q = pts[i - 1], mx = ((q[0] + p[0]) / 2).toFixed(1); return acc + " C" + mx + " " + q[1].toFixed(1) + " " + mx + " " + p[1].toFixed(1) + " " + p[0].toFixed(1) + " " + p[1].toFixed(1); }, "");
@@ -2065,7 +3237,9 @@
   rendus.appstats = async function (force) {
     await _appstatsAncien(force);   // garde l'export Excel et les tableaux détaillés (repliés plus bas)
     const el = $("sec-appstats"), S = cache.appstats || {}, K = S.kpi || {}, J = S.jours || [], W = S.semaines || [], A = S.appareils || {}, O = S.onglets || [], H = S.heures || [], AC = S.actions || [];
-    const avant = J.slice(-14, -7).reduce((t, d) => t + (d.actifs || 0), 0), apres = J.slice(-7).reduce((t, d) => t + (d.actifs || 0), 0);
+    // b200 — la journée en cours (incomplète) n'entre pas dans la comparaison (sinon la tendance est négative chaque matin)
+    const Jc = J.length && String(J[J.length - 1].jour).slice(0, 10) === jourIso() ? J.slice(0, -1) : J;
+    const avant = Jc.slice(-14, -7).reduce((t, d) => t + (d.actifs || 0), 0), apres = Jc.slice(-7).reduce((t, d) => t + (d.actifs || 0), 0);
     const tr = avant ? Math.round((apres - avant) * 100 / avant) : null;
     const frag = document.createDocumentFragment(); while (el.firstChild) frag.appendChild(el.firstChild);   // nœuds déplacés : tris et boutons conservés
     el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Saison ' + esc(S.saison) + " · données du " + fmt(S.genere) + '</span><button class="btn pri" id="appXlsx2">⬇ Exporter en Excel</button></div>' +
@@ -2081,7 +3255,7 @@
       VZ.carte("Appareils", "part du temps (30 j)", VZ.anneau([{ l: "Téléphone", v: A.telephone || 0, c: "#2563EB" }, { l: "Ordinateur", v: A.ordinateur || 0, c: "#F2B705" }, { l: "Tablette", v: A.tablette || 0, c: "#16A34A" }], minutesTxt((A.telephone || 0) + (A.ordinateur || 0) + (A.tablette || 0)), "30 jours")) +
       "</div><div class=\"vz-g2\">" +
       VZ.carte("Matchs importés", "par jour, 60 jours", VZ.aire([{ nom: "Matchs", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }, { nom: "Mails non reconnus", v: J.map((d) => d.alertes || 0), c: "#E0313C" }], J.map((d) => jj(d.jour)))) +
-      VZ.carte("Heures d'utilisation", "30 jours", H.some((h) => h.minutes) ? VZ.chaleur(H.map((h) => h.minutes || 0), minutesTxt) : '<p class="vide">Mesure en cours</p>') +
+      VZ.carte("Heures d'utilisation", "30 jours", H.some((h) => h.minutes) ? VZ.chaleur(Array.from({ length: 24 }, (_, k) => Number((H.find((h) => Number(h.heure) === k) || {}).minutes) || 0), minutesTxt) : '<p class="vide">Mesure en cours</p>') +
       "</div><div class=\"vz-g2\">" +
       VZ.carte("Onglets les plus utilisés", "temps passé, 30 jours", VZ.barresH(O.slice(0, 10).map((o) => ({ l: libO(o.onglet), v: o.minutes || 0 })), minutesTxt)) +
       VZ.carte("Matchs de la saison par niveau", "", VZ.barresH((S.niveaux || []).slice(0, 10).map((n) => ({ l: n.niveau || "—", v: n.matchs })))) +
@@ -2122,12 +3296,15 @@
   // b97 — demandes d'import d'historique (dépôts de PDF depuis l'app) sous les inscriptions
   const _inscAncien = rendus.inscriptions;
   rendus.inscriptions = async function (force, x) {
-    await _inscAncien(force, x);
-    let L = []; try { L = await rpcAdmin("rt_import_demandes_admin"); } catch (e) { return; }
+    // b200 — liste et imports chargés ensemble ; imports gardés en cache (avant : relus à chaque clic de filtre, carte parfois en double)
+    const imp = force || !cache.imports ? rpcAdmin("rt_import_demandes_admin").then((r) => { cache.imports = r || []; }, () => {}) : null;
+    await Promise.all([_inscAncien(force, x), imp]);
+    const L = cache.imports; if (!L || courant !== "inscriptions") return;
     const el = $("sec-inscriptions"), box = document.createElement("div");
+    el.querySelectorAll(".imports-carte").forEach((c) => c.remove());
     box.innerHTML = VZ.carte("Imports d'historique", "PDF déposés par les arbitres depuis l'app · 60 jours", L.length ? '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Le</th><th class="num right">PDF envoyés</th><th class="num right">Encore à rapatrier</th></tr></thead><tbody>' +
       L.map((d) => "<tr><td>" + esc(nomDe({ prenom: d.prenom, nom_ffbb: d.nom })) + "</td><td>" + fmt(d.le) + '</td><td class="num right">' + esc(d.fichiers) + '</td><td class="num right">' + (d.en_attente ? '<span class="badge orange">' + esc(d.en_attente) + "</span>" : '<span class="badge green">0</span>') + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun dépôt pour l\'instant. Les moteurs rapatrient les PDF seuls toutes les 30 minutes.</p>');
-    el.appendChild(box.firstChild);
+    box.firstChild.classList.add("imports-carte"); el.appendChild(box.firstChild);
   };
 
 
@@ -2136,7 +3313,6 @@
   // (cockpit, usage, arbitres, stock de moteurs), les envoie à la fonction Supabase admin-ia (b126) qui interroge l'IA.
   // Aucun contenu de convocation n'est transmis. La réponse s'affiche ici, rien n'est appliqué automatiquement.
   // =====================================================================
-  const IA_EX = ["Quels arbitres risquent de décrocher et pourquoi ?", "Quels paiements en retard dois-je surveiller en premier ?", "Les inscriptions de la semaine se passent-elles bien ?", "Que faut-il corriger en priorité côté technique ?"];
   function mdVersHtml(t) {
     const lignes = esc(t).split("\n"); let h = "", liste = false;
     const inl = (x) => x.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -2148,20 +3324,28 @@
   }
   async function iaDonnees() {
     const sur = async (f) => { try { return await f(); } catch (e) { return { erreur: e.message }; } };
-    const ck = await sur(() => rpcAdmin("rt_cockpit")), ap = await sur(() => rpcAdmin("rt_stats_app")), us = await sur(() => rpcAdmin("rt_stats_users")), st = await sur(() => rpcAdmin("rt_stock_etat"));
-    const allege = (o, n) => JSON.stringify(o, (k, v) => (Array.isArray(v) && v.length > n ? v.slice(-n) : v));
+    const [ck, ap, us, st] = await Promise.all([sur(() => rpcAdmin("rt_cockpit")), sur(() => rpcAdmin("rt_stats_app")), sur(() => rpcAdmin("rt_stats_users")), sur(() => rpcAdmin("rt_stock_etat"))]);   // b200 : ensemble
+    const allege = (o, n) => JSON.stringify(o, (k, v) => (Array.isArray(v) && k !== "moteurs" && v.length > n ? v.slice(-n) : v));   // b200 : la liste des moteurs reste complète
     iaDonnees.noms = {}; iaDonnees.qui = {};   // pseudonymes : l'IA ne voit que ARB-1, ARB-2… ; les prénoms sont remis à l'affichage
     const arb = ((us && us.arbitres) || []).map((u, i) => { iaDonnees.noms["ARB-" + (i + 1)] = u.prenom || "?"; iaDonnees.qui["ARB-" + (i + 1)] = { prenom: u.prenom || "", nom: u.nom || "" }; return { id: "ARB-" + (i + 1), statut: u.statut, niveau: u.niveau, comite: u.comite, inscrit: u.inscrit_le, derniere_activite: u.derniere_activite, jours_actifs_30j: u.jours_actifs_30j, matchs_saison: u.matchs_saison, a_venir: u.a_venir, reste: u.reste_a_recevoir, en_retard: u.en_retard, dernier_import: u.dernier_match_importe }; });
-    let txt = JSON.stringify({ date: new Date().toISOString().slice(0, 16), cockpit: JSON.parse(allege(ck, 14)), usage: { kpi: ap && ap.kpi, jours_14: ((ap && ap.jours) || []).slice(-14), onglets: ((ap && ap.onglets) || []).slice(0, 8) }, arbitres: arb, stock_moteurs: st });
+    let txt = JSON.stringify({ date: jourIso() + " " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " (heure de Paris)", cockpit: JSON.parse(allege(ck, 14)), usage: { kpi: ap && ap.kpi, jours_14: ((ap && ap.jours) || []).slice(-14), onglets: ((ap && ap.onglets) || []).slice(0, 8) }, arbitres: arb, stock_moteurs: st });
     // b102 — chiffres clés du jour (gardés en historique) et ceux de la veille (comparaison par l'IA)
     const U = (us && us.arbitres) || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), K = (ap && ap.kpi) || {}, M = (ck && ck.moteurs) || [], F = (ck && ck.file) || {};
     iaDonnees.chiffres = { arbitres_actifs_7j: K.actifs_7j ?? null, comptes: K.comptes ?? U.length, matchs_saison: som("matchs_saison"), a_venir: som("a_venir"), reste_a_recevoir: Math.round(som("reste_a_recevoir")),
-      paiements_en_retard: som("en_retard"), moteurs_en_ligne: M.filter((m) => m.minutes != null && m.minutes <= 90).length, moteurs: M.length, demandes_inscription: F.inscriptions_attente || 0, tickets_ouverts: F.tickets_ouverts || 0, minutes_utilisation_30j: K.minutes_30j ?? null };
-    try { const v = await synthLire(1); iaDonnees.veille = v.find((x) => x.jour < jourIso()) || null; } catch (e) { iaDonnees.veille = null; }
+      paiements_en_retard: som("en_retard"), moteurs_en_ligne: M.filter(enMarche).length, moteurs: M.length, demandes_inscription: F.inscriptions_attente || 0, tickets_ouverts: F.tickets_ouverts || 0, minutes_utilisation_30j: K.minutes_30j ?? null };
+    try { const v = await synthLire(3); iaDonnees.veille = v.find((x) => x.jour < jourIso()) || null; } catch (e) { iaDonnees.veille = null; }
     if (iaDonnees.veille) txt = txt.replace(/\}$/, ',"VEILLE":' + JSON.stringify({ jour: iaDonnees.veille.jour, chiffres: iaDonnees.veille.chiffres }) + ',"AUJOURDHUI":' + JSON.stringify(iaDonnees.chiffres) + "}");
     Object.entries(iaDonnees.noms).forEach(([id, p]) => { if (p && p.length > 2) txt = txt.split('"' + p + '"').join('"' + id + '"'); });   // prénoms restants (cockpit, stock) → pseudonymes
     txt = txt.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[e-mail]");
-    return txt.slice(0, 24000);
+    // b200 — trop long : on allège (détail par jour, puis liste des arbitres, puis stock) au lieu de couper le texte (JSON invalide, comparaison avec la veille perdue)
+    let o2 = null;
+    while (txt.length > 24000) { o2 = o2 || JSON.parse(txt);
+      if (o2.cockpit && Array.isArray(o2.cockpit.series) && o2.cockpit.series.length > 7) o2.cockpit.series = o2.cockpit.series.slice(-7);
+      else if (Array.isArray(o2.arbitres) && o2.arbitres.length > 10) o2.arbitres = o2.arbitres.slice(0, Math.floor(o2.arbitres.length * 0.8));
+      else if (Array.isArray(o2.stock_moteurs) && o2.stock_moteurs.length > 10) o2.stock_moteurs = o2.stock_moteurs.slice(-10);
+      else return txt.slice(0, 24000);
+      txt = JSON.stringify(o2); }
+    return txt;
   }
   async function iaAppel(question) {
     // b126 — fonction Supabase admin-ia (le moteur principal n'accepte que son propriétaire, pas le compte admin dédié)
@@ -2169,7 +3353,9 @@
     const r = await fetch(SB_URL + "/functions/v1/admin-ia", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ donnees, question: question || "" }) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
+    if (!r.ok) throw new Error((j && (j.error || j.message)) || "Erreur " + r.status + " (délai dépassé ou service indisponible)");   // b200 : avant, une panne donnait une réponse vide
     if (!j || j.success === false) throw new Error((j && j.error) || "Réponse illisible du moteur");
+    if (!String((j.result || {}).texte || "").trim()) throw new Error("Réponse vide de l'assistant : réessaie dans un moment");
     let rep = (j.result || {}).texte || "", actions = [];
     // b99 — bloc ```actions [...]``` proposé par l'IA : extrait AVANT de remettre les prénoms (les ARB-n servent à retrouver l'arbitre)
     const mb = rep.match(/```actions\s*([\s\S]*?)```/);
@@ -2196,8 +3382,9 @@
     if (!a || typeof a !== "object") return false;
     const qui = a.arbitre === "tous" || /^ARB-\d+$/.test(a.arbitre || "");
     if (a.type === "annonce") return qui && typeof a.texte === "string" && a.texte.trim().length >= 5 && a.texte.length <= 400;
-    if (a.type === "commande") return qui && !!IA_CMD_OK[a.commande];
-    if (a.type === "ouvrir") return !!SECTIONS[a.page];
+    const a_soi = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);   // b200 : « toString », « __proto__ »… refusés
+    if (a.type === "commande") return qui && a_soi(IA_CMD_OK, a.commande);
+    if (a.type === "ouvrir") return a_soi(SECTIONS, a.page);
     return false;
   }
   function iaRendActions(box, actions) {
@@ -2228,9 +3415,13 @@
           } else {
             const m = cibles.filter((c) => (c.profil || {}).api_url);
             if (!m.length) throw new Error("Aucun moteur rattaché à cet arbitre");
-            if (!(await confirmer(IA_CMD_OK[a.commande], "Envoyer « " + esc(IA_CMD_OK[a.commande]) + " » à " + m.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) { btn.disabled = false; return; }
-            for (const c of m) await admin("commande.creer", { user_id: c.id, action_moteur: a.commande, params: {} });
-            fin("Commande envoyée à " + m.length + " moteur(s)", "ok");
+            // b200 — envoi en parallèle ; après un échec partiel, un nouveau clic ne renvoie qu'aux moteurs pas encore servis
+            const servis = a._servis || (a._servis = new Set()), reste = m.filter((c) => !servis.has(c.id));
+            if (!(await confirmer(IA_CMD_OK[a.commande], "Envoyer « " + esc(IA_CMD_OK[a.commande]) + " » à " + reste.length + " moteur(s)" + (servis.size ? " (déjà envoyé à " + servis.size + ")" : "") + " ? Exécution dans les 10 minutes.", "Envoyer"))) { btn.disabled = false; return; }
+            const res = await Promise.allSettled(reste.map((c) => admin("commande.creer", { user_id: c.id, action_moteur: a.commande, params: {} }).then(() => servis.add(c.id))));
+            const ko = res.filter((x) => x.status === "rejected").length;
+            if (ko) { btn.disabled = false; toast("Envoyé à " + servis.size + " moteur(s), échec pour " + ko + " : reclique pour réessayer seulement ceux-là", "err"); return; }
+            fin("Commande envoyée à " + servis.size + " moteur(s)", "ok");
           }
         } catch (e) { btn.disabled = false; toast(e.message, "err"); }
       };
@@ -2253,7 +3444,15 @@
       return { k, l: SY_LIB[k][0], v: a.toLocaleString("fr-FR"), d, sens };
     });
   }
+  // b200 — une synthèse mal formée (listes reçues en texte) ne fait plus planter l'Assistant ni l'Accueil
+  function synthNorm(o) {
+    o = o && typeof o === "object" ? Object.assign({}, o) : {}; const L = (x) => (Array.isArray(x) ? x : []);
+    o.a_faire = L(o.a_faire); o.idees = L(o.idees); o.blocs = L(o.blocs).map((b) => Object.assign({}, b, { points: L(b && b.points) }));
+    if (!o.meteo || typeof o.meteo !== "object") o.meteo = {};
+    return o;
+  }
   function synthHtml(o, chiffres, veille, quand) {
+    o = synthNorm(o);
     const P = iaAppel.prenoms || ((t) => t), NIV = { ok: ["Tout va bien", "#16A34A", "✓"], attention: ["À surveiller", "#EA580C", "!"], critique: ["Critique", "#DC2626", "✕"] }, n = NIV[o.meteo && o.meteo.niveau] || NIV.attention;
     const D = synthDeltas(chiffres, veille && veille.chiffres);
     const delta = (x) => x.d == null ? '<span class="sy-d">—</span>' : '<span class="sy-d sy-' + x.sens + '">' + (x.d > 0 ? "▲ +" : x.d < 0 ? "▼ " : "= ") + (x.d ? Math.abs(x.d).toLocaleString("fr-FR") : "") + "</span>";
@@ -2269,13 +3468,85 @@
       ((o.idees || []).length || o.bonne_nouvelle ? '<div class="sy-blocs">' + ((o.idees || []).length ? '<div class="sy-b"><h4>Idées d\'amélioration</h4><ul>' + o.idees.map((x) => "<li>" + esc(P(x)) + "</li>").join("") + "</ul></div>" : "") +
         (o.bonne_nouvelle ? '<div class="sy-b sy-bn"><h4>Bonne nouvelle</h4><p>' + esc(P(o.bonne_nouvelle)) + "</p></div>" : "") + "</div>" : "") + "</div>";
   }
-  rendus.assistant = async function () {
-    const el = $("sec-assistant");
+  // b202 — RAPPORT AUTOMATIQUE : chaque soir, le serveur fait le rapport et l'envoie par e-mail, sans ouvrir l'admin
+  // (fonction serveur « rapport-ia »). Ici : allumer / éteindre, heure, adresse, derniers passages, ce qui manque pour que ça marche.
+  async function rapportApi(action, extra) {
+    let r;
+    try { r = await fetch(SB_URL + "/functions/v1/rapport-ia", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, extra || {})) }); }
+    catch (e) { if (/AUTH_REQUIRED/.test(e.message)) throw e; throw Object.assign(new Error("serveur injoignable"), { absent: true }); }   // fonction pas installée : la réponse n'est même pas lisible par la page
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404) throw Object.assign(new Error("pas encore installé"), { absent: true });
+    if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
+    if (!r.ok || j.error) throw new Error(j.error || "Erreur " + r.status);
+    return j;
+  }
+  const RA_NIV = { ok: "Tout va bien", attention: "À surveiller", critique: "Critique" };
+  function rapportPassage(x) {   // une ligne du journal → une phrase
+    const d = x.details || {}, main = d.declencheur === "admin" ? " · lancé à la main" : "";
+    if (x.action === "rapport_ia.envoye") return [d.envoye_a ? "green" : "gray", (d.envoye_a ? "Envoyé à " + d.envoye_a : "Fait sans envoi") + " · " + (RA_NIV[d.niveau] || "") + (d.titre ? " : " + d.titre : "") + main];
+    if (x.action === "rapport_ia.sans_ia") return ["orange", (d.envoye_a ? "Envoyé à " + d.envoye_a : "Fait sans envoi") + " · chiffres seuls" + (d.erreur_ia ? " (IA : " + d.erreur_ia + ")" : "") + main];
+    return ["red", "Échec : " + (d.erreur || d.erreur_mail || "raison inconnue") + main];
+  }
+  function rapportAutoCarte(box, apres) {
+    box.innerHTML = '<div class="card ra"><div class="card-head"><h3>Rapport automatique</h3><span class="sub" id="raEtat">lecture…</span></div>' +
+      '<p class="mut tiny">Chaque soir, le serveur lit les chiffres du jour, demande l\'analyse à l\'IA et t\'envoie le rapport par e-mail, sans que tu ouvres l\'admin. L\'IA ne reçoit aucun nom. Si elle ne répond pas, le mail part quand même avec les chiffres du jour.</p>' +
+      '<div id="raCorps"></div></div>';
+    const z = (id) => box.querySelector("#" + id), h59 = (h) => String(h).padStart(2, "0") + " h 59";
+    let etat = null, occupe = false;
+    const rendre = () => {
+      if (!etat || etat.absent) {
+        z("raEtat").innerHTML = badge("pas installé", "gray");
+        z("raCorps").innerHTML = '<p class="ra-info">Le rapport automatique n\'est pas encore installé sur le serveur' + (etat && etat.raison && etat.raison !== "pas encore installé" ? " (" + esc(etat.raison) + ")" : "") + ". Les fichiers sont prêts : l\'installation se fait avec ton accord. D\'ici là, le bouton « Synthèse du jour » continue de marcher quand l\'admin est ouverte.</p>";
+        return;
+      }
+      if (etat.panne) {
+        z("raEtat").innerHTML = badge("état illisible", "orange");
+        z("raCorps").innerHTML = '<p class="err">Lecture de l\'état impossible : ' + esc(etat.raison || "") + '</p><div class="bm-l"><button class="btn" id="raRelire">Réessayer</button></div>';
+        z("raRelire").onclick = charger;
+        return;
+      }
+      const R = etat.reglages || {}, P = etat.pret || {}, manque = [];
+      if (!P.base) manque.push("la base n'autorise pas encore le serveur à lire les chiffres");
+      if (!P.ia) manque.push("la clé de l'IA est absente du serveur");
+      if (!P.mail) manque.push("l'envoi de mail n'est pas configuré sur le serveur");
+      if (!P.minuteur) manque.push("le minuteur n'est pas installé : le rapport ne partira pas tout seul");
+      z("raEtat").innerHTML = (R.actif ? badge("allumé", P.minuteur && P.base ? "green" : "orange") : badge("éteint", "gray")) + " · chaque soir à " + h59(R.heure) + " · à " + esc(R.destinataire || "");
+      z("raCorps").innerHTML =
+        (manque.length ? '<div class="ra-manque"><b>À régler avant que ça marche :</b><ul>' + manque.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>" : "") +
+        '<div class="bm-l"><label class="f">Heure d\'envoi<select id="raHeure">' + Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === R.heure ? " selected" : "") + ">" + h59(h) + "</option>").join("") + "</select></label>" +
+        '<label class="f ra-to">Adresse qui reçoit le rapport<input id="raTo" type="email" autocomplete="off" value="' + esc(R.destinataire || "") + '"></label><button class="btn" id="raSauver">Enregistrer</button></div>' +
+        '<div class="bm-l"><button class="btn ' + (R.actif ? "bd-off" : "pri") + '" id="raAct">' + (R.actif ? "Éteindre le rapport automatique" : "Allumer le rapport automatique") + '</button><button class="btn" id="raGo">Envoyer un rapport maintenant</button></div>' +
+        '<h4 class="ra-t">Derniers passages</h4>' +
+        ((etat.derniers || []).length ? '<ul class="ra-l">' + etat.derniers.map((x) => { const p = rapportPassage(x); return "<li>" + badge(fmt(x.at), p[0]) + " " + esc(p[1]) + "</li>"; }).join("") + "</ul>" : '<p class="mut tiny">Aucun rapport automatique pour l\'instant.</p>');
+      const bloque = (v) => { occupe = v; box.querySelectorAll("button, select, input").forEach((b) => (b.disabled = v)); };
+      const faire = async (f) => { if (occupe) return; bloque(true); try { await f(); } catch (e) { if (/AUTH_REQUIRED/.test(e.message)) erreur(e); else toast(e.message, "err"); } finally { bloque(false); } };
+      z("raSauver").onclick = () => faire(async () => { const j = await rapportApi("regler", { heure: Number(z("raHeure").value), destinataire: z("raTo").value.trim() }); etat.reglages = j.reglages; cache.journal = null; toast("Réglages du rapport enregistrés", "ok"); rendre(); });
+      z("raAct").onclick = async () => { const v = !R.actif;
+        if (!(await confirmer(v ? "Allumer le rapport automatique" : "Éteindre le rapport automatique", v ? "Chaque soir à <strong>" + h59(R.heure) + "</strong>, le rapport du jour sera envoyé à <strong>" + esc(R.destinataire) + "</strong>, sans validation. Un rapport = un appel à l'IA. Allumer ?" : "Plus aucun rapport ne partira tout seul tant que tu ne le rallumes pas. Éteindre ?", v ? "Allumer" : "Éteindre"))) return;
+        faire(async () => { const j = await rapportApi("regler", { actif: v }); etat.reglages = j.reglages; cache.journal = null; toast(v ? "Rapport automatique allumé" : "Rapport automatique éteint", "ok"); rendre(); }); };
+      z("raGo").onclick = async () => {
+        if (!(await confirmer("Envoyer un rapport maintenant", "Le rapport du jour va être fait et envoyé à <strong>" + esc(R.destinataire) + "</strong>. Compte 1 à 2 minutes (un appel à l'IA).", "Envoyer"))) return;
+        faire(async () => { z("raGo").textContent = "Rapport en cours (1 à 2 min)…";
+          const j = await rapportApi("lancer", {});
+          if (j.ok && j.envoye_a) toast(j.action === "rapport_ia.sans_ia" ? "Rapport envoyé avec les chiffres seuls (IA : " + (j.erreur_ia || "indisponible") + ")" : "Rapport envoyé à " + j.envoye_a, j.action === "rapport_ia.sans_ia" ? "err" : "ok");
+          else toast("Rapport en échec : " + (j.erreur || j.erreur_mail || "raison inconnue"), "err");
+          cache.journal = null; cache.acSynth = null; await charger(); if (apres) await apres(); });
+      };
+    };
+    const charger = async () => {
+      try { etat = await rapportApi("etat"); }
+      catch (e) { if (/AUTH_REQUIRED/.test(e.message)) return erreur(e); etat = { absent: !!e.absent, panne: !e.absent, raison: e.message }; }
+      rendre();
+    };
+    charger();
+  }
+  rendus.synthese = async function () {   // b213 — la conversation a sa propre page (admin-assistant.js)
+    const el = $("sec-synthese");
     if (!el.dataset.pret) {
       el.dataset.pret = "1";
       el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse du jour lit tous les indicateurs, les compare avec la veille et te propose des actions. Rien ne part sans ta validation.</p></div><button class="btn pri" id="iaSynth">✦ Synthèse du jour</button></div>' +
-        '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>' +
-        '<div class="card ia-q"><textarea id="iaQ" rows="2" placeholder="Pose une question sur l\'application ou les arbitres…"></textarea><div class="row"><button class="btn" id="iaGo">Demander</button>' + IA_EX.map((x) => '<button class="btn sm ia-ex" type="button">' + esc(x) + "</button>").join("") + "</div></div>";
+        '<div id="iaAuto"></div>' +
+        '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>';
       const histo = async (choisi) => {
         let L = []; try { L = await synthLire(14); } catch (e) { $("iaHist").innerHTML = ""; return L; }
         $("iaHist").innerHTML = L.filter((x) => x.synthese).length ? '<span class="mut tiny">Historique :</span>' + L.filter((x) => x.synthese).map((x) => '<button type="button" class="sy-j' + (x.jour === choisi ? " is-on" : "") + '" data-j="' + esc(x.jour) + '">' + esc(new Date(x.jour).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })) + "</button>").join("") : "";
@@ -2283,7 +3554,13 @@
         return L;
       };
       const montrer = (o, ch, v, quand, acts) => { const box = $("iaRep"); box.innerHTML = '<div class="card ia-r">' + synthHtml(o, ch, v, quand) + "</div>"; if (acts && acts.length) iaRendActions(box.firstElementChild, acts); };
+      let iaOccupe = false;   // b200 — une seule demande à la fois (un double clic lançait deux appels payants)
       const go = async (q) => {
+        if (iaOccupe) return toast("L'assistant travaille déjà : attends sa réponse", "err");
+        iaOccupe = true; ["iaSynth", "iaGo"].forEach((id) => { if ($(id)) $(id).disabled = true; });
+        try { await goUne(q); } finally { iaOccupe = false; ["iaSynth", "iaGo"].forEach((id) => { if ($(id)) $(id).disabled = false; }); }
+      };
+      const goUne = async (q) => {
         const rep = $("iaRep");
         if (q) rep.insertAdjacentHTML("afterbegin", '<div class="card ia-r ia-load"><p class="mut">Question : ' + esc(q) + " · analyse en cours…</p></div>");
         else rep.innerHTML = '<div class="card ia-r ia-load"><p class="mut">Synthèse du jour · lecture des indicateurs et comparaison avec la veille (30 s à 1 min 30)…</p></div>';
@@ -2292,18 +3569,18 @@
           const t = await iaAppel(q), acts = iaAppel.actions || [];
           if (!q && iaAppel.synth) {
             const P = iaAppel.prenoms || ((x) => x), lisible = JSON.parse(P(JSON.stringify(Object.assign({}, iaAppel.synth, { actions: undefined }))));
-            try { await synthEcrire(iaDonnees.chiffres, lisible); } catch (e) { toast(e.message, "err"); }
+            try { await synthEcrire(iaDonnees.chiffres, lisible); cache.acSynth = null; } catch (e) { toast(e.message, "err"); }   // b200 : l'accueil relit la synthèse
             montrer(iaAppel.synth, iaDonnees.chiffres, iaDonnees.veille, "Aujourd'hui " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), acts); histo(jourIso()); return;
           }
           box.classList.remove("ia-load"); box.innerHTML = '<p class="mut tiny">' + (q ? "Question : " + esc(q) + " · " : "") + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p>" + mdVersHtml(t); iaRendActions(box, acts);
         } catch (e) { if (/AUTH_REQUIRED/.test(e.message)) return erreur(e); box.classList.remove("ia-load"); box.innerHTML = '<p class="err">Assistant indisponible : ' + esc(e.message) + "</p>"; }
       };
       $("iaSynth").onclick = () => go("");
-      $("iaGo").onclick = () => { const q = $("iaQ").value.trim(); if (q) go(q); };
-      el.querySelectorAll(".ia-ex").forEach((b) => (b.onclick = () => { $("iaQ").value = b.textContent; go(b.textContent); }));
       // à l'ouverture : la dernière synthèse enregistrée (celle du jour si elle existe)
-      const L = await histo(jourIso()), d = L.find((x) => x.synthese);
-      if (d) { const v = L.find((y) => y.jour < d.jour); montrer(d.synthese, d.chiffres, v, (d.jour === jourIso() ? "Aujourd'hui " : "Synthèse du " + new Date(d.jour).toLocaleDateString("fr-FR") + " ") + new Date(d.cree_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })); }
+      const derniere = async () => { const L = await histo(jourIso()), d = L.find((x) => x.synthese);
+        if (d) { const v = L.find((y) => y.jour < d.jour); montrer(d.synthese, d.chiffres, v, (d.jour === jourIso() ? "Aujourd'hui " : "Synthèse du " + new Date(d.jour).toLocaleDateString("fr-FR") + " ") + new Date(d.cree_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })); } };
+      rapportAutoCarte($("iaAuto"), derniere);   // b202 — après un rapport lancé à la main, on montre le nouveau rapport
+      await derniere();
     }
   };
 
@@ -2316,21 +3593,26 @@
     const el = $("sec-accueil");
     if (!el.dataset.pret || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     const sur = async (f) => { try { return await f(); } catch (e) { return null; } };
-    if (force || !cache.cockpit || !cache.cockpitAL) await sur(() => rendus.cockpit(force));   // calcule le moniteur d'alertes (section cachée)
-    if (force || !cache.acApp) cache.acApp = await sur(() => rpcAdmin("rt_stats_app"));
-    if (force || !cache.acUsers) cache.acUsers = await sur(() => rpcAdmin("rt_stats_users"));
-    if (force || !cache.acSynth) cache.acSynth = (await sur(() => synthLire(2))) || [];
+    // b200 — les 4 chargements partent ensemble (avant : l'un après l'autre, ~6 allers-retours avant d'afficher) ;
+    // les chiffres d'usage et des arbitres sont partagés avec les pages Utilisation et Tableau des arbitres (plus chargés deux fois).
+    await Promise.all([
+      force || !cache.cockpit || !cache.cockpitAL ? sur(() => rendus.cockpit(force)) : null,   // calcule le moniteur d'alertes (section cachée)
+      force || !cache.appstats ? sur(async () => { cache.appstats = await rpcAdmin("rt_stats_app"); }) : null,
+      force || !cache.userstats ? sur(async () => { cache.userstats = await rpcAdmin("rt_stats_users"); }) : null,
+      force || !cache.acSynth ? sur(async () => { cache.acSynth = (await synthLire(2)) || []; }) : null,
+    ]);
+    if (courant !== "accueil") return;   // on a changé de page pendant le chargement
     el.dataset.pret = "1";
-    const C = cache.cockpit || {}, AL = cache.cockpitAL || [], E = cache.cockpitEtat || ["—", "gray"], S = cache.acApp || {}, K = S.kpi || {}, J = (S.jours || []).slice(-30);
-    const U = (cache.acUsers || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + " €";
-    const M = C.moteurs || [], enLigne = M.filter((m) => m.minutes != null && m.minutes <= 90).length, ST = C.stock || [], libres = ST.filter((x) => x.statut === "libre").length;
+    const C = cache.cockpit || {}, AL = cache.cockpitAL || [], E = cache.cockpitEtat || ["—", "gray"], S = cache.appstats || {}, K = S.kpi || {}, J = (S.jours || []).slice(-30);
+    const U = (cache.userstats || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + " €";
+    const M = C.moteurs || [], enLigne = M.filter(enMarche).length, ST = C.stock || [], libres = ST.filter((x) => x.statut === "libre").length;
     const F = C.file || {}, h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
     const coulEtat = { red: "#E0313C", orange: "#EA580C", green: "#16A34A", gray: "#64748B" }[E[1]] || "#64748B";
     const SEVC = { 1: "#E0313C", 2: "#EA580C", 3: "#F2B705", 4: "#64748B" };
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
       '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div>" +
-      '<div class="ac-hero-b"><a class="btn pri" href="#assistant">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; quotas</a></div></div>' +
+      '<div class="ac-hero-b"><a class="btn pri" href="#synthese">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; coûts</a></div></div>' +
       VZ.hero([
         { v: VZ.n(K.actifs_7j), l: "Arbitres actifs 7 j", s: VZ.n(K.comptes) + " comptes · " + pct(K.actifs_7j, K.comptes), c: "green", ic: "▲" },
         { v: VZ.n(som("a_venir")), l: "Matchs à venir", s: VZ.n(som("matchs_saison")) + " cette saison", c: "blue", ic: "⚑" },
@@ -2338,7 +3620,8 @@
         { v: enLigne + "/" + M.length, l: "Moteurs en marche", s: libres + " moteur(s) en réserve", c: enLigne < M.length ? "gold" : "navy", ic: "⚙" },
         { v: VZ.n((F.inscriptions_attente || 0) + (F.tickets_ouverts || 0)), l: "Demandes à traiter", s: (F.inscriptions_attente || 0) + " inscription(s) · " + (F.tickets_ouverts || 0) + " ticket(s)", c: "violet", ic: "✉" }]) +
       '<div class="vz-g2">' +
-      VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div><em>›</em></li>").join("") + "</ul>" : '<p class="ac-ok">✓ Rien d\'urgent. Tout tourne.</p>') +
+      // b205 — liste « À faire » unique : tous les modules y versent leurs points (admin-afaire.js). Sans ce fichier, on garde l'ancienne liste.
+      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div><em>›</em></li>").join("") + "</ul>" : '<p class="ac-ok">✓ Rien d\'urgent. Tout tourne.</p>')) +
       VZ.carte("Activité des arbitres", "30 derniers jours", VZ.aire([{ nom: "Actifs", v: J.map((d) => d.actifs || 0) }, { nom: "Matchs importés", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }], J.map((d) => jj(d.jour)), { h: 220 })) +
       "</div><div class=\"vz-g2\">" +
       VZ.carte("Argent de la saison", "tous arbitres", VZ.anneau([{ l: "Reçu", v: som("recu_saison"), c: "#16A34A" }, { l: "Reste à recevoir", v: Math.max(0, som("reste_a_recevoir")), c: "#E0313C" }], pct(som("recu_saison"), som("indemnites_saison")), "encaissé")) +
@@ -2348,8 +3631,8 @@
     // b102 — synthèse IA du jour en tête (ou bouton pour la lancer) + entonnoir d'activation des comptes
     const SY = (cache.acSynth || []).find((x) => x.jour === jourIso() && x.synthese), SYv = (cache.acSynth || []).find((x) => x.jour < jourIso());
     const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
-    const carteSy = SY ? (() => { const o = SY.synthese, n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, D = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
-        return '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "") + '</b><a class="btn sm" href="#assistant">Voir la synthèse ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
+    const carteSy = SY ? (() => { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, D = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
+        return '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "") + '</b><a class="btn sm" href="#synthese">Voir la synthèse ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
           ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
           (D.length ? '<div class="ac-sy-d">' + D.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; })()
       : "";   // b157 — plus de 2e bloc « Synthèse IA » : le bouton est dans le bandeau « Bonjour Clément »
@@ -2358,6 +3641,7 @@
     el.querySelector(".ac-hero").insertAdjacentHTML("afterend", carteSy);
     el.insertAdjacentHTML("beforeend", '<div class="vz-g2">' + entonnoir + VZ.carte("Inscriptions", "30 derniers jours", VZ.aire([{ nom: "Nouveaux comptes", v: J.map((d) => d.nouveaux || 0), c: "#F2B705" }], J.map((d) => jj(d.jour)), { h: 200 })) + "</div>");
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
+    if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
   };
 
   // =====================================================================
@@ -2378,27 +3662,70 @@
   const anFeu = (j, vert, orange) => j == null ? ["Jamais", "red"] : j <= vert ? [j === 0 ? "Aujourd'hui" : "Il y a " + j + " j", "green"] : j <= orange ? ["Il y a " + j + " j", "orange"] : ["Il y a " + j + " j", "red"];
   const anEur = (v) => (Number(v) || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   // b170 — rapports DMARC : qui envoie des mails au nom de referee-tracker.fr, et sont-ils authentifiés ?
+  // b215 — noms affichés des formules : ceux de la liste officielle (ETUDES-2026-12-12/liste-officielle-packs.json, D14 corrigée : « Élite »). Les codes restent ceux de la base.
+  const PACKS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", option_clips: "Option REF CLIPS", clips: "REF CLIPS seul", fondateur: "Fondateur" };
   /* b176 — Abonnements : vente ouverte ou non, places Fondateur, état de chaque arbitre (même règle que l'app). null = base pas encore créée. */
-  const aboCarteHtml = (D) => {
-    const ETAT = { complet: ["Accès complet", "blue"], elite: ["Élite", "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], lecture_seule: ["Lecture seule", "orange"] };
-    const NOMS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul", fondateur: "Fondateur" };
+  const aboCarteHtml = (D, seul) => {   // seul : la ligne d'un seul arbitre, dans sa fiche
+    const ETAT = { complet: ["Accès complet", "blue"], elite: [PACKS.elite, "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], lecture_seule: ["Lecture seule", "orange"] };
+    const NOMS = PACKS;
     const jr = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "");
     if (!D) return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3></div><p class="mut">La base des abonnements n\'est pas encore créée : tout le monde garde l\'accès complet.</p></div>';
     const L = D.liste || [], P = D.paiement || {}, cpt = {};
     L.forEach((a) => { const k = a.etat === "essai" && a.pack === "elite" ? "essai" : a.pack; cpt[k] = (cpt[k] || 0) + 1; });
     const lib = (a) => a.etat === "essai" && a.pack === "elite" ? "Essai jusqu'au " + jr(a.essai_fin) : a.etat === "a_decider" ? "À décider" : (ETAT[a.pack] || [a.pack])[0];
     return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3><span class="mut tiny">' + (P.actif ? "vente ouverte" : "vente fermée : tout le monde garde l'accès complet") + (Array.isArray(D.testeurs) && D.testeurs.length ? " · " + D.testeurs.length + " compte(s) de test" : "") + "</span></div>" +
-      '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["lecture_seule", "lecture seule"]]
+      (seul ? "" : '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", PACKS.elite], ["lecture_seule", "lecture seule"]]
         .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
-      "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>" +
-      // Livre des recettes de la micro-entreprise : mois et trimestre écoulés (déclaration URSSAF), années civiles (audit 41).
-      // Les mois et trimestres clos sont aussi archivés, figés, par la fonction « paiement » (espace « comptabilite »).
-      '<p class="mut tiny">Livre des recettes (CSV pour Excel) : ' + periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + p.nom + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg"></span></p>' +
-      '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th></tr></thead><tbody>' +
+      "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>") +
+      '<p class="mut tiny" id="aboMsg" role="status"></p>' +
+      '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th><th></th></tr></thead><tbody>' +
       L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +
         (a.formule_suivante ? '<br><span class="mut tiny">puis ' + esc(NOMS[a.formule_suivante]) + "</span>" : "") + "</td><td>" + esc(lib(a)) + (a.resilie_le ? '<br><span class="mut tiny">résilié le ' + esc(jr(a.resilie_le)) + "</span>" : "") +
-        "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td></tr>").join("") + "</tbody></table></div></div>";
+        "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td><td>" +
+        // 09/12 — offrir une formule, prolonger un essai ou remettre l'accès complet (fonction rt_admin_offrir, tracée dans le journal)
+        (a.user_id ? '<button class="btn sm" type="button" data-abo-modif="' + esc(a.user_id) + '">Modifier</button>' : "") + "</td></tr>" +
+        (a.user_id ? '<tr class="abo-form" data-abo-form="' + esc(a.user_id) + '" hidden><td colspan="5">' + aboFormHtml(a, P.actif) + "</td></tr>" : "")).join("") + "</tbody></table></div></div>";
   };
+  // 09/12 — formulaire « Modifier » d'une ligne de la carte Abonnements. Fin de saison proposée par défaut (31 août qui suit).
+  const aboFinSaison = (d = new Date()) => (d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31";
+  const aboFormHtml = (a, venteOuverte) => {
+    const u = esc(a.user_id), auj = new Date(), iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    return '<form class="abo-modif" data-abo-envoi="' + u + '" data-prenom="' + esc(a.prenom || "") + '">' +
+      '<label>Action <select name="quoi"><option value="offrir">Offrir une formule</option><option value="essai">Prolonger l\'essai</option><option value="a_decider">Remettre l\'accès complet (à décider)</option></select></label> ' +
+      '<label>Formule <select name="formule"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option><option value="clips">REF CLIPS seul</option></select></label> ' +
+      '<label><input type="checkbox" name="clips"> + REF CLIPS (Essentiel ou Pro)</label> ' +
+      '<label>Jusqu\'au <input type="date" name="jusqu_au" value="' + aboFinSaison(auj) + '" min="' + iso(auj) + '"></label> ' +
+      '<button class="btn sm" type="submit">Valider</button>' +
+      '<span class="mut tiny"> Aucun prélèvement. Tracé dans le journal.' + (venteOuverte ? "" : " Sans effet visible tant que la vente est fermée (tout le monde a l'accès complet).") + "</span></form>";
+  };
+  const ABO_ERREURS = { abonnement_stripe_en_cours: "cet arbitre paie au mois chez Stripe : résilie d'abord son abonnement dans Stripe, sinon il continuerait d'être prélevé.",
+    date_invalide: "date invalide (aujourd'hui au plus tôt, un peu plus de deux saisons au plus).", formule_inconnue: "formule inconnue.", arbitre_inconnu: "arbitre introuvable.", AUTH_REQUIRED: "réservé à l'administrateur." };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-abo-modif]"); if (!b) return;
+    const f = document.querySelector('[data-abo-form="' + CSS.escape(b.dataset.aboModif) + '"]'); if (f) f.hidden = !f.hidden;
+  });
+  document.addEventListener("submit", async (e) => {
+    const f = e.target.closest && e.target.closest("[data-abo-envoi]"); if (!f) return;
+    e.preventDefault();
+    const action = f.quoi.value, formule = f.formule.value, clips = f.clips.checked && (formule === "essentiel" || formule === "pro"), jusqu = f.jusqu_au.value;
+    const NOMS = PACKS, date = jusqu ? jusqu.split("-").reverse().join("/") : "";
+    const phrase = action === "offrir" ? "Offrir " + NOMS[formule] + (clips ? " + REF CLIPS" : "") + " à " + f.dataset.prenom + " jusqu'au " + date + " ?"
+      : action === "essai" ? "Prolonger l'essai de " + f.dataset.prenom + " jusqu'au " + date + " (toutes les fonctions) ?"
+      : "Remettre l'accès complet « à décider » à " + f.dataset.prenom + " (sans date de fin) ?";
+    if (!confirm(phrase + "\nAucun prélèvement : c'est offert.")) return;
+    const m = document.getElementById("aboMsg"), bt = f.querySelector("button"); bt.disabled = true;
+    try {
+      const r = await rpcAdmin("rt_admin_offrir", { p_user: f.dataset.aboEnvoi, p_action: action, p_formule: action === "offrir" ? formule : null, p_jusqu_au: action === "a_decider" ? null : jusqu, p_clips: clips });
+      if (m) m.textContent = "Fait : " + f.dataset.prenom + " → " + ({ complet: "accès complet", elite: PACKS.elite, pro: "Pro", essentiel: "Essentiel", lecture_seule: "lecture seule" }[r && r.pack] || (r && r.pack) || "?") + ".";
+      cache.abos = undefined; if (courant === "abos") await rendus.abos(true).catch(() => {});
+      const ong = document.querySelector('#drawer:not(.hidden) [data-tab="abo"].on'); if (ong) ong.click();
+      const m2 = document.getElementById("aboMsg"); if (m2 && m2 !== m) m2.textContent = m ? m.textContent : "";   // la page est redessinée : le compte rendu y est reporté
+    } catch (err) {
+      const cle = Object.keys(ABO_ERREURS).find((k) => String(err.message).includes(k));
+      if (m) m.textContent = "Refusé : " + (cle ? ABO_ERREURS[cle] : err.message);
+    }
+    bt.disabled = false;
+  });
   // Mois écoulé, trimestre écoulé, année en cours et précédente (dates « AAAA-MM-JJ », fin incluse).
   const periodesRecettes = (d = new Date()) => {
     const p2 = (n) => String(n).padStart(2, "0"), fin = (a, m) => a + "-" + p2(m) + "-" + p2(new Date(a, m, 0).getDate());
@@ -2434,11 +3761,20 @@
       '<p class="mut tiny">Rapports du ' + esc(jr(D.du)) + " au " + esc(jr(D.au)) + (P.length ? " · " + P.map((x) => esc(x.org) + " : " + N(x.total)).join(" · ") : "") + ". Un mail non authentifié est soit une usurpation (la refuser est le but du réglage), soit un de nos envois mal configuré : à regarder si le serveur est l'un des nôtres.</p></div>"; };
   rendus.analyses = async function (force) {
     const el = $("sec-analyses");
-    if (force || !cache.analyses) { el.innerHTML = '<p class="mut">Chargement des analyses…</p>'; try { cache.analyses = await rpcAdmin("rt_analyses"); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; } }
-    if (force || cache.auditBoite === undefined) { try { const r = await sbRest("config_globale?select=valeur&cle=eq.admin.audit_boite"); cache.auditBoite = (r && r[0] && r[0].valeur) || null; } catch (e) { cache.auditBoite = null; } }
+    // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
+    const cfgVal = (cle) => sbRest("config_globale?select=valeur&cle=eq." + cle).then((r) => (r && r[0] && r[0].valeur) || null, () => null);
+    if (force || !cache.analyses) el.innerHTML = '<p class="mut">Chargement des analyses…</p>';
+    const [an, ab, dm] = await Promise.all([
+      force || !cache.analyses ? rpcAdmin("rt_analyses").then((x) => ({ ok: x }), (e) => ({ err: e })) : null,
+      force || cache.auditBoite === undefined ? cfgVal("admin.audit_boite") : cache.auditBoite,
+      force || cache.dmarc === undefined ? cfgVal("admin.dmarc") : cache.dmarc,   // b170
+      seuilsLire(),   // b205
+    ]);
+    cache.auditBoite = ab; cache.dmarc = dm;
+    if (an && an.err) { el.innerHTML = '<p class="err">' + esc(an.err.message) + "</p>"; return; }
+    if (an) cache.analyses = an.ok;
+    if (courant !== "analyses") return;
     const AB = cache.auditBoite;
-    if (force || cache.abos === undefined) { try { cache.abos = await rpcAdmin("rt_admin_abonnements"); } catch (e) { cache.abos = null; } }   // b176 — absente tant que la base n'est pas créée
-    if (force || cache.dmarc === undefined) { try { const r = await sbRest("config_globale?select=valeur&cle=eq.admin.dmarc"); cache.dmarc = (r && r[0] && r[0].valeur) || null; } catch (e) { cache.dmarc = null; } }   // b170
     const D = cache.analyses || {}, A = (D.arbitres || []).filter((a) => a.statut !== "supprime"), PY = D.payeurs || [];
     const enSaison = (() => { const m = new Date().getMonth(); return m >= 8 || m <= 5; })();   // septembre → juin
     // 1. retards par payeur
@@ -2447,7 +3783,7 @@
     const delais = pyT.filter((p) => p.delai_saison != null), pire = delais.slice().sort((a, b) => b.delai_saison - a.delai_saison)[0];
     // 3. alerte 21 jours · 4. santé du transfert
     const actifs = A.filter((a) => a.statut === "actif");
-    const sans21 = actifs.filter((a) => { const j = anJours(a.dernier_ajout); return j == null || j > 21; });
+    const sans21 = actifs.filter((a) => { const j = anJours(a.dernier_ajout); return j == null || j > SEUILS.sans_convoc_jours; });
     const transfert = actifs.map((a) => ({ a, j: anJours(a.dernier_mail) })).sort((x, y) => (y.j ?? 1e9) - (x.j ?? 1e9));
     // 5. coût IA
     const POSTES = { convocations: "Lecture des convocations", reglement: "Règlement (chat)", evaluations: "Évaluations", rapports: "Rapports", autre: "Boîte mail, support, traduction" };
@@ -2456,12 +3792,14 @@
     const iaArb = A.map((a) => ({ l: a.prenom, v: Object.keys(POSTES).reduce((t, k) => t + (Number((a.ia_mois || {})[k]) || 0), 0), j30: Number(a.ia_30j) || 0 })).filter((x) => x.v || x.j30).sort((a, b) => b.v - a.v);
     // 6. stock
     const S = D.stock || {}, libres = Number(S.libre) || 0, IS = D.inscriptions_sem || [];
-    const rythme = IS.length ? IS.slice(-4).reduce((t, w) => t + w.n, 0) / 4 : 0, semaines = rythme ? libres / rythme : null;
+    // b200 — rythme = inscriptions des 4 dernières semaines COMPLÈTES ÷ 4 (le serveur ne renvoie que les semaines avec inscriptions ; la semaine en cours est exclue)
+    const ceLundi = (() => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return jourIso(x); })(), debut4 = jourIso(new Date(ceLundi + "T12:00:00").getTime() - 28 * 864e5);
+    const rythme = IS.filter((w) => String(w.sem) >= debut4 && String(w.sem) < ceLundi).reduce((t, w) => t + (Number(w.n) || 0), 0) / 4, semaines = rythme ? libres / rythme : null;
     el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Calculé le ' + fmt(D.genere) + " · saison depuis le " + fmtD(D.debut_saison) + "</span></div>" +
       VZ.hero([
         { v: anEur(totDu), l: "Reste à recevoir (saison)", s: "dont " + anEur(totRet) + " en retard", c: totRet ? "gold" : "green", ic: "€" },
         { v: pire ? pire.delai_saison + " j" : "—", l: "Payeur le plus lent", s: pire ? esc(pire.payeur) + " · délai moyen cette saison" : "pas encore de paiement reçu", c: "navy", ic: "⏱" },
-        { v: String(sans21.length), l: "Sans convocation 21 j", s: enSaison ? "arbitres actifs, en pleine saison" : "hors saison : normal", c: sans21.length && enSaison ? "red" : "green", ic: "!" },
+        { v: String(sans21.length), l: "Sans convocation " + SEUILS.sans_convoc_jours + " j", s: enSaison ? "arbitres actifs, en pleine saison" : "hors saison : normal", c: sans21.length && enSaison ? "red" : "green", ic: "!" },
         { v: iaTot.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $", l: "IA ce mois (moteurs)", s: Object.keys(parPoste).filter((k) => parPoste[k]).length + " fonction(s) utilisée(s)", c: "violet", ic: "✦" },
         { v: semaines == null ? libres + " libres" : semaines >= 52 ? "> 1 an" : semaines < 1 ? "< 1 sem." : Math.floor(semaines) + " sem.", l: "Stock de moteurs", s: libres + " libre(s) · " + rythme.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " inscription(s)/sem.", c: semaines != null && semaines < 3 ? "red" : semaines != null && semaines < 6 ? "gold" : "blue", ic: "⚙" }]) +
       // 1
@@ -2474,12 +3812,12 @@
       '<div class="an-g">' +
       // 4
       '<div class="card an-c"><div class="an-h"><h3>Santé du transfert</h3>' + anCsv("transfert", ["Arbitre", "Dernier mail reçu", "Jours", "Mails traités", "Version moteur"], transfert.map((x) => [x.a.prenom, x.a.dernier_mail || "", x.j ?? "", x.a.mails_traites ?? "", x.a.version_moteur || ""])) + "</div>" +
-      '<p class="mut tiny">Dernier mail reçu par le moteur de l\'arbitre. Vert ≤ 7 j · orange ≤ 21 j · rouge au-delà ou jamais.</p><ul class="an-l">' +
+      '<p class="mut tiny">Dernier mail reçu par le moteur de l\'arbitre. Vert ≤ 7 j · orange ≤ ' + SEUILS.sans_convoc_jours + ' j · rouge au-delà ou jamais.</p><ul class="an-l">' +
       transfert.map((x) => { const f = anFeu(x.j, 7, 21); return '<li><span class="an-dot ' + f[1] + '"></span><b>' + esc(x.a.prenom) + '</b><span class="mut tiny">' + (x.a.mails_traites ?? 0) + " mail(s) · moteur " + esc(x.a.version_moteur || "?") + '</span><span class="badge ' + f[1] + '">' + f[0] + "</span></li>"; }).join("") + "</ul></div>" +
       // 3
-      '<div class="card an-c"><div class="an-h"><h3>Aucune convocation depuis 21 jours</h3></div>' +
+      '<div class="card an-c"><div class="an-h"><h3>Aucune convocation depuis ' + SEUILS.sans_convoc_jours + ' jours</h3></div>' +
       (sans21.length ? '<ul class="an-l">' + sans21.map((a) => { const j = anJours(a.dernier_ajout); return '<li><span class="an-dot ' + (enSaison ? "red" : "orange") + '"></span><b>' + esc(a.prenom) + '</b><span class="mut tiny">' + (j == null ? "aucune convocation transférée depuis l'inscription" : "dernière il y a " + j + " j") + (a.prochain_match ? " · prochain match " + fmtD(a.prochain_match) : "") + '</span><a class="tiny" href="#arbitres">Fiche ›</a></li>'; }).join("") + "</ul>" +
-        '<p class="mut tiny">Cause probable : transfert automatique non configuré, ou arbitre pas désigné. Une relance par mail est prête dans Communication.</p>' : '<p class="ok-l">✓ Tous les arbitres actifs ont reçu une convocation dans les 21 derniers jours.</p>') + "</div>" +
+        '<p class="mut tiny">Cause probable : transfert automatique non configuré, ou arbitre pas désigné. Une relance par mail est prête dans Communication.</p>' : '<p class="ok-l">✓ Tous les arbitres actifs ont reçu une convocation dans les ' + SEUILS.sans_convoc_jours + ' derniers jours.</p>') + "</div>" +
       // 5
       '<div class="card an-c"><div class="an-h"><h3>Coût de l\'IA</h3>' + anCsv("ia", ["Arbitre", "Mois en cours ($)", "30 derniers jours ($)"], iaArb.map((x) => [x.l, x.v.toFixed(3), x.j30.toFixed(3)])) + "</div>" +
       '<h4 class="an-s">Par fonction (mois en cours)</h4>' + VZ.barresH(Object.keys(POSTES).map((k, i) => ({ l: POSTES[k], v: Math.round(parPoste[k] * 100) / 100, c: VZ.pal[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v), (v) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $") +
@@ -2493,11 +3831,10 @@
       "</div>" +
       // boîte mail
       '<div class="card an-c"><div class="an-h"><h3>Boîte mail (audit quotidien)</h3>' + (AB ? '<span class="mut tiny">' + fmt(AB.le) + "</span>" : "") + "</div>" +
-      (AB ? '<div class="an-stock"><div><b>' + AB.inbox_total + '</b><span>en boîte de réception</span></div><div><b>' + AB.inbox_sans_libelle + '</b><span>sans libellé</span></div><div><b>' + (AB.libelles["Referee Tracker/À vérifier"] || 0) + '</b><span>à vérifier</span></div><div><b>' + (AB.libelles["Referee Tracker/Anomalie"] || 0) + '</b><span>anomalies</span></div><div><b>' + AB.verifier_bascules + '</b><span>rangées ce jour</span></div></div>' +
+      (AB ? '<div class="an-stock"><div><b>' + AB.inbox_total + '</b><span>en boîte de réception</span></div><div><b>' + AB.inbox_sans_libelle + '</b><span>sans libellé</span></div><div><b>' + ((AB.libelles || {})["Referee Tracker/À vérifier"] || 0) + '</b><span>à vérifier</span></div><div><b>' + ((AB.libelles || {})["Referee Tracker/Anomalie"] || 0) + '</b><span>anomalies</span></div><div><b>' + AB.verifier_bascules + '</b><span>rangées ce jour</span></div></div>' +
         (AB.problemes && AB.problemes.length ? '<ul class="an-l">' + AB.problemes.map((x) => '<li><span class="an-dot orange"></span>' + esc(x) + "</li>").join("") + "</ul>" : '<p class="ok-l">✓ Aucun mail mal classé détecté.</p>')
         : '<p class="mut">Premier audit au prochain passage du moteur principal (une fois par jour).</p>') + "</div>" +
       dmarcCarteHtml(cache.dmarc) +
-      aboCarteHtml(cache.abos) +
       // 2
       '<div class="card an-c"><div class="an-h"><h3>Chronologie par arbitre</h3>' + anCsv("chronologie", ["Arbitre", "Statut", "Inscription", "Compte créé", "Premier match importé", "Dernière convocation reçue", "Dernière connexion", "Minutes 30 j", "Matchs saison", "Virements pointés", "Tickets"], A.map((a) => [a.prenom, a.statut, a.inscription || "", a.cree_le || "", a.premier_ajout || "", a.dernier_ajout || "", a.derniere_connexion || "", a.minutes_30j, a.matchs_saison, a.virements, a.tickets])) + "</div>" +
       '<input class="an-f" id="anF" placeholder="Filtrer par prénom…"><div class="an-chr">' +
@@ -2509,13 +3846,17 @@
     $("anF").oninput = (e) => { const q = e.target.value.toLowerCase().trim(); el.querySelectorAll(".an-a").forEach((d) => (d.style.display = !q || d.dataset.n.includes(q) ? "" : "none")); };
   };
 
+  // b205 — part de l'offre gratuite consommée, service par service (mêmes limites que les cartes ci-dessous) : sert à la liste « À faire ».
+  const servicesNiveaux = (D) => [["Base de données (Supabase)", D.db_mo, 500], ["Fichiers (Supabase)", D.storage_mo, 1024], ["Comptes actifs (Supabase)", D.mau_30j, 50000], ["Adresses de réception (Cloudflare)", D.adresses_reception, 200]]
+    .map(([nom, v, max]) => ({ nom, pct: Math.round(((Number(v) || 0) / max) * 100) }));
   rendus.services = async function (force) {
     const el = $("sec-services");
     if (force || !cache.services) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.services = await rpcAdmin("rt_services_etat"); }
     const D = cache.services || {}, n1 = (v) => (Number(v) || 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-    const jauge = (v, max) => { const p = max ? Math.min(100, (v / max) * 100) : 0; const c = p >= 80 ? "#E0313C" : p >= 50 ? "#EA580C" : "#16A34A"; return { p, c, html: '<div class="sv-j"><i style="width:' + Math.max(1.5, p).toFixed(1) + "%;background:" + c + '"></i></div>' }; };
+    // b200 — une valeur absente compte pour 0 (avant : « NaN % »)
+    const jauge = (v, max) => { v = Number(v) || 0; const p = max ? Math.min(100, (v / max) * 100) : 0; const c = p >= 80 ? "#E0313C" : p >= 50 ? "#EA580C" : "#16A34A"; return { p, c, html: '<div class="sv-j"><i style="width:' + Math.max(1.5, p).toFixed(1) + "%;background:" + c + '"></i></div>' }; };
     const ligne = (lib, v, max, unite) => { const j = jauge(v, max); return '<div class="sv-l"><div class="sv-lh"><span>' + esc(lib) + "</span><b>" + n1(v) + " / " + n1(max) + " " + esc(unite) + ' <small style="color:' + j.c + '">' + Math.round(j.p) + " %</small></b></div>" + j.html + "</div>"; };
-    const etat = (pcts) => { const m = Math.max(0, ...pcts); return m >= 80 ? ["Passer en pro bientôt", "red"] : m >= 50 ? ["À surveiller", "orange"] : ["Large marge", "green"]; };
+    const etat = (pcts) => { if (!pcts) return ["Non mesuré ici", "gray"]; const m = Math.max(0, ...pcts.map((x) => Number(x) || 0)); return m >= 80 ? ["Passer en pro bientôt", "red"] : m >= 50 ? ["À surveiller", "orange"] : ["Large marge", "green"]; };
     const carte = (nom, offre, couleur, lignes, pcts, quand, lien) => { const e = etat(pcts); return '<div class="card sv-c"><div class="sv-h"><span class="sv-logo" style="background:' + couleur + '">' + esc(nom.slice(0, 1)) + '</span><div><b>' + esc(nom) + '</b><span class="mut tiny">' + esc(offre) + '</span></div><span class="badge ' + e[1] + '">' + e[0] + "</span></div>" + lignes + '<p class="sv-q"><b>Passer en payant quand :</b> ' + quand + "</p>" + (lien ? '<a class="tiny" href="' + lien + '" target="_blank" rel="noopener">Ouvrir la console ›</a>' : "") + "</div>"; };
     const sb = [D.db_mo / 500 * 100, D.storage_mo / 1024 * 100, D.mau_30j / 50000 * 100];
     const cf = [D.adresses_reception / 200 * 100];
@@ -2540,15 +3881,121 @@
         ligne("Moteurs actifs (1 par arbitre)", D.moteurs_actifs, 20, "repère") +
         '<ul class="sv-lim"><li>Exécutions déclenchées : <b>90 min par jour</b> pour TOUT le compte</li><li>Appels web (UrlFetch) : <b>20 000 / jour</b></li><li>Lecture Gmail : <b>20 000 / jour</b> · envoi : <b>100 destinataires / jour</b></li><li>Stockage Drive + Gmail : <b>15 Go</b></li></ul>',
         [D.moteurs_actifs / 20 * 100], "plus de 15 à 20 arbitres actifs, ou si des moteurs s'arrêtent avec « quota dépassé » : passer à Google Workspace (≈ 7 €/mois, quotas ×3 à ×10) ou répartir les moteurs sur 2 comptes.", "https://script.google.com/home/executions") +
-      carte("GitHub (Pages)", "Hébergement gratuit du site et de l'app", "#24292F",
-        '<ul class="sv-lim"><li>Taille du dépôt : <b>1 Go</b> conseillé (l\'app pèse quelques Mo)</li><li>Trafic : <b>100 Go / mois</b> (limite souple)</li><li>Publications : <b>10 / heure</b></li></ul>',
-        [5], "jamais à ton échelle. Seulement si tu veux un dépôt privé avec Pages pour le site vitrine (Pro : 4 $/mois).", "https://github.com/mysteriousreb1") +
+      // b200 — hébergement chez Cloudflare depuis le 24/11/2026 (l'ancienne carte « GitHub Pages » était périmée)
+      carte("Cloudflare Workers", "Hébergement de l'app, du site et de REF CLIPS (offre gratuite)", "#F38020",
+        '<ul class="sv-lim"><li>Requêtes : <b>100 000 par jour</b> pour tout le compte. L\'app passe par son programme pour chaque fichier (en-têtes de sécurité), donc chaque fichier compte.</li>' +
+        '<li>Publications automatiques (Workers Builds) : <b>3 000 minutes par mois</b>, une à la fois</li><li>Au-delà de la limite du jour : les adresses restent servies par GitHub Pages (secours)</li></ul>' +
+        '<p class="mut tiny">Pas mesuré ici : le nombre de requêtes du jour se lit dans le tableau de bord Cloudflare (Workers › referee-tracker-app › Métriques).</p>',
+        null, "les requêtes approchent 80 000 par jour (vers plusieurs centaines d'arbitres actifs) : Workers Paid à 5 $/mois.", "https://dash.cloudflare.com") +
       carte("Anthropic (IA Claude)", "Paiement à l'usage", "#D97757",
         (IJ.length ? VZ.aire([{ nom: "Coût IA par jour (centimes de $)", v: IJ.map((d) => Math.round((Number(d.cout) || 0) * 100)), c: "#D97757" }], IJ.map((d) => jj(d.jour)), { h: 150 }) : "") +
         '<p class="mut tiny">Ce mois-ci : ' + ia.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $ · mois dernier : " + iaP.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $. Plafonds par fonction : Réglages › IA.</p>",
         [ia / 50 * 100], "rien à « passer en pro » : surveille la courbe et le plafond de dépenses de ta console Anthropic.", "https://console.anthropic.com/settings/billing") +
       "</div>";
   };
+
+  // =====================================================================
+  // b201 — Référencement du site vitrine (www.referee-tracker.fr), 2 sources :
+  // 1. Google Search Console : action serveur « seo.google » (compte de service en lecture seule, relevé gardé une journée).
+  // 2. État technique : fiche publique /seo-etat.json écrite par le contrôle automatique du site (titres, descriptions, liens…).
+  // =====================================================================
+  const SITE_VITRINE = "https://www.referee-tracker.fr";
+  let seoJours = 28, seoForcer = false;
+  const seoPct = (x) => ((Number(x) || 0) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
+  const seoPos = (x) => (Number(x) ? Number(x).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—");
+  const seoChemin = (u) => String(u || "").replace(/^https?:\/\/[^/]+/i, "") || "/";
+  const seoLien = (u) => { const c = seoChemin(u); return /^\/[^\s"<>]*$/.test(c) ? '<a href="' + esc(SITE_VITRINE + c) + '" target="_blank" rel="noopener">' + esc(c) + "</a>" : esc(c); };
+  const seoNb = (v, unite) => VZ.n(v) + " " + unite + (Number(v) > 1 ? "s" : "");
+  async function seoFiche() {   // fiche du contrôle automatique du site ; { err } si elle n'est pas (encore) publiée
+    try {
+      const r = await fetch(SITE_VITRINE + "/seo-etat.json?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return { err: r.status === 404 ? "absente" : "erreur " + r.status };
+      const j = await r.json().catch(() => null);
+      return j && Array.isArray(j.pages) ? { s: j } : { err: "format inattendu" };
+    } catch (e) { return { err: "injoignable" }; }
+  }
+  rendus.seo = async function (force) {
+    const el = $("sec-seo");
+    if (force || !cache.seo) {
+      el.innerHTML = '<p class="mut">Chargement…</p>';
+      const forcer = seoForcer; seoForcer = false;
+      const [g, f] = await Promise.all([
+        admin("seo.google", forcer ? { forcer: true } : {}).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { erreurAppel: e.message }; }),
+        seoFiche()]);
+      cache.seo = { g, f };
+    }
+    if (courant !== "seo") return;
+    const { g, f } = cache.seo, D = g.donnees || null, S = f.s || null;
+    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Site vitrine <a href="' + SITE_VITRINE + '/" target="_blank" rel="noopener">www.referee-tracker.fr</a>' +
+      (D ? " · Google : relevé du " + fmt(D.genere) + ", chiffres jusqu'au " + fmtD(D.fenetre && D.fenetre.fin) : "") + (S ? " · contrôle du site : " + fmt(S.controle) : "") + "</span>" +
+      (D ? '<span class="rc-per">' + [[28, "28 jours"], [90, "90 jours"]].map(([n, l]) => '<button class="btn sm' + (n === seoJours ? " pri" : "") + '" data-seoj="' + n + '">' + l + "</button>").join("") + "</span>" : "") +
+      (g.configure ? '<button class="btn" id="seoRelire" title="Redemander les chiffres à Google (au plus toutes les 10 minutes)">↻ Relire Google</button>' : "") +
+      '<a class="btn" href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console ›</a></div>' +
+      seoGoogle(g) + seoTechnique(f);
+    el.querySelectorAll("[data-seoj]").forEach((b) => b.onclick = () => { seoJours = Number(b.dataset.seoj); rendus.seo(false).catch(erreur); });
+    const rl = $("seoRelire"); if (rl) rl.onclick = () => { rl.disabled = true; seoForcer = true; rendus.seo(true).catch(erreur); };
+    if (D) {
+      const cols = (t1, r1) => [{ t: t1, k: "k", r: r1 },
+        { t: "Clics", k: "clics", cl: "num right", r: (x) => VZ.n(x.clics) }, { t: "Affichages", k: "impressions", cl: "num right", r: (x) => VZ.n(x.impressions) },
+        { t: "Taux de clic", k: "ctr", cl: "num right", r: (x) => seoPct(x.ctr) }, { t: "Position", k: "position", cl: "num right", r: (x) => seoPos(x.position) }];
+      tableau($("seoReq"), cols("Recherche dans Google", (x) => esc(x.k)), D.requetes || [], { tri: "Clics", sens: -1, recherche: rechercheCourante, vide: "Pas encore de recherche mesurée (Google masque les recherches trop rares)" });
+      tableau($("seoPag"), cols("Page du site", (x) => seoLien(x.k)), D.pages || [], { tri: "Clics", sens: -1, recherche: rechercheCourante, vide: "Aucune page vue dans Google sur la période" });
+    }
+    if (S) tableau($("seoTech"), [
+      { t: "Page", k: (p) => seoChemin(p.url), cl: "nw", r: (p) => seoLien(p.url) },
+      { t: "Langue", k: "langue", r: (p) => esc(String(p.langue || "—").toUpperCase()) },
+      { t: "Titre", k: "titre", r: (p) => esc(p.titre || "—") + ' <span class="mut tiny">(' + [...String(p.titre || "")].length + ")</span>" },
+      { t: "Description", k: "description", r: (p) => '<span class="ellip seo-desc" title="' + esc(p.description || "") + '">' + esc(p.description || "—") + '</span> <span class="mut tiny">(' + [...String(p.description || "")].length + ")</span>" },
+      { t: "Indexable", k: (p) => (p.indexable === false ? 0 : 1), r: (p) => (p.indexable == null ? "—" : ouiNon(p.indexable)) },
+      { t: "Plan du site", k: (p) => (p.dans_plan === false ? 0 : 1), r: (p) => (p.dans_plan == null ? "—" : ouiNon(p.dans_plan)) },
+      { t: "État", k: (p) => (p.problemes || []).length, r: (p) => { const l = Array.isArray(p.problemes) ? p.problemes : []; return l.length ? badge(seoNb(l.length, "problème"), "red") + '<ul class="seo-pb">' + l.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul>" : badge("OK", "green"); } }],
+      S.pages, { tri: "État", sens: -1, recherche: rechercheCourante, vide: "Aucune page dans la fiche" });
+  };
+  function seoGoogle(g) {
+    const titre = '<h2 class="seo-t">Dans Google</h2>';
+    if (g.erreurAppel) return titre + '<div class="card"><p>' + (/Action inconnue/i.test(g.erreurAppel) ? "La partie Google n'est pas encore en ligne côté serveur : la fonction « admin » doit être redéployée (avec ton accord)." : "Chiffres Google indisponibles : " + esc(g.erreurAppel)) + "</p></div>";
+    const D = g.donnees;
+    if (!g.configure && !D) return titre + '<div class="card seo-guide"><p><b>Pas encore relié à Google.</b> Une fois relié, tu verras ici les clics, les affichages, la position moyenne, les recherches et les pages qui amènent sur le site (relu une fois par jour). À faire une seule fois, toi-même :</p><ol>' +
+      "<li>Ouvre la <a href=\"https://search.google.com/search-console\" target=\"_blank\" rel=\"noopener\">Search Console</a> avec le compte Google du projet (pas ton compte perso, qui n'y a pas accès). S'il n'y a aucune propriété, ajoute une propriété « Domaine » <b>referee-tracker.fr</b> (Google donne un enregistrement à poser dans le DNS chez Cloudflare).</li>" +
+      "<li>Dans <a href=\"https://console.cloud.google.com\" target=\"_blank\" rel=\"noopener\">Google Cloud</a>, avec le même compte : crée un projet (gratuit), active « Google Search Console API », crée un <b>compte de service</b> (aucun rôle à donner), puis une <b>clé JSON</b> : un fichier se télécharge.</li>" +
+      "<li>Dans la Search Console : Paramètres › Utilisateurs et autorisations › Ajouter un utilisateur : l'adresse du compte de service (elle finit par <span class=\"mono\">iam.gserviceaccount.com</span>), autorisation <b>Restreint</b> (lecture seule).</li>" +
+      "<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class=\"mono\">GSC_COMPTE_SERVICE</span> et colle tout le contenu du fichier JSON. Range ensuite le fichier sur la clé USB « CLEMENT » et supprime-le de l'ordinateur. Ne le colle jamais dans le chat ni sur GitHub.</li>" +
+      "<li>Reviens ici : les chiffres s'affichent.</li></ol></div>";
+    const err = g.erreur ? '<p class="err">Google : ' + esc(g.erreur) + (D ? " Derniers chiffres connus ci-dessous (relevé du " + fmt(D.genere) + ")." : "") + "</p>" : "";
+    if (!D) return titre + err;
+    const T = D.total || {}, P = D.total_prec || {}, J = (D.jours || []).slice(-seoJours), lab = J.map((d) => jj(d.d + "T12:00:00"));
+    const ecart = (a, b) => (b ? (a >= b ? "+" : "") + Math.round((a - b) * 100 / b) + " % vs 28 j préc." : "");
+    const pts = T.ctr != null && P.impressions ? ((T.ctr - P.ctr) * 100 >= 0 ? "+" : "-") + Math.abs((T.ctr - P.ctr) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " pt" : "";
+    const gain = T.position && P.position ? P.position - T.position : null;   // position : plus petit = mieux, donc un gain est une baisse
+    const A = (D.appareils || []).map((x) => ({ l: { MOBILE: "Téléphone", DESKTOP: "Ordinateur", TABLET: "Tablette" }[String(x.k).toUpperCase()] || x.k, v: x.impressions || 0, c: { MOBILE: "#2563EB", DESKTOP: "#F2B705", TABLET: "#16A34A" }[String(x.k).toUpperCase()] }));
+    return titre + err + VZ.hero([
+      { v: VZ.n(T.clics), l: "Clics", s: "visites venues de Google, 28 jours", c: "green", ic: "↗", tr: ecart(T.clics || 0, P.clics || 0) },
+      { v: VZ.n(T.impressions), l: "Affichages", s: "fois où le site est apparu dans les résultats", c: "blue", ic: "◎", tr: ecart(T.impressions || 0, P.impressions || 0) },
+      { v: seoPct(T.ctr), l: "Taux de clic", s: "clics ÷ affichages", c: "gold", ic: "%", tr: pts },
+      { v: seoPos(T.position), l: "Position moyenne", s: "1 = premier résultat de Google", c: "violet", ic: "#", tr: gain == null || !Math.round(gain * 10) ? "" : (gain > 0 ? "+" : "-") + Math.abs(gain).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + (Math.abs(gain) >= 2 ? " places" : " place") }]) +
+      '<div class="vz-g2">' +
+      VZ.carte("Affichages dans Google", "par jour, " + seoJours + " jours", VZ.aire([{ nom: "Affichages", v: J.map((d) => d.impressions || 0) }], lab)) +
+      VZ.carte("Clics vers le site", "par jour, " + seoJours + " jours", VZ.aire([{ nom: "Clics", v: J.map((d) => d.clics || 0), c: "#16A34A" }], lab)) +
+      '</div><div class="vz-g2">' +
+      VZ.carte("Recherches qui font apparaître le site", "28 jours", '<div id="seoReq"></div>') +
+      VZ.carte("Appareils", "part des affichages, 28 jours", A.some((x) => x.v) ? VZ.anneau(A, VZ.n(T.impressions), "affichages") : '<p class="vide">Pas encore de données</p>') +
+      "</div>" + VZ.carte("Pages du site dans Google", "28 jours", '<div id="seoPag"></div>');
+  }
+  function seoTechnique(f) {
+    const titre = '<h2 class="seo-t">État technique du site</h2>';
+    if (!f.s) return titre + '<div class="card"><p>' + (f.err === "absente" ? "Le site ne publie pas encore la fiche de son contrôle automatique (seo-etat.json). Elle s'affichera ici dès sa mise en ligne." : "Fiche du contrôle du site illisible (" + esc(f.err) + ").") + "</p></div>";
+    const S = f.s, R = S.resume || {}, L = S.pages || [], V = Array.isArray(S.a_venir) ? S.a_venir : [];
+    const pb = R.problemes != null ? Number(R.problemes) || 0 : L.reduce((t, p) => t + (Array.isArray(p.problemes) ? p.problemes.length : 0), Array.isArray(S.problemes_site) ? S.problemes_site.length : 0);
+    const avenir = V.reduce((t, x) => t + (Number(x.pages) || 0), 0);   // la fiche est refaite à chaque mise à jour du site (contrôle obligatoire avant mise en ligne) : une date ancienne est normale
+    const PS = (Array.isArray(S.problemes_site) ? S.problemes_site : []).map((m) => (typeof m === "string" ? m : (m && m.message) || JSON.stringify(m)));   // problèmes de tout le site (plan du site, redirections…)
+    return titre +
+      (PS.length ? '<div class="card"><b>' + esc(seoNb(PS.length, "problème")) + ' sur tout le site</b><ul class="seo-pb">' + PS.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>" : "") + VZ.hero([
+      { v: VZ.n(R.pages != null ? R.pages : L.filter((p) => p.indexable !== false).length), l: "Pages à référencer", s: "vérifiées par le contrôle automatique", c: "navy", ic: "▤" },
+      { v: VZ.n(pb), l: "Problèmes", s: pb ? "à corriger côté site (détail ci-dessous)" : "titres, descriptions, liens, plan du site : tout est bon", c: pb ? "red" : "green", ic: pb ? "!" : "✓" },
+      { v: S.controle ? depuis(S.controle) : "—", l: "Dernier contrôle", s: "fait à la dernière mise à jour du site (" + fmtD(S.controle) + ")", c: "cyan", ic: "◷" }].concat(Array.isArray(S.a_venir) ? [   // seulement si le site la fournit
+      { v: VZ.n(avenir), l: "Pages prêtes, pas en ligne", s: V.length ? V.map((x) => esc(x.lot) + " " + VZ.n(x.pages)).join(" · ") : "aucune en attente", c: "gold", ic: "⏳" }] : [])) +
+      VZ.carte("Pages vérifiées", "titre et description : nombre de caractères entre parenthèses ; « indexable : non » = page volontairement hors de Google (ex. page d'erreur)", '<div id="seoTech"></div>');
+  }
 
   // =====================================================================
   // REF CLIPS — statistiques de l'app d'analyse vidéo (espace « REF CLIPS »).
@@ -2581,17 +4028,17 @@
   async function rcDonnees(force) {
     cache.rc = cache.rc || {};
     if (force || !cache.rc[rcJours]) {
-      const d = new Date(Date.now() - rcJours * 864e5).toISOString().slice(0, 10);
+      const d = jourIso(Date.now() - rcJours * 864e5);   // b200 : date de Paris (avant : UTC, décalée après minuit)
       cache.rc[rcJours] = Object.assign(await rpcP("refclips_stats_admin", { p_depuis: d }), { genere: new Date().toISOString() });
     }
     return cache.rc[rcJours];
   }
-  function rcEntete(id) {   // période + export Excel, identiques sur les 6 pages
+  function rcEntete(id, S) {   // période + export Excel, identiques sur les 6 pages
     return '<div class="row tech-actions rc-ent"><div class="rc-per">' + [[7, "7 jours"], [30, "30 jours"], [90, "90 jours"], [365, "12 mois"]].map(([n, l]) =>
-      '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">REF CLIPS · données du ' + fmt(new Date()) + '</span><button class="btn pri" data-rcx="' + id + '">⬇ Exporter en Excel</button></div>';
+      '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">REF CLIPS · données du ' + fmt((S && S.genere) || new Date()) + '</span><button class="btn pri" data-rcx="' + id + '">⬇ Exporter en Excel</button></div>';
   }
   function rcBrancher(el, sec, S) {
-    el.querySelectorAll("[data-rcj]").forEach((b) => b.onclick = async () => { rcJours = Number(b.dataset.rcj); await rendus[sec](false); });
+    el.querySelectorAll("[data-rcj]").forEach((b) => b.onclick = () => { rcJours = Number(b.dataset.rcj); rendus[sec](false).catch(erreur); });   // b200 : erreur affichée (avant : bloqué sur « Chargement… »)
     el.querySelectorAll("[data-rcx]").forEach((b) => b.onclick = () => { rcExcel(S); toast("Export Excel téléchargé", "ok"); });
   }
   function rcExcel(S) {
@@ -2613,8 +4060,9 @@
   async function rcPage(sec, corps, sansEntete) {
     const el = $("sec-" + sec);
     if (!cache.rc || !cache.rc[rcJours]) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const S = await rcDonnees(false);
-    el.innerHTML = (sansEntete ? "" : rcEntete(sec)) + corps(S, S.totaux || {});
+    const j = rcJours, S = await rcDonnees(false);
+    if (j !== rcJours || courant !== sec) return { el, S };   // b200 — période ou page changée pendant le chargement : on n'affiche pas une réponse périmée
+    el.innerHTML = (sansEntete ? "" : rcEntete(sec, S)) + corps(S, S.totaux || {});
     rcBrancher(el, sec, S);
     return { el, S };
   }
@@ -2622,7 +4070,8 @@
   // 1. Vue d'ensemble — b120 : même logique que l'accueil « Application » (en-tête d'état, « À faire », puis chiffres et courbes)
   rendus.rcaccueil = async function (force) {
     if (force) cache.rc = {};
-    if (force || !cache.rcsignal) { try { cache.rcsignal = await rpcP("refclips_signalements_admin", {}); } catch (e) { cache.rcsignal = cache.rcsignal || []; } }
+    // b200 — signalements et statistiques chargés ensemble
+    await Promise.all([force || !cache.rcsignal ? rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; }, () => { cache.rcsignal = cache.rcsignal || []; }) : null, rcDonnees(false).catch(() => null)]);
     await rcPage("rcaccueil", (S, T) => {
       const cats = Object.keys(RC_CAT).map((k) => ({ l: RC_CAT[k][0], v: Number((S.compteurs || {})["cat:" + k]) || 0, c: RC_CAT[k][1] }));
       const mth = rcFam(S, "methode"), tot = mth.reduce((t, x) => t + x.v, 0);
@@ -2694,7 +4143,8 @@
         VZ.carte("Temps d'utilisation par arbitre", "", A.length ? VZ.barresH(A.slice().sort((a, b) => b.minutes - a.minutes).map((a) => ({ l: nomSansDoublon(a.nom) || "—", v: a.minutes })), minutesTxt) : rcVide) +
         '</div><div class="card"><div class="card-head"><h2>Tous les arbitres</h2><span class="sub">' + A.length + ' sur la période · clique sur une colonne pour trier</span></div><div id="rcTab"></div></div>';
     });
-    tableCourante = tableau($("rcTab"), [
+    if (!$("rcTab") || courant !== "rcarbitres") return;   // b200 : page quittée pendant le chargement
+    tableau($("rcTab"), [
       { t: "Arbitre", k: "nom", r: (a) => "<b>" + esc(nomSansDoublon(a.nom) || "—") + "</b>" },
       { t: "Niveau", k: "niveau", r: (a) => esc(libN(a.niveau || "") || "—") },
       { t: "1re fois", k: "premier", r: (a) => fmtD(a.premier) },
@@ -2771,6 +4221,7 @@
           Object.entries(P).map(([k, p]) => "<tr><td>" + esc(RC_PERF[k] || k) + '</td><td class="right">' + VZ.n(p.n) + '</td><td class="right">' + rcMs(p.moyenne_ms) + '</td><td class="right">' + rcMs(p.max_ms) + "</td></tr>").join("") + "</table>" : rcVide) +
         '<div class="card"><div class="card-head"><h2>Erreurs techniques</h2><span class="sub">messages nettoyés : ni nom de fichier, ni e-mail</span></div><div id="rcErr"></div></div>';
     });
+    if (!$("rcErr") || courant !== "rctech") return;   // b200 : page quittée pendant le chargement
     if ((S.erreurs || []).length) tableau($("rcErr"), [{ t: "Message", k: "message", r: (e) => esc(e.message) }, { t: "Où", k: "lieu", r: (e) => '<span class="mut tiny">' + esc(e.lieu || "") + "</span>" },
       colN("Fois", "n"), colN("Arbitres", "arbitres"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }, { t: "Version", k: "version", r: (e) => esc(e.version || "") }, { t: "Système", k: "os", r: (e) => esc(rcOs(e.os)) }], S.erreurs, {});
     else $("rcErr").innerHTML = '<p class="vide">Aucune erreur sur la période</p>';
@@ -2784,12 +4235,12 @@
     const el = $("sec-rcsignal");
     if (force || !cache.rcsignal) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.rcsignal = await rpcP("refclips_signalements_admin", {}); }
     const L = cache.rcsignal || [], ouverts = L.filter((s) => s.statut !== "regle");
-    $("navRcSignal").textContent = L.filter((s) => s.statut === "nouveau").length || "";
+    compter("rcsignal", L.filter((s) => s.statut === "nouveau").length || "");
     el.innerHTML = '<div class="row tech-actions rc-ent"><div class="rc-per"><button class="btn sm' + (rcTous ? "" : " pri") + '" data-rcs="0">À traiter (' + ouverts.length + ')</button><button class="btn sm' + (rcTous ? " pri" : "") + '" data-rcs="1">Tous (' + L.length + ")</button></div>" +
       '<span class="mut tiny">Messages envoyés depuis REF CLIPS › Signaler un problème · 12 derniers mois</span></div><div class="card"><div id="rcSigT"></div></div>';
     el.querySelectorAll("[data-rcs]").forEach((b) => b.onclick = () => { rcTous = b.dataset.rcs === "1"; rendus.rcsignal(false); });
     const ctx = (c) => Object.entries(c || {}).map(([k, v]) => esc(k.replace(/_/g, " ")) + " : " + esc(v)).join(" · ");
-    tableCourante = tableau($("rcSigT"), [
+    tableau($("rcSigT"), [
       { t: "Reçu", k: "cree_le", r: (s) => fmt(s.cree_le) },
       { t: "Arbitre", k: "nom", r: (s) => "<b>" + esc(nomSansDoublon(s.nom) || "—") + "</b>" + (s.email ? '<br><a class="tiny" href="mailto:' + esc(s.email) + "?subject=" + encodeURIComponent("REF CLIPS — ton message") + '">' + esc(s.email) + "</a>" : "") },
       { t: "Type", k: "type", r: (s) => badge(...(RC_TYPE[s.type] || [s.type])) },
@@ -2804,11 +4255,63 @@
       } });
   };
   function rcCompteur() {   // compteur « nouveaux » dans le menu, chargé après la connexion sans bloquer
-    return rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; $("navRcSignal").textContent = L.filter((s) => s.statut === "nouveau").length || ""; });
+    const maj = (L) => { compter("rcsignal", (L || []).filter((s) => s.statut === "nouveau").length || ""); };
+    if (cache.rcsignal) { maj(cache.rcsignal); return Promise.resolve(); }   // b200 : déjà chargés par la page affichée (avant : chargés deux fois)
+    return rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; maj(L); });
   }
 
   Object.assign(SECTIONS, { rcsignal: "REF CLIPS · Signalements", rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rcvideos: "REF CLIPS · Vidéos et exports", rctech: "REF CLIPS · Technique" });
-  ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"].forEach((k) => { ESPACE_DE[k] = "rcl"; PAGES.push({ id: "rcl-" + k, secs: [k] }); });
+
+  // b203 — PAGES ÉCRITES DANS LEUR PROPRE FICHIER (admin-*.js, chargé avant admin.js) : chaque fichier ajoute une fonction à
+  // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
+  // au chargement n'empêche pas les autres de marcher.
+  // b205 — reglages.ajouter(…) : un module range ses propres réglages dans la page Paramètres (voir CFG_SPECIAUX).
+  const bqOutils = { eurC, refCmd, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
+    bonLivraison, imprimer, expedier: bqExpedierDlg, charger: chargerBoutique, catalogue: () => chargerCatalogue(false), oublier: () => { cache.boutique = null; }, absente: bqAbsente, ouvrir: (session) => { bqAOuvrir = session; if (courant === "boutique") rendus.boutique(false).catch(erreur); },
+    nomStock: (x) => (BQ_STOCK.find(([a, c]) => a === x.article && c === (x.couleur || "")) || [])[2] || x.article + (x.couleur ? " · " + x.couleur : "") };
+  // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.
+  const livreRecettes = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j.csv; };
+  const OUTILS = { PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+    SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
+      liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
+  (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });
+
+  // b205 — ce que le cœur de l'admin verse dans la liste « À faire » (admin-afaire.js). Les autres modules s'y inscrivent eux-mêmes.
+  if (OUTILS.aFaire) {
+    const nbr = (n, un, plusieurs) => n + " " + (n > 1 ? plusieurs : un);
+    // Le moniteur des Indicateurs (moteurs, inscriptions, tickets, paiements, qualité, performances) : calculé par rendus.cockpit.
+    OUTILS.aFaire.ajouter({ id: "moniteur", nom: "Indicateurs", lire: () => { if (!cache.cockpitAL) throw new Error("indicateurs illisibles"); return cache.cockpitAL.map((a) => ({ s: a.s, t: a.m, d: a.o, l: a.l })); } });
+    OUTILS.aFaire.ajouter({ id: "baremes", nom: "Barèmes proposés", lire: async (force) => { if (force || !cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || [];
+      const n = cache.bp.filter((x) => x.statut === "a_valider").length;
+      return n ? [{ cle: "a_valider|" + n, s: 2, t: nbr(n, "barème proposé par un arbitre à valider", "barèmes proposés par des arbitres à valider"), d: "déjà utilisé par son moteur en attendant ta décision", l: "#config/pub.baremes", mod: "Matchs & argent" }] : []; } });
+    OUTILS.aFaire.ajouter({ id: "refclips", nom: "REF CLIPS", lire: async (force) => { if (force) cache.rcsignal = null; await rcCompteur();
+      const n = (cache.rcsignal || []).filter((x) => x.statut === "nouveau").length;
+      return n ? [{ cle: "signalements|" + n, s: 2, t: nbr(n, "signalement REF CLIPS à lire", "signalements REF CLIPS à lire"), d: "envoyés depuis le logiciel (Signaler un problème)", l: "#rcsignal" }] : []; } });
+    // Le contrôle automatique du site vitrine publie sa fiche ; pas de fiche = rien à dire (la rubrique Référencement l'explique).
+    OUTILS.aFaire.ajouter({ id: "site", nom: "Site vitrine", lire: async () => { const f = await seoFiche(); if (f.err) { if (f.err === "absente") return []; throw new Error(f.err); }
+      const n = Number((f.s.resume || {}).problemes) || 0;
+      return n ? [{ cle: "problemes|" + n, s: 3, t: nbr(n, "problème relevé sur le site vitrine", "problèmes relevés sur le site vitrine"), d: "titres, descriptions ou liens à corriger", l: "#seo" }] : []; } });
+    OUTILS.aFaire.ajouter({ id: "services", nom: "Services", lire: async (force) => { if (force || !cache.services) cache.services = await rpcAdmin("rt_services_etat");
+      return servicesNiveaux(cache.services || {}).filter((x) => x.pct >= 80).map((x) => ({ cle: x.nom + "|" + (x.pct >= 95 ? "95" : "80"), s: x.pct >= 95 ? 1 : 2, t: x.nom + " : " + x.pct + " % de l'offre gratuite", d: "prévoir l'offre payante avant le blocage", l: "#services" })); } });
+  }
+  (OUTILS.reglages.schemas || []).forEach((x) => { CFG[x.cle] = { titre: x.titre, desc: x.desc, schema: true }; CFG_RUB[x.cle] = x.rub; CFG_MOTS[x.cle] = (x.mots || "") + " " + x.groupes.flatMap((g) => g[1]).map((c) => c.l).join(" "); });
+  dessinerMenu();
+  // b213 — les réglages d'affichage s'appliquent tout de suite, sans recharger.
+  OUTILS.reglages.surChangement((cle, v) => {
+    if (cle !== "admin.interface") return;
+    const d = document.documentElement; let choisi = null; try { choisi = localStorage.getItem("rt_theme"); } catch (e) {}
+    const avant = OUTILS._theme; OUTILS._theme = v.theme;
+    if (v.theme !== "auto") { if (avant !== undefined && avant !== v.theme) { try { localStorage.removeItem("rt_theme"); } catch (e) {} choisi = null; } d.dataset.theme = choisi || v.theme; }
+    else if (!choisi) delete d.dataset.theme;
+    d.classList.toggle("compact", v.compact); d.classList.toggle("sans-anim", !v.animations); d.style.setProperty("--zoom", v.zoom / 100);
+    dessinerMenu(); if (courant) { document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.mod === moduleDe(courant).id)); majCompteurs(); }
+  });
+  // Actualisation automatique : jamais pendant une saisie, une fenêtre ouverte ou un onglet caché.
+  let derniereMaj = Date.now(); window.addEventListener("hashchange", () => { derniereMaj = Date.now(); });
+  setInterval(() => { const min = regle("admin.interface").actualiser_min; if (!min || !courant || Date.now() - derniereMaj < min * 6e4) return;
+    if (document.hidden || $("dlg").open || !$("drawer").classList.contains("hidden") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || ["config", "assistant", "synthese", "messages", "communication", "catalogue"].includes(courant)) return;
+    derniereMaj = Date.now(); naviguer(true); }, 20000);
 
   demarrer();
 })();

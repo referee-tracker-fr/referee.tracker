@@ -1115,14 +1115,20 @@ function buildProfilePanel() {
         <button type="button" class="rt-modal-close" id="rtProfileClose" aria-label="Fermer">&times;</button>
       </div>
       <div id="rtProfileBody" class="rt-profile-body"></div>
+      <div class="rt-profile-pied"><button type="button" class="rt-btn" id="pfSaveTout" disabled>Enregistrer</button></div>
       <div class="rt-toast" id="rtToast" role="status"></div>
     </div>`;
   document.body.appendChild(el);
 
-  document.getElementById("rtProfileClose").addEventListener("click", hideProfile);
-  el.addEventListener("click", ev => { if (ev.target === el) hideProfile(); });
+  // b210 — fermer avec des changements non enregistrés : on demande avant de les perdre.
+  const quitter = () => { if (pfModifies_().length && !confirm("Quitter sans enregistrer tes changements ?")) return; hideProfile(); };
+  document.getElementById("rtProfileClose").addEventListener("click", quitter);
+  document.getElementById("pfSaveTout").addEventListener("click", pfEnregistrerTout_);
+  const body = document.getElementById("rtProfileBody");
+  body.addEventListener("input", pfMajBouton_); body.addEventListener("change", pfMajBouton_);
+  el.addEventListener("click", ev => { if (ev.target === el) quitter(); });
   document.addEventListener("keydown", ev => {
-    if (ev.key === "Escape" && el.classList.contains("is-visible")) hideProfile();
+    if (ev.key === "Escape" && el.classList.contains("is-visible")) quitter();
   });
 }
 
@@ -1135,7 +1141,7 @@ function toast(message, erreur) {
   toast._t = setTimeout(() => { t.className = "rt-toast"; }, 4000);
 }
 
-function profilEnSaisie_() { const a = document.activeElement; return !!(a && a.closest && a.closest("#rtProfileBody") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+function profilEnSaisie_() { const a = document.activeElement; return !!(a && a.closest && a.closest("#rtProfileBody") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || pfModifies_().length > 0; }   // b210 : une saisie pas encore enregistrée n'est jamais effacée par un rafraîchissement
 function renderProfile() {
   const body = document.getElementById("rtProfileBody");
   if (!body) return;
@@ -1177,7 +1183,6 @@ function renderProfile() {
       <label class="rt-switch"><input type="checkbox" id="pfZligueOn"${p.zones && p.zones.ligue ? " checked" : ""}> <span>Matchs en ligue <span class="rt-muted" id="pfLigueNom"></span></span></label>
       <label class="rt-switch"><input type="checkbox" id="pfZcf"${p.zones && p.zones.cf ? " checked" : ""}> Championnat de France</label>
       <p class="rt-help" id="pfZonesAide"></p>
-      <button type="button" class="rt-btn" id="pfSaveProfil">Enregistrer</button>
     </section>
 
     <section class="rt-sect rt-pc-only">
@@ -1231,7 +1236,6 @@ function renderProfile() {
         <div class="rt-field"><label for="pfIndem">Indemnité kilométrique (€/km)</label>
           <input id="pfIndem" type="text" value="${esc(t.indemnite_km)}"></div>
         <input id="pfUsure" type="hidden" value="${esc(t.usure_km)}">
-        <button type="button" class="rt-btn" id="pfSaveTarifs">Enregistrer</button>
       </details>
       <details class="rt-details">
         <summary><span>Prix du carburant</span><b>${esc(coutsResume_("prix"))}</b></summary>
@@ -1429,7 +1433,6 @@ function renderProfile() {
     } catch (e) { toast("Agenda : " + e.message); b.disabled = false; }
   });
   document.getElementById("pfIcsCopier").addEventListener("click", async () => { try { await navigator.clipboard.writeText(document.getElementById("pfIcsLien").value); toast("Lien copié"); } catch (e) { document.getElementById("pfIcsLien").select(); } });
-  document.getElementById("pfSaveProfil").addEventListener("click", saveProfil);
   try { FIDELITE.profil(); } catch (e) { /* rubrique cachée */ }   // b200 — parrainage et points
   // b199 — accord IA (Anthropic) : coché = accepté ; modifiable à tout moment.
   { const ia = document.getElementById("pfIaAccord"), m = document.getElementById("pfIaMsg");
@@ -1453,7 +1456,6 @@ function renderProfile() {
       if (aide) aide.textContent = rang >= 3 ? "Ton niveau : comité, ligue et Championnat de France." : rang === 2 ? "Ton niveau : comité et ligue. Coche le Championnat de France si tu y es désigné." : "Coche la ligue ou le Championnat de France seulement si tu y es désigné.";
     };
     if (ni) ni.addEventListener("change", maj); if (cd) cd.addEventListener("change", maj); maj(); }
-  document.getElementById("pfSaveTarifs").addEventListener("click", saveTarifs);
   document.getElementById("pfAddVeh").addEventListener("click", addVehicule);
   document.querySelectorAll("[data-veh-carb]").forEach(sel => sel.addEventListener("change", () => setVehiculeCarb(Number(sel.getAttribute("data-veh-carb")), sel.value)));
   document.getElementById("cpAddPrix").addEventListener("click", addCoutPrix);
@@ -1499,6 +1501,29 @@ function renderProfile() {
   if (ouv) { try { ouv.value = localStorage.getItem("rt-ouverture") || ""; } catch (e) {} ouv.addEventListener("change", () => { try { if (ouv.value) localStorage.setItem("rt-ouverture", ouv.value); else localStorage.removeItem("rt-ouverture"); } catch (e) {} toast("Page d'ouverture enregistrée."); }); }
   body.querySelectorAll("[data-del]").forEach(b =>
     b.addEventListener("click", () => delVehicule(Number(b.dataset.del))));
+  pfMemoriser_();
+}
+
+/* b210 — un seul bouton « Enregistrer » en bas de Mon profil (demande de Clément) : grisé tant que rien n'a changé ;
+   il enregistre l'identité, l'adresse, les zones et les frais kilométriques modifiés, puis ferme la fenêtre.
+   Les interrupteurs (IA, notifications, rappel, thème…) restent appliqués tout de suite, comme avant. */
+const PF_CHAMPS_ = { profil: ["pfNom", "pfNiveau", "pfMailFfbb", "pfAdr", "pfCp", "pfVille", "pfZcd", "pfZligueOn", "pfZcf"], tarifs: ["pfIndem"] };
+let PF_DEPART_ = {};
+function pfValeur_(id) { const e = document.getElementById(id); return !e ? null : e.type === "checkbox" ? e.checked : e.value.trim(); }
+function pfMemoriser_() { PF_DEPART_ = {}; Object.keys(PF_CHAMPS_).forEach(g => PF_CHAMPS_[g].forEach(id => { PF_DEPART_[id] = pfValeur_(id); })); pfMajBouton_(); }
+function pfModifies_() { return Object.keys(PF_CHAMPS_).filter(g => PF_CHAMPS_[g].some(id => id in PF_DEPART_ && pfValeur_(id) !== PF_DEPART_[id])); }
+function pfMajBouton_() { const b = document.getElementById("pfSaveTout"); if (b && !b.dataset.enCours) b.disabled = !pfModifies_().length; }
+async function pfEnregistrerTout_() {
+  const groupes = pfModifies_(), b = document.getElementById("pfSaveTout");
+  if (!groupes.length || !b) return;
+  b.dataset.enCours = "1"; b.disabled = true; b.textContent = "Enregistrement…";
+  // Les deux envois sont préparés AVANT le premier : chaque réponse redessine la fenêtre avec les valeurs du serveur.
+  const corps = { profil: profilCorps_(), tarifs: tarifsCorps_() };
+  let ok = true;
+  for (const g of groupes) { const res = await (g === "profil" ? saveProfil(corps.profil) : saveTarifs(corps.tarifs)); if (!res || !res.success) { ok = false; break; } }
+  delete b.dataset.enCours; b.textContent = "Enregistrer";
+  if (ok) hideProfile();
+  else pfMajBouton_();   // l'erreur est affichée par envoyer() ; la fenêtre reste ouverte avec les saisies
 }
 
 function val(id) { const e = document.getElementById(id); return e ? e.value.trim() : ""; }
@@ -1544,21 +1569,19 @@ function envoyer(action, corps, succes) {
   }).catch(err => toast(err.message || "Échec", true));
 }
 
-function saveProfil() {
-  envoyer("settings.profil", {
+function profilCorps_() {
+  return {
     profil: {
       niveau: val("pfNiveau"), nom_ffbb: val("pfNom"), email_ffbb: val("pfMailFfbb"),
       adresse: val("pfAdr"), code_postal: val("pfCp"), ville: val("pfVille"),
       zones: { cd: val("pfZcd"), ligue: (document.getElementById("pfZligueOn") || {}).checked ? rtLigueDuCd_(val("pfZcd")) : "", cf: !!(document.getElementById("pfZcf") || {}).checked }   // b70, b199 : ligue déduite du comité
     }
-  }, "Profil enregistré.");
+  };
 }
+function saveProfil(corps) { return envoyer("settings.profil", corps || profilCorps_(), "Profil enregistré."); }
 
-function saveTarifs() {
-  envoyer("settings.tarifs", {
-    tarifs: { indemnite_km: val("pfIndem"), usure_km: val("pfUsure") }
-  }, "Tarifs enregistrés.");
-}
+function tarifsCorps_() { return { tarifs: { indemnite_km: val("pfIndem"), usure_km: val("pfUsure") } }; }
+function saveTarifs(corps) { return envoyer("settings.tarifs", corps || tarifsCorps_(), "Tarifs enregistrés."); }
 
 /* ---- Carburant & entretien par périodes ---- */
 function _fr(iso) { const m = String(iso).split("-"); return m.length === 3 ? m[2] + "/" + m[1] + "/" + m[0] : iso; }

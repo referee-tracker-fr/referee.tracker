@@ -6123,7 +6123,7 @@ function attachContactsPanelListeners_(root) {
       ouvrirModaleEdition_({
         titre: "Modifier la procédure",
         champs: PROC_CHAMPS_(procEnrichie_(p)),
-        onSave: async v => { const res = await jsonp("updateProcedure", Object.assign({ id: p.id }, v)); if (!res || !res.success) throw new Error((res && res.error) || "Erreur"); if (!res.result) throw new Error("Apps Script pas à jour"); state.procedures = null; loadProcedures(); setStatus("Procédure mise à jour", "ok"); },
+        onSave: async v => { const res = await jsonp("updateProcedure", Object.assign({ id: p.id }, v)); if (!res || !res.success) throw new Error((res && res.error) || "Erreur"); if (!res.result) throw new Error("Service pas encore disponible"); state.procedures = null; loadProcedures(); setStatus("Procédure mise à jour", "ok"); },
         onDelete: async () => { const res = await jsonp("deleteProcedure", { id: p.id }); if (!res.success) throw new Error(res.error || "Erreur"); state.procedures = null; loadProcedures(); },
         libSuppr: "Supprimer cette procédure", confirmSuppr: "Supprimer cette procédure ?"
       });
@@ -6607,7 +6607,7 @@ function renderQcm() {
     try {
       const res = await jsonp("deleteQcmSession", { id });
       if (!res || res.success === false) throw new Error((res && res.error) || "Erreur suppression");
-      if (!res.result || res.result.deleted !== true) throw new Error("le serveur n'a rien supprimé (ligne introuvable ou version Apps Script ancienne)");
+      if (!res.result || res.result.deleted !== true) throw new Error("le serveur n'a rien supprimé (ligne introuvable)");
       if (tr) tr.remove();
       setStatus("Résultat supprimé", "ok");
       const frais = await jsonpFrais("qcmStats");
@@ -7169,7 +7169,7 @@ document.addEventListener("click", async e => {
   try {
     const res = await jsonp("mission.ecarter", { uid });
     if (!res || res.success === false) throw new Error((res && res.error) || "Refusé par le serveur");
-    if (!res.result) throw new Error("Apps Script pas à jour");
+    if (!res.result) throw new Error("Service pas encore disponible");
     remplacerLigne_(uid, res.row);
     setStatus("Mission supprimée", "ok");
     renderAll();
@@ -10436,7 +10436,7 @@ async function deposerDocElicence_(file, effacer) {
     rerenderPerso_();
     setStatus(effacer ? "Document retiré" : "e-Licence enregistrée", "ok");
   } catch (err) {
-    if (msg) msg.textContent = "Erreur : " + err.message + (/AUTH|inconnue|unknown/i.test(err.message) ? " (Apps Script b19 à déployer)" : "");
+    if (msg) msg.textContent = "Erreur : " + err.message + (/AUTH|inconnue|unknown/i.test(err.message) ? " (service pas encore disponible)" : "");
   }
 }
 function elicDocPleinEcran_() {

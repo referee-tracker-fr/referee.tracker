@@ -1907,44 +1907,112 @@ function briefInviter_(col, tel) {
   return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore Referee Tracker ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fid-inviter]"); if (b && window.FIDELITE) window.FIDELITE.partager(); });
+/* b211 — DOSSIER DE MATCH (maquette du 12/12, décision D9) : 8 blocs dans l'ordre, chacun dit « non disponible » plutôt que
+   d'être vide ou inventé. Élite : complet. Essentiel / Pro : équipes, classement, trajet et départ, avec une invitation discrète.
+   Match d'OTM : le bloc 3 parle de la table. Tout est calculé dans l'app, sans IA ni envoi. */
+const DOSSIER_NOTE_LS_ = "rt-note-salle:";
+function dossierSalleCle_(r) { return cltNorm_(cleanText(get(r, "Salle")) + " " + cleanText(get(r, "Ville"))); }
+function dossierNoteLire_(r) { try { return JSON.parse(localStorage.getItem(DOSSIER_NOTE_LS_ + dossierSalleCle_(r)) || "null") || {}; } catch (e) { return {}; } }
+function dossierEstOtm_(r) { return /\b(otm|marqueur|chrono|op[ée]rateur|table)\b/i.test(cleanText(get(r, "Mon rôle"))); }
+function dossierHistorique_(r) {
+  const uid = get(r, "UID"), auj = Date.now(), cles = [get(r, "Recevant"), get(r, "Visiteur / événement")].map(cltNorm_).filter(Boolean), salle = dossierSalleCle_(r);
+  const passes = (state.allRows || []).filter(x => x._isActive && get(x, "UID") !== uid && x._date && x._date.getTime() < auj && x._format !== "Alerte");
+  const club = cles.map(c => { const l = passes.filter(x => [get(x, "Recevant"), get(x, "Visiteur / événement")].map(cltNorm_).includes(c)).sort((a, b) => b._date - a._date); return { c, n: l.length, der: l[0] }; });
+  const ls = salle.length > 3 ? passes.filter(x => dossierSalleCle_(x) === salle).sort((a, b) => b._date - a._date) : [];
+  return { club, salle: { n: ls.length, der: ls[0] } };
+}
+function dossierVigilance_(r) {
+  const evs = Array.isArray(state.evaluations) ? state.evaluations : null;
+  if (!evs) return null;
+  const nettoie = a => String(a || "").replace(/^\[[^\]]*\]\s*/, "").trim();
+  const recents = evs.slice().sort((a, b) => (parseFrDate(b.dateEval || b.dateMatch || b.dateDepot) || 0) - (parseFrDate(a.dateEval || a.dateMatch || a.dateDepot) || 0)).slice(0, 3);
+  const vus = new Set(), out = [];
+  recents.forEach(e => [e.axe1, e.axe2].map(nettoie).filter(Boolean).forEach(a => { const k = a.toLowerCase(); if (!vus.has(k) && out.length < 3) { vus.add(k); out.push({ txt: a, date: e.dateEval || e.dateMatch || "" }); } }));
+  // Sans axe écrit sur la fiche : la famille la plus faible de la dernière fiche notée (même règle que Progression).
+  if (!out.length) {
+    const der = recents.find(e => e.familles && Object.values(e.familles).some(v => v > 0));
+    if (der) { const f = (typeof EVAL_FAM_ !== "undefined" ? EVAL_FAM_ : []).filter(([k]) => der.familles[k] > 0).sort((x, y) => der.familles[x[0]] - der.familles[y[0]])[0];
+      if (f) out.push({ txt: "À travailler en priorité : " + f[1], date: der.dateEval || der.dateMatch || "" }); }
+  }
+  return out;
+}
 function briefHtml_(r) {
-  if (window.rtAbonnement && typeof window.rtAbonnement.permisFonction === "function" && !window.rtAbonnement.permisFonction("brief"))
-    return window.rtAbonnement.verrouFonction("brief", "Brief du match");
-  const debut = startDT_(r), heure = fmtHeure(heureDe_(r)), niv = niveauCarte(r);
+  const complet = !(window.rtAbonnement && typeof window.rtAbonnement.permisFonction === "function" && !window.rtAbonnement.permisFonction("brief"));
+  const nd = t => `<p class="dos-nd">${escapeHtml(t)}</p>`;
+  const bloc = (n, titre, corps) => `<section class="brief-bloc dos-bloc"><h4><span class="dos-n">${n}</span>${escapeHtml(titre)}</h4>${corps}</section>`;
+  const debut = startDT_(r), heure = fmtHeure(heureDe_(r)), niv = niveauCarte(r), otm = dossierEstOtm_(r);
   const jour = r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
   const rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement")), role = cleanText(get(r, "Mon rôle"));
   const salle = cleanText(get(r, "Salle")), ville = cleanText(get(r, "Ville"));
   const addr = adresseAvecVille_(get(r, "Adresse"), ville) || [salle, ville].filter(Boolean).join(" ");
-  const col = cleanText(get(r, "Collègue nom")), tel = normalizePhoneFr(get(r, "Collègue téléphone"));
   const hm = d => String(d.getHours()).padStart(2, "0") + "h" + String(d.getMinutes()).padStart(2, "0");
   const rdvMin = rdvMinutes_(r) || 0, kmAller = (r._km || 0) / 2, trajet = kmAller ? Math.round(kmAller / 55 * 60 + 10) : 0;
   const rdv = debut && heure ? hm(new Date(debut.getTime() - rdvMin * 60000)) : "";
   const depart = debut && heure && trajet ? hm(new Date(debut.getTime() - (rdvMin + trajet) * 60000)) : "";
   const ligne = (lib, val) => val ? `<div class="brief-l"><span>${escapeHtml(lib)}</span><strong>${escapeHtml(val)}</strong></div>` : "";
+  const c = typeof classementMatch_ === "function" ? classementMatch_(r) : null;
   const clt = typeof renderClassementMatch_ === "function" ? renderClassementMatch_(r) : "";
-  const regles = briefRegles_(r), hn = typeof qcmNiveau_ === "function" && qcmNiveau_() === "HN";
-  return `<div class="brief-tete ${niv.classe}">
-      <span class="brief-quand">${escapeHtml(jour)}${heure ? " · " + escapeHtml(heure) : ""}</span>
+  const tete = `<div class="brief-tete ${niv.classe}">
+      <span class="brief-quand">${escapeHtml(jour)}${heure ? " · " + escapeHtml(heure) : ""}${rdv ? " · RDV " + escapeHtml(rdv) : ""}</span>
       <h3>${escapeHtml(rec || "Rencontre")}${vis ? `<small>vs</small>${escapeHtml(vis)}` : ""}</h3>
       <div class="brief-chips"><span class="acc-chip acc-chip--niv">${escapeHtml(niv.badge)}</span>${role ? `<span class="acc-chip">${escapeHtml(role)}</span>` : ""}</div>
-    </div>
-    <section class="brief-bloc"><h4>Ton timing</h4>
-      ${ligne("Départ conseillé", depart)}${ligne("RDV devant la salle", rdv)}${ligne("Trajet", kmAller ? Math.round(kmAller) + " km · environ " + trajet + " min" : "")}
-      ${salle || ville ? `<p class="brief-lieu">${escapeHtml([salle, ville].filter(Boolean).join(" · "))}</p>` : ""}
-      ${addr ? `<a class="acc-btn acc-btn--gold brief-btn" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">Itinéraire Waze</a>` : ""}
-    </section>
-    ${col ? `<section class="brief-bloc"><h4>Ton collègue</h4><div class="brief-l"><span>${escapeHtml(col)}</span>${tel ? `<a class="small-btn secondary" href="tel:${tel}">Appeler</a>` : ""}</div>${briefInviter_(col, tel)}</section>` : ""}
-    <section class="brief-bloc"><h4>Les équipes</h4>${clt || `<p class="card-sub">Pas de classement disponible pour cette compétition.</p>`}</section>
-    <section class="brief-bloc"><h4>3 points de règle à revoir <small>${hn ? "haut niveau" : "hors haut niveau"}</small></h4>
-      ${regles.length ? `<ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`}
-    </section>
-    <div class="brief-pied"><button type="button" class="small-btn secondary" data-brief-match="${escapeHtml(get(r, "UID"))}">Tout le détail du match</button></div>`;
+    </div>`;
+  // 1. Équipes
+  const b1 = bloc(1, "Les équipes", clt || nd(CLT.lignes === null ? "Classement en cours de chargement…" : "Classement non disponible pour cette compétition (coupe, tournoi, finale ou résultats pas encore publiés)."));
+  // 5. Trajet
+  const trajetC = (ligne("Rendez-vous", rdv) + ligne("Trajet estimé", kmAller ? Math.round(kmAller) + " km · " + trajet + " min" : "") + ligne("Départ conseillé", depart)) || nd("Trajet non calculé : adresse de la salle ou heure manquante.");
+  const b5 = bloc(5, "Le trajet", trajetC);
+  if (!complet)   // D9 : Essentiel et Pro voient les équipes, le classement, le trajet et l'heure de départ
+    return tete + b1 + bloc(2, "Le trajet", trajetC) + `<p class="dos-invit">Historique avec ces clubs, table, salle, enjeu et points de vigilance : dans le dossier complet de la formule Élite.</p>` + dossierPied_(r);
+  // 2. Historique
+  const h = dossierHistorique_(r), noms = [rec, vis];
+  const b2 = bloc(2, "Ton historique", h.club.map((x, i) => noms[i] ? ligne(noms[i], x.n ? x.n + " match" + (x.n > 1 ? "s" : "") + " · dernier le " + x.der._date.toLocaleDateString("fr-FR") : "premier match avec ce club") : "").join("")
+    + ligne("Cette salle", h.salle.n ? h.salle.n + " fois · dernière le " + h.salle.der._date.toLocaleDateString("fr-FR") : "première fois"));
+  // 3. Équipe arbitrale / table
+  const col = cleanText(get(r, "Collègue nom")), tel = normalizePhoneFr(get(r, "Collègue téléphone"));
+  const gens = [["Collègue", col, cleanText(get(r, "Collègue rôle"))], ["Observateur", cleanText(get(r, "Observateur")), ""], ["Chronométreur", cleanText(get(r, "OTM Chronométreur")), ""], ["Chrono des tirs", cleanText(get(r, "OTM Chronométreur tirs")), ""], ["Référent 3x3", cleanText(get(r, "Référent 3x3")), ""]].filter(x => x[1]);
+  const b3 = bloc(3, otm ? "La table et les arbitres" : "L'équipe arbitrale et la table", (gens.length ? gens.map(([lib, nom, rl]) => `<div class="brief-l"><span>${escapeHtml(lib)}${rl ? " · " + escapeHtml(rl) : ""}</span><strong>${escapeHtml(nom)}</strong></div>`).join("") : nd(otm ? "Collègues de table non indiqués sur la convocation." : "Collègue et table non indiqués sur la convocation."))
+    + (tel ? `<div class="brief-act"><a class="small-btn secondary" href="tel:${tel}">Appeler</a><a class="small-btn secondary" href="sms:${tel}">SMS</a></div>` : "") + (col ? briefInviter_(col, tel) : ""));
+  // 4. Salle + note privée
+  const note = dossierNoteLire_(r);
+  const b4 = bloc(4, "La salle", (salle || ville ? `<p class="brief-lieu">${escapeHtml([salle, ville].filter(Boolean).join(" · "))}</p>` : nd("Salle non indiquée sur la convocation."))
+    + (addr ? `<a class="acc-btn acc-btn--gold brief-btn" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">Itinéraire Waze</a>` : "")
+    + `<details class="dos-note"${note.parking || note.vestiaires || note.acces || note.libre ? " open" : ""}><summary>Ta note sur cette salle <small>visible par toi seul</small></summary>
+        <label>Parking<input type="text" data-dos-note="parking" value="${escapeHtml(note.parking || "")}" maxlength="140"></label>
+        <label>Vestiaires<input type="text" data-dos-note="vestiaires" value="${escapeHtml(note.vestiaires || "")}" maxlength="140"></label>
+        <label>Accès<input type="text" data-dos-note="acces" value="${escapeHtml(note.acces || "")}" maxlength="140"></label>
+        <label>Remarque<textarea data-dos-note="libre" rows="2" maxlength="300">${escapeHtml(note.libre || "")}</textarea></label>
+        <button type="button" class="small-btn" data-dos-note-ok="${escapeHtml(get(r, "UID"))}">Enregistrer la note</button></details>`);
+  // 6. Enjeu
+  let enjeu = "";
+  if (c && c.rec && c.vis && c.rec.j && c.vis.j) {
+    const a = c.rec.pos, b = c.vis.pos, n = c.taille;
+    enjeu = a <= 2 && b <= 2 ? "Choc en tête de poule" : a <= 3 && b <= 3 ? "Duel du haut de tableau" : a > n - 3 && b > n - 3 ? "Match pour le maintien" : Math.min(a, b) <= 3 && Math.max(a, b) > n - 3 ? "Haut contre bas de tableau" : "";
+  }
+  const b6 = bloc(6, "L'enjeu", enjeu ? `<p class="dos-enjeu">${escapeHtml(enjeu)}</p>` : nd(c ? "Pas d'enjeu particulier au classement." : "Enjeu non disponible sans classement."));
+  // 7. Vigilance
+  const vig = dossierVigilance_(r);
+  const b7 = bloc(7, "Tes points de vigilance", vig === null ? nd("Fiches d'observation en cours de chargement…") : vig.length ? `<ul class="dos-vig">${vig.map(v => `<li>${escapeHtml(v.txt)}${v.date ? ` <small>(observation du ${escapeHtml(v.date)})</small>` : ""}</li>`).join("")}</ul>` : nd("Aucune fiche d'observation enregistrée."));
+  // 8. Règles
+  const regles = briefRegles_(r), hn = typeof qcmNiveau_ === "function" && qcmNiveau_() === "HN";
+  const b8 = bloc(8, "Règles à revoir", regles.length ? `<p class="dos-sous">${hn ? "Haut niveau" : "Hors haut niveau"}</p><ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`);
+  return tete + b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + dossierPied_(r);
 }
+function dossierPied_(r) { return `<div class="brief-pied"><button type="button" class="small-btn secondary" data-brief-match="${escapeHtml(get(r, "UID"))}">Tout le détail du match</button></div>`; }
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-dos-note-ok]"); if (!b) return;
+  const r = (state.allRows || []).find(x => get(x, "UID") === b.dataset.dosNoteOk); if (!r) return;
+  const zone = b.closest(".dos-note"), note = {};
+  zone.querySelectorAll("[data-dos-note]").forEach(i => { const v = i.value.trim(); if (v) note[i.dataset.dosNote] = v; });
+  // shortcut: note gardée sur cet appareil seulement (localStorage) ; à ranger dans la base (table privée par arbitre) avec l'accord de Clément.
+  try { if (Object.keys(note).length) localStorage.setItem(DOSSIER_NOTE_LS_ + dossierSalleCle_(r), JSON.stringify(note)); else localStorage.removeItem(DOSSIER_NOTE_LS_ + dossierSalleCle_(r)); b.textContent = "Note enregistrée ✓"; }
+  catch (err) { b.textContent = "Impossible d'enregistrer sur cet appareil"; }
+});
 function ouvrirBrief_(uid) {
   const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
   const vieux = document.getElementById("rtBrief"); if (vieux) vieux.remove();
   const ov = document.createElement("div"); ov.id = "rtBrief"; ov.className = "rt-brief-ov";
-  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtBriefT"><header class="rt-brief-h"><strong id="rtBriefT">Brief du match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header><div class="rt-brief-c">${briefHtml_(r)}</div></div>`;
+  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtBriefT"><header class="rt-brief-h"><strong id="rtBriefT">Dossier de match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header><div class="rt-brief-c">${briefHtml_(r)}</div></div>`;
   const fermer = () => { ov.remove(); document.removeEventListener("keydown", echap); };
   const echap = e => { if (e.key === "Escape") fermer(); };
   ov.addEventListener("click", e => {
@@ -1955,9 +2023,10 @@ function ouvrirBrief_(uid) {
   document.body.appendChild(ov);
   // Banque de questions ou résultats (classements) pas encore chargés — ils ne partaient qu'après la réponse du moteur,
   // parfois 80 s : on les demande tout de suite et le brief se redessine dès qu'ils arrivent.
-  const manque = () => (!state.qcmBank ? 1 : 0) + (CLASSEMENTS_ACTIFS_ && !CLT.lignes ? 1 : 0);
+  const manque = () => (!state.qcmBank ? 1 : 0) + (CLASSEMENTS_ACTIFS_ && !CLT.lignes ? 1 : 0) + (state.evaluations == null && !state._evaluationsErreur ? 1 : 0);
   if (manque()) {
     if (!state.qcmBank && typeof loadQcmBank === "function") loadQcmBank();
+    if (state.evaluations == null && typeof loadEvaluations === "function") loadEvaluations();   // b211 — points de vigilance du dossier
     if (CLASSEMENTS_ACTIFS_ && !CLT.lignes) chargerResultatsFfbb_();
     let avant = manque(), essais = 0;
     const t = setInterval(() => {
@@ -2052,7 +2121,7 @@ function renderAccueil() {
       </div>
       ${depart ? `<div class="acc-hero-depart">Départ conseillé vers <strong>${escapeHtml(depart)}</strong> · ${escapeHtml(rdv ? "RDV " + rdv : "")}</div>` : ""}
       ${salle || ville ? `<div class="acc-hero-lieu">${ico.pin}<span>${escapeHtml(salle || "")}${salle && ville ? " · " : ""}${escapeHtml(ville || "")}</span></div>` : ""}
-      ${briefDispo_(r) ? `<button type="button" class="acc-brief" data-brief="${uid}"><span>Brief du match</span><small>timing, équipes, 3 règles à revoir</small></button>` : ""}
+      ${briefDispo_(r) ? `<button type="button" class="acc-brief" data-brief="${uid}"><span>Dossier de match</span><small>équipes, trajet, salle, points à surveiller</small></button>` : ""}
       <div class="acc-hero-foot">
         <div class="acc-hero-actions">
           ${addr ? `<a class="acc-btn acc-btn--gold" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">${ico.waze}<span>Waze</span></a>` : ""}

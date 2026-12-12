@@ -6429,7 +6429,7 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-brief-x { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 24px; line-height: 1; cursor: pointer; }
 .rt-brief-c { overflow-y: auto; padding: 14px 14px calc(20px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
 .brief-tete { padding: 14px 16px; border-radius: 16px; background: var(--navy-900, #0A1F44); color: #fff; }
-.brief-quand { font-size: 13px; font-weight: 700; text-transform: capitalize; opacity: .85; }
+.brief-quand { display: block; font-size: 13px; font-weight: 700; opacity: .85; } .brief-quand::first-letter { text-transform: uppercase; }
 .brief-tete h3 { margin: 6px 0 8px; font-size: 19px; line-height: 1.25; display: flex; flex-direction: column; gap: 2px; overflow-wrap: break-word; }
 .brief-tete h3 small { font-size: 12px; font-weight: 700; opacity: .7; text-transform: uppercase; }
 .brief-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -6510,3 +6510,21 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .hotel-panel > summary::-webkit-details-marker { display: none; }
 .hotel-panel > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); flex: none; transition: transform .15s; }
 .hotel-panel[open] > summary::after { transform: rotate(45deg); }
+
+/* b211 — dossier de match (8 blocs) */
+.dos-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--text); font-size: 11.5px; letter-spacing: 0; flex: none; }
+.dos-nd { margin: 0; color: var(--muted); font-size: 13.5px; font-style: italic; }
+.dos-enjeu { margin: 0; font-weight: 800; font-size: 15px; }
+.dos-vig { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.dos-vig small { color: var(--muted); }
+.dos-sous { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+.dos-invit { margin: 10px 2px 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; }
+.brief-act { display: flex; gap: 8px; margin-top: 8px; }
+.dos-note { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.dos-note > summary { cursor: pointer; font-weight: 700; font-size: 14px; list-style: none; display: flex; align-items: baseline; gap: 8px; }
+.dos-note > summary::-webkit-details-marker { display: none; }
+.dos-note > summary small { color: var(--muted); font-weight: 600; font-size: 12px; }
+.dos-note label { display: grid; gap: 4px; margin-top: 8px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.dos-note input, .dos-note textarea { font: inherit; font-size: 15px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-height: 44px; }
+.dos-note .small-btn { margin-top: 10px; }
+.dos-note > summary, .brief-bloc .clt-poule > summary { min-height: 44px; display: flex; align-items: center; }

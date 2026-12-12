@@ -3,8 +3,8 @@
 const assert = require("assert"), fs = require("fs"), path = require("path");
 global.window = { RT_ADMIN_PAGES: [] }; global.document = { addEventListener() {} };
 for (const f of ["admin-gestion.js", "admin-scan.js"]) (0, eval)(fs.readFileSync(path.join(__dirname, "..", f), "utf8"));
-const A = { SECTIONS: {}, rendus: {}, bq: {}, aFaire: { ajouter() {} }, esc: String, jourIso: () => "2027-06-15", regle: () => C0 };
-const C0 = { taux_m: 12.4, taux_s: 21.4, acre: false, acre_pct: 25, acre_fin: "", liberatoire: false, rythme: "trimestre", pl_micro: 203100, pl_services: 83600, pl_tva: 85000, pl_tva_s: 37500 };
+const A = { SECTIONS: {}, rendus: {}, bq: { eurC: (c) => (c / 100).toFixed(2) + " €" }, aFaire: { ajouter() {} }, esc: String, jourIso: () => "2027-06-15", regle: () => C0 };
+const C0 = { stripe_pct: 1.5, stripe_fixe: 0.25, emballage_cout: 0.4, marge_pack: 30, stock_bas: 2, taux_m: 12.4, taux_s: 21.4, acre: false, acre_pct: 25, acre_fin: "", liberatoire: false, rythme: "trimestre", pl_micro: 203100, pl_services: 83600, pl_tva: 85000, pl_tva_s: 37500 };
 window.RT_ADMIN_PAGES.forEach((f) => f(A));
 const { recettesBoutique, recettesLivre, parMois, cotisations, echeance } = A.compta, de = (T, m) => T[m - 1];
 
@@ -33,3 +33,15 @@ T = parMois(2027, [], [], [], [{ le: "2027-05-03", montant: 1299 }, { le: "2026-
 const barres = (t) => (A.codeBarres(t).match(/<rect x="/g) || []).length;
 assert.strictEqual(barres("TT-A1B2C3-1"), 13 * 5); assert.strictEqual(A.codeBarres("<x>"), "");
 console.log("gestion : OK (recettes, achats, cotisations, échéances, codes-barres)");
+
+// D20 : aucune vente à perte ; pack ≥ 30 % après Stripe ; stock de sécurité des 5 meilleures ventes (chiffres inventés).
+const d20 = (id, prix, cout, mq) => A.prixD20({ id, prix, atelier: cout == null ? {} : { cout, cout_marquage: mq || 0 } });
+assert.strictEqual(d20("tee", 2500, null).etat, "inconnu");
+assert.strictEqual(d20("tee", 2500, 900, 400).etat, "ok", "2500 − 63 Stripe − 310 cotisations − 1340 = 787");
+assert.strictEqual(d20("fox", 1000, 900).etat, "perte", "sifflet à 10 € acheté 9 € : perte après emballage et frais");
+assert.strictEqual(d20("pack-match", 1890, 1100).etat, "ok", "(1890 − 53 Stripe − 1140) / 1890 = 36,9 %");
+assert.strictEqual(d20("pack-match", 1890, 1250).etat, "pack", "(1890 − 53 − 1290) / 1890 = 28,9 % < 30 %");
+const S = A.stockD20([1, 2, 3, 4, 5, 6].map((n) => ({ cree_le: new Date().toISOString(), statut: "livree", lignes: [{ id: "a" + n, couleur: "noir", qte: 10 - n }] })), [{ article: "a1", couleur: "noir", qte: 1 }, { article: "a6", couleur: "noir", qte: 3 }]);
+assert.deepStrictEqual(S.manque.map((m) => m.k), ["a1|noir", "a2|noir", "a3|noir", "a4|noir", "a5|noir"]); assert.deepStrictEqual(S.enTrop.map((x) => x.article), ["a6"], "6e vente : rien en stock");
+console.log("gestion : OK (règle de prix D20 et stock de sécurité)");
+

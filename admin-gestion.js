@@ -133,6 +133,31 @@
   // ---------- Liste « À faire » ----------
   A.aFaire.ajouter({ id: "urssaf", nom: "Comptabilité", lire: async () => { const c = C0(); if (!c.creation || c.creation > A.jourIso() || !c.rappel_j) return []; const E = echeance(new Date());
     return E.dans <= c.rappel_j ? [{ cle: E.quoi, s: E.dans <= 3 ? 1 : 2, t: "Déclaration URSSAF : " + E.quoi, d: "avant le " + E.le.toLocaleDateString("fr-FR") + ", même à 0 €", l: "#compta" }] : []; } });
+  // ---------- D20 : aucun article vendu à perte ; packs avec au moins 30 % de marge après Stripe ; stock de sécurité ----------
+  // Net d'une pièce = prix − frais Stripe − cotisations − vierge − marquage − emballage. Pack (id « pack-… ») : marge après Stripe (sans cotisations) / prix.
+  A.prixD20 = (f) => {
+    const at = (f && f.atelier) || {}, prix = Number(f && f.prix) || 0; if (at.cout == null || !prix) return { etat: "inconnu", texte: "coût d'achat non saisi : impossible de vérifier la règle « aucune vente à perte »" };
+    const R = A.regle("admin.atelier"), emb = Math.round(R.emballage_cout * 100), K = A.regle("admin.compta"), stripe = Math.round(prix * K.stripe_pct / 100 + K.stripe_fixe * 100), cout = at.cout + (at.cout_marquage || 0) + emb;
+    const net = prix - stripe - Math.round(prix * taux("m") / 100) - cout;
+    if (net < 0) return { etat: "perte", net, texte: "vendu à perte : il manque " + bq.eurC(-net) + " par pièce (prix " + bq.eurC(prix) + ", coûts " + bq.eurC(cout) + ", Stripe et cotisations " + bq.eurC(prix - net - cout) + ")" };
+    if (/^pack-/.test(f.id || "")) { const pct = Math.round(((prix - stripe - cout) / prix) * 1000) / 10; if (pct < R.marge_pack) return { etat: "pack", net, pct, texte: "pack à " + String(pct).replace(".", ",") + " % de marge après Stripe (minimum " + R.marge_pack + " %)" }; return { etat: "ok", net, pct, texte: "pack : " + String(pct).replace(".", ",") + " % de marge après Stripe" }; }
+    return { etat: "ok", net, texte: "il reste " + bq.eurC(net) + " par pièce" };
+  };
+  // Les 5 meilleures ventes parmi les articles achetés tout faits (stocke(id) ; les vêtements sont fabriqués à la commande, jamais stockés) ; stock à tenir = stock de sécurité pour elles, rien pour les autres.
+  A.stockD20 = (commandes, stock, stocke) => {
+    const v = {}, depuis = Date.now() - 90 * 864e5;
+    (commandes || []).filter((c) => !/rembours|annul/.test(c.statut) && new Date(c.cree_le) >= depuis).forEach((c) => (c.lignes || []).filter((l) => !stocke || stocke(l.id)).forEach((l) => { const k = l.id + "|" + (l.couleur || ""); v[k] = (v[k] || 0) + (Number(l.qte) || 1); }));
+    const top = Object.entries(v).sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x[0]), S = A.regle("admin.atelier").stock_bas, q = (k) => Number(((stock || []).find((s) => s.article + "|" + (s.couleur || "") === k) || {}).qte) || 0;
+    return { top, manque: top.filter((k) => q(k) < S).map((k) => ({ k, qte: q(k), voulu: S })), enTrop: (stock || []).filter((s) => Number(s.qte) > 0 && !top.includes(s.article + "|" + (s.couleur || ""))) };
+  };
+  A.aFaire.ajouter({ id: "prix", nom: "Boutique : prix", lire: async (force) => {
+    let c; try { c = await bq.catalogue(); } catch (e) { if (bq.absente(e)) return []; throw e; }
+    const L = ((c && c.produits) || []).filter((p) => p.fiche && p.fiche.drop !== 0 && p.fiche.visible !== false).map((p) => [p, A.prixD20(Object.assign({ id: p.id }, p.fiche))]);
+    const mauvais = L.filter((x) => x[1].etat === "perte" || x[1].etat === "pack"), inconnus = L.filter((x) => x[1].etat === "inconnu"), P = [];
+    if (mauvais.length) P.push({ cle: "d20|" + mauvais.map((x) => x[0].id + x[0].fiche.prix).join(), s: 1, t: mauvais.length + " produit(s) en vente sous la règle de prix", d: mauvais.slice(0, 3).map((x) => x[0].fiche.nom[0] + " : " + x[1].texte).join(" · "), l: "#catalogue/" + mauvais[0][0].id });
+    if (inconnus.length) P.push({ cle: "d20i|" + inconnus.length, s: 3, t: inconnus.length + " produit(s) en vente sans coût d'achat", d: "la règle « aucune vente à perte » ne peut pas être vérifiée : " + inconnus.slice(0, 3).map((x) => x[0].fiche.nom[0]).join(", "), l: "#catalogue/" + inconnus[0][0].id });
+    return P;
+  } });
   A.aFaire.ajouter({ id: "boutique", nom: "Boutique", lire: async (force) => {
     let d; try { d = await bq.charger(force); } catch (e) { if (bq.absente(e)) return []; throw e; }   // boutique pas installée : rien à faire, la page l'explique
     const P = [], nb = (n, un, pl) => n + " " + (n > 1 ? pl : un), C = d.commandes || [], enCours = C.filter((c) => bq.ENCOURS.includes(c.statut));
@@ -144,7 +169,10 @@
     if (neuves.length) P.push({ cle: "neuves|" + neuves.length, s: 2, t: nb(neuves.length, "commande à lancer chez le fournisseur", "commandes à lancer chez le fournisseur"), d: "bons de commande prêts dans l'Atelier", l: "#atelier" });
     if (floquer) P.push({ cle: "floquer|" + floquer, s: 3, t: nb(floquer, "pièce à floquer", "pièces à floquer"), d: "reçues, prêtes pour la presse", l: "#atelier" });
     if (prets.length) P.push({ cle: "colis|" + prets.length, s: 2, t: nb(prets.length, "colis à expédier", "colis à expédier"), d: "tout est floqué", l: "#atelier" });
-    (d.stock || []).filter((s) => Number(s.qte) <= A.regle("admin.atelier").stock_bas).forEach((s) => P.push({ cle: "stock|" + s.article + s.couleur + "|" + s.qte, s: 3, t: "Stock bas : " + bq.nomStock(s) + " (" + s.qte + ")", d: "à recommander avant la rupture", l: "#bqstock" }));
+    await bq.catalogue().catch(() => null);   // fiches du catalogue : « fabrique » dit si l'article est fait à la commande
+    const D20 = A.stockD20(C, d.stock, (id) => (bq.fiche(id) || {}).fabrique === false);   // D20 : stock de sécurité pour les 5 meilleures ventes seulement
+    D20.manque.forEach((m) => { const [a, co] = m.k.split("|"); P.push({ cle: "d20s|" + m.k + "|" + m.qte, s: 3, t: "Stock de sécurité : " + bq.nomStock({ article: a, couleur: co }) + " (" + m.qte + " sur " + m.voulu + ")", d: "une des 5 meilleures ventes : à recommander", l: "#bqstock" }); });
+    if (D20.enTrop.length) P.push({ cle: "d20t|" + D20.enTrop.map((s) => s.article + s.couleur + s.qte).join(), s: 4, t: D20.enTrop.length + " article(s) en stock hors des 5 meilleures ventes", d: "règle D20 : ne pas les racheter (" + D20.enTrop.slice(0, 3).map(bq.nomStock).join(", ") + ")", l: "#bqstock" });
     return P;
   } });
 });

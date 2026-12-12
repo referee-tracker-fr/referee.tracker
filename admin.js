@@ -2374,7 +2374,7 @@
       { t: "Produit", k: (p) => p.fiche.nom[0], r: (p) => "<strong>" + esc(p.fiche.nom[0]) + '</strong><br><span class="mut tiny">' + esc((p.fiche.type || [""])[0]) + " · " + esc(p.id) + "</span>" },
       { t: "Rayon", k: (p) => p.fiche.cat, r: (p) => esc(RAYONS_CAT[p.fiche.cat] || p.fiche.cat) },
       { t: "Collection", k: (p) => nomCollection(p.fiche), r: (p) => esc(nomCollection(p.fiche)) },
-      { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => esc(eurC(p.fiche.prix)) },
+      { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => { const v = OUTILS.prixD20(Object.assign({ id: p.id }, p.fiche)); return esc(eurC(p.fiche.prix)) + (v.etat === "perte" || v.etat === "pack" ? "<br>" + badge(v.etat === "perte" ? "à perte" : "marge < " + regle("admin.atelier").marge_pack + " %", "red") : ""); } },
       { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
       { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
       { t: "Modifié", k: "maj_le", r: (p) => esc(fmt(p.maj_le)) },
@@ -2476,7 +2476,8 @@
           champ("atelier.poids", "Poids emballé (g)", at.poids == null ? "" : at.poids, { type: "number", attr: ' step="10" min="1" max="10000"', max: 6, aide: "Pour choisir la bonne étiquette (tranche de poids)." }) + "</div>" +
           champ("atelier.presse", "Réglages de presse (fiche atelier)", at.presse, { max: 200, aide: "ex. DTF coton : 160 °C · 12 s · pression moyenne · pelage à froid" }) +
           champ("atelier.note", "Consignes de pose", at.note, { zone: true, rows: 2, max: 400, aide: "ex. logo cœur à 8 cm sous l'épaule gauche ; dos centré à 7 cm sous le col." }) +
-          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, Stripe et URSSAF ; hors port et emballage).</p>") + "</div>"; })() +
+          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, Stripe et URSSAF ; hors port et emballage).</p>") +
+          (() => { const v = OUTILS.prixD20(f); return '<p class="tiny">Règle de prix (D20) : ' + badge(v.etat === "ok" ? "respectée" : v.etat === "inconnu" ? "à vérifier" : "NON respectée", v.etat === "ok" ? "green" : v.etat === "inconnu" ? "gray" : "red") + " " + esc(v.texte) + "</p>"; })() + "</div>"; })() +
       (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
         duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
         '<div class="tbl"><table class="cat-t"><thead><tr><th>Caractéristique (fr)</th><th>Valeur (fr)</th><th>Caractéristique (en)</th><th>Valeur (en)</th><th></th></tr></thead><tbody>' +

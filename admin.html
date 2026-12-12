@@ -9,9 +9,14 @@
   <meta name="color-scheme" content="light dark" />
   <title>Administration — Referee Tracker</title>
   <link rel="icon" href="./favicon-32.png" />
+  <!-- b215 (D16) : admin installable sur l'écran d'accueil, à part de l'app (scope ./admin). Les notifications arrivent par l'app de l'arbitre choisi dans Alertes pour toi. -->
+  <link rel="manifest" href="./manifest-admin.json" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="RT Admin" />
   <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./vendor/leaflet.css" />
-  <link rel="stylesheet" href="./admin.css?v=2026-12-12-b214" />
+  <link rel="stylesheet" href="./admin.css?v=2026-12-12-b215" />
 </head>
 <body>
   <!-- Écrans d'accès -->
@@ -126,21 +131,22 @@
 
   <dialog id="dlg"><div class="dlg-head"><h3 id="dlgTitre"></h3><button class="btn sm" id="dlgClose">✕</button></div><div id="dlgBody"></div></dialog>
   <div id="toast" class="toast hidden"></div>
-  <script src="./rt-garde.js?v=2026-12-12-b214"></script>
+  <script src="./rt-garde.js?v=2026-12-12-b215"></script>
   <script src="./vendor/qrcode.js"></script>
   <script src="./vendor/leaflet.js"></script>
   <script src="./rt-xlsx.js?v=2026-11-14-b97"></script>
-  <script src="./nouveautes.js?v=2026-12-12-b214"></script>
-  <script src="./rt-format.js?v=2026-12-12-b214"></script>
-  <script src="./admin-afaire.js?v=2026-12-12-b214"></script>
-  <script src="./admin-reglages.js?v=2026-12-12-b214"></script>
-  <script src="./admin-automatismes.js?v=2026-12-12-b214"></script>
-  <script src="./admin-gestion.js?v=2026-12-12-b214"></script>
-  <script src="./admin-scan.js?v=2026-12-12-b214"></script>
-  <script src="./admin-assistant.js?v=2026-12-12-b214"></script>
-  <script src="./admin-suivi.js?v=2026-12-12-b214"></script>
-  <script src="./admin-applis.js?v=2026-12-12-b214"></script>
-  <script src="./admin-recherche.js?v=2026-12-12-b214"></script>
-  <script src="./admin.js?v=2026-12-12-b214"></script>
+  <script src="./nouveautes.js?v=2026-12-12-b215"></script>
+  <script src="./rt-format.js?v=2026-12-12-b215"></script>
+  <script src="./admin-afaire.js?v=2026-12-12-b215"></script>
+  <script src="./admin-reglages.js?v=2026-12-12-b215"></script>
+  <script src="./admin-automatismes.js?v=2026-12-12-b215"></script>
+  <script src="./admin-gestion.js?v=2026-12-12-b215"></script>
+  <script src="./admin-scan.js?v=2026-12-12-b215"></script>
+  <script src="./admin-assistant.js?v=2026-12-12-b215"></script>
+  <script src="./admin-suivi.js?v=2026-12-12-b215"></script>
+  <script src="./admin-applis.js?v=2026-12-12-b215"></script>
+  <script src="./admin-compte.js?v=2026-12-12-b215"></script>
+  <script src="./admin-recherche.js?v=2026-12-12-b215"></script>
+  <script src="./admin.js?v=2026-12-12-b215"></script>
 </body>
 </html>

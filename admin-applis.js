@@ -75,7 +75,7 @@
 
   // ---------- Alerte sur le coût de l'IA (même seuil que les alertes par mail, Paramètres › Alertes pour toi) ----------
   A.aFaire.ajouter({ id: "couts", nom: "Coûts", lire: async (force) => {
-    const R = regle("admin.alertes"); if (!R.ia) return [];
+    const R = regle("admin.alertes"); if (R.n_ia === "non") return [];
     const S = await services(force), v = Number(S.ia_cout_mois) || 0, d = new Date(), j = d.getDate(), nj = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), prevu = j >= 5 ? (v / j) * nj : v;
     if (v >= R.ia_usd) return [{ cle: "ia|" + d.getMonth() + "|" + R.ia_usd, s: 2, t: "IA : " + usd(v) + " dépensés ce mois-ci", d: "au-dessus de ton seuil de " + usd(R.ia_usd), l: "#services" }];
     if (prevu >= R.ia_usd) return [{ cle: "ia-prevu|" + d.getMonth() + "|" + R.ia_usd, s: 3, t: "IA : environ " + usd(prevu) + " prévus ce mois-ci", d: usd(v) + " à ce jour, seuil " + usd(R.ia_usd), l: "#services" }];

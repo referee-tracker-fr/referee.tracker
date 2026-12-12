@@ -1,13 +1,13 @@
 /* Referee Tracker — service worker : notifications push (PWA iPhone / Android / desktop)
    + b66 : cache de l'application (ouverture instantanée, lecture hors-ligne de la coquille).
    Les données (matchs, paiements) restent gérées par le site (localStorage) : rien d'autre n'est intercepté. */
-const VERSION = "2026-12-12-b215";                  // même valeur que <meta name="rt-version"> (rt-deploy.sh la remplace)
+const VERSION = "2026-12-13-b211";                  // même valeur que <meta name="rt-version"> (rt-deploy.sh la remplace)
 const CACHE = "rt-" + VERSION;
 const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./app.js?v=" + VERSION, "./nouveautes.js?v=" + VERSION, "./rt-auth.js?v=" + VERSION, "./rt-abonnement.js?v=" + VERSION, "./rt-stats.js?v=" + VERSION, "./rt-equipement.js?v=" + VERSION,
   "./style.css?v=" + VERSION, "./manifest.json?v=" + VERSION, "./favicon-32.png?v=" + VERSION, "./apple-touch-icon.png?v=" + VERSION,
   "./img/logo-icon.png?v=" + VERSION, "./img/icon-192.png", "./img/icon-512.png",
   // b70 — polices et bibliothèques auto-hébergées (plus aucune requête tierce)
-  "./fonts/fonts.css?v=2026-12-12-b215", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
+  "./fonts/fonts.css?v=2026-12-13-b211", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
   "./fonts/jetbrains-mono-latin-500-normal.woff2", "./fonts/jetbrains-mono-latin-700-normal.woff2", "./vendor/leaflet.css", "./vendor/leaflet.js", "./vendor/chart.umd.min.js"];
 
 self.addEventListener("install", e => {
@@ -54,7 +54,7 @@ self.addEventListener("push", e => {
     data: { url: d.url || "./" }
   }));
 });
-/* b209 — appui sur une notification : ouvrir CE dont elle parle (match, paiement, brief), pas seulement l'accueil.
+/* b211 — appui sur une notification : ouvrir CE dont elle parle (match, paiement, brief), pas seulement l'accueil.
    Avant : l'app déjà ouverte était mise au premier plan avec navigate(), qui ne change pas la page sur iPhone, et que la
    page ne relisait pas. Maintenant : la page ouverte reçoit l'adresse (message) ; si l'app était fermée, elle s'ouvre sur
    l'adresse, et la cible est aussi gardée 2 minutes (l'iPhone peut ouvrir l'app sur l'accueil : la page la redemande). */
@@ -71,7 +71,7 @@ self.addEventListener("notificationclick", e => {
       return self.clients.openWindow(cible);
     }));
 });
-/* b209 — la page qui démarre demande la dernière notification touchée (moins de 2 minutes), une seule fois. */
+/* b211 — la page qui démarre demande la dernière notification touchée (moins de 2 minutes), une seule fois. */
 self.addEventListener("message", e => {
   if (!e.data || e.data.type !== "rt-notif-cible?" || !e.source) return;
   e.waitUntil(caches.open("cible-notif").then(c => c.match(CIBLE_NOTIF_).then(r => r ? r.json() : null).then(d => c.delete(CIBLE_NOTIF_).then(() => d)))

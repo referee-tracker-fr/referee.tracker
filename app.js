@@ -1182,7 +1182,7 @@ function renderReglement() {
         <div class="regl-head-t">
           <h2 class="section-title">Règlement <span class="count">IA</span>${infoI_("D'où viennent les règlements ?", "Textes officiels FIBA (version française), repris tels quels pour chercher plus vite. Le texte officiel fait foi. Projet indépendant.")}</h2>
           <div class="regl-seg" role="tablist" aria-label="Règlement interrogé">${["5x5", "3x3"].map(c => `<button type="button" role="tab" aria-selected="${(state.reglCat || "5x5") === c}" class="regl-seg-b${(state.reglCat || "5x5") === c ? " is-on" : ""}" data-regl-cat="${c}"><span class="regl-seg-l">Règlement </span>${c === "5x5" ? "5×5" : "3×3"}</button>`).join("")}</div>
-          <div class="regl-head-sub">${(state.reglCat || "5x5") === "3x3" ? "Règles officielles FIBA 3×3" : "Règles officielles FIBA 5×5"} · réponses données par une IA<span class="rt-pc-only">${nbDocs === null ? "" : " · " + nbDocs + " document" + (nbDocs > 1 ? "s" : "") + " lu" + (nbDocs > 1 ? "s" : "") + " par l'IA"}${docsInfo && docsInfo.cache ? " · cache chaud" : ""}</span></div>
+          <div class="regl-head-sub">${(state.reglCat || "5x5") === "3x3" ? "Règles officielles FIBA 3×3" : "Règles officielles FIBA 5×5"} · réponses données par une IA<span class="rt-pc-only">${nbDocs ? " · " + nbDocs + " document" + (nbDocs > 1 ? "s" : "") + " lu" + (nbDocs > 1 ? "s" : "") + " par l'IA" : ""}</span></div>
         </div>
         <div class="regl-head-act">
           <button type="button" class="small-btn secondary rt-pc-only" id="reglDocsBtn" title="Documents lus par l'IA">Documents</button>
@@ -2068,7 +2068,7 @@ function renderAccueil() {
   const now = new Date();
   const hNow = now.getHours();
   const salut = hNow < 12 ? "Bonjour" : (hNow < 18 ? "Bon après-midi" : "Bonsoir");
-  const dateJour = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const dateJour = (d => d.charAt(0).toUpperCase() + d.slice(1))(now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));   // b211 — « Samedi 12 décembre » (avant : majuscule à chaque mot)
   const bienvenue = `
     <div class="acc-welcome">
       <span class="acc-welcome-hi">${salut}</span>
@@ -3138,7 +3138,7 @@ function renderActions(row) {
   const t = row._date ? row._date.getTime() : 0;
   // b88i — 5x5 comme 3x3 : bouton disponible pour TOUT match (à venir ou passé), tant que rien n'est payé.
   if (t && paie !== "Reçu" && paie !== "Reçu partiel" && cleanText(get(row, "Statut")) !== "Annulé") {
-    sub.push(`<button type="button" class="action-link secondary act-danger-btn" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Annulé à la dernière minute</button>`);
+    sub.push(`<button type="button" class="action-link secondary" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Signaler une annulation</button>`);
   }
   // b20 — 3x3 : supprimer une mission créée par erreur (passe en « Annulé », agenda nettoyé).
   if (row._format === "3x3" && paie !== "Reçu" && paie !== "Reçu partiel") {
@@ -6575,7 +6575,7 @@ function renderQcm() {
     ${s && s.nb ? `
     <h2 class="section-title">Résultats</h2>
     <div class="kpi-grid">
-      <div class="kpi hero"><label>Moyenne</label><strong>${s.moyenne_pct}%</strong><span class="sub">${s.nb} série(s) enregistrée(s)</span></div>
+      <div class="kpi hero"><label>Moyenne</label><strong>${s.moyenne_pct}%</strong><span class="sub">${s.nb} série${s.nb > 1 ? "s" : ""} enregistrée${s.nb > 1 ? "s" : ""}</span></div>
       ${s.meilleur_score ? `<div class="kpi"><label>Meilleur score</label><strong>${s.meilleur_score.score}/${s.meilleur_score.total}</strong><span class="sub">${escapeHtml(s.meilleur_score.date)}</span></div>` : ""}
       ${s.tendance ? `<div class="kpi"><label>Tendance récente</label><strong style="font-size:15px">${escapeHtml(s.tendance)}</strong></div>` : ""}
     </div>
@@ -10143,7 +10143,7 @@ function renderElicencePanel_() {
   const saison = e.saisonCourante || getCurrentSeason();
   const aDoc = !!(e.doc || e.docUrl);
   const ancienne = e.ancienneSaison ? `<p class="elic-vide">Nouvelle saison ${escapeHtml(saison)} : ta licence ${escapeHtml(e.ancienneSaison)} a été retirée. Dépose la licence de cette saison.</p>` : "";
-  const doc = !aDoc ? `${ancienne}${dropZone_("elicDocFile", "application/pdf,image/*", "Dépose ta licence " + saison, "PDF officiel ou capture de l'app · glisse le fichier ici ou touche pour choisir")}`
+  const doc = !aDoc ? `${ancienne}${dropZone_("elicDocFile", "application/pdf,image/*", "Dépose ta licence " + saison, "PDF officiel ou capture d'écran · glisse le fichier ici ou touche pour choisir")}`
     : e.carte && (e.carte.nom || e.carte.numero_licence) ? licCarteBloc_(e)
     : `<div class="elic-officiel">
         <div class="elic-officiel-head">
@@ -10752,7 +10752,7 @@ function renderRapportsOfficiels_(ms) {
         return `<button type="button" class="rapp-modele rf-carte" data-rf-form="${escapeHtml(f.id)}" style="--rf:${coul}">
         <span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-txt"><strong>${escapeHtml(f.titre)}</strong><span class="card-sub">${escapeHtml(sous)}</span></span>
         ${delai ? `<span class="rf-delai">Sous ${escapeHtml(delai)}</span>` : ""}<span class="rf-go">Remplir →</span></button>`; }).join("")}</div>
-      <div class="rf-vierges"><h3 class="rf-v-t">Formulaires vierges</h3>
+      <div class="rf-vierges"${dispo && !Object.values(C).some(f => dispo[rfCle_(f)]) ? " hidden" : ""}><h3 class="rf-v-t">Formulaires vierges</h3>
         <div class="rf-v-liste">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"]; return `<div class="rf-v" style="--rf:${coul}"><span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-v-n">${escapeHtml(f.titre)}</span>
           <div class="rf-v-act">${dispo && dispo[rfCle_(f)] ? `<button type="button" class="small-btn secondary" data-rf-ouvrir="${escapeHtml(f.id)}">Ouvrir</button>` : `<span class="rf-v-manque">${dispo ? "À ajouter" : "…"}</span>`}
           ${dispo && dispo[rfCle_(f)] ? `<button type="button" class="small-btn secondary" data-rf-mail="${escapeHtml(f.id)}">Envoyer par mail</button>` : ""}</div>

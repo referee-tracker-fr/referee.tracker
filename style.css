@@ -2231,7 +2231,7 @@ button.acc-ligne:active { transform: scale(.995); }
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
-  text-transform: capitalize;
+  text-transform: none;   /* b211 : la majuscule est mise par le code, au premier mot seulement */
 }
 .acc-welcome-sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 
@@ -2474,7 +2474,7 @@ button.acc-ligne:active { transform: scale(.995); }
 
 .acc-welcome { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 2px 0 14px; }
 .acc-welcome-hi { font-family: var(--display); font-size: 26px; font-weight: 800; }
-.acc-welcome-date { color: var(--muted); text-transform: capitalize; font-size: 14px; }
+.acc-welcome-date { color: var(--muted); font-size: 14px; }
 .acc-grid { display: grid; gap: 14px; }
 .acc-grid .acc-hero { margin: 0; }
 .acc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
@@ -5379,6 +5379,9 @@ html.rt-geste details[open] > .past-body, html.rt-geste details[open] > .stat-fo
 .acc-sl strong { margin-left: auto; font-family: var(--mono); font-size: 20px; font-weight: 800; color: var(--text); }
 .acc-sl--ok i { background: #22c55e; } .acc-sl--ok strong { color: #22c55e; }
 .acc-sl--att i { background: #f59e0b; } .acc-sl--att strong { color: #f59e0b; }
+/* b211 — lisibilité (audit du 12/12) : sur fond clair, vert et orange plus foncés (contraste 2,1-2,3 → 5) ; en sombre, rien ne change. */
+:root:not([data-theme="dark"]) .acc-sl--ok strong { color: #15803d; }
+:root:not([data-theme="dark"]) .acc-sl--att strong { color: #b45309; }
 .acc-sl--n strong { font-family: inherit; font-size: 13px; color: var(--muted); }
 .acc-courbe { margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .acc-courbe-t { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
@@ -5636,6 +5639,7 @@ html.rt-geste .tabs-mini-btn.active, html.rt-geste .stats-theme-btn.active { ani
 .rf-choix .rf-txt strong { font-size: 15px; line-height: 1.3; }
 .rf-choix .rf-delai { grid-area: delai; align-self: start; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px; background: color-mix(in srgb, var(--rf) 16%, transparent); color: var(--rf); white-space: nowrap; }
 .rf-choix .rf-go { grid-area: go; margin-top: 2px; color: var(--rf); }
+:root[data-theme="dark"] .rf-choix .rf-delai, :root[data-theme="dark"] .rf-choix .rf-go { color: color-mix(in srgb, var(--rf) 60%, #fff); }   /* b211 — sombre : 3,2-3,7 → plus de 6 */
 .rf-choix .rf-carte:hover, .rf-choix .rf-carte:focus-visible { border-color: var(--line); border-left-color: var(--rf); }
 
 /* b129 — Accueil, matchs du week-end sur téléphone : heure et montant en haut, équipes sur toute la largeur */
@@ -6495,3 +6499,9 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
   .bp-prow label:nth-child(3) { grid-column: 1; }
   .bp-prow .bp-del { grid-column: 2; grid-row: 1 / 4; }
 }
+
+/* b211 — « Hôtel conseillé » : même flèche que les autres blocs repliés (avant : triangle ▶ du navigateur). */
+.hotel-panel > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.hotel-panel > summary::-webkit-details-marker { display: none; }
+.hotel-panel > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); flex: none; transition: transform .15s; }
+.hotel-panel[open] > summary::after { transform: rotate(45deg); }

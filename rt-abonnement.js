@@ -20,7 +20,8 @@
   };
   // Lecture seule : les données et les exports restent visibles.
   const LECTURE_SEULE = { accueil: 1, matchs: 1, troisx3: 1, paiements: 1, export: 1 };
-  const NOMS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul", fondateur: "Fondateur" };
+  // b211 (D14) — nom affiché « Progresser » ; le code interne reste « elite ».
+  const NOMS = { essentiel: "Essentiel", pro: "Pro", elite: "Progresser", clips: "REF CLIPS seul", fondateur: "Fondateur" };
   const store = () => { try { return document.documentElement.classList.contains("rt-store") || (typeof estAppStore_ === "function" && estAppStore_()); } catch (e) { return false; } };
   const msgLecture = () => store() ? "Ton compte est en lecture seule : tes données restent visibles, mais tu ne peux plus les modifier."
     : "Ton compte est en lecture seule : choisis une formule sur referee-tracker.fr, « Mon compte », pour modifier tes données.";
@@ -44,7 +45,7 @@
     return (RANG[A.pack] || 0) >= (RANG[FONCTIONS[nom] || "elite"] || 3);
   }
   function verrouFonction(nom, titre) {
-    return `<div class="rt-verrou rt-verrou--fonction"><h2>${esc(titre)}</h2><p>Cette fonction fait partie de la formule Élite.${store() ? "" : " Tu peux changer de formule sur referee-tracker.fr."}</p>${lienCompte("Voir les formules")}</div>`;
+    return `<div class="rt-verrou rt-verrou--fonction"><h2>${esc(titre)}</h2><p>Cette fonction fait partie de la formule Progresser.${store() ? "" : " Tu peux changer de formule sur referee-tracker.fr."}</p>${lienCompte("Voir les formules")}</div>`;
   }
 
   /* ---------- Pages fermées ---------- */

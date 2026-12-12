@@ -1953,10 +1953,19 @@ function ouvrirBrief_(uid) {
   });
   document.addEventListener("keydown", echap);
   document.body.appendChild(ov);
-  // Banque de questions pas encore chargée : les 3 règles arrivent dès qu'elle l'est.
-  if (!state.qcmBank && typeof loadQcmBank === "function") {
-    loadQcmBank();
-    let essais = 0; const t = setInterval(() => { if (!document.getElementById("rtBrief") || ++essais > 20) return clearInterval(t); if (state.qcmBank) { clearInterval(t); const c = ov.querySelector(".rt-brief-c"); if (c) c.innerHTML = briefHtml_(r); } }, 500);
+  // Banque de questions ou résultats (classements) pas encore chargés — ils ne partaient qu'après la réponse du moteur,
+  // parfois 80 s : on les demande tout de suite et le brief se redessine dès qu'ils arrivent.
+  const manque = () => (!state.qcmBank ? 1 : 0) + (CLASSEMENTS_ACTIFS_ && !CLT.lignes ? 1 : 0);
+  if (manque()) {
+    if (!state.qcmBank && typeof loadQcmBank === "function") loadQcmBank();
+    if (CLASSEMENTS_ACTIFS_ && !CLT.lignes) chargerResultatsFfbb_();
+    let avant = manque(), essais = 0;
+    const t = setInterval(() => {
+      if (!document.getElementById("rtBrief") || ++essais > 60) return clearInterval(t);
+      const n = manque(); if (n === avant) return;
+      avant = n; const c = ov.querySelector(".rt-brief-c"); if (c) c.innerHTML = briefHtml_(r);
+      if (!n) clearInterval(t);
+    }, 500);
   }
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-brief]"); if (b) ouvrirBrief_(b.dataset.brief); });

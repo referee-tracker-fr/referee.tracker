@@ -3549,8 +3549,7 @@ function renderArgentTel_(root, rows) {
     ${bloc("tel-retard", "En retard", retards, true, "is-retard")}
     ${bloc("tel-avenir", "À percevoir", aVenir, true)}
     ${bloc("tel-recus", "Reçus", recus, false)}
-    ${bloc("tel-benev", "Bénévole", benev, false)}
-    <p class="card-sub tel-note">Analyse détaillée : sur ordinateur ou tablette.</p>`;
+    ${bloc("tel-benev", "Bénévole", benev, false)}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root);
 }
 function renderPaiements() {
@@ -4498,8 +4497,7 @@ function renderAnalyseTel_() {
       <div class="evt-k"><span class="evt-v" style="color:${retard > 0 ? "var(--red, #E0313C)" : "inherit"}">${fmt0(retard)}</span><span class="evt-l">En retard</span><span class="evt-s">${km > 0 ? (gross / km).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " € par km" : ""}</span></div>
     </div>
     ${barresMois ? `<div class="table-card evt-card"><h3>Indemnités par mois</h3>${barresMois}</div>` : ""}
-    <div class="table-card evt-card"><h3>Qui te paie</h3><p class="card-sub" style="margin:0 0 8px">Barre verte : part déjà reçue.</p>${lp.map(barreP).join("")}</div>
-    <p class="card-sub ant-pc">Analyse détaillée, estimation et export : sur ordinateur.</p>`;
+    <div class="table-card evt-card"><h3>Qui te paie</h3><p class="card-sub" style="margin:0 0 8px">Barre verte : part déjà reçue.</p>${lp.map(barreP).join("")}</div>`;   // b211 (audit G5)
 }
 function renderStats() {
   if (estTel_()) { renderAnalyseTel_(); return; }   // b100
@@ -5378,12 +5376,11 @@ function renderProgression() {
         <div class="kpi hero">
           <label>Niveau actuel</label>
           <strong>${actuel ? escapeHtml(actuel.niveau) : "Non renseigné"}</strong>
-          <span class="sub">${actuel ? "Depuis le " + escapeHtml(actuel.dateDebut) + (actuel.groupement ? " — " + escapeHtml(actuel.groupement) : "") : "À renseigner sur ordinateur"}</span>
+          <span class="sub">${actuel ? "Depuis le " + escapeHtml(actuel.dateDebut) + (actuel.groupement ? " — " + escapeHtml(actuel.groupement) : "") : "Pas encore renseigné"}</span>
           <button type="button" class="small-btn secondary fil-ouvrir" data-fil-niveau="${escapeHtml(actuel ? actuel.niveau : "")}">Filière arbitre →</button>
         </div>
       </div>
-      ${renderEvalTel_(evaluations)}
-      <p class="card-sub tel-note">Fiches complètes, plan de développement et graphiques : sur ordinateur ou tablette.</p>`;
+      ${renderEvalTel_(evaluations)}`;   // b211 (audit G5)
     root.querySelectorAll(".evt-row").forEach(r => r.addEventListener("click", () => r.classList.toggle("is-open")));
     return;
   }

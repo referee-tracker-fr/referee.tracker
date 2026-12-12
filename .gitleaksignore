@@ -14,3 +14,12 @@ a9a707041c8632c3718cadebbf56ed31eaec9c15:app.js:rt-id-google:10358
 # absents de la base. Remplacés depuis par les valeurs d'exemple du projet (0600000000, example.com).
 5be9e98086bce0f1afbf3af35463317d7f622d65:tests/banc/faux-serveur.js:rt-telephone:53
 5be9e98086bce0f1afbf3af35463317d7f622d65:tests/banc/faux-serveur.js:rt-email:55
+
+# Adresses de contact PUBLIQUES de Referee Tracker (contact@ et rgpd@), déjà affichées sur le site et l'app,
+# dans les pages légales pro (CGU v6, mentions légales) : pas des secrets. Accord de Clément le 12/12/2026.
+4d812cbbf7de002c5dfeb7c2e8156f44b1695362:cgu.html:rt-email:31
+4d812cbbf7de002c5dfeb7c2e8156f44b1695362:cgu.html:rt-email:50
+4d812cbbf7de002c5dfeb7c2e8156f44b1695362:cgu.html:rt-email:67
+4d812cbbf7de002c5dfeb7c2e8156f44b1695362:cgu.html:rt-email:70
+4d812cbbf7de002c5dfeb7c2e8156f44b1695362:mentions-legales.html:rt-email:27
+4d812cbbf7de002c5dfeb7c2e8156f44b1695362:mentions-legales.html:rt-email:54

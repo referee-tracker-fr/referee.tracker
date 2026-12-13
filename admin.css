@@ -1091,3 +1091,7 @@ dialog.vr { max-width: 520px; } .vr-a { color: #B91C1C; font-weight: 700; margin
 .bd-c { display: grid; gap: 2px; margin: 0; padding: 12px 14px; } .bd-c b { font-size: 22px; } .bd-l { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .bd-d { font-weight: 800; font-size: 13px; color: var(--muted); } .bd-d.up { color: #16A34A; } .bd-d.down { color: #E0313C; }
 @media (max-width: 700px) { .bd-k { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .bd-c b { font-size: 18px; } }
+
+/* b221 — la carte (Leaflet, calques jusqu'au niveau 1000) reste dans son propre plan : la fiche, les fenêtres et les menus passent toujours au-dessus */
+.leaflet-container { position: relative; z-index: 0; isolation: isolate; }
+.drawer .row .badge { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }

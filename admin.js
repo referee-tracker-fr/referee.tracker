@@ -28,6 +28,12 @@
     const Av = plat(avant), Ap = plat(apres), K = [...new Set(Object.keys(Av).concat(Object.keys(Ap)))].filter((k) => JSON.stringify(Av[k]) !== JSON.stringify(Ap[k]));
     return K.length ? K.slice(0, 8).map((k) => "<b>" + esc(nom(k)) + "</b> : " + esc(court(Av[k])) + " → " + esc(court(Ap[k]))).join("<br>") + (K.length > 8 ? "<br>et " + (K.length - 8) + " autre(s)" : "") : '<span class="mut">aucun changement</span>';
   }
+  // Nom lisible d'un appareil d'après son navigateur (« iPhone · Safari ») au lieu de la chaîne technique complète.
+  function appareilCourt(ua) {
+    const u = String(ua || ""), os = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Macintosh|Mac OS X/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : /Linux/.test(u) ? "Linux" : "";
+    const nav = /Edg\//.test(u) ? "Edge" : /Firefox|FxiOS/.test(u) ? "Firefox" : /Chrome|CriOS/.test(u) ? "Chrome" : /Safari/.test(u) ? "Safari" : "";
+    return [os, nav].filter(Boolean).join(" · ") || "appareil";
+  }
   // b158 — historique des réglages lisible : une ligne par rubrique (« cd67 : Loisir 18 · U11-U13 20 … ») au lieu du JSON brut
   const resumeValeur = (v) => {
     const court = (x) => (x == null ? "—" : typeof x === "object" ? (Array.isArray(x) ? x.length + " élément(s)" : Object.keys(x).length + " réglage(s)") : String(x));
@@ -405,7 +411,7 @@
     $("drawerBody").innerHTML =
       '<div class="row" style="margin-bottom:10px">' + badgeStatut(u.banni ? "suspendu" : p.statut || "actif") + (u.mfa ? badge("2FA", "green") : badge("sans 2FA", "gray")) + (u.invite ? badge("invitation non confirmée", "orange") : "") +
         badge("créé " + fmtD(u.cree)) + badge("vu le " + vuTxt(vuLe(u))) + badge((f.evaluations || 0) + " évaluation(s)") + (f.consentements && f.consentements.length ? badge("CGU " + f.consentements[0].version, "green") : badge("CGU non acceptées", "red")) +
-        (f.push || []).map((x) => badge("push " + (x.appareil || "appareil") + (x.echecs ? " · " + x.echecs + " éch." : ""), x.echecs >= 3 ? "orange" : "green")).join("") +
+        (f.push || []).map((x) => badge("notifications · " + appareilCourt(x.appareil) + (x.echecs ? " · " + x.echecs + " éch." : ""), x.echecs >= 3 ? "orange" : "green")).join("") +
         (nonTraitees ? badge(nonTraitees + " alerte(s) non traitée(s)", "orange") : "") + "</div>" +
       '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
         '<button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + "</button>" + '<button class="btn sm" id="fPing">Tester le moteur</button><span id="fPingRes" class="mut tiny"></span></div>' +
@@ -2916,7 +2922,7 @@
       { t: "Arbitre", k: (t) => { const a = arb(t.user_id); return a ? nomDe(a.profil, a.email) : t.user_id; }, r: (t) => { const a = arb(t.user_id); return a ? '<a href="#arbitres/' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</a>" : '<span class="mono tiny">' + esc(t.user_id) + "</span>"; } },
       { t: "Type", k: "categorie", r: (t) => esc(t.categorie || "—") + (t.onglet ? '<br><span class="mut tiny">' + esc(t.onglet) + "</span>" : "") },
       { t: "Gravité", k: "gravite", r: (t) => grav(t.gravite) },
-      { t: "Description", r: (t) => "<div style=\"max-width:380px;white-space:pre-wrap\">" + esc(t.description || "") + "</div>" + (t.appareil ? '<span class="mut tiny">' + esc(t.appareil) + "</span>" : "") },
+      { t: "Description", r: (t) => "<div style=\"max-width:380px;white-space:pre-wrap\">" + esc(t.description || "") + "</div>" + (t.appareil ? '<span class="mut tiny">' + esc(appareilCourt(t.appareil)) + "</span>" : "") },
       { t: "Réponse", r: (t) => (t.reponse ? '<div style="max-width:300px;white-space:pre-wrap"><i>' + esc(t.reponse) + "</i></div>" : '<span class="mut">—</span>') },
       { t: "Statut", k: (t) => t.statut || "Ouvert", r: (t) => badgeStatut(t.statut || "Ouvert") },
       { t: "", cl: "actions", r: (t) => '<button class="btn sm pri" data-act="rep">Répondre</button>' + (t.statut !== "Fermé" ? '<button class="btn sm" data-act="fermer">Fermer</button>' : '<button class="btn sm" data-act="rouvrir">Rouvrir</button>') },

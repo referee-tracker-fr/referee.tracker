@@ -21,7 +21,7 @@
     if (!A.cache.arbitres) A.cache.arbitres = (await A.admin("arbitres.liste")).data || [];
     const em = min(cle.email), arb = A.cache.arbitres.find((a) => a.id === cle.userId || (em && [a.email, (a.profil || {}).email_ffbb, (a.profil || {}).email_connexion].map(min).includes(em))) || null;
     const mails = new Set([em, arb && min(arb.email), arb && min((arb.profil || {}).email_ffbb), arb && min((arb.profil || {}).email_connexion)].filter(Boolean)), id = arb ? arb.id : cle.userId;
-    const [abos, b, t] = await Promise.all([A.cache.abos === undefined ? sur(A.lireAbos()).then((x) => (A.cache.abos = x)) : A.cache.abos, sur(bq.charger(false)), id ? sur(A.cache.tickets ? Promise.resolve(A.cache.tickets) : A.admin("tickets.liste").then((j) => (A.cache.tickets = j.data || []))) : null]);
+    const [abos, b, t] = await Promise.all([A.cache.abos ? A.cache.abos : sur(A.lireAbos()).then((x) => (x ? (A.cache.abos = x) : null)), sur(bq.charger(false)), id ? sur(A.cache.tickets ? Promise.resolve(A.cache.tickets) : A.admin("tickets.liste").then((j) => (A.cache.tickets = j.data || []))) : null]);
     const moi = (x) => (id && x.user_id === id) || mails.has(min(x.email));
     return { arb, id, abos, abo: abos && id ? (abos.liste || []).find((x) => x.user_id === id) || null : null, commandes: b ? (b.commandes || []).filter(moi) : null, sav: b ? (b.sav || []).filter(moi) : null, tickets: t ? t.filter((x) => x.user_id === id) : null, email: em || (arb && min(arb.email)) };
   }

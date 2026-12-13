@@ -18,6 +18,16 @@
   const minutesTxt = (m) => { m = Math.round(Number(m) || 0); if (!m) return "—"; if (m < 60) return m + " min"; return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
   const depuis = (d) => { if (!d) return "jamais"; const h = (Date.now() - new Date(d)) / 36e5; return h < 1 ? "il y a " + Math.round(h * 60) + " min" : h < 48 ? "il y a " + Math.round(h) + " h" : "il y a " + Math.round(h / 24) + " j"; };
   const heures = (d) => (d ? (Date.now() - new Date(d)) / 36e5 : Infinity);
+  // b219 — historique « avant → après » : seulement les champs qui ont changé, avec leur nom de Paramètres quand il est connu.
+  function changements(cle, avant, apres) {
+    if (!avant || !apres || typeof avant !== "object" || typeof apres !== "object" || Array.isArray(avant)) return resumeValeur(avant);
+    const sch = ((OUTILS.reglages && OUTILS.reglages.schemas) || []).find((x) => x.cle === cle), nom = (k) => ((sch && sch.groupes.flatMap((g) => g[1]).find((c) => c.k === k)) || {}).l || k;
+    const court = (x) => (x == null || x === "" ? "vide" : x === true ? "oui" : x === false ? "non" : typeof x === "object" ? (Array.isArray(x) ? x.length + " élément(s)" : "…") : String(x).length > 40 ? String(x).slice(0, 40) + "…" : String(x));
+    // Un niveau d'objets imbriqués est déplié (« cd67 › Loisir : 17 → 18 ») ; au-delà, « … ».
+    const plat = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { const v = o[k]; if (v && typeof v === "object" && !Array.isArray(v)) Object.keys(v).forEach((j) => (r[k + " › " + j] = v[j])); else r[k] = v; }); return r; };
+    const Av = plat(avant), Ap = plat(apres), K = [...new Set(Object.keys(Av).concat(Object.keys(Ap)))].filter((k) => JSON.stringify(Av[k]) !== JSON.stringify(Ap[k]));
+    return K.length ? K.slice(0, 8).map((k) => "<b>" + esc(nom(k)) + "</b> : " + esc(court(Av[k])) + " → " + esc(court(Ap[k]))).join("<br>") + (K.length > 8 ? "<br>et " + (K.length - 8) + " autre(s)" : "") : '<span class="mut">aucun changement</span>';
+  }
   // b158 — historique des réglages lisible : une ligne par rubrique (« cd67 : Loisir 18 · U11-U13 20 … ») au lieu du JSON brut
   const resumeValeur = (v) => {
     const court = (x) => (x == null ? "—" : typeof x === "object" ? (Array.isArray(x) ? x.length + " élément(s)" : Object.keys(x).length + " réglage(s)") : String(x));
@@ -1766,10 +1776,12 @@
           bo.querySelector("#rbOui").onclick = async () => {
             const m = Math.round(Number(bo.querySelector("#rbM").value.trim().replace(",", ".")) * 100);
             if (!(m >= 1 && m <= reste)) { bo.querySelector("#rbErr").textContent = "Montant entre 0,01 € et " + eurC(reste); return; }
+            let motifV = bo.querySelector("#rbMotif").value.trim();   // b219 — validation renforcée au-delà du seuil
+            if (OUTILS.seuils && OUTILS.seuils.rembourse(m)) { const v = await OUTILS.valider({ titre: "Rembourser " + refCmd(x.session), lignes: ["Montant : <b>" + esc(eurC(m)) + "</b> sur " + esc(eurC(x.total)) + " payés", "Client : " + esc(x.nom || x.email || "—"), "Remboursement immédiat chez Stripe, sans retour possible"], motif: motifV }); if (!v) return; motifV = v; }
             bo.querySelector("#rbOui").disabled = true;
             const aRetirer = [...bo.querySelectorAll("[data-ret]:checked:not(:disabled)")].map((cb) => Number(cb.dataset.ret));
             try {
-              await boutiqueFn("admin.rembourser", { session: x.session, montant: m, motif: bo.querySelector("#rbMotif").value.trim(), cle: cleRb });
+              await boutiqueFn("admin.rembourser", { session: x.session, montant: m, motif: motifV, cle: cleRb });
               let nonRetirees = 0;
               for (const i of aRetirer) { try { await admin("boutique.ligne", { session: x.session, i, op: "retirer", v: true }); } catch (e) { nonRetirees++; } }
               fermerDlg(); toast("Remboursement de " + eurC(m) + " lancé ✓" + (aRetirer.length ? (nonRetirees ? " · " + nonRetirees + " pièce(s) à retirer à la main dans l'Atelier" : " · " + aRetirer.length + " pièce(s) retirée(s) de la préparation") : ""), nonRetirees ? "err" : "ok");
@@ -2335,7 +2347,7 @@
       else if (quoi.startsWith("copie-") && FICHES[quoi.slice(6)]) {
         const f = JSON.parse(JSON.stringify(FICHES[quoi.slice(6)])); f.id = ""; f.nom = [f.nom[0] + " (copie)", (f.nom[1] || f.nom[0]) + " (copy)"]; f.visible = false;
         CAT = { f, nouveau: true, pour: quoi };
-      } else if (FICHES[quoi]) CAT = { f: JSON.parse(JSON.stringify(FICHES[quoi])), nouveau: false, pour: quoi };
+      } else if (FICHES[quoi]) CAT = { f: JSON.parse(JSON.stringify(FICHES[quoi])), nouveau: false, pour: quoi, prix0: FICHES[quoi].prix };
       else { toast("Produit introuvable", "err"); location.hash = "#catalogue"; return; }
     }
     editeurFiche(el);
@@ -2566,6 +2578,7 @@
     el.querySelectorAll("[data-sauver]").forEach((b) => b.addEventListener("click", async () => {
       lire();
       try {
+        if (!nouveau && OUTILS.seuils && OUTILS.seuils.prix(CAT.prix0, f.prix)) { const v = await OUTILS.valider({ titre: "Baisser le prix", lignes: [esc(f.nom[0]) + " : <s>" + esc(eurC(CAT.prix0)) + "</s> → <b>" + esc(eurC(f.prix)) + "</b>", "Baisse de " + Math.round((CAT.prix0 - f.prix) / CAT.prix0 * 100) + " %, en ligne dans la minute", "Vérifie la règle « aucune vente à perte »"] }); if (!v) return; }   // b219
         const r = await boutiqueFn("catalogue.set", { fiche: f, nouveau });
         toast((nouveau ? "Produit créé" : "Fiche enregistrée") + " ✓ · en ligne sur la boutique dans la minute", "ok");
         cache.catalogue = null; CAT = null; location.hash = "#catalogue"; if (!nouveau && r.fiche) FICHES[r.fiche.id] = r.fiche;
@@ -2664,7 +2677,7 @@
     el.innerHTML = '<div class="cfg3">' + nav +
       '<div class="cfg2-ed">' + CFG_HAUT + '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + ((CFG_IC[cfgCle] || [])[1] || "#64748B") + '">' + ((CFG_IC[cfgCle] || [])[0] || "⚙") + '</span><div><h2>' + esc(CFG[cfgCle].titre) + '</h2><p class="mut">' + esc(CFG[cfgCle].desc) + '</p></div><span class="sub">' + (ligne.maj_le ? "modifié " + fmt(ligne.maj_le) : "") + '</span></div><div id="cfgForm"></div>' +
       '<details class="cfg-avance"><summary class="mut tiny">Mode avancé (JSON brut)</summary><textarea id="cfgJson" rows="10"></textarea></details><p id="cfgErr" class="err tiny"></p><div class="row cfg2-save"><button class="btn pri" id="cfgSave">Enregistrer les modifications</button><button class="btn" id="cfgFormToJson">Formulaire → JSON</button><span class="mut tiny">' + (/^admin\./.test(cfgCle) ? "Appliqué dans l\'admin tout de suite." : "Appliqué dans l\'app immédiatement, dans les moteurs sous 10 minutes.") + ' Chaque modification est journalisée.</span></div></div>' +
-      '<div class="card"><div class="card-head"><h3>Historique (10 dernières valeurs)</h3></div>' + ((hist[cfgCle] || []).length ? '<div class="tbl"><table><thead><tr><th>Remplacée le</th><th>Valeur précédente</th><th></th></tr></thead><tbody>' + hist[cfgCle].map((h, i) => "<tr><td>" + fmt(h.maj_le) + '</td><td class="cfg-hist-v" title="' + esc(JSON.stringify(h.valeur)) + '">' + resumeValeur(h.valeur) + '</td><td><button class="btn sm" data-h="' + i + '">Restaurer dans l\'éditeur</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune modification enregistrée</p>') + "</div></div></div>";
+      '<div class="card"><div class="card-head"><h3>Historique (10 dernières valeurs)</h3></div>' + ((hist[cfgCle] || []).length ? '<div class="tbl"><table><thead><tr><th>Remplacée le</th><th>Ce qui a changé (avant → après)</th><th></th></tr></thead><tbody>' + hist[cfgCle].map((h, i) => "<tr><td>" + fmt(h.maj_le) + '</td><td class="cfg-hist-v" title="' + esc(JSON.stringify(h.valeur)) + '">' + changements(cfgCle, h.valeur, i ? hist[cfgCle][i - 1].valeur : ligne.valeur) + '</td><td><button class="btn sm" data-h="' + i + '">Restaurer dans l\'éditeur</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune modification enregistrée</p>') + "</div></div></div>";
     brancherNav();
     const ta = $("cfgJson"); ta.value = JSON.stringify(ligne.valeur, null, 2);
     el.querySelectorAll("button[data-h]").forEach((b) => b.addEventListener("click", () => { ta.value = JSON.stringify(hist[cfgCle][Number(b.dataset.h)].valeur, null, 2); formulaire(JSON.parse(ta.value)); toast("Valeur chargée dans l'éditeur (non enregistrée)", ""); }));
@@ -3060,7 +3073,10 @@
           if (et && et.envois_ce_mois >= et.max) return toast("Limite atteinte : " + et.envois_ce_mois + " communications commerciales ce mois-ci (" + et.max + " au plus). Prochain envoi possible le 1er du mois.", "err"); }
         const lib = $("msCible").selectedOptions[0].textContent;
         const canalLib = { les2: "par e-mail et notification", mail: "par e-mail", push: "par notification" }[canal] || "";
-        if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » " + canalLib + " à <strong>" + esc(lib) + "</strong> : <strong>" + n.destinataires + " destinataire(s)</strong>" + (type === "promo" ? " (ceux qui ont accepté les offres)" : "") + (n.destinataires >= 200 ? " — 200 au plus par envoi" : "") + ". Chaque arbitre reçoit son propre message (aucune adresse visible des autres). L'envoi peut prendre une minute : ne ferme pas la page.", "Envoyer"))) return;
+        if (OUTILS.seuils && OUTILS.seuils.envoi(n.destinataires)) {   // b219 — validation renforcée : remplace la confirmation simple
+          const v = await OUTILS.valider({ titre: "Envoyer le message", lignes: ["« " + esc(sujet) + " » " + esc(canalLib), "À : <b>" + esc(lib) + "</b>, " + n.destinataires + " destinataire(s)" + (type === "promo" ? " (ceux qui ont accepté les offres)" : ""), "Un envoi ne se rattrape pas"] });
+          if (!v) return; corps.motif = v;
+        } else if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » " + canalLib + " à <strong>" + esc(lib) + "</strong> : <strong>" + n.destinataires + " destinataire(s)</strong>" + (type === "promo" ? " (ceux qui ont accepté les offres)" : "") + (n.destinataires >= 200 ? " — 200 au plus par envoi" : "") + ". Chaque arbitre reçoit son propre message (aucune adresse visible des autres). L'envoi peut prendre une minute : ne ferme pas la page.", "Envoyer"))) return;
         bt.textContent = "Envoi en cours…";
         const j = await admin("message.envoyer", corps); try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) {} toast(j.destinataires + " destinataire(s) · " + j.mails + " e-mail(s) · " + j.pushs + " notification(s)", "ok");
         $("msTxt").value = ""; $("msSujet").value = ""; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */

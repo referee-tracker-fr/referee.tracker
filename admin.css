@@ -1081,3 +1081,6 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .tbl table.fi-gl { min-width: 720px; } .tbl table.fi-tr { min-width: 460px; }
 .fi-bal td.num, .fi-gl td.num, .fi-tr td.num { white-space: nowrap; }
 @media (max-width: 700px) { .ruban { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } .ruban .btn { flex: none; } }
+
+/* b219 — validation renforcée */
+dialog.vr { max-width: 520px; } .vr-a { color: #B91C1C; font-weight: 700; margin: 0 0 8px; } .vr-l { margin: 0 0 12px; padding-left: 18px; line-height: 1.6; } .vr textarea { width: 100%; font: inherit; }

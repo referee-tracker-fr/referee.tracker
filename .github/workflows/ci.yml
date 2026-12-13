@@ -38,7 +38,7 @@ jobs:
       - name: Syntaxe JavaScript
         run: |
           set -e
-          for f in app.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js; do   # b157 : admin et modules vérifiés aussi
+          for f in app.js rt-marque.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js; do   # b157 : admin et modules vérifiés aussi
             [ -f "$f" ] && node --check "$f" && echo "OK $f"
           done
 
@@ -50,6 +50,9 @@ jobs:
 
       - name: Tests du rapprochement des virements
         run: node tests/virement.test.js
+
+      - name: Rôle par match Arbitre / OTM (OTM Tracker)
+        run: node tests/otm.test.js
 
       - name: Page d'administration (menu, sections, versions, protections)
         run: node tests/admin.test.js

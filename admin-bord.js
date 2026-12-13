@@ -11,7 +11,8 @@
     const t = new Date(maintenant), d0 = type === "annee" ? new Date(t.getFullYear(), 0, 1) : type === "trimestre" ? new Date(t.getFullYear(), Math.floor(t.getMonth() / 3) * 3, 1) : new Date(t.getFullYear(), t.getMonth(), 1);
     const ecart = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - d0) / J);
     const c0 = comp === "an" ? new Date(d0.getFullYear() - 1, d0.getMonth(), 1) : type === "annee" ? new Date(d0.getFullYear() - 1, 0, 1) : type === "trimestre" ? new Date(d0.getFullYear(), d0.getMonth() - 3, 1) : new Date(d0.getFullYear(), d0.getMonth() - 1, 1);
-    const c1 = new Date(c0.getFullYear(), c0.getMonth(), c0.getDate() + ecart), f = (d) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+    let c1 = new Date(c0.getFullYear(), c0.getMonth(), c0.getDate() + ecart); if (c1 >= d0) c1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 1);   // jamais sur la période en cours (audit 13/12)
+    const f = (d) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
     return { cur: [iso(d0), iso(t)], comp: [iso(c0), iso(c1)], lib: f(d0) + " → " + f(t), libComp: f(c0) + " → " + f(c1) };
   }
   const dans = (d, p) => { const x = String(d).slice(0, 10); return x >= p[0] && x <= p[1]; };
@@ -22,10 +23,10 @@
   A.rendus.bord = async function (force) {
     const el = $("sec-bord"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     const P = periodes(type, comp, Date.now()), ans = [...new Set([P.cur[0], P.comp[0]].map((x) => x.slice(0, 4)))];
-    if (!A.cache.arbitres) A.cache.arbitres = await A.admin("arbitres.liste").then((j) => j.data || [], () => []);
+    if (!A.cache.arbitres) { const j = await A.admin("arbitres.liste").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }); if (j) A.cache.arbitres = j.data || []; }   // une erreur passagère ne vide plus la liste partout (audit 13/12)
     const [G, D] = await Promise.all([Promise.all(ans.map((a) => A.finance.ecritures(a, force))), A.docs.pieces(false)]);
     if (A.courant() !== "bord") return;
-    const E = G.flatMap((g, i) => g.E.filter((e) => String(e.le).startsWith(ans[i]))), arb = A.cache.arbitres || [], L = D.L;
+    const E = G.flatMap((g, i) => g.E.filter((e) => String(e.le).startsWith(ans[i]))), arb = A.cache.arbitres || [], L = D.L.map((x) => Object.assign({}, x, { le: A.docs.jourParis(x.le) }));
     const cmd = (p) => L.filter((x) => x.t === "CMD" && dans(x.le, p)), tk = (p) => L.filter((x) => x.t === "TK" && dans(x.le, p)).length, neufs = (p) => arb.filter((a) => a.cree && dans(iso(new Date(a.cree)), p)).length;
     const m = (p) => { const ca = somme(E, p, [706, 707]), ch = somme(E, p, [607, 624, 627, 628]), C = cmd(p); return { ca, abo: somme(E, p, [706]), bq: somme(E, p, [707]), ch: -ch, res: ca + ch, n: C.length, panier: C.length ? Math.round(C.reduce((t, x) => t + x.montant, 0) / C.length) : 0, arb: neufs(p), tk: tk(p) }; };
     const a = m(P.cur), b = m(P.comp), eur = (c) => bq.eurC(Math.round(c));
@@ -58,7 +59,7 @@
       { nom: "Livre des recettes", lignes: [["Date", "Compte", "Libellé", "Pièce", "Montant"]].concat(E.filter((e) => e.compte === 706 || e.compte === 707).map((e) => [jj(e.le), e.compte, e.lib, e.piece || "", e2(e.v)])) },
       { nom: "Registre des achats", lignes: [["Date", "Compte", "Libellé", "Pièce", "Montant"]].concat(lignes((e) => e.compte === 607)) },
       { nom: "Autres charges", lignes: [["Date", "Compte", "Libellé", "Pièce", "Montant"]].concat(lignes((e) => e.compte === 624 || e.compte === 627 || e.compte === 628)) },
-      { nom: "Registre des pièces", lignes: [["N°", "Date", "Type", "Tiers", "Montant", "État", "Référence"]].concat(D.L.filter((x) => String(x.le).startsWith(String(an))).map((x) => [x.n, jj(x.le), x.t, x.tiers, x.montant == null ? "" : e2(x.montant), x.statut, x.ref])) },
+      { nom: "Registre des pièces", lignes: [["N°", "Date", "Type", "Tiers", "Montant", "État", "Référence"]].concat(D.L.filter((x) => A.docs.jourParis(x.le).startsWith(String(an))).map((x) => [x.n, jj(x.le), x.t, x.tiers, x.montant == null ? "" : e2(x.montant), x.statut, x.ref])) },
     ]);
   };
 });

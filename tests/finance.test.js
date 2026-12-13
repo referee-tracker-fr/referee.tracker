@@ -7,8 +7,9 @@ const K = { stripe_pct: 1.5, stripe_fixe: 0.25, rythme: "trimestre", objectif: 0
 const pieces = { L: [{ t: "CMD", n: "CMD-0001", le: "2027-01-10T10:00:00Z", tiers: "C", montant: 5000, o: { cout_envoi: 400, expediee_le: "2027-01-12" } }, { t: "AV", n: "AV-0001", le: "2027-01-20", tiers: "C", montant: -1000, o: {} },
   { t: "ACH", n: "ACH-0002", le: "2027-01-05", tiers: "F", montant: -2000, ref: "R", o: { statut: "recu" } }, { t: "DEP", n: "DEP-0001", le: "2027-02-03", tiers: "Q", statut: "Matériel", montant: -890, o: {} }], absent: {} };
 let livre = null;
-const A = { esc: String, rendus: {}, regle: () => K, bq: { eurC: String }, docs: { pieces: async () => pieces }, livreRecettes: async () => { if (livre == null) throw new Error("Action inconnue"); return livre; },
-  compta: { echeance: () => ({ le: new Date(2027, 3, 30) }), cotisations: (t) => Math.round(t.m * 0.124 + t.s * 0.214) } };
+const jp = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? String(d) : new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }));
+const A = { esc: String, rendus: {}, regle: () => K, bq: { eurC: String }, docs: { pieces: async () => pieces, jourParis: jp }, livreRecettes: async () => { if (livre == null) throw new Error("Action inconnue"); return livre; },
+  compta: { montantLivre: (x) => { let t = String(x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; }, echeance: () => ({ le: new Date(2027, 3, 30) }), cotisations: (t) => Math.round(t.m * 0.124 + t.s * 0.214) } };
 window.RT_ADMIN_PAGES[0](A);
 (async () => {
   let { E } = await A.finance.ecritures(2027);
@@ -22,5 +23,16 @@ window.RT_ADMIN_PAGES[0](A);
   assert.strictEqual(P[0].flux, 3000, "moyenne des 3 derniers mois (janvier à mars)");
   assert.strictEqual(P[0].coti, Math.round(6000 * 0.124) + Math.round(6000 * 0.214), "avril : cotisations du 1er trimestre");
   assert.strictEqual(P[1].coti, 0);
+  // audit 13/12 : vente du 1er janvier 2027 à 0 h 30 (heure de Paris) = 2027, pas 2026
+  livre = null; pieces.L.push({ t: "CMD", n: "CMD-0009", le: "2026-12-31T23:30:00Z", tiers: "N", montant: 700, o: {} });
+  assert.ok(!(await A.finance.ecritures(2026)).E.some((e) => e.piece === "CMD-0009")); assert.ok((await A.finance.ecritures(2027)).E.some((e) => e.piece === "CMD-0009" && e.le === "2027-01-01"));
+  // étiquette d'une commande de décembre expédiée en janvier : rangée en janvier
+  pieces.L.push({ t: "CMD", n: "CMD-0010", le: "2026-12-28T10:00:00Z", tiers: "E", montant: 100, o: { cout_envoi: 377, expediee_le: "2027-01-03T10:00:00Z" } });
+  assert.ok((await A.finance.ecritures(2027)).E.some((e) => e.compte === 624 && e.piece === "CMD-0010")); assert.ok(!(await A.finance.ecritures(2026)).E.some((e) => e.compte === 624 && e.piece === "CMD-0010"));
+  // trésorerie de janvier : les 3 derniers mois et les cotisations du 4e trimestre viennent de l'année d'avant
+  K.rythme = "trimestre"; A.compta.echeance = () => ({ le: new Date(2027, 0, 31) });
+  const J = A.finance.prevision([{ le: "2026-10-10", compte: 707, v: 3000 }, { le: "2026-11-10", compte: 707, v: 3000 }, { le: "2026-12-10", compte: 707, v: 3000 }, { le: "2026-12-20", compte: 707, v: -1000 }], Date.UTC(2027, 0, 10));
+  assert.strictEqual(J[0].flux, Math.round(8000 / 3)); assert.strictEqual(J[0].coti, Math.round(8000 * 0.124), "cotisations sur le trimestre, remboursement déduit");
+  assert.strictEqual(A.compta.montantLivre("1.234,56 €"), 123456); assert.strictEqual(A.compta.montantLivre("-10,00"), -1000);
   console.log("finance : OK (grand livre sans double compte, trésorerie prévue)");
 })().catch((e) => { console.error(e); process.exit(1); });

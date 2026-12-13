@@ -15,5 +15,9 @@ A.docs.pieces(false).then((R) => {
   assert.deepStrictEqual(R.L.filter((x) => x.t === "AV").sort((x, y) => x.n.localeCompare(y.n)).map((x) => x.n + ":" + x.montant), ["AV-0001:-1000", "AV-0002:-200", "AV-0003:-300"], "avoirs dans l'ordre des dates");
   assert.deepStrictEqual([n("ACH")[0], n("DEP")[0], n("SAV")[0], n("TK")[0]], ["ACH-0007:7", "DEP-0003:3", "SAV-12:12", "TK-11:11"]);
   assert.strictEqual(R.L.find((x) => x.t === "SAV").ref, "CMD-0002", "le SAV renvoie au numéro de sa commande");
-  console.log("documents : OK (numéros suivis des 6 types de pièces)");
+  // audit 13/12 : commande « remboursée » sans ligne datée → un avoir du montant manquant, à la date de la vente ; achat annulé sans montant
+  B.commandes.push(cmd("d", "2027-03-01T10:00:00Z", { statut: "remboursee", remboursements: [] })); B.achats.push({ id: 8, cree_le: "2027-03-02", fournisseur: "F", cout: 900, statut: "annule" });
+  return A.docs.pieces(false).then((R2) => { const av = R2.L.filter((x) => x.t === "AV" && x.o.session === "d"); assert.strictEqual(av.length, 1); assert.strictEqual(av[0].montant, -1000);
+    assert.strictEqual(R2.L.find((x) => x.t === "ACH" && x.cle === "8").montant, null, "achat annulé : aucun montant");
+  console.log("documents : OK (numéros suivis des 6 types de pièces, avoirs non datés, achats annulés)"); });
 }).catch((e) => { console.error(e); process.exit(1); });

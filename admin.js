@@ -28,6 +28,8 @@
     const Av = plat(avant), Ap = plat(apres), K = [...new Set(Object.keys(Av).concat(Object.keys(Ap)))].filter((k) => JSON.stringify(Av[k]) !== JSON.stringify(Ap[k]));
     return K.length ? K.slice(0, 8).map((k) => "<b>" + esc(nom(k)) + "</b> : " + esc(court(Av[k])) + " → " + esc(court(Ap[k]))).join("<br>") + (K.length > 8 ? "<br>et " + (K.length - 8) + " autre(s)" : "") : '<span class="mut">aucun changement</span>';
   }
+  // Adresse e-mail plausible (sans ?, &, espace…) avant d'en faire un lien mailto : une adresse piégée ne peut pas ajouter un destinataire caché.
+  const mailSur = (m) => /^[^\s@?&#=<>"',;]+@[^\s@?&#=<>"',;]+\.[a-z]{2,}$/i.test(String(m || ""));
   // Nom lisible d'un appareil d'après son navigateur (« iPhone · Safari ») au lieu de la chaîne technique complète.
   function appareilCourt(ua) {
     const u = String(ua || ""), os = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Macintosh|Mac OS X/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : /Linux/.test(u) ? "Linux" : "";
@@ -1824,7 +1826,7 @@
           '</select> → <span id="svTw"></span> <input id="svQ" type="number" min="1" value="1" style="width:60px" title="quantité"> <button class="btn" id="svEch">Lancer l\'échange</button>' +
           '<p class="mut tiny">Crée une commande à 0 € pour la nouvelle taille (elle passe par l\'Atelier comme les autres) et prévient le client par mail. À lancer quand l\'article est revenu, ou tout de suite si tu le décides.</p></fieldset>' : "") +
         '<p id="svErr" class="err tiny"></p><div class="dlg-actions">' +
-        '<a class="btn" href="mailto:' + esc(s.email || "") + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' +
+        (mailSur(s.email) ? '<a class="btn" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' : "") +
         (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
         (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
         '<button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
@@ -2489,14 +2491,14 @@
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
       '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
       (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
-        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);
+        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(regle("admin.atelier").emballage_cout * 100) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);   // audit 13/12 : même calcul que la règle D20
         return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
           champ("atelier.cout", "Prix d'achat du vierge TTC (€)", eu(at.cout), { attr: ' inputmode="decimal"', max: 10 }) +
           champ("atelier.cout_marquage", "Coût du marquage (transferts, €)", eu(at.cout_marquage), { attr: ' inputmode="decimal"', max: 10 }) +
           champ("atelier.poids", "Poids emballé (g)", at.poids == null ? "" : at.poids, { type: "number", attr: ' step="10" min="1" max="10000"', max: 6, aide: "Pour choisir la bonne étiquette (tranche de poids)." }) + "</div>" +
           champ("atelier.presse", "Réglages de presse (fiche atelier)", at.presse, { max: 200, aide: "ex. DTF coton : 160 °C · 12 s · pression moyenne · pelage à froid" }) +
           champ("atelier.note", "Consignes de pose", at.note, { zone: true, rows: 2, max: 400, aide: "ex. logo cœur à 8 cm sous l'épaule gauche ; dos centré à 7 cm sous le col." }) +
-          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, Stripe et URSSAF ; hors port et emballage).</p>") +
+          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, emballage, Stripe et URSSAF ; hors port).</p>") +
           (() => { const v = OUTILS.prixD20(f); return '<p class="tiny">Règle de prix (D20) : ' + badge(v.etat === "ok" ? "respectée" : v.etat === "inconnu" ? "à vérifier" : "NON respectée", v.etat === "ok" ? "green" : v.etat === "inconnu" ? "gray" : "red") + " " + esc(v.texte) + "</p>"; })() + "</div>"; })() +
       (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
         duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
@@ -3072,7 +3074,7 @@
       const bt = $("msEnv"), btT = $("msTest"); if (bt.disabled) return;
       bt.disabled = true; btT.disabled = true;   // b200 — un double clic n'envoie plus deux fois
       try {
-        const corps = { cible, sujet, texte, canal, type, filtres: filtres() };
+        const corps = { cible, sujet, texte, canal, type, filtres: filtres(), cle: $("msEnv").dataset.cle || ($("msEnv").dataset.cle = crypto.randomUUID()) };   // audit 13/12 : un même envoi ne part qu'une fois
         // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus, 200 au plus)
         const n = await admin("message.envoyer", Object.assign({ compter: true }, corps));
         if (type === "promo") { const et = await nvMail("etat").catch(() => null); if (et && window.majCompteurEnvois) window.majCompteurEnvois(et);
@@ -3085,7 +3087,7 @@
         } else if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » " + canalLib + " à <strong>" + esc(lib) + "</strong> : <strong>" + n.destinataires + " destinataire(s)</strong>" + (type === "promo" ? " (ceux qui ont accepté les offres)" : "") + (n.destinataires >= 200 ? " — 200 au plus par envoi" : "") + ". Chaque arbitre reçoit son propre message (aucune adresse visible des autres). L'envoi peut prendre une minute : ne ferme pas la page.", "Envoyer"))) return;
         bt.textContent = "Envoi en cours…";
         const j = await admin("message.envoyer", corps); try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) {} toast(j.destinataires + " destinataire(s) · " + j.mails + " e-mail(s) · " + j.pushs + " notification(s)", "ok");
-        $("msTxt").value = ""; $("msSujet").value = ""; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */
+        $("msTxt").value = ""; $("msSujet").value = ""; delete $("msEnv").dataset.cle; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */
         cache.journal = null; if (type === "promo") nvMail("etat").then((et) => window.majCompteurEnvois && window.majCompteurEnvois(et), () => {});
       } catch (e) { toast(e.message, "err"); }
       finally { bt.disabled = false; btT.disabled = false; bt.textContent = "Envoyer"; }
@@ -3433,7 +3435,8 @@
           if (!cibles.length) throw new Error("Arbitre introuvable : vérifie dans la page Arbitres");
           if (a.type === "annonce") {
             const txt = P(a.texte);
-            if (!(await confirmer("Publier la bannière", "Afficher ce message à <strong>" + cibles.length + "</strong> arbitre(s) ?<br><br><em>" + esc(txt) + "</em>", "Publier"))) { btn.disabled = false; return; }
+            const okB = OUTILS.seuils && OUTILS.seuils.envoi(cibles.length) ? await OUTILS.valider({ titre: "Publier la bannière proposée par l'IA", lignes: ["Pour : <b>" + cibles.length + " arbitre(s)</b>", "<em>" + esc(txt) + "</em>"] }) : await confirmer("Publier la bannière", "Afficher ce message à <strong>" + cibles.length + "</strong> arbitre(s) ?<br><br><em>" + esc(txt) + "</em>", "Publier");   // audit 13/12
+            if (!okB) { btn.disabled = false; return; }
             await sbRest("annonces", "POST", cibles.map((c) => ({ user_id: c.id, texte: txt.replace(/\{prenom\}/g, c.profil.prenom || ""), action: IA_BOUTONS[a.bouton] ? a.bouton : null, lib_action: IA_BOUTONS[a.bouton] || null, style: "info" })));
             fin("Bannière publiée pour " + cibles.length + " arbitre(s)", "ok");
           } else {
@@ -4266,7 +4269,7 @@
     const ctx = (c) => Object.entries(c || {}).map(([k, v]) => esc(k.replace(/_/g, " ")) + " : " + esc(v)).join(" · ");
     tableau($("rcSigT"), [
       { t: "Reçu", k: "cree_le", r: (s) => fmt(s.cree_le) },
-      { t: "Arbitre", k: "nom", r: (s) => "<b>" + esc(nomSansDoublon(s.nom) || "—") + "</b>" + (s.email ? '<br><a class="tiny" href="mailto:' + esc(s.email) + "?subject=" + encodeURIComponent("REF CLIPS — ton message") + '">' + esc(s.email) + "</a>" : "") },
+      { t: "Arbitre", k: "nom", r: (s) => "<b>" + esc(nomSansDoublon(s.nom) || "—") + "</b>" + (mailSur(s.email) ? '<br><a class="tiny" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent("REF CLIPS — ton message") + '">' + esc(s.email) + "</a>" : "") },
       { t: "Type", k: "type", r: (s) => badge(...(RC_TYPE[s.type] || [s.type])) },
       { t: "Message", k: "message", r: (s) => '<div style="white-space:pre-wrap;max-width:520px">' + esc(s.message) + '</div><details><summary class="mut tiny">Infos techniques</summary><p class="mut tiny">' + (ctx(s.contexte) || "aucune") + "</p></details>" },
       { t: "Statut", k: "statut", r: (s) => badge(...(RC_STATUT[s.statut] || [s.statut])) },

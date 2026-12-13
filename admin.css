@@ -1084,3 +1084,10 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 
 /* b219 — validation renforcée */
 dialog.vr { max-width: 520px; } .vr-a { color: #B91C1C; font-weight: 700; margin: 0 0 8px; } .vr-l { margin: 0 0 12px; padding-left: 18px; line-height: 1.6; } .vr textarea { width: 100%; font: inherit; }
+
+/* b220 — tableau de bord comparé */
+.bd-t { flex-wrap: wrap; gap: 8px; } .bd-t .seg { display: flex; gap: 4px; }
+.bd-k { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 10px; margin-bottom: 14px; }
+.bd-c { display: grid; gap: 2px; margin: 0; padding: 12px 14px; } .bd-c b { font-size: 22px; } .bd-l { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.bd-d { font-weight: 800; font-size: 13px; color: var(--muted); } .bd-d.up { color: #16A34A; } .bd-d.down { color: #E0313C; }
+@media (max-width: 700px) { .bd-k { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .bd-c b { font-size: 18px; } }

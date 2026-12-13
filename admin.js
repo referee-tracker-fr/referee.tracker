@@ -225,13 +225,13 @@
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
   const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
-    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", finance: "Finance : grand livre, trésorerie, objectif", apps: "Applications", rapports: "Rapports de la semaine et du mois",
+    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", bord: "Tableau de bord comparé", finance: "Finance : grand livre, trésorerie, objectif", apps: "Applications", rapports: "Rapports de la semaine et du mois",
     boutique: "Commandes de la boutique", atelier: "Atelier", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
     { g: "Pilotage" },
-    { id: "accueil", ic: "⌂", nom: "Accueil", pages: ["accueil", "cockpit", "analyses"] },
+    { id: "accueil", ic: "⌂", nom: "Accueil", pages: ["accueil", "bord", "cockpit", "analyses"] },
     { id: "apps", ic: "▦", nom: "Applications", pages: ["apps"] },
     { id: "assistant", ic: "✦", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
     { g: "Arbitres" },
@@ -253,7 +253,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", compta: "Comptes", finance: "Finance", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);

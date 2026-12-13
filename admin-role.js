@@ -16,7 +16,7 @@
   const NOUVEAU = [["Message aux arbitres", "#messages", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#invEmail"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
     ["Dépense", "#compta", "#dpF input[name=quoi]"], ["Question à l'assistant", "#assistant", "#asQ"]];
   const RUBAN = {
-    accueil: [["✦ Synthèse du jour", "#synthese"], ["Rapports semaine et mois", "#rapports"], ["Applications", "#apps"]],
+    accueil: [["Tableau de bord comparé", "#bord"], ["✦ Synthèse du jour", "#synthese"], ["Rapports semaine et mois", "#rapports"], ["Applications", "#apps"]],
     apps: [["Rapports", "#rapports"], ["Services et coûts", "#services"]],
     assistant: [["Nouvelle question", "#assistant", "#asQ"], ["Synthèse du jour", "#synthese"], ["Rapports", "#rapports"]],
     arbitres: [["Inviter un arbitre", "#arbitres", "#invEmail"], ["À relancer", "#suivi"], ["Inscriptions", "#inscriptions"], ["Exporter (CSV)", "#arbitres", "#btnCsvArb", "clic"]],
@@ -24,7 +24,7 @@
     echanges: [["Nouveau message", "#messages", "#msSujet"], ["Tickets", "#tickets"], ["Exporter les tickets", "#tickets", "#btnCsvTk", "clic"]],
     boutique: [["Atelier", "#atelier"], ["Nouveau produit", "#catalogue/nouveau"], ["Nouveau code promo", "#bqpromos", "#bqPCode"], ["Service client", "#bqsav"], ["Stock", "#bqstock"]],
     abos: [["Comptabilité", "#compta"], ["Réglages de l'abonnement", "#config"]],
-    compta: [["Grand livre", "#finance"], ["Registre des documents", "#docs"], ["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "#cpCsv", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
+    compta: [["Grand livre", "#finance"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Registre des documents", "#docs"], ["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "#cpCsv", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
     technique: [["Moteurs", "#moteurs"], ["Services et coûts", "#services"], ["Alertes pour toi", "#config/admin.alertes"]],
     refclips: [["Signalements", "#rcsignal"], ["Versions et erreurs", "#rctech"]],
     config: [["Vue d'ensemble", "#config/vue"], ["Alertes pour toi", "#config/admin.alertes"], ["Automatismes", "#auto"]],

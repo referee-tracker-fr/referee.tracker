@@ -38,6 +38,9 @@ Puis ouvrir :
   paiement, commande, arbitre) et répond en recopiant ce qu'elle a REÇU : pratique pour vérifier qu'aucun vrai nom ne part. Pour viser un
   outil précis, écrire par exemple `{"outil":"proposer_note","entree":{"arbitre":"ARB-1","texte":"Essai"}}`. `window.__banc.ia` = dernière
   demande envoyée ; `?ia=ancien` = le serveur d'aujourd'hui (pas de conversation), `?ia=panne` = IA indisponible.
+  Contrôle d'affichage (b221), À FAIRE avant chaque envoi, à 1280, 800 et 375 px : dans la console, `await rtControle()`.
+  Il passe toutes les pages : page vide, texte technique (« undefined »), chargement bloqué, éléments coupés à droite, et vérifie
+  qu'avec la fiche latérale ouverte rien ne passe devant elle. `problemes` vide = tout va bien.
   Douchette sans matériel : dans l'Atelier, taper `TT-G7H8J9-1` (pièce) ou `TT-K1L2M3` (colis) dans la case « Douchette ».
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;

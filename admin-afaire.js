@@ -44,7 +44,7 @@
     const L = vus.filter((p) => !filtre || p.mod === filtre);
     A.compter("accueil", urgents || "");
     box._points = L;
-    box.innerHTML = '<div class="card-head"><h2>À faire</h2><span class="sub">' + (vus.length ? pl(vus.length, "point") + (urgents ? " · " + pl(urgents, "urgent") : "") : etat.attente ? "" : "rien en attente") + (etat.attente ? (vus.length ? " · " : "") + "vérification en cours…" : "") + "</span></div>" +
+    box.innerHTML = '<div class="card-head"><h2>Mes tâches</h2><span class="sub">' + (vus.length ? pl(vus.length, "point") + (urgents ? " · " + pl(urgents, "urgent") : "") : etat.attente ? "" : "rien en attente") + (etat.attente ? (vus.length ? " · " : "") + "vérification en cours…" : "") + "</span></div>" +
       (mods.length > 1 ? '<div class="af-f" role="group" aria-label="Filtrer par module">' + [""].concat(mods).map((m) => '<button type="button" class="af-m' + (m === filtre ? " on" : "") + '" data-mod="' + esc(m) + '" aria-pressed="' + (m === filtre) + '">' + esc(m || "Tout") + " <b>" + (m ? vus.filter((p) => p.mod === m).length : vus.length) + "</b></button>").join("") + "</div>" : "") +
       (L.length ? '<ul class="af-l">' + L.map((p, i) => '<li class="af-i"><a href="' + esc(p.l) + '"><i style="background:' + SEV[p.s][1] + '" title="' + SEV[p.s][0] + '"></i><span class="af-t"><b>' + esc(p.t) + "</b><small>" + esc(p.mod + (p.d ? " · " + p.d : "")) + '</small></span><em aria-hidden="true">›</em></a>' +
           (p.s > 1 ? '<button type="button" class="btn sm af-tard" data-tard="' + i + '" title="Masquer ce point pendant 24 heures (dans ce navigateur)">Plus tard</button>' : "") + "</li>").join("") + "</ul>"
@@ -66,7 +66,7 @@
   async function monter(box, force) {
     if (!box) return;
     if (!box._branche) { box._branche = true; box.addEventListener("click", clic); }
-    if (etat && !force) dessiner(box); else box.innerHTML = '<div class="card-head"><h2>À faire</h2><span class="sub">vérification en cours…</span></div><p class="mut af-0">Vérification des modules…</p>';
+    if (etat && !force) dessiner(box); else box.innerHTML = '<div class="card-head"><h2>Mes tâches</h2><span class="sub">vérification en cours…</span></div><p class="mut af-0">Vérification des modules…</p>';
     await lire(force, () => dessiner(box));
     dessiner(box);
   }

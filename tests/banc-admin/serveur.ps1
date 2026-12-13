@@ -12,7 +12,7 @@ while ($l.IsListening) {
     $chemin = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath)
     if ($chemin -eq "/" -or $chemin -eq "/banc-admin.html") {
       $txt = [IO.File]::ReadAllText((Join-Path $Racine "admin.html"), [Text.Encoding]::UTF8)
-      $txt = $txt.Replace('<script src="./rt-garde.js', '<script src="/__test/faux-boutique.js"></script><script src="/__test/faux-admin.js"></script>' + "`n  " + '<script src="./rt-garde.js')
+      $txt = $txt.Replace('<script src="./rt-garde.js', '<script src="/__test/faux-boutique.js"></script><script src="/__test/faux-admin.js"></script><script src="/__test/controle.js"></script>' + "`n  " + '<script src="./rt-garde.js')
       $o = [Text.Encoding]::UTF8.GetBytes($txt)
       $ctx.Response.ContentType = "text/html; charset=utf-8"
       $ctx.Response.Headers.Add("Cache-Control", "no-store")

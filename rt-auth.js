@@ -19,6 +19,11 @@ const APP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyi-iJfUyRyN39R9
    validée (uniquement script.google.com/macros/s/…/exec) et mémorisée par utilisateur.
    Sans ligne : moteur par défaut — qui refuse tout jeton qui n'est pas celui de son propriétaire. */
 const RT_API_RE_ = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+/* b211 (moteur central, changement C-1 du relevé du 07/12) : en plus des moteurs Google, UNE seule adresse exacte est acceptée,
+   la porte du moteur central sur le projet Supabase. Pas de motif large. Cette version doit être sur l'appareil d'un arbitre
+   AVANT qu'on change son adresse de moteur (C-2). */
+const RT_MOTEUR_CENTRAL_URL_ = "https://jlstedchnmdteazuqbly.supabase.co/functions/v1/mc-api";
+function rtApiOk_(u) { u = String(u || ""); return RT_API_RE_.test(u) || u === RT_MOTEUR_CENTRAL_URL_; }
 window.RT_AUTH = window.RT_AUTH || {};
 let _apiUrlP = null, _apiUrlSub = "";
 function rtSubDuJeton_() {
@@ -59,7 +64,7 @@ function apiUrlUtilisateur_(pourEcriture) {
       throw rtErreurProfil_(RT_SANS_FICHE_);
     }
     const p = (l && l[0]) || {};
-    if (!RT_API_RE_.test(String(p.api_url || ""))) {
+    if (!rtApiOk_(p.api_url)) {
       try { localStorage.removeItem(cle); } catch (e) {}
       throw rtErreurProfil_("Compte pas encore configuré : ton moteur Referee Tracker n'est pas installé. Contacte l'administrateur.");
     }
@@ -70,7 +75,7 @@ function apiUrlUtilisateur_(pourEcriture) {
   frais.catch(() => { _apiUrlP = null; });   // échec : on relira au prochain appel
   _apiUrlP = frais;
   // Lecture uniquement : le cache local peut servir en attendant (jamais pour une écriture).
-  if (!pourEcriture && cache && RT_API_RE_.test(cache.url || "")) return frais.catch(e => { if (e.profilAbsent) throw e; return cache.url; });
+  if (!pourEcriture && cache && rtApiOk_(cache.url)) return frais.catch(e => { if (e.profilAbsent) throw e; return cache.url; });
   return frais;
 }
 const API_TIMEOUT_MS = 60000;   // Apps Script peut mettre ~1 min au tout premier appel (démarrage à froid)
@@ -221,7 +226,7 @@ function _apiFetch_(action, body, urlApi) {
       const raw = String(text || "").trim();
       if (!raw) throw apiError("Réponse vide du serveur", DEPLOY_HINT);
       if (raw.charAt(0) === "<") {
-        throw apiError("Google a renvoyé une page HTML au lieu des données", DEPLOY_HINT);
+        throw apiError("Le serveur a renvoyé une réponse illisible", DEPLOY_HINT);
       }
       try { return JSON.parse(raw); }
       catch (e) { throw apiError("Réponse illisible du serveur", DEPLOY_HINT); }
@@ -846,15 +851,14 @@ function _jsonpReseau(action, extra = {}) {
       throw apiError("Session expirée", "");
     }
     if (err && err.name === "AbortError") {
-      throw apiError("Délai dépassé sans réponse de l'API",
-        "Relance, puis vérifie Apps Script → Exécutions.");
+      throw apiError("Le serveur n'a pas répondu à temps",
+        "Réessaie dans un instant. Si ça continue, écris au support depuis Mon profil › Aide.");
     }
     const status = err && err.httpStatus;
     if (status === 404) throw apiError("Déploiement introuvable (HTTP 404)", DEPLOY_HINT);
     if (status === 401 || status === 403) throw apiError("Accès refusé (HTTP " + status + ")", DEPLOY_HINT);
     if (status >= 500) {
-      throw apiError("Erreur côté Apps Script (HTTP " + status + ")",
-        "Ouvre Apps Script → Exécutions pour lire l'erreur exacte.");
+      throw apiError("Erreur du serveur (HTTP " + status + ")", DEPLOY_HINT);
     }
     throw err;
   });
@@ -1533,7 +1537,7 @@ function envoyerTicket() {
   const b = document.getElementById("tkEnvoyer"); if (b) b.disabled = true;
   jsonp("ticket.add", { categorie: val("tkCat"), gravite: val("tkGrav"), description: desc, onglet: onglet, appareil: appareil }).then(res => {
     if (!res || !res.success) throw new Error((res && res.error) || "Échec");
-    if (!res.data) throw new Error("Apps Script b19 pas encore déployé");
+    if (!res.data) throw new Error("Service pas encore disponible");
     const d = document.getElementById("tkDesc"); if (d) d.value = "";
     toast("Ticket " + res.data.id + " envoyé.");
     const th = document.getElementById("tkHist"); if (th && th.open) chargerTickets();
@@ -1543,7 +1547,7 @@ function chargerTickets() {
   const box = document.getElementById("tkListe");
   if (!box) return;
   jsonp("ticket.list", {}).then(res => {
-    if (!res || !res.success || !Array.isArray(res.data)) throw new Error((res && res.error) || "Apps Script b19 pas encore déployé");
+    if (!res || !res.success || !Array.isArray(res.data)) throw new Error((res && res.error) || "Service pas encore disponible");
     box.innerHTML = res.data.length ? '<ul class="rt-plist">' + res.data.map(t =>
       '<li><span><b>' + esc(t.id) + '</b> · ' + esc(t.categorie) + ' · ' + esc(t.gravite) + ' — ' + esc(t.description.slice(0, 120)) +
       (t.reponse ? '<br><i>' + esc(t.reponse) + '</i>' : '') + '</span><span class="rt-tag">' + esc(t.statut) + '</span></li>').join("") + '</ul>'
@@ -1733,9 +1737,7 @@ function profilErreur(message) {
     <section class="rt-sect">
       <h3>Réglages indisponibles</h3>
       <p class="rt-help">${esc(message)}</p>
-      ${inconnue ? `<p class="rt-help">Cela arrive quand <strong>Config.gs</strong> n'est pas
-        encore en place, ou qu'un déploiement manque : Apps Script &rarr; Déployer &rarr;
-        Gérer les déploiements &rarr; Nouvelle version.</p>` : ""}
+      ${inconnue ? `<p class="rt-help">Ton compte est en cours de mise en place. Réessaie dans quelques minutes ; si ça continue, écris au support depuis Mon profil › Aide.</p>` : ""}
       <button type="button" class="rt-btn" id="pfRetry">Réessayer</button>
       <button type="button" class="rt-btn-danger" id="rtLogoutBtn">Se déconnecter</button>
     </section>`;

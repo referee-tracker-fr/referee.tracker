@@ -24,7 +24,7 @@
     echanges: [["Nouveau message", "#messages", "#msSujet"], ["Tickets", "#tickets"], ["Exporter les tickets", "#tickets", "#btnCsvTk", "clic"]],
     boutique: [["Atelier", "#atelier"], ["Nouveau produit", "#catalogue/nouveau"], ["Nouveau code promo", "#bqpromos", "#bqPCode"], ["Service client", "#bqsav"], ["Stock", "#bqstock"]],
     abos: [["Comptabilité", "#compta"], ["Réglages de l'abonnement", "#config"]],
-    compta: [["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "#cpCsv", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
+    compta: [["Registre des documents", "#docs"], ["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "#cpCsv", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
     technique: [["Moteurs", "#moteurs"], ["Services et coûts", "#services"], ["Alertes pour toi", "#config/admin.alertes"]],
     refclips: [["Signalements", "#rcsignal"], ["Versions et erreurs", "#rctech"]],
     config: [["Vue d'ensemble", "#config/vue"], ["Alertes pour toi", "#config/admin.alertes"], ["Automatismes", "#auto"]],

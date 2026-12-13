@@ -215,7 +215,7 @@
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
   const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
-    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", apps: "Applications", rapports: "Rapports de la semaine et du mois",
+    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", apps: "Applications", rapports: "Rapports de la semaine et du mois",
     boutique: "Commandes de la boutique", atelier: "Atelier", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
@@ -232,7 +232,7 @@
     { g: "Boutique & gestion" },
     { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["boutique", "atelier", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
     { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
-    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["compta"] },
+    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["compta", "docs"] },
     { g: "Technique" },
     { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
     { id: "seo", ic: "◎", nom: "Référencement", pages: ["seo"] },
@@ -243,7 +243,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", compta: "Comptes", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -1735,7 +1735,8 @@
           "</ul>Le client a reçu un accusé de réception. Rembourse (bouton ci-dessous : prix + port de départ si toute la commande) sous 14 jours, au plus tard à réception des articles ou de la preuve d'envoi.</div>" : "") +
         suiviClientHtml(x) +
         '<label>Note interne<br><textarea id="bqNote" rows="2" maxlength="400" style="width:100%">' + esc(x.note || "") + "</textarea></label>" +
-        '<div class="dlg-actions">' + (x.email ? '<button class="btn" id="bqClient">Fiche client</button>' : "") + (["remboursee", "contestee"].includes(x.statut) ? "" : '<button class="btn danger" id="bqRemb">Rembourser…</button>') + '<button class="btn" id="bqNoteSave">Garder la note</button></div></div>', (bo) => {
+        '<div class="dlg-actions">' + (OUTILS.docs ? '<button class="btn" id="bqDoc">Fiche complète</button>' : "") + (x.email ? '<button class="btn" id="bqClient">Fiche client</button>' : "") + (["remboursee", "contestee"].includes(x.statut) ? "" : '<button class="btn danger" id="bqRemb">Rembourser…</button>') + '<button class="btn" id="bqNoteSave">Garder la note</button></div></div>', (bo) => {
+          const dc = bo.querySelector("#bqDoc"); if (dc) dc.onclick = () => { fermerDlg(); OUTILS.docs.ouvrirCommande(x.session).catch(erreur); };
           const cl = bo.querySelector("#bqClient"); if (cl) cl.onclick = () => { fermerDlg(); OUTILS.compte.ouvrir({ email: x.email }).catch(erreur); };
           bo.querySelector("#bqNoteSave").onclick = async () => {
             try { await admin("boutique.statut", { session: x.session, note: bo.querySelector("#bqNote").value.trim() }); fermerDlg(); toast("Note gardée ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }

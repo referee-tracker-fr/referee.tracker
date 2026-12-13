@@ -1069,3 +1069,8 @@ select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none;
 .cue-t .cue-i { width: 20px; text-align: center; }
 @media (max-width: 700px) { .cue { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .cue-t { padding: 10px; column-gap: 8px; } .cue-t b { font-size: 20px; } }
 .cue-t span:last-child { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+
+/* b217 — registre des documents */
+.doc-t { flex-wrap: wrap; gap: 8px; } .tbl table.doc-tab { min-width: 640px; } .doc-msg { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.doc-h { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 8px; } .doc-h li { display: grid; grid-template-columns: 118px 1fr; gap: 8px; font-size: 13.5px; } .doc-h time { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .doc-h li { grid-template-columns: 1fr; gap: 0; } }

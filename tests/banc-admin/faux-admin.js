@@ -54,7 +54,7 @@
     moteur_etat: etatMoteur(a, i), onboarding_fait: a.statut === "actif", cree_le: iso(now - (40 - i * 5) * J), fournisseur_mail: "gmail", email_connexion: email(a) });
   const ARB = A.map((a, i) => { const m = mDe(a.id).filter((x) => x.format !== "Alerte");
     return { id: a.id, email: email(a), cree: iso(now - (40 - i * 5) * J), derniere_connexion: a.min ? iso(now - (i + 1) * 5 * 36e5) : null, invite: a.statut === "inscrit", banni: false, mfa: a.mfa, admin: false,
-      profil: profil(a, i), cgu: ["v11"], consentement: { version: "v11", accepte_le: iso(now - 20 * J) }, matchs: m.length, derniere_maj: m.length ? m.map((x) => x.updated_at).sort().pop() : null,
+      profil: profil(a, i), cgu: ["v11"], consentement: { version: "v11", accepte_le: iso(now - 20 * J) }, matchs: m.length, matchs_otm: i === 1 ? m.length : i === 2 ? Math.min(2, m.length) : 0, derniere_maj: m.length ? m.map((x) => x.updated_at).sort().pop() : null,
       derniere_synchro: m.length ? m.map((x) => x.updated_at).sort().pop() : null, dernier_match: m.length ? m.map((x) => x.created_at).sort().pop() : null, usage: usage(a),
       convocations: { j7: m.filter((x) => x.created_at >= iso(now - 7 * J)).length, j30: m.filter((x) => x.created_at >= iso(now - 30 * J)).length },
       appareils: a.min ? 1 : 0, push: { n: a.min ? 1 : 0, echecs: i === 3 ? 4 : 0, last_ok: a.min ? iso(now - J) : null }, tickets_ouverts: i === 0 ? 1 : 0,
@@ -86,7 +86,7 @@
      ?cfg=ancien = le serveur d'aujourd'hui : il refuse « pub.app » et « admin.seuils », et ne connaît pas l'état des clés.
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
   const CFG_MODE = P.get("cfg") || "", IA = P.get("ia") || "";   // ia= : b213
-  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc"]);   // b213
+  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc", "admin.validations", "pub.site"]);   // b213, b226
   const DEPENSES = VIDE ? [] : [{ id: 2, le: jour(6), quoi: "Adresse du site", cat: "Hébergement et outils", montant: 1299 }, { id: 1, le: jour(20), quoi: "Étiquettes autocollantes", cat: "Matériel", montant: 890 }];
   const CFG_HIST = { "pub.baremes": [{ id: 1, cle: "pub.baremes", valeur: { cd67: { Loisir: 17 } }, maj_le: iso(now - 40 * J), maj_par: "00000000-0000-4000-8000-0000000000ad" }] };
   if (P.get("seuils") === "court") CONFIG.push({ cle: "admin.seuils", valeur: { moteur_retard_min: 40, moteur_arrete_min: 120, moteur_marche_min: 60, moteur_critique_min: 240, sans_convoc_jours: 14 }, maj_le: iso(now - 2 * J) });
@@ -223,6 +223,7 @@
       case "inscription.accepter": return ok();
       case "config.get": return ok({ data: CONFIG, historique: CFG_HIST, cles: CLES_CFG });   // b205 : toutes les lignes, comme le vrai serveur
       case "config.set": return configSet(b);
+      case "boutique.config.set": { let c = CONFIG.find((r) => r.cle === "pub.boutique"); if (!c) CONFIG.push(c = { cle: "pub.boutique", valeur: {}, maj_le: iso(now) }); if (typeof b.actif === "boolean") c.valeur = { ...c.valeur, actif: b.actif }; return ok({ ok: true }); }
       case "compta.depenses.liste": return CFG_MODE === "ancien" ? { ok: false, error: "Action inconnue", _status: 400 } : ok({ data: DEPENSES.slice().sort((x, y) => y.le.localeCompare(x.le)) });   // b213
       case "compta.depenses.ajouter": { const d = { id: Date.now(), le: b.le, quoi: b.quoi, cat: b.cat, montant: b.montant }; if (!/^\d{4}-\d{2}-\d{2}$/.test(b.le) || !b.quoi || !Number.isInteger(b.montant) || b.montant < 1) return { ok: false, error: "Montant invalide", _status: 400 }; DEPENSES.push(d); return ok({ id: d.id }); }
       case "compta.depenses.supprimer": { const i = DEPENSES.findIndex((d) => d.id === Number(b.id)); if (i < 0) return { ok: false, error: "Dépense introuvable", _status: 404 }; DEPENSES.splice(i, 1); return ok(); }

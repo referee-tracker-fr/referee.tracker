@@ -31,19 +31,21 @@
     (commandes || []).forEach((c) => {
       R.push({ mois: moisParis(c.cree_le), genre: "m", v: Number(c.total) || 0 });
       const L = c.remboursements || [], dit = L.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);
-      L.forEach((x) => R.push({ mois: moisParis(x.le), genre: "m", v: -(Number(x.montant) || 0) }));
+      L.forEach((x) => R.push({ mois: moisParis(x.le || c.cree_le), genre: "m", v: -(Number(x.montant) || 0) }));   // sans date : rangé au mois de la vente (audit 13/12)
       if (reel > dit) R.push({ mois: moisParis(c.cree_le), genre: "m", v: dit - reel });   // remboursement sans date connue : rangé au mois de la vente
     });
     return R;
   }
   // Livre des recettes de la fonction « paiement » : date ; référence ; client ; nature ; montant ; mode (séparateur « ; », guillemets doublés).
+  // « 12,90 », « 12,90 € », « 1 234,56 », « 1.234,56 », « -10,00 » → centimes (audit 13/12 : un symbole donnait 0 sans rien dire).
+  const montantLivre = (x) => { let t = String(x == null ? "" : x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; };
   function recettesLivre(texte) {
     const R = [];
     String(texte || "").replace(/^﻿/, "").split(/\r?\n/).slice(1).forEach((l) => {
       const c = [...l.matchAll(/(?:^|;)(?:"((?:[^"]|"")*)"|([^;]*))/g)].map((m) => (m[1] != null ? m[1].replace(/""/g, '"') : m[2]));
       const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(c[0] || ""), iso = /^(\d{4})-(\d{2})-\d{2}/.exec(c[0] || "");
       if (!fr && !iso) return;   // ligne « Total » ou vide
-      R.push({ mois: fr ? fr[3] + "-" + fr[2] : iso[1] + "-" + iso[2], genre: /marchandise/i.test(c[3] || "") ? "m" : "s", v: Math.round(Number(String(c[4]).replace(/\s/g, "").replace(",", ".")) * 100) || 0 });
+      R.push({ mois: fr ? fr[3] + "-" + fr[2] : iso[1] + "-" + iso[2], genre: /marchandise/i.test(c[3] || "") ? "m" : "s", v: montantLivre(c[4]) });
     });
     return R;
   }
@@ -66,7 +68,7 @@
     const jour = new Date(a, d.getMonth(), d.getDate()), x = L.find((e) => e[0] >= jour);
     return { le: x[0], quoi: x[1], dans: Math.round((x[0] - jour) / 864e5) };
   }
-  A.compta = { taux, recettesBoutique, recettesLivre, parMois, cotisations, echeance };   // pour l'essai automatique du banc
+  A.compta = { taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, echeance };   // pour l'essai automatique du banc
 
   // ---------- Autres dépenses (outils, hébergement, matériel…) : table compta_depenses, par la fonction « admin » ----------
   const CATS = ["Outils et logiciels", "Hébergement", "Intelligence artificielle", "Matériel", "Emballage", "Publicité", "Banque et Stripe", "Assurance", "Autre"];
@@ -101,7 +103,7 @@
     const voulu = an; A.cache.livres = (!force && A.cache.livres) || {};
     const [bout, livre, dep] = await Promise.all([bq.charger(force).then((d) => ({ d }), (e) => ({ err: e })), A.cache.livres[voulu] || A.livreRecettes(voulu + "-01-01", voulu + "-12-31").then((csv) => ({ csv }), (e) => ({ err: e })), !force && A.cache.depenses ? { L: A.cache.depenses } : A.admin("compta.depenses.liste").then((j) => ({ L: (A.cache.depenses = j.data || []) }), (e) => ({ err: e }))]);
     for (const x of [bout, livre, dep]) if (x.err && /AUTH_REQUIRED|MFA_REQUIRED/.test(x.err.message)) throw x.err;
-    A.cache.livres[voulu] = livre; if (A.courant() !== "compta" || voulu !== an) return;
+    if (!livre.err) A.cache.livres[voulu] = livre; if (A.courant() !== "compta" || voulu !== an) return;
     const C = (bout.d || {}).commandes || [], achats = (bout.d || {}).achats || [], stripe = !livre.err;
     const T = parMois(an, stripe ? recettesLivre(livre.csv) : recettesBoutique(C), achats, C, dep.L);
     const tot = T.reduce((t, x) => ({ m: t.m + x.m, s: t.s + x.s, achats: t.achats + x.achats, port: t.port + x.port, dep: t.dep + x.dep }), { m: 0, s: 0, achats: 0, port: 0, dep: 0 }), ca = tot.m + tot.s, E = echeance(new Date()), R = C0(); T.forEach((x) => { x.cot = cotisations(x, x.cle + "-15"); }); const cot = T.reduce((t, x) => t + x.cot, 0);
@@ -146,7 +148,7 @@
   // Les 5 meilleures ventes parmi les articles achetés tout faits (stocke(id) ; les vêtements sont fabriqués à la commande, jamais stockés) ; stock à tenir = stock de sécurité pour elles, rien pour les autres.
   A.stockD20 = (commandes, stock, stocke) => {
     const v = {}, depuis = Date.now() - 90 * 864e5;
-    (commandes || []).filter((c) => !/rembours|annul/.test(c.statut) && new Date(c.cree_le) >= depuis).forEach((c) => (c.lignes || []).filter((l) => !stocke || stocke(l.id)).forEach((l) => { const k = l.id + "|" + (l.couleur || ""); v[k] = (v[k] || 0) + (Number(l.qte) || 1); }));
+    (commandes || []).filter((c) => c.statut !== "remboursee" && c.statut !== "annulee" && new Date(c.cree_le) >= depuis).forEach((c) => (c.lignes || []).filter((l) => !stocke || stocke(l.id)).forEach((l) => { const k = l.id + "|" + (l.couleur || ""); v[k] = (v[k] || 0) + (Number(l.qte) || 1); }));
     const top = Object.entries(v).sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x[0]), S = A.regle("admin.atelier").stock_bas, q = (k) => Number(((stock || []).find((s) => s.article + "|" + (s.couleur || "") === k) || {}).qte) || 0;
     return { top, manque: top.filter((k) => q(k) < S).map((k) => ({ k, qte: q(k), voulu: S })), enTrop: (stock || []).filter((s) => Number(s.qte) > 0 && !top.includes(s.article + "|" + (s.couleur || ""))) };
   };

@@ -38,12 +38,16 @@
       "</div>";
   };
 
+  // Chiffre d'affaires de la boutique sur une période : ventes, moins les remboursements à leur date (sans date : date de la vente).
+  // Même règle que la Comptabilité (admin-gestion.js, recettesBoutique), audit 13/12.
+  const ca = (C, dans) => C.reduce((s, c) => { const R = c.remboursements || [], dit = R.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);
+    return s + (dans(c.cree_le) ? (Number(c.total) || 0) - (reel - dit) : 0) - R.filter((x) => dans(x.le || c.cree_le)).reduce((t, x) => t + (Number(x.montant) || 0), 0); }, 0);
   // ---------- Rapports de la semaine et du mois ----------
   let jours = 7;
   async function chiffres(n, force) {
     const t = Date.now(), dans = (d, a, b) => d && t - new Date(d) < a * J && t - new Date(d) >= b * J, P = (f) => [f(n, 0), f(2 * n, n)];
     const [L, T, B, S, Pa] = await Promise.all([arbitres(force), sur(tickets(force)), sur(bq.charger(force)), sur(services(force)), sur(A.admin("paiements.global"))]);
-    const C = (B && B.commandes) || [], payee = (c) => c.statut !== "annulee" && c.statut !== "remboursee";
+    const C = (B && B.commandes) || [], payee = (c) => c.statut !== "remboursee";
     const R = [
       ["Arbitres", "Nouveaux comptes", P((a, b) => L.filter((x) => dans(x.cree, a, b)).length)],
       ["Arbitres", "Venus dans l'app", [L.filter((x) => dans(vu(x), n, 0)).length, null], "dernière visite dans la période"],
@@ -51,9 +55,9 @@
       ["Échanges", "Tickets reçus", T ? P((a, b) => T.filter((x) => dans(x.created_at, a, b)).length) : null],
       ["Échanges", "Tickets encore ouverts", T ? [T.filter((x) => x.statut !== "Fermé").length, null] : null],
       ["Boutique", "Commandes", B ? P((a, b) => C.filter((c) => payee(c) && dans(c.cree_le, a, b)).length) : null],
-      ["Boutique", "Chiffre d'affaires", B ? P((a, b) => C.filter((c) => payee(c) && dans(c.cree_le, a, b)).reduce((s, c) => s + (Number(c.total) || 0), 0) / 100) : null, "", "€"],
+      ["Boutique", "Chiffre d'affaires", B ? P((a, b) => ca(C, (d) => dans(d, a, b)) / 100) : null, "ventes moins remboursements", "€"],
       ["Argent", "Indemnités en retard (total)", Pa ? [(Pa.total || {}).retard || 0, null] : null, "", "€"],
-      ["Coûts", "IA, mois en cours", S ? [Number(S.ia_cout_mois) || 0, Number(S.ia_cout_mois_prec) || 0] : null, "comparé au mois dernier", "$"],
+      ["Coûts", "IA, mois en cours", S ? [Number(S.ia_cout_mois) || 0, null] : null, S ? "mois dernier entier : " + usd(S.ia_cout_mois_prec) : "", "$"],
     ];
     return R.map(([g, l, v, d, u]) => ({ g, l, v, d, u }));
   }

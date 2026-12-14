@@ -13,11 +13,46 @@
   const usd = (v) => (Number(v) || 0).toFixed(2).replace(".", ",") + " $";
   const ligne = (l, v) => "<div><b>" + v + "</b><span>" + esc(l) + "</span></div>";
 
+  // Type d'officiel déduit des matchs (le serveur compte ceux dont le rôle commence par « OTM ») : « arbitre », « otm », « les-deux », ou null si le serveur ne le dit pas encore.
+  A.officielDe = (a) => (a.matchs_otm == null ? null : !a.matchs_otm ? "arbitre" : a.matchs_otm >= (a.matchs || 0) ? "otm" : "les-deux");
+  const officiels = (L) => { const T = L.map(A.officielDe); return { connu: T.some((x) => x !== null), otm: T.filter((x) => x === "otm").length, deux: T.filter((x) => x === "les-deux").length, matchs: L.reduce((s, a) => s + (Number(a.matchs_otm) || 0), 0) }; };
+  // ---------- Site vitrine (b226) : boutique ouverte ou « en préparation » (page floutée), bandeau, pages ----------
+  A.rendus.site = async function (force) {
+    const el = $("sec-site"); if (!el) return;
+    if (force || !A.cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; A.cache.config = await A.admin("config.get"); }
+    // La page boutique en ligne est-elle encore la page d'attente écrite en dur (avant l'installation de la vraie boutique) ?
+    // Lu dans la fiche de référencement du site (seule adresse du site que l'admin a le droit de lire) : description « … ouvre bientôt ».
+    const enDur = await fetch("https://www.referee-tracker.fr/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => ((d.pages || []).find((p) => p.url === "/boutique/") || {}).description || "").then((t) => /ouvre bientôt/i.test(t), () => null);
+    if (A.courant() !== "site") return;
+    const val = (k) => ((A.cache.config.data || []).find((r) => r.cle === k) || {}).valeur || {};
+    const bo = val("pub.boutique"), si = val("pub.site"), ouverte = bo.actif === true, bandeau = si.actif === true && String(si.texte || "").trim();
+    const SITE = "https://www.referee-tracker.fr", lien = (h, t) => '<a class="btn sm" target="_blank" rel="noopener" href="' + SITE + h + '">' + esc(t) + "</a>";
+    el.innerHTML = '<div class="grid-2">' +
+      '<div class="card"><div class="card-head"><h3>Boutique du site</h3>' + (ouverte ? badge("ouverte : la vente est possible", "green") : badge("en préparation : page floutée", "orange")) + "</div>" +
+        '<p class="tiny">' + (ouverte ? "Les visiteurs voient les articles et peuvent acheter." : "Les visiteurs voient la collection floutée avec « La boutique arrive bientôt » ; rien ne s'achète.") + "</p>" +
+        (enDur ? '<p class="mut tiny">Pour l\'instant, la page boutique en ligne est la page d\'attente fixe : ce bouton agira dès que la vraie boutique sera installée sur le site.</p>' : "") +
+        '<div class="row"><button type="button" class="btn sm ' + (ouverte ? "" : "pri") + '" id="siBq">' + (ouverte ? "Remettre en préparation (flou)" : "Ouvrir la vente") + '</button><a class="btn sm" href="#catalogue">Fiches articles</a><a class="btn sm" href="#boutique">Réglages de la boutique</a>' + lien("/boutique/", "Voir la page") + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Bandeau du site</h3>' + (bandeau ? badge("affiché", "green") : badge("aucun", "gray")) + "</div>" +
+        (bandeau ? '<p class="tiny"><b>' + esc(si.texte) + "</b>" + (si.lien ? ' <span class="mut">→ ' + esc(si.lien) + "</span>" : "") + "</p>" : '<p class="mut tiny">Une phrase en haut de toutes les pages du site : nouveauté, maintenance, boutique fermée pour les fêtes…</p>') +
+        '<div class="row"><a class="btn sm pri" href="#config/pub.site">' + (bandeau ? "Modifier" : "Écrire un bandeau") + "</a></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Pages du site</h3><span class="sub">s\'ouvrent dans un nouvel onglet</span></div><div class="row">' +
+        lien("/", "Accueil") + lien("/application/", "Referee Tracker") + lien("/otm/", "OTM Tracker") + lien("/boutique/", "Boutique") + '<a class="btn sm" target="_blank" rel="noopener" href="https://clips.referee-tracker.fr/">REF CLIPS</a>' + lien("/en/", "Version anglaise") +
+        '</div><div class="row"><a class="btn sm" href="#seo">Référencement (Google)</a></div></div>' +
+      "</div>";
+    $("siBq").onclick = async () => {
+      if (!confirm(ouverte ? "Remettre la boutique en préparation ? Les visiteurs verront la page floutée et ne pourront plus acheter." : "Ouvrir la vente sur le site ? Les visiteurs pourront acheter tout de suite.")) return;
+      try { await A.admin("boutique.config.set", { actif: !ouverte }); A.cache.config = null; A.toast(ouverte ? "Boutique remise en préparation" : "Vente ouverte"); A.rendus.site(true); }
+      catch (e) { A.toast(e.message, true); }
+    };
+  };
   // ---------- Applications ----------
   A.rendus.apps = async function (force) {
     const el = $("sec-apps"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const [L, M, abo, rc] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) }))]);
+    // Version publiée de REF CLIPS : le fichier lu par l'app pour proposer la mise à jour (site clips).
+    const publiee = fetch("https://clips.referee-tracker.fr/version.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
+    const [L, M, abo, rc, pub] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) })), publiee]);
     if (A.courant() !== "apps") return;
+    const O = officiels(L);
     const t = Date.now(), actifs7 = L.filter((a) => vu(a) && t - new Date(vu(a)) < 7 * J).length, vMot = {};
     ((M && M.data) || []).forEach((m) => { const v = (m.etat || {}).version || "inconnue"; vMot[v] = (vMot[v] || 0) + 1; });
     const LA = (abo && abo.liste) || [], payants = LA.filter((a) => a.formule && a.etat !== "essai").length, essais = LA.filter((a) => a.etat === "essai").length;
@@ -31,10 +66,16 @@
         '<a class="btn sm" href="#arbitres">Arbitres</a><a class="btn sm" href="#moteurs">Moteurs</a><a class="btn sm" href="#abos">Abonnements</a><a class="btn sm" href="#config/pub.app">Réglages de l\'app</a>') +
       carte("REF CLIPS", "#E0313C", rc ? badge((T.arbitres || 0) + " utilisateur(s) sur 30 j", "green") : badge("statistiques illisibles", "orange"),
         ligne("licences (abonnements)", abo ? clips : "—") + ligne("utilisateurs connus", T.arbitres_total ?? "—") + ligne("nouveaux 30 j", T.nouveaux ?? "—") + ligne("exports 30 j", T.exports ?? "—") + ligne("échecs d'export", T.echecs_export ?? "—"),
+        (pub && pub.version ? '<p class="tiny">Version publiée : <b>' + esc(pub.version) + "</b>" + (pub.notes ? ' <span class="mut">· ' + esc(String(pub.notes).slice(0, 120)) + "</span>" : "") + "</p>" : '<p class="mut tiny">Version publiée illisible.</p>') +
         vers(vRc) + (vRc.length > 1 ? '<p class="mut tiny">' + (vRc.slice(1).reduce((s, x) => s + x[1], 0)) + " utilisateur(s) pas sur la version " + esc(vRc[0][0]) + ".</p>" : ""),
-        '<a class="btn sm" href="#rcaccueil">Tableau de bord REF CLIPS</a><a class="btn sm" href="#rctech">Versions et erreurs</a><a class="btn sm" href="#rcsignal">Signalements</a>') +
-      carte("OTM Tracker", "#0FB5AE", badge("pas encore lancé", "gray"), ligne("licences", "—") + ligne("activations", "—") + ligne("version", "—"),
-        '<p class="mut tiny">L\'app OTM attend sa base de données. Ses chiffres apparaîtront ici à son ouverture, à côté de ceux de Referee Tracker.</p>', '<a class="btn sm" href="#seo">Pages OTM du site</a>') +
+        '<a class="btn sm" href="#rcaccueil">Tableau de bord REF CLIPS</a><a class="btn sm" href="#rctech">Versions et erreurs</a><a class="btn sm" href="#rcsignal">Signalements</a>' +
+        (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.mac || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.mac) + '">Téléchargement Mac</a>' : "") + (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.win || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.win) + '">Téléchargement Windows</a>' : "") +
+        '<a class="btn sm" target="_blank" rel="noopener" href="https://github.com/referee-tracker-fr/ref-clips-site/releases">Publier une version (GitHub)</a>') +
+      // OTM Tracker : même app, marque turquoise ; un officiel est « OTM » quand ses matchs ont le rôle OTM (règle de l'app, roleFamille_).
+      carte("OTM Tracker", "#0FB5AE", O.connu ? badge("en ligne · " + (O.otm + O.deux) + " officiel(s) de table", "green") : badge("en ligne", "green"),
+        ligne("OTM seuls", O.connu ? O.otm : "—") + ligne("arbitres et OTM", O.connu ? O.deux : "—") + ligne("matchs OTM", O.connu ? O.matchs : "—") + ligne("version", esc(versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""))),
+        O.connu ? '<p class="mut tiny">Un OTM seul voit l\'app aux couleurs d\'OTM Tracker ; un arbitre qui est aussi OTM a la partie OTM incluse dans son abonnement.</p>' : '<p class="mut tiny">Les rôles OTM s\'afficheront ici dès la mise à jour du serveur de l\'admin (comptage des matchs « OTM »).</p>',
+        '<a class="btn sm" href="#arbitres/otm">Voir les OTM</a><a class="btn sm" target="_blank" rel="noopener" href="https://www.referee-tracker.fr/otm/">Page OTM du site</a><a class="btn sm" href="#site">Site</a>') +
       "</div>";
   };
 

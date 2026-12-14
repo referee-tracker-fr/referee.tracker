@@ -1095,3 +1095,28 @@ dialog.vr { max-width: 520px; } .vr-a { color: #B91C1C; font-weight: 700; margin
 /* b221 — la carte (Leaflet, calques jusqu'au niveau 1000) reste dans son propre plan : la fiche, les fenêtres et les menus passent toujours au-dessus */
 .leaflet-container { position: relative; z-index: 0; isolation: isolate; }
 .drawer .row .badge { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+
+/* b226 — OTM, admin mobile, site */
+.badge.teal { color: #0E7490; background: rgba(34, 211, 238, .16); } :root[data-theme="dark"] .badge.teal { color: #67E8F9; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .badge.teal { color: #67E8F9; } }
+/* Téléphone (b226) : barre d'onglets en bas, menu complet en tiroir (admin-mobile.js). */
+.mob, .mob-voile { display: none; }
+@media (max-width: 700px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: fixed; top: 0; left: 0; bottom: 0; width: min(280px, 84vw); height: auto; z-index: 27; transform: translateX(-105%); transition: transform .2s ease; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  body.mob-menu .side { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, .35); }
+  .side .nav a { justify-content: flex-start; padding: 11px 10px; font-size: 14px; } .side .nav a > span { display: inline; } .side .nav a .nav-count { display: inline-block; }
+  .side .brand div, .side .side-foot .mut { display: block; } .side .brand { justify-content: flex-start; }
+  .mob-voile:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 26; background: rgba(11, 31, 59, .45); }
+  .mob { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(10, 31, 68, .08); }
+  .mob a, .mob button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 50px; border: 0; background: none; border-radius: 10px; color: var(--muted); font: 600 11px/1.1 inherit; text-decoration: none; cursor: pointer; }
+  .mob i { font-style: normal; font-size: 19px; line-height: 1; }
+  .mob .on { color: var(--navy-700); background: var(--surface-2); } :root[data-theme="dark"] .mob .on { color: #fff; }
+  .mob-n:empty { display: none; } .mob-n { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 10px; line-height: 17px; text-align: center; }
+  .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .cue-t { min-height: 64px; }
+}
+@media (max-width: 700px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mob .on { color: #fff; } }
+@media print { .mob, .mob-voile { display: none !important; } }
+@media (max-width: 700px) { #sec-accueil { display: flex; flex-direction: column; gap: 14px; } #sec-accueil > * { margin-top: 0; margin-bottom: 0; } #acActiv { order: -1; } }

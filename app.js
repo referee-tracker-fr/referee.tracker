@@ -4834,7 +4834,7 @@ function renderMatchsAnnules() {
         <td>${escapeHtml(rencontreLabel(r))}</td>
         <td>${escapeHtml(get(r, "Ville") || get(r, "Salle"))}</td>
         <td>${escapeHtml(get(r, "Warning général") || "—")}</td>
-        <td>${/^(Écartée|Annulé à la dernière minute)/.test(get(r, "Warning général")) ? `<button type="button" class="small-btn secondary" data-retablir-mission="${escapeHtml(get(r, "UID"))}">Rétablir</button>` : ""}</td>
+        <td>${/^(Écartée|Annulé à la dernière minute|Pas ta convocation)/.test(get(r, "Warning général")) ? `<button type="button" class="small-btn secondary" data-retablir-mission="${escapeHtml(get(r, "UID"))}">Rétablir</button>` : ""}</td>
       </tr>`).join("")}</tbody>
     </table></div></div>`;
   return foldable_("Matchs annulés", body, { count: rows.length });

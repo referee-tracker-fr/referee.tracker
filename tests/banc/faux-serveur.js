@@ -139,6 +139,17 @@
         application: ["Arrête le jeu et signale la " + nom.toLowerCase() + ".", "2 lancers francs pour le joueur victime de la faute, puis remise en jeu en zone avant, côté opposé à la table."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } }); }
       case "hotels": return ok({ data: [] });
       case "ping": return ok({ pong: true });
+      // b228 — « Modifier le match » : même règle que le vrai moteur (ZB228.gs) pour les valeurs d'origine gardées.
+      case "match.modifier": {
+        let lignes = []; try { lignes = state.allRows; } catch (e) {}   // « state » est une constante de app.js, pas une propriété de window
+        const brut = (lignes || []).map(window.rawOf_).find(r => r && r.UID === b.uid);
+        if (!brut) return rep({ success: false, error: "Match introuvable" });
+        const r = Object.assign({}, brut); let corr = {}; try { corr = JSON.parse(r.Corrections || "{}"); } catch (e) {}
+        if (b.annuler === "1") { Object.keys(corr).forEach(c => { r[c] = corr[c]; }); corr = {}; }
+        else Object.keys(b.champs || {}).forEach(c => { if (!(c in corr)) corr[c] = r[c] == null ? "" : r[c]; r[c] = b.champs[c]; });
+        r.Corrections = Object.keys(corr).length ? JSON.stringify(corr) : "";
+        return ok({ result: { modifies: Object.keys(b.champs || corr).length }, row: r });
+      }
       default: return ok({ data: [], result: { ok: true } });
     }
   }

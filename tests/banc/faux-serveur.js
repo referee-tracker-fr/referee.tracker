@@ -145,6 +145,7 @@
         const brut = (lignes || []).map(window.rawOf_).find(r => r && r.UID === b.uid);
         if (!brut) return rep({ success: false, error: "Match introuvable" });
         const r = Object.assign({}, brut); let corr = {}; try { corr = JSON.parse(r.Corrections || "{}"); } catch (e) {}
+        if (typeof b.champs === "string") { try { b.champs = JSON.parse(b.champs); } catch (e) { b.champs = {}; } }   // comme le vrai moteur : champs arrive en texte
         if (b.annuler === "1") { Object.keys(corr).forEach(c => { r[c] = corr[c]; }); corr = {}; }
         else Object.keys(b.champs || {}).forEach(c => { if (!(c in corr)) corr[c] = r[c] == null ? "" : r[c]; r[c] = b.champs[c]; });
         r.Corrections = Object.keys(corr).length ? JSON.stringify(corr) : "";

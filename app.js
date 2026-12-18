@@ -2967,7 +2967,7 @@ function ouvrirModifier_(uid) {
   const envoyer = async params => {
     ok.disabled = true; ok.textContent = "Enregistrement…"; err.hidden = true;
     try {
-      const res = await jsonp("match.modifier", Object.assign({ uid }, params));
+      const res = await jsonp("match.modifier", Object.assign({ uid }, params, params.champs ? { champs: JSON.stringify(params.champs) } : {}));   // le moteur reçoit chaque paramètre en texte (Auth.gs)
       if (!res || res.success === false) throw new Error((res && res.error) || "Le serveur a refusé la modification");
       if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(uid, res.row);
       fermer(); setStatus(params.annuler ? "Corrections annulées : valeurs de la convocation remises." : "Match modifié.", "ok"); renderAll();

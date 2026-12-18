@@ -179,6 +179,7 @@ button, input, select, textarea { font-family: inherit; }
   text-transform: uppercase;
 }
 .brand-text h1 span { color: var(--gold); margin-left: 6px; }
+:root[data-marque="otm"] .brand-text h1 span { color: #22D3EE; }   /* b211 — OTM Tracker : « Tracker » turquoise, comme le logo */
 .brand-text p {
   margin: 7px 0 0;
   color: rgba(255,255,255,0.82);
@@ -1247,6 +1248,11 @@ tr:last-child td { border-bottom: 0; }
 
 .rt-modal-lg { max-width: 560px; max-height: 86vh; display: flex; flex-direction: column; }
 .rt-profile-body { overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+/* b210 — Mon profil : croix bien visible en haut à droite, et un seul « Enregistrer » toujours en bas de la fenêtre. */
+#rtProfileClose { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2, #F6F8FC); border: 1px solid var(--line, #DCE3EF); color: var(--text, #0C1730); font-size: 24px; flex: none; }
+.rt-profile-pied { flex: none; padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--line, #DCE3EF); }
+.rt-profile-pied .rt-btn { width: 100%; margin: 0; }
+.rt-profile-pied .rt-btn:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
 .rt-loading { color: var(--muted, #5B6884); font-size: 14px; }
 
 .rt-sect { padding: 18px 0; border-top: 1px solid var(--line, #DCE3EF); }
@@ -2231,7 +2237,7 @@ button.acc-ligne:active { transform: scale(.995); }
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
-  text-transform: capitalize;
+  text-transform: none;   /* b211 : la majuscule est mise par le code, au premier mot seulement */
 }
 .acc-welcome-sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 
@@ -2474,7 +2480,7 @@ button.acc-ligne:active { transform: scale(.995); }
 
 .acc-welcome { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 2px 0 14px; }
 .acc-welcome-hi { font-family: var(--display); font-size: 26px; font-weight: 800; }
-.acc-welcome-date { color: var(--muted); text-transform: capitalize; font-size: 14px; }
+.acc-welcome-date { color: var(--muted); font-size: 14px; }
 .acc-grid { display: grid; gap: 14px; }
 .acc-grid .acc-hero { margin: 0; }
 .acc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
@@ -4145,6 +4151,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
 .rt-search-grid--1 { grid-template-columns: 1fr; }
 .rt-search-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rt-search-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rt-search-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* b190 — + filtre Rôle (OTM) */
 .rt-search-sec select { height: 46px; border-radius: 12px; font-size: 14.5px; font-weight: 600; width: 100%; min-width: 0; }
 .rt-search-foot { gap: 12px; padding-top: 14px; }
 .rt-search-foot > div { display: flex; gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
@@ -4160,7 +4167,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
   .rt-search { padding: 14px 16px calc(14px + var(--safe-b, 0px)); gap: 14px; max-height: 90vh; }
   .rt-search-head h3 { font-size: 21px; }
   .rt-search-field { height: 52px; }
-  .rt-search-grid--2, .rt-search-grid--3 { grid-template-columns: 1fr 1fr; }
+  .rt-search-grid--2, .rt-search-grid--3, .rt-search-grid--4 { grid-template-columns: 1fr 1fr; }
   .rt-search-grid--3 > :first-child { grid-column: 1 / -1; }
   .rt-search-foot { flex-direction: column; align-items: stretch; }
   .rt-search-foot > div { width: 100%; }
@@ -5088,7 +5095,7 @@ h2.page-title, h2.section-title.sub-title {
 .vir-zone > summary::-webkit-details-marker { display: none; }
 .vir-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 19px; background: var(--gold, #FFC933); color: #0B1F4D; }
 .vir-st { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .vir-st b { font-size: 15.5px; } .vir-st .card-sub { margin: 0; }
-.vir-ch { font-size: 22px; color: var(--muted); transition: transform .2s; } .vir-zone[open] .vir-ch { transform: rotate(90deg); }
+.vir-ch { display: inline-block; font-size: 0; width: 9px; height: 9px; margin-right: 4px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .2s; flex: none; } .vir-zone[open] .vir-ch { transform: rotate(45deg); }   /* b211 — flèche dessinée : le caractère « › » tourné s'affichait déformé */
 .vir-zone[open] > summary { border-bottom: 1px solid var(--line); }
 .vir-zone > :not(summary) { margin-left: 16px; margin-right: 16px; }
 .vir-etape { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; }
@@ -5116,7 +5123,7 @@ h2.page-title, h2.section-title.sub-title {
 .vir-li input { width: 18px; height: 18px; margin: 0; }
 .vir-li-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vir-li-t > span { font-weight: 600; font-size: 14px; }
-.vir-li-t small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vir-li-t small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }   /* b211 — le match se lit en entier, sur 2 lignes si besoin */
 .vir-li-m { font-size: 15px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* b104 — Règlement : verdict + compréhension de la situation */
@@ -5379,6 +5386,9 @@ html.rt-geste details[open] > .past-body, html.rt-geste details[open] > .stat-fo
 .acc-sl strong { margin-left: auto; font-family: var(--mono); font-size: 20px; font-weight: 800; color: var(--text); }
 .acc-sl--ok i { background: #22c55e; } .acc-sl--ok strong { color: #22c55e; }
 .acc-sl--att i { background: #f59e0b; } .acc-sl--att strong { color: #f59e0b; }
+/* b211 — lisibilité (audit du 12/12) : sur fond clair, vert et orange plus foncés (contraste 2,1-2,3 → 5) ; en sombre, rien ne change. */
+:root:not([data-theme="dark"]) .acc-sl--ok strong { color: #15803d; }
+:root:not([data-theme="dark"]) .acc-sl--att strong { color: #b45309; }
 .acc-sl--n strong { font-family: inherit; font-size: 13px; color: var(--muted); }
 .acc-courbe { margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .acc-courbe-t { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
@@ -5636,6 +5646,7 @@ html.rt-geste .tabs-mini-btn.active, html.rt-geste .stats-theme-btn.active { ani
 .rf-choix .rf-txt strong { font-size: 15px; line-height: 1.3; }
 .rf-choix .rf-delai { grid-area: delai; align-self: start; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px; background: color-mix(in srgb, var(--rf) 16%, transparent); color: var(--rf); white-space: nowrap; }
 .rf-choix .rf-go { grid-area: go; margin-top: 2px; color: var(--rf); }
+:root[data-theme="dark"] .rf-choix .rf-delai, :root[data-theme="dark"] .rf-choix .rf-go { color: color-mix(in srgb, var(--rf) 60%, #fff); }   /* b211 — sombre : 3,2-3,7 → plus de 6 */
 .rf-choix .rf-carte:hover, .rf-choix .rf-carte:focus-visible { border-color: var(--line); border-left-color: var(--rf); }
 
 /* b129 — Accueil, matchs du week-end sur téléphone : heure et montant en haut, équipes sur toute la largeur */
@@ -6199,6 +6210,13 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
   .trajet-opt b { font-size: 12px; white-space: normal; -webkit-hyphens: auto; hyphens: auto; }
 }
 
+/* b190 — OTM Tracker : matchs à la table de marque (n'apparaît que si un match OTM existe). */
+.badge-otm { background: #CCFBF1; color: #115E59; border: 1px solid #5EEAD4; font-weight: 800; }
+:root[data-theme="dark"] .badge-otm { background: rgba(45, 212, 191, 0.16); color: #5EEAD4; border-color: rgba(94, 234, 212, 0.45); }
+.otm-dont { margin: -4px 0 12px; font-weight: 600; color: #0F766E; }
+:root[data-theme="dark"] .otm-dont { color: #5EEAD4; }
+.otm-note { margin: 8px 0 0; }
+
 /* b199 — Matchs téléphone : filtre Tous / 5×5 / 3×3 en interrupteur à 3 cases */
 .tel-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 4px 0 16px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
 .tel-seg-b { height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
@@ -6265,8 +6283,8 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .vir2 > .vir-corps { margin: 0 !important; }
 .vir2 .vir-champ { display: grid; gap: 6px; min-width: 0; }
 .vir2 .vir-lab { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.vir-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
-.vir-seg-b { height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.vir-seg { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.vir-seg-b { flex: 1 1 auto; height: 38px; min-width: 0; padding: 0 6px; white-space: nowrap; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .vir-seg-b.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(10,31,68,.18); }
 :root[data-theme="dark"] .vir-seg-b.is-on { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
 .vir-f2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
@@ -6300,7 +6318,7 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .vir2 .vir-h { margin: 0; }
 @media (max-width: 420px) { .vir-f2 { grid-template-columns: 1fr; } }
 .vir2 .vir-tot:empty { display: none; }
-.vir-eur2 input { background: transparent !important; border: 0 !important; box-shadow: none !important; height: auto; min-height: 0; }
+.vir-eur2 input { background: transparent !important; border: 0 !important; box-shadow: none !important; height: 100%; min-height: 0; }   /* b211 — tout le cadre de 52 px est la zone de saisie */
 #reglement .regl-form[hidden] { display: none !important; }
 
 /* b199 — zones à toucher d'au moins 44 px sur téléphone (recommandation Apple), sans changer l'apparence :
@@ -6420,7 +6438,7 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-brief-x { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 24px; line-height: 1; cursor: pointer; }
 .rt-brief-c { overflow-y: auto; padding: 14px 14px calc(20px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
 .brief-tete { padding: 14px 16px; border-radius: 16px; background: var(--navy-900, #0A1F44); color: #fff; }
-.brief-quand { font-size: 13px; font-weight: 700; text-transform: capitalize; opacity: .85; }
+.brief-quand { display: block; font-size: 13px; font-weight: 700; opacity: .85; } .brief-quand::first-letter { text-transform: uppercase; }
 .brief-tete h3 { margin: 6px 0 8px; font-size: 19px; line-height: 1.25; display: flex; flex-direction: column; gap: 2px; overflow-wrap: break-word; }
 .brief-tete h3 small { font-size: 12px; font-weight: 700; opacity: .7; text-transform: uppercase; }
 .brief-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -6495,3 +6513,27 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
   .bp-prow label:nth-child(3) { grid-column: 1; }
   .bp-prow .bp-del { grid-column: 2; grid-row: 1 / 4; }
 }
+
+/* b211 — « Hôtel conseillé » : même flèche que les autres blocs repliés (avant : triangle ▶ du navigateur). */
+.hotel-panel > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.hotel-panel > summary::-webkit-details-marker { display: none; }
+.hotel-panel > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); flex: none; transition: transform .15s; }
+.hotel-panel[open] > summary::after { transform: rotate(45deg); }
+
+/* b211 — dossier de match (8 blocs) */
+.dos-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--text); font-size: 11.5px; letter-spacing: 0; flex: none; }
+.dos-nd { margin: 0; color: var(--muted); font-size: 13.5px; font-style: italic; }
+.dos-enjeu { margin: 0; font-weight: 800; font-size: 15px; }
+.dos-vig { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.dos-vig small { color: var(--muted); }
+.dos-sous { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+.dos-invit { margin: 10px 2px 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; }
+.brief-act { display: flex; gap: 8px; margin-top: 8px; }
+.dos-note { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.dos-note > summary { cursor: pointer; font-weight: 700; font-size: 14px; list-style: none; display: flex; align-items: baseline; gap: 8px; }
+.dos-note > summary::-webkit-details-marker { display: none; }
+.dos-note > summary small { color: var(--muted); font-weight: 600; font-size: 12px; }
+.dos-note label { display: grid; gap: 4px; margin-top: 8px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.dos-note input, .dos-note textarea { font: inherit; font-size: 15px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-height: 44px; }
+.dos-note .small-btn { margin-top: 10px; }
+.dos-note > summary, .brief-bloc .clt-poule > summary { min-height: 44px; display: flex; align-items: center; }

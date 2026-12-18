@@ -21,6 +21,10 @@ const BENEVOLE = "Bénévole";
 
 /* Bloc 9 (25/09/2026) — Perf & fiabilité */
 const APP_VERSION = window.RT_VERSION || "2026-10-12-b36";
+/* b189 — marque affichée (nom, nom des fichiers…) : lue dans rt-marque.js. Secours si ce fichier ne s'est pas chargé. */
+const MARQUE_SECOURS_ = { nom: "Referee Tracker", nomMajuscules: "REFEREE TRACKER", fichier: "referee-tracker" };
+/* b191 — la marque peut changer après la connexion (OTM seul → OTM Tracker) : chaque lecture va chercher la marque du moment. */
+const MARQUE = new Proxy({}, { get: (_, k) => (window.RT_MARQUE || MARQUE_SECOURS_)[k] });
 const RT_NET = { retries: 0, echecs: 0, keepWarm: 0, dernierPing: null };
 const RT_ACTIONS_LECTURE = ["ping", "matchs", "stats", "config", "classements", "qcmStats", "formations", "niveaux", "evaluations", "contacts", "procedures", "hotels", "enjeux", "elicence", "rapports"];
 
@@ -59,6 +63,7 @@ let state = {
   filterNiveau: "",   // MODIFICATION 19/09/2026 — filtres rapides toolbar
   filterStatut: "",
   filterFormat: "",
+  filterRole: "",   // b190 — OTM Tracker : "" (tous), "arbitre" ou "otm"
   classements: null   // MODIFICATION 19/09/2026 — classement équipes / enjeu du match
 };
 
@@ -128,7 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
   bindUi();
   buildSeasonSelect();
   rtStartKeepWarm_();
-  console.log("%cReferee Tracker " + APP_VERSION, "font-weight:bold");
+  console.log("%c" + MARQUE.nom + " " + APP_VERSION, "font-weight:bold");
   // loadData() est déclenché par rt-auth.js une fois l'utilisateur authentifié.
   setTimeout(verifierAffichageInitial, 1500);
   setTimeout(verifierAffichageInitial, 5000);
@@ -343,8 +348,16 @@ const ONGLETS_MON_ESPACE_ = ["elicence", "contacts"];
 window.RT_FONCTIONS = window.RT_FONCTIONS || {};
 function fonctionActive_(k) { const v = window.RT_FONCTIONS[k]; return v !== false; }
 function appliquerFonctions_() {
-  const prog = document.querySelectorAll('[data-tab="progression"]'); prog.forEach(b => { b.hidden = !fonctionActive_("evaluations"); });
-  if (!fonctionActive_("evaluations") && document.querySelector('.tab.active[data-tab="progression"]')) setActiveTab("accueil");
+  // b191 — OTM seul (sans arbitrage) : QCM arbitre et Progression (filière arbitre) masqués en attendant leur version OTM.
+  const otmSeul = officielUtilisateur_() === "otm";
+  const progOk = fonctionActive_("evaluations") && !otmSeul;
+  const prog = document.querySelectorAll('[data-tab="progression"]'); prog.forEach(b => { b.hidden = !progOk; });
+  document.querySelectorAll('[data-tab="qcm"]').forEach(b => { b.hidden = otmSeul; });
+  const actif = document.querySelector('.tab.active[data-tab]');
+  if (actif && ((actif.dataset.tab === "progression" && !progOk) || (actif.dataset.tab === "qcm" && otmSeul))) setActiveTab("accueil");
+  // b191 — la marque suit le profil, seulement une fois connecté et le profil connu (avant : l'adresse du site décide).
+  const connecte = typeof SB !== "undefined" && SB.actif;
+  if (connecte && (officielChoisi_() || state.allRows.length) && typeof window.rtMarqueSuivre === "function") window.rtMarqueSuivre(otmSeul ? "otm" : "rt");
 }
 function chargerFonctions_() {
   if (!SB.actif) return;
@@ -381,12 +394,12 @@ const RECH = {
   TITRES: { matchs: "5×5", troisx3: "3×3", paiements: "Paiements", stats: "Analyse", hotel: "Hôtel", export: "Export", progression: "Progression", rapports: "Rapports" },
   parPage: {},
   ouvert: false,
-  defaut() { return { season: getCurrentSeason(), search: "", niveau: "", statut: "", format: "" }; },
-  lire() { return { season: state.selectedSeason, search: state.search || "", niveau: state.filterNiveau, statut: state.filterStatut, format: state.filterFormat }; },
+  defaut() { return { season: getCurrentSeason(), search: "", niveau: "", statut: "", format: "", role: "" }; },
+  lire() { return { season: state.selectedSeason, search: state.search || "", niveau: state.filterNiveau, statut: state.filterStatut, format: state.filterFormat, role: state.filterRole }; },
   appliquer(f) {
     const saisonChange = state.selectedSeason !== f.season;
     state.selectedSeason = f.season; state.search = f.search || ""; state.searchTokens = state.search ? state.search.split(" ") : [];
-    state.filterNiveau = f.niveau || ""; state.filterStatut = f.statut || ""; state.filterFormat = f.format || "";
+    state.filterNiveau = f.niveau || ""; state.filterStatut = f.statut || ""; state.filterFormat = f.format || ""; state.filterRole = f.role || "";
     if (saisonChange) { state.serverStats = null; AN.statsCache = {}; if (typeof buildQuickFilterSelects_ === "function") buildQuickFilterSelects_(); }
     return saisonChange;
   },
@@ -397,7 +410,7 @@ const RECH = {
     if (this.appliquer(cible) && typeof loadStats === "function") loadStats();
     this.fermer();
   },
-  actifs() { const f = this.lire(); return (f.season !== getCurrentSeason() ? 1 : 0) + (f.search ? 1 : 0) + (f.niveau ? 1 : 0) + (f.statut ? 1 : 0) + (f.format ? 1 : 0); },
+  actifs() { const f = this.lire(); return (f.season !== getCurrentSeason() ? 1 : 0) + (f.search ? 1 : 0) + (f.niveau ? 1 : 0) + (f.statut ? 1 : 0) + (f.format ? 1 : 0) + (f.role ? 1 : 0); },
   majBouton() {
     let b = document.getElementById("rtSearchFab");
     if (!b) {
@@ -432,13 +445,14 @@ const RECH = {
     const opts = (liste, cour) => `<option value="">Tous</option>` + liste.map(v => `<option value="${escapeHtml(v)}"${v === cour ? " selected" : ""}>${escapeHtml(v)}</option>`).join("");
     const avecPaiement = ["paiements", "matchs", "troisx3", "export", "stats"].includes(page);
     const avecFormat = ["paiements", "stats", "export", "hotel"].includes(page);
+    const avecRole = page !== "export" && aDesOtm_() && droitOutilsOtm_();   // b190 — OTM Tracker : filtre Arbitre / OTM, seulement si un match OTM existe
     const el = document.createElement("div");
     el.id = "rtSearchLayer"; el.className = "rt-search-layer";
     /* b69 (E) — panneau revu : champ grand, suggestions (<datalist>), historique en chips, chips saison,
        sélecteurs alignés, compteur toujours visible, bouton principal plein, fermeture claire. */
     const hist = rechHistLire_();
     const sugg = rechSuggestions_(rowsSaison.length ? rowsSaison : state.allRows);
-    const nbSel = 1 + (avecPaiement ? 1 : 0) + (avecFormat ? 1 : 0);
+    const nbSel = 1 + (avecPaiement ? 1 : 0) + (avecFormat ? 1 : 0) + (avecRole ? 1 : 0);
     el.innerHTML = `<div class="rt-search-backdrop"></div>
       <section class="rt-search" role="dialog" aria-modal="true" aria-label="Recherche">
         <header class="rt-search-head"><div><span class="rt-search-kicker">${escapeHtml(this.TITRES[page] || "Recherche")}</span><h3>Recherche &amp; Filtre</h3></div><button type="button" class="rt-search-close" id="rtSearchClose" aria-label="Fermer"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
@@ -450,6 +464,7 @@ const RECH = {
           <div class="rt-search-sec"><label for="rtSearchNiveau">Niveau</label><select id="rtSearchNiveau">${opts(vals("Niveau administratif"), f.niveau)}</select></div>
           ${avecPaiement ? `<div class="rt-search-sec"><label for="rtSearchStatut">Paiement</label><select id="rtSearchStatut">${opts(vals("Statut paiement"), f.statut)}</select></div>` : ""}
           ${avecFormat ? `<div class="rt-search-sec"><label for="rtSearchFormat">Format</label><select id="rtSearchFormat">${opts(["5x5", "3x3"], f.format)}</select></div>` : ""}
+          ${avecRole ? `<div class="rt-search-sec"><label for="rtSearchRole">Rôle</label><select id="rtSearchRole"><option value="">Tous</option><option value="arbitre"${f.role === "arbitre" ? " selected" : ""}>Arbitre</option><option value="otm"${f.role === "otm" ? " selected" : ""}>OTM (table de marque)</option></select></div>` : ""}
         </div>
         <footer class="rt-search-foot"><span class="rt-search-count" id="rtSearchCount" aria-live="polite"></span><div><button type="button" class="rt-btn rt-btn-ghost" id="rtSearchReset">Réinitialiser</button><button type="button" class="rt-btn rt-btn-primary" id="rtSearchOk">Voir les résultats</button></div></footer>
       </section>`;
@@ -468,7 +483,7 @@ const RECH = {
     this.ouvert = true;
     const fab = document.getElementById("rtSearchFab"); if (fab) fab.classList.add("is-cache");   // b157 — la loupe s'efface, le panneau prend sa place
     const maj = () => {
-      const nf = { season: el.querySelector(".rt-chip.is-on[data-saison]").dataset.saison, search: normaliserRecherche(el.querySelector("#rtSearchInput").value), niveau: (el.querySelector("#rtSearchNiveau") || {}).value || "", statut: (el.querySelector("#rtSearchStatut") || {}).value || "", format: (el.querySelector("#rtSearchFormat") || {}).value || "" };
+      const nf = { season: el.querySelector(".rt-chip.is-on[data-saison]").dataset.saison, search: normaliserRecherche(el.querySelector("#rtSearchInput").value), niveau: (el.querySelector("#rtSearchNiveau") || {}).value || "", statut: (el.querySelector("#rtSearchStatut") || {}).value || "", format: (el.querySelector("#rtSearchFormat") || {}).value || "", role: (el.querySelector("#rtSearchRole") || {}).value || "" };
       const saisonChange = this.appliquer(nf);
       if (saisonChange && typeof loadStats === "function") loadStats();
       renderAll(); this.majBouton();
@@ -980,6 +995,7 @@ function normalizeRows(rows) {
     r._km = toNumber(get(r, "Km A/R stats"));
     r._kmEff = r._km;   // km à compter (carburant/km parcourus) — ajusté pour les doublés
     r._format = get(r, "Format");
+    r._role = roleFamille_(get(r, "Mon rôle"));   // b190 — « arbitre » ou « otm »
     r._season = normalizeSeason(get(r, "Saison"), r._date);
     r._isActive = !/annul|alerte|ignor/i.test(cleanText(get(r, "Statut"))) && r._format !== "Alerte";
     r._ignore = /ignor/i.test(cleanText(get(r, "Statut")));
@@ -1182,7 +1198,7 @@ function renderReglement() {
         <div class="regl-head-t">
           <h2 class="section-title">Règlement <span class="count">IA</span>${infoI_("D'où viennent les règlements ?", "Textes officiels FIBA (version française), repris tels quels pour chercher plus vite. Le texte officiel fait foi. Projet indépendant.")}</h2>
           <div class="regl-seg" role="tablist" aria-label="Règlement interrogé">${["5x5", "3x3"].map(c => `<button type="button" role="tab" aria-selected="${(state.reglCat || "5x5") === c}" class="regl-seg-b${(state.reglCat || "5x5") === c ? " is-on" : ""}" data-regl-cat="${c}"><span class="regl-seg-l">Règlement </span>${c === "5x5" ? "5×5" : "3×3"}</button>`).join("")}</div>
-          <div class="regl-head-sub">${(state.reglCat || "5x5") === "3x3" ? "Règles officielles FIBA 3×3" : "Règles officielles FIBA 5×5"} · réponses données par une IA<span class="rt-pc-only">${nbDocs === null ? "" : " · " + nbDocs + " document" + (nbDocs > 1 ? "s" : "") + " lu" + (nbDocs > 1 ? "s" : "") + " par l'IA"}${docsInfo && docsInfo.cache ? " · cache chaud" : ""}</span></div>
+          <div class="regl-head-sub">${(state.reglCat || "5x5") === "3x3" ? "Règles officielles FIBA 3×3" : "Règles officielles FIBA 5×5"} · réponses données par une IA<span class="rt-pc-only">${nbDocs ? " · " + nbDocs + " document" + (nbDocs > 1 ? "s" : "") + " lu" + (nbDocs > 1 ? "s" : "") + " par l'IA" : ""}</span></div>
         </div>
         <div class="regl-head-act">
           <button type="button" class="small-btn secondary rt-pc-only" id="reglDocsBtn" title="Documents lus par l'IA">Documents</button>
@@ -1576,6 +1592,7 @@ function renderTab_(tab) {
 
 function renderAll() {
   state.filteredRows = filterRows(state.allRows);
+  try { appliquerFonctions_(); } catch (e) { console.warn("Fonctions :", e); }   // b191 — profil OTM
   try { hotelScan_(); } catch (e) { console.warn("Hôtel :", e); }
   renderTab_(state.activeTab || "accueil");
   safeRender_(renderTabBadges_, null, "Badges");
@@ -1728,6 +1745,7 @@ function filterRows(rows) {
     if (state.filterNiveau && cleanText(get(row, "Niveau administratif")) !== state.filterNiveau) return false;
     if (state.filterStatut && cleanText(get(row, "Statut paiement")) !== state.filterStatut) return false;
     if (state.filterFormat && row._format !== state.filterFormat) return false;
+    if (!passeRole_(row)) return false;
     return correspondRecherche_(row, state.searchTokens);
   });
 }
@@ -1743,13 +1761,64 @@ function isExaminateur_(r) {
   if (r._exam) return true;
   return /examinateur|observateur|[ée]valuateur/i.test([get(r, "Collègue rôle"), get(r, "Collègue nom"), get(r, "Mon rôle")].join(" "));
 }
+/* b190 — OTM Tracker : rôle par match (Arbitre ou OTM).
+   Quand tu es convoqué à la table de marque, le moteur écrit « OTM – Marqueur », « OTM – Chronométreur »…
+   dans « Mon rôle ». Tout ce qui concerne les OTM n'apparaît que si au moins un match OTM existe :
+   pour un arbitre seul, l'app ne change pas. Totaux réunis par défaut (même argent, même voiture, même
+   déclaration), filtre « Rôle » dans la loupe, franchise fiscale commune. */
+// [motif lu dans « Mon rôle », case du formulaire de rapport officiel, nom court affiché]
+const OTM_POSTES_ = [
+  [/chronom[eéè]treur\s+des\s+tirs|\b24\s*s/i, "Chronométreur des tirs", "24 s"],
+  [/aide[\s-]*marqueur/i, "Aide-marqueur", "Aide-marqueur"],
+  [/marqueur/i, "Marqueur", "Marqueur"],
+  [/chronom[eéè]tr/i, "Chronométreur", "Chrono"],
+  [/responsable/i, "Responsable de l’organisation", "Responsable de salle"],
+  [/statisticien/i, "", "Statisticien"]
+];
+function roleFamille_(role) { return /^\s*OTM\b/i.test(String(role || "")) ? "otm" : "arbitre"; }
+function posteOtm_(role) {
+  const t = String(role || "").replace(/^\s*OTM\s*[–—-]?\s*/i, "");
+  const p = OTM_POSTES_.find(x => x[0].test(t));
+  return p ? { formulaire: p[1], court: p[2] } : { formulaire: "", court: "Sans fonction" };
+}
+function aDesOtm_() { return (state.allRows || []).some(r => r._role === "otm"); }
+function passeRole_(r) { return !state.filterRole || r._role === state.filterRole; }
+/* Ligne « dont OTM » sous un total : rien si aucun match OTM, ou si tous les matchs listés sont OTM. */
+function dontOtm_(rows) {
+  const o = (rows || []).filter(r => r._role === "otm");
+  if (!o.length || o.length === rows.length) return "";
+  const montant = o.reduce((t, r) => t + (r._amount || 0), 0);
+  return `<p class="card-sub otm-dont">dont table de marque (OTM) : ${o.length} match${o.length > 1 ? "s" : ""} · ${formatMoney(montant)}</p>`;
+}
+/* b191 — OTM Tracker : « Mes fonctions » (Arbitre / OTM / les deux) et niveau OTM.
+   Choix enregistré dans le profil (clés « officiel » et « niveau_otm », gardées par le moteur quand il les connaîtra)
+   et sur l'appareil. Sans choix, on le devine d'après les matchs : que des matchs OTM → OTM seul. */
+const OFFICIELS_ = [["arbitre", "Arbitre"], ["otm", "OTM (table de marque)"], ["les-deux", "Arbitre et OTM"]];
+const NIVEAUX_OTM_ = ["Club", "Départemental", "Régional", "Fédéral (championnat de France)", "Haut niveau"];
+function officielChoisi_() {
+  let v = "";
+  try { const p = (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; v = p.officiel || localStorage.getItem("rt_officiel") || ""; } catch (e) {}
+  return OFFICIELS_.some(o => o[0] === v) ? v : "";
+}
+function officielDevine_(rows) {
+  const actifs = (rows || []).filter(r => r._isActive && r._format !== "Alerte");
+  const nOtm = actifs.filter(r => r._role === "otm").length;
+  if (!nOtm) return "arbitre";
+  return nOtm === actifs.length ? "otm" : "les-deux";
+}
+function officielUtilisateur_() { return officielChoisi_() || officielDevine_(state.allRows); }
+/* Droit aux outils OTM (filtre Rôle, puis guide e-Marque, QCM table, rapport de table…).
+   Règle de Clément (09/12/2026) : un arbitre qui est aussi OTM a la partie OTM GRATUITE, incluse dans son
+   abonnement Referee Tracker (aucun supplément). Un OTM seul (pas arbitre) paie un abonnement OTM Tracker
+   aux mêmes tarifs. Les packs n'existent pas encore dans l'app : tout le monde y a droit pour l'instant. À brancher ici. */
+function droitOutilsOtm_() { return true; }
 /* b157 — retour de Yassine : « ajouter un match, c'est galère ». Bouton visible sur les listes de matchs qui explique
    les deux cas : nouvelle convocation (transfert du mail FFBB) et anciens matchs (import des PDF). */
 const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout-match aria-label="Ajouter un match" title="Ajouter un match"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg></button>`;   // b160 — même forme que le « i »
 document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
-  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : "ton adresse Referee Tracker (dans Mon profil)";
+  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
     <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
@@ -1904,47 +1973,115 @@ function briefInviter_(col, tel) {
   const F = window.FIDELITE; if (!F || !F.par) return "";
   const prenom = String(col || "").trim().split(/\s+/).slice(-1)[0] || "ton collègue";
   const sms = tel ? `<a class="small-btn secondary" href="sms:${tel}?&body=${encodeURIComponent(F.message(F.par.code))}">Par SMS</a>` : "";
-  return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore Referee Tracker ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
+  return `<div class="brief-inviter"><span>${escapeHtml(prenom)} n'a pas encore ${MARQUE.nom} ?</span><div><button type="button" class="small-btn" data-fid-inviter="1">Inviter</button>${sms}</div></div>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fid-inviter]"); if (b && window.FIDELITE) window.FIDELITE.partager(); });
+/* b211 — DOSSIER DE MATCH (maquette du 12/12, décision D9) : 8 blocs dans l'ordre, chacun dit « non disponible » plutôt que
+   d'être vide ou inventé. Élite : complet. Essentiel / Pro : équipes, classement, trajet et départ, avec une invitation discrète.
+   Match d'OTM : le bloc 3 parle de la table. Tout est calculé dans l'app, sans IA ni envoi. */
+const DOSSIER_NOTE_LS_ = "rt-note-salle:";
+function dossierSalleCle_(r) { return cltNorm_(cleanText(get(r, "Salle")) + " " + cleanText(get(r, "Ville"))); }
+function dossierNoteLire_(r) { try { return JSON.parse(localStorage.getItem(DOSSIER_NOTE_LS_ + dossierSalleCle_(r)) || "null") || {}; } catch (e) { return {}; } }
+function dossierEstOtm_(r) { return /\b(otm|marqueur|chrono|op[ée]rateur|table)\b/i.test(cleanText(get(r, "Mon rôle"))); }
+function dossierHistorique_(r) {
+  const uid = get(r, "UID"), auj = Date.now(), cles = [get(r, "Recevant"), get(r, "Visiteur / événement")].map(cltNorm_).filter(Boolean), salle = dossierSalleCle_(r);
+  const passes = (state.allRows || []).filter(x => x._isActive && get(x, "UID") !== uid && x._date && x._date.getTime() < auj && x._format !== "Alerte");
+  const club = cles.map(c => { const l = passes.filter(x => [get(x, "Recevant"), get(x, "Visiteur / événement")].map(cltNorm_).includes(c)).sort((a, b) => b._date - a._date); return { c, n: l.length, der: l[0] }; });
+  const ls = salle.length > 3 ? passes.filter(x => dossierSalleCle_(x) === salle).sort((a, b) => b._date - a._date) : [];
+  return { club, salle: { n: ls.length, der: ls[0] } };
+}
+function dossierVigilance_(r) {
+  const evs = Array.isArray(state.evaluations) ? state.evaluations : null;
+  if (!evs) return null;
+  const nettoie = a => String(a || "").replace(/^\[[^\]]*\]\s*/, "").trim();
+  const recents = evs.slice().sort((a, b) => (parseFrDate(b.dateEval || b.dateMatch || b.dateDepot) || 0) - (parseFrDate(a.dateEval || a.dateMatch || a.dateDepot) || 0)).slice(0, 3);
+  const vus = new Set(), out = [];
+  recents.forEach(e => [e.axe1, e.axe2].map(nettoie).filter(Boolean).forEach(a => { const k = a.toLowerCase(); if (!vus.has(k) && out.length < 3) { vus.add(k); out.push({ txt: a, date: e.dateEval || e.dateMatch || "" }); } }));
+  // Sans axe écrit sur la fiche : la famille la plus faible de la dernière fiche notée (même règle que Progression).
+  if (!out.length) {
+    const der = recents.find(e => e.familles && Object.values(e.familles).some(v => v > 0));
+    if (der) { const f = (typeof EVAL_FAM_ !== "undefined" ? EVAL_FAM_ : []).filter(([k]) => der.familles[k] > 0).sort((x, y) => der.familles[x[0]] - der.familles[y[0]])[0];
+      if (f) out.push({ txt: "À travailler en priorité : " + f[1], date: der.dateEval || der.dateMatch || "" }); }
+  }
+  return out;
+}
 function briefHtml_(r) {
-  if (window.rtAbonnement && typeof window.rtAbonnement.permisFonction === "function" && !window.rtAbonnement.permisFonction("brief"))
-    return window.rtAbonnement.verrouFonction("brief", "Brief du match");
-  const debut = startDT_(r), heure = fmtHeure(heureDe_(r)), niv = niveauCarte(r);
+  const complet = !(window.rtAbonnement && typeof window.rtAbonnement.permisFonction === "function" && !window.rtAbonnement.permisFonction("brief"));
+  const nd = t => `<p class="dos-nd">${escapeHtml(t)}</p>`;
+  const bloc = (n, titre, corps) => `<section class="brief-bloc dos-bloc"><h4><span class="dos-n">${n}</span>${escapeHtml(titre)}</h4>${corps}</section>`;
+  const debut = startDT_(r), heure = fmtHeure(heureDe_(r)), niv = niveauCarte(r), otm = dossierEstOtm_(r);
   const jour = r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
   const rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement")), role = cleanText(get(r, "Mon rôle"));
   const salle = cleanText(get(r, "Salle")), ville = cleanText(get(r, "Ville"));
   const addr = adresseAvecVille_(get(r, "Adresse"), ville) || [salle, ville].filter(Boolean).join(" ");
-  const col = cleanText(get(r, "Collègue nom")), tel = normalizePhoneFr(get(r, "Collègue téléphone"));
   const hm = d => String(d.getHours()).padStart(2, "0") + "h" + String(d.getMinutes()).padStart(2, "0");
   const rdvMin = rdvMinutes_(r) || 0, kmAller = (r._km || 0) / 2, trajet = kmAller ? Math.round(kmAller / 55 * 60 + 10) : 0;
   const rdv = debut && heure ? hm(new Date(debut.getTime() - rdvMin * 60000)) : "";
   const depart = debut && heure && trajet ? hm(new Date(debut.getTime() - (rdvMin + trajet) * 60000)) : "";
   const ligne = (lib, val) => val ? `<div class="brief-l"><span>${escapeHtml(lib)}</span><strong>${escapeHtml(val)}</strong></div>` : "";
+  const c = typeof classementMatch_ === "function" ? classementMatch_(r) : null;
   const clt = typeof renderClassementMatch_ === "function" ? renderClassementMatch_(r) : "";
-  const regles = briefRegles_(r), hn = typeof qcmNiveau_ === "function" && qcmNiveau_() === "HN";
-  return `<div class="brief-tete ${niv.classe}">
-      <span class="brief-quand">${escapeHtml(jour)}${heure ? " · " + escapeHtml(heure) : ""}</span>
+  const tete = `<div class="brief-tete ${niv.classe}">
+      <span class="brief-quand">${escapeHtml(jour)}${heure ? " · " + escapeHtml(heure) : ""}${rdv ? " · RDV " + escapeHtml(rdv) : ""}</span>
       <h3>${escapeHtml(rec || "Rencontre")}${vis ? `<small>vs</small>${escapeHtml(vis)}` : ""}</h3>
       <div class="brief-chips"><span class="acc-chip acc-chip--niv">${escapeHtml(niv.badge)}</span>${role ? `<span class="acc-chip">${escapeHtml(role)}</span>` : ""}</div>
-    </div>
-    <section class="brief-bloc"><h4>Ton timing</h4>
-      ${ligne("Départ conseillé", depart)}${ligne("RDV devant la salle", rdv)}${ligne("Trajet", kmAller ? Math.round(kmAller) + " km · environ " + trajet + " min" : "")}
-      ${salle || ville ? `<p class="brief-lieu">${escapeHtml([salle, ville].filter(Boolean).join(" · "))}</p>` : ""}
-      ${addr ? `<a class="acc-btn acc-btn--gold brief-btn" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">Itinéraire Waze</a>` : ""}
-    </section>
-    ${col ? `<section class="brief-bloc"><h4>Ton collègue</h4><div class="brief-l"><span>${escapeHtml(col)}</span>${tel ? `<a class="small-btn secondary" href="tel:${tel}">Appeler</a>` : ""}</div>${briefInviter_(col, tel)}</section>` : ""}
-    <section class="brief-bloc"><h4>Les équipes</h4>${clt || `<p class="card-sub">Pas de classement disponible pour cette compétition.</p>`}</section>
-    <section class="brief-bloc"><h4>3 points de règle à revoir <small>${hn ? "haut niveau" : "hors haut niveau"}</small></h4>
-      ${regles.length ? `<ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`}
-    </section>
-    <div class="brief-pied"><button type="button" class="small-btn secondary" data-brief-match="${escapeHtml(get(r, "UID"))}">Tout le détail du match</button></div>`;
+    </div>`;
+  // 1. Équipes
+  const b1 = bloc(1, "Les équipes", clt || nd(CLT.lignes === null ? "Classement en cours de chargement…" : "Classement non disponible pour cette compétition (coupe, tournoi, finale ou résultats pas encore publiés)."));
+  // 5. Trajet
+  const trajetC = (ligne("Rendez-vous", rdv) + ligne("Trajet estimé", kmAller ? Math.round(kmAller) + " km · " + trajet + " min" : "") + ligne("Départ conseillé", depart)) || nd("Trajet non calculé : adresse de la salle ou heure manquante.");
+  const b5 = bloc(5, "Le trajet", trajetC);
+  if (!complet)   // D9 : Essentiel et Pro voient les équipes, le classement, le trajet et l'heure de départ
+    return tete + b1 + bloc(2, "Le trajet", trajetC) + `<p class="dos-invit">Historique avec ces clubs, table, salle, enjeu et points de vigilance : dans le dossier complet de la formule Élite.</p>` + dossierPied_(r);
+  // 2. Historique
+  const h = dossierHistorique_(r), noms = [rec, vis];
+  const b2 = bloc(2, "Ton historique", h.club.map((x, i) => noms[i] ? ligne(noms[i], x.n ? x.n + " match" + (x.n > 1 ? "s" : "") + " · dernier le " + x.der._date.toLocaleDateString("fr-FR") : "premier match avec ce club") : "").join("")
+    + ligne("Cette salle", h.salle.n ? h.salle.n + " fois · dernière le " + h.salle.der._date.toLocaleDateString("fr-FR") : "première fois"));
+  // 3. Équipe arbitrale / table
+  const col = cleanText(get(r, "Collègue nom")), tel = normalizePhoneFr(get(r, "Collègue téléphone"));
+  const gens = [["Collègue", col, cleanText(get(r, "Collègue rôle"))], ["Observateur", cleanText(get(r, "Observateur")), ""], ["Chronométreur", cleanText(get(r, "OTM Chronométreur")), ""], ["Chrono des tirs", cleanText(get(r, "OTM Chronométreur tirs")), ""], ["Référent 3x3", cleanText(get(r, "Référent 3x3")), ""]].filter(x => x[1]);
+  const b3 = bloc(3, otm ? "La table et les arbitres" : "L'équipe arbitrale et la table", (gens.length ? gens.map(([lib, nom, rl]) => `<div class="brief-l"><span>${escapeHtml(lib)}${rl ? " · " + escapeHtml(rl) : ""}</span><strong>${escapeHtml(nom)}</strong></div>`).join("") : nd(otm ? "Collègues de table non indiqués sur la convocation." : "Collègue et table non indiqués sur la convocation."))
+    + (tel ? `<div class="brief-act"><a class="small-btn secondary" href="tel:${tel}">Appeler</a><a class="small-btn secondary" href="sms:${tel}">SMS</a></div>` : "") + (col ? briefInviter_(col, tel) : ""));
+  // 4. Salle + note privée
+  const note = dossierNoteLire_(r);
+  const b4 = bloc(4, "La salle", (salle || ville ? `<p class="brief-lieu">${escapeHtml([salle, ville].filter(Boolean).join(" · "))}</p>` : nd("Salle non indiquée sur la convocation."))
+    + (addr ? `<a class="acc-btn acc-btn--gold brief-btn" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">Itinéraire Waze</a>` : "")
+    + `<details class="dos-note"${note.parking || note.vestiaires || note.acces || note.libre ? " open" : ""}><summary>Ta note sur cette salle <small>visible par toi seul</small></summary>
+        <label>Parking<input type="text" data-dos-note="parking" value="${escapeHtml(note.parking || "")}" maxlength="140"></label>
+        <label>Vestiaires<input type="text" data-dos-note="vestiaires" value="${escapeHtml(note.vestiaires || "")}" maxlength="140"></label>
+        <label>Accès<input type="text" data-dos-note="acces" value="${escapeHtml(note.acces || "")}" maxlength="140"></label>
+        <label>Remarque<textarea data-dos-note="libre" rows="2" maxlength="300">${escapeHtml(note.libre || "")}</textarea></label>
+        <button type="button" class="small-btn" data-dos-note-ok="${escapeHtml(get(r, "UID"))}">Enregistrer la note</button></details>`);
+  // 6. Enjeu
+  let enjeu = "";
+  if (c && c.rec && c.vis && c.rec.j && c.vis.j) {
+    const a = c.rec.pos, b = c.vis.pos, n = c.taille;
+    enjeu = a <= 2 && b <= 2 ? "Choc en tête de poule" : a <= 3 && b <= 3 ? "Duel du haut de tableau" : a > n - 3 && b > n - 3 ? "Match pour le maintien" : Math.min(a, b) <= 3 && Math.max(a, b) > n - 3 ? "Haut contre bas de tableau" : "";
+  }
+  const b6 = bloc(6, "L'enjeu", enjeu ? `<p class="dos-enjeu">${escapeHtml(enjeu)}</p>` : nd(c ? "Pas d'enjeu particulier au classement." : "Enjeu non disponible sans classement."));
+  // 7. Vigilance
+  const vig = dossierVigilance_(r);
+  const b7 = bloc(7, "Tes points de vigilance", vig === null ? nd("Fiches d'observation en cours de chargement…") : vig.length ? `<ul class="dos-vig">${vig.map(v => `<li>${escapeHtml(v.txt)}${v.date ? ` <small>(observation du ${escapeHtml(v.date)})</small>` : ""}</li>`).join("")}</ul>` : nd("Aucune fiche d'observation enregistrée."));
+  // 8. Règles
+  const regles = briefRegles_(r), hn = typeof qcmNiveau_ === "function" && qcmNiveau_() === "HN";
+  const b8 = bloc(8, "Règles à revoir", regles.length ? `<p class="dos-sous">${hn ? "Haut niveau" : "Hors haut niveau"}</p><ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`);
+  return tete + b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + dossierPied_(r);
 }
+function dossierPied_(r) { return `<div class="brief-pied"><button type="button" class="small-btn secondary" data-brief-match="${escapeHtml(get(r, "UID"))}">Tout le détail du match</button></div>`; }
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-dos-note-ok]"); if (!b) return;
+  const r = (state.allRows || []).find(x => get(x, "UID") === b.dataset.dosNoteOk); if (!r) return;
+  const zone = b.closest(".dos-note"), note = {};
+  zone.querySelectorAll("[data-dos-note]").forEach(i => { const v = i.value.trim(); if (v) note[i.dataset.dosNote] = v; });
+  // shortcut: note gardée sur cet appareil seulement (localStorage) ; à ranger dans la base (table privée par arbitre) avec l'accord de Clément.
+  try { if (Object.keys(note).length) localStorage.setItem(DOSSIER_NOTE_LS_ + dossierSalleCle_(r), JSON.stringify(note)); else localStorage.removeItem(DOSSIER_NOTE_LS_ + dossierSalleCle_(r)); b.textContent = "Note enregistrée ✓"; }
+  catch (err) { b.textContent = "Impossible d'enregistrer sur cet appareil"; }
+});
 function ouvrirBrief_(uid) {
   const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
   const vieux = document.getElementById("rtBrief"); if (vieux) vieux.remove();
   const ov = document.createElement("div"); ov.id = "rtBrief"; ov.className = "rt-brief-ov";
-  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtBriefT"><header class="rt-brief-h"><strong id="rtBriefT">Brief du match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header><div class="rt-brief-c">${briefHtml_(r)}</div></div>`;
+  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtBriefT"><header class="rt-brief-h"><strong id="rtBriefT">Dossier de match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header><div class="rt-brief-c">${briefHtml_(r)}</div></div>`;
   const fermer = () => { ov.remove(); document.removeEventListener("keydown", echap); };
   const echap = e => { if (e.key === "Escape") fermer(); };
   ov.addEventListener("click", e => {
@@ -1953,10 +2090,20 @@ function ouvrirBrief_(uid) {
   });
   document.addEventListener("keydown", echap);
   document.body.appendChild(ov);
-  // Banque de questions pas encore chargée : les 3 règles arrivent dès qu'elle l'est.
-  if (!state.qcmBank && typeof loadQcmBank === "function") {
-    loadQcmBank();
-    let essais = 0; const t = setInterval(() => { if (!document.getElementById("rtBrief") || ++essais > 20) return clearInterval(t); if (state.qcmBank) { clearInterval(t); const c = ov.querySelector(".rt-brief-c"); if (c) c.innerHTML = briefHtml_(r); } }, 500);
+  // Banque de questions ou résultats (classements) pas encore chargés — ils ne partaient qu'après la réponse du moteur,
+  // parfois 80 s : on les demande tout de suite et le brief se redessine dès qu'ils arrivent.
+  const manque = () => (!state.qcmBank ? 1 : 0) + (CLASSEMENTS_ACTIFS_ && !CLT.lignes ? 1 : 0) + (state.evaluations == null && !state._evaluationsErreur ? 1 : 0);
+  if (manque()) {
+    if (!state.qcmBank && typeof loadQcmBank === "function") loadQcmBank();
+    if (state.evaluations == null && typeof loadEvaluations === "function") loadEvaluations();   // b211 — points de vigilance du dossier
+    if (CLASSEMENTS_ACTIFS_ && !CLT.lignes) chargerResultatsFfbb_();
+    let avant = manque(), essais = 0;
+    const t = setInterval(() => {
+      if (!document.getElementById("rtBrief") || ++essais > 60) return clearInterval(t);
+      const n = manque(); if (n === avant) return;
+      avant = n; const c = ov.querySelector(".rt-brief-c"); if (c) c.innerHTML = briefHtml_(r);
+      if (!n) clearInterval(t);
+    }, 500);
   }
 }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-brief]"); if (b) ouvrirBrief_(b.dataset.brief); });
@@ -2043,7 +2190,7 @@ function renderAccueil() {
       </div>
       ${depart ? `<div class="acc-hero-depart">Départ conseillé vers <strong>${escapeHtml(depart)}</strong> · ${escapeHtml(rdv ? "RDV " + rdv : "")}</div>` : ""}
       ${salle || ville ? `<div class="acc-hero-lieu">${ico.pin}<span>${escapeHtml(salle || "")}${salle && ville ? " · " : ""}${escapeHtml(ville || "")}</span></div>` : ""}
-      ${briefDispo_(r) ? `<button type="button" class="acc-brief" data-brief="${uid}"><span>Brief du match</span><small>timing, équipes, 3 règles à revoir</small></button>` : ""}
+      ${briefDispo_(r) ? `<button type="button" class="acc-brief" data-brief="${uid}"><span>Dossier de match</span><small>équipes, trajet, salle, points à surveiller</small></button>` : ""}
       <div class="acc-hero-foot">
         <div class="acc-hero-actions">
           ${addr ? `<a class="acc-btn acc-btn--gold" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">${ico.waze}<span>Waze</span></a>` : ""}
@@ -2068,7 +2215,7 @@ function renderAccueil() {
   const now = new Date();
   const hNow = now.getHours();
   const salut = hNow < 12 ? "Bonjour" : (hNow < 18 ? "Bon après-midi" : "Bonsoir");
-  const dateJour = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const dateJour = (d => d.charAt(0).toUpperCase() + d.slice(1))(now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));   // b211 — « Samedi 12 décembre » (avant : majuscule à chaque mot)
   const bienvenue = `
     <div class="acc-welcome">
       <span class="acc-welcome-hi">${salut}</span>
@@ -2157,7 +2304,7 @@ function accSilence_(actifs) {
   const j = Math.floor((auj - dernier) / 86400000);
   if (j < 30) return "";
   return `<div class="acc-alerte-silence" role="status"><strong>Aucune convocation depuis ${j} jours</strong>
-    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse Referee Tracker (règle de transfert de ta boîte mail).</span></div>`;
+    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse ${MARQUE.nom} (règle de transfert de ta boîte mail).</span></div>`;
 }
 
 /* b88 — checklist de début de saison (15 juillet → 31 octobre), cochée sur l'appareil, masquable. */
@@ -2168,7 +2315,7 @@ const CHECKLIST_SAISON_ = [
   ["tenue", "Tenue complète et en bon état (chemises, pantalon, veste)", "equipement"],
   ["profil", "Adresse de départ, véhicule et carburant vérifiés", "profil"],
   ["baremes", "Indemnité kilométrique de la saison vérifiée", "profil"],
-  ["transfert", "Convocations bien transférées vers Referee Tracker", "auto"],
+  ["transfert", "Convocations bien transférées vers " + MARQUE.nom, "auto"],
   ["regles", "Règles de la saison révisées (QCM)", "qcm"]
 ];
 function checklistEtat_() { try { return JSON.parse(localStorage.getItem("rt-checklist-" + getCurrentSeason()) || "{}") || {}; } catch (e) { return {}; } }
@@ -2289,7 +2436,7 @@ function accImport_(z, actifs) {
   if (!_importEtat_) _importEtat_ = SB.write("POST", "rpc/rt_import_etat", {});
   Promise.all([_importEtat_, SB.get("profils?select=adresse_reception&limit=1").catch(() => [])]).then(([j, pr]) => {
     const n = Number(j && j.declares) || 0; if (!n) return;
-    const adr = (pr && pr[0] && pr[0].adresse_reception) || "ton adresse Referee Tracker";
+    const adr = (pr && pr[0] && pr[0].adresse_reception) || "ton adresse " + MARQUE.nom;
     z.innerHTML = `<div class="acc-alerte-silence" role="status"><strong>${n > 1 ? "Tes " + n + " convocations jointes à l'inscription ne sont pas arrivées" : "Ta convocation jointe à l'inscription n'est pas arrivée"}</strong>
       <span>Un souci technique (corrigé depuis) ${n > 1 ? "les a bloquées" : "l'a bloquée"}. Transfère-${n > 1 ? "les" : "la"} simplement à <strong>${escapeHtml(adr)}</strong> : ${n > 1 ? "les matchs apparaissent" : "le match apparaît"} ici en quelques minutes.</span>
       <button type="button" class="small-btn secondary" id="accImportOk" style="margin-top:8px">C'est fait</button></div>`;
@@ -2304,7 +2451,7 @@ async function rtImportHistorique_() {
   if (estTel_()) { toast("L'import de tes anciennes convocations se fait depuis un ordinateur."); return; }   // b100 — PC seulement
   if (document.getElementById("rtImpH")) return;
   const cfgApp = window.rtPubApp ? await window.rtPubApp() : {};
-  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse Referee Tracker."); return; }
+  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse " + MARQUE.nom + "."); return; }
   const maxPdf = Math.max(1, Number(cfgApp.import_max) || 400);
   const d = document.createElement("div"); d.id = "rtImpH"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
   d.innerHTML = `<div class="rt-consent-box">
@@ -2380,9 +2527,9 @@ function accHistorique_(z) {
       let adr = "";
       try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (e) {}
       box.innerHTML = adr
-        ? `<p class="card-sub" style="margin:8px 0 4px">Ton adresse Referee Tracker :</p><p style="margin:0 0 6px"><code style="user-select:all;word-break:break-all">${escapeHtml(adr)}</code> <button type="button" class="small-btn secondary" data-histo-copier>Copier</button></p>
+        ? `<p class="card-sub" style="margin:8px 0 4px">Ton adresse ${MARQUE.nom} :</p><p style="margin:0 0 6px"><code style="user-select:all;word-break:break-all">${escapeHtml(adr)}</code> <button type="button" class="small-btn secondary" data-histo-copier>Copier</button></p>
            <p class="card-sub" style="margin:0">Dans ta boîte mail, ouvre une ancienne convocation → <strong>Transférer</strong> → colle cette adresse → Envoyer. Tu peux en transférer plusieurs d'un coup (sélectionne-les puis « Transférer »). Chaque match apparaît ici en quelques minutes.</p>`
-        : `<p class="card-sub" style="margin:8px 0 0">Ton adresse Referee Tracker est dans Mon profil. Transfère-y tes anciennes convocations : chaque match apparaît ici en quelques minutes.</p>`;
+        : `<p class="card-sub" style="margin:8px 0 0">Ton adresse ${MARQUE.nom} est dans Mon profil. Transfère-y tes anciennes convocations : chaque match apparaît ici en quelques minutes.</p>`;
       box.hidden = false;
       const c = box.querySelector("[data-histo-copier]");
       if (c) c.addEventListener("click", () => { try { navigator.clipboard.writeText(adr).then(() => { c.textContent = "Copiée ✓"; }); } catch (e) { window.prompt("Copie cette adresse :", adr); } });
@@ -2564,7 +2711,7 @@ function mrowMeta_(row) {
     if (j >= 0 && j <= 14) dans = j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans " + j + " j";
   }
   const it = [];
-  if (role) it.push(`<span>${ICO_.role}${escapeHtml(role)}</span>`);
+  if (role && row._role !== "otm") it.push(`<span>${ICO_.role}${escapeHtml(role)}</span>`);   // b190 — OTM : le badge « OTM · poste » suffit
   if (km > 0) it.push(`<span>${ICO_.km}${formatNumber(Math.round(km), " km")}</span>`);
   if (dans) it.push(`<span class="mrow-dans${dans === "aujourd'hui" || dans === "demain" ? " is-proche" : ""}">${ICO_.temps}${escapeHtml(dans)}</span>`);
   return it.length ? `<div class="mrow-meta">${it.join("")}</div>` : "";
@@ -2610,6 +2757,7 @@ function renderMatchCard(row) {
           <div class="badges">
             <span class="badge-niveau">${escapeHtml(niv.badge)}</span>
             ${examCF ? `<span class="badge badge-examinateur">Examinateur</span>` : ""}
+            ${row._role === "otm" ? `<span class="badge badge-otm" title="Convoqué à la table de marque">OTM · ${escapeHtml(posteOtm_(get(row, "Mon rôle")).court)}</span>` : ""}
             ${reglement ? `<span class="badge badge-regime" title="Payé par : ${escapeHtml(reglement)}">${escapeHtml(regimeCourt_(row, reglement))}</span>` : ""}
             ${badge(get(row, "Genre"), get(row, "Genre") === "Féminin" ? "red" : get(row, "Genre") === "Mixte" ? "gold" : "")}
             ${renderHotelBadge_(row)}
@@ -3138,7 +3286,7 @@ function renderActions(row) {
   const t = row._date ? row._date.getTime() : 0;
   // b88i — 5x5 comme 3x3 : bouton disponible pour TOUT match (à venir ou passé), tant que rien n'est payé.
   if (t && paie !== "Reçu" && paie !== "Reçu partiel" && cleanText(get(row, "Statut")) !== "Annulé") {
-    sub.push(`<button type="button" class="action-link secondary act-danger-btn" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Annulé à la dernière minute</button>`);
+    sub.push(`<button type="button" class="action-link secondary" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Signaler une annulation</button>`);
   }
   // b20 — 3x3 : supprimer une mission créée par erreur (passe en « Annulé », agenda nettoyé).
   if (row._format === "3x3" && paie !== "Reçu" && paie !== "Reçu partiel") {
@@ -3445,15 +3593,16 @@ function moisPaiementsData_() {
     const mc = moyC(par[cl] ? cl : "club");
     if (att && r._date && mc !== null) { predOk = true; const pr = new Date(Math.max(att.getTime(), r._date.getTime() + mc * 86400000)); if (pr >= d0 && pr < d1) predMois += r._reste; }
     if (att) { const j = new Date(att.getFullYear(), att.getMonth(), att.getDate()).getTime(); c.ech[j] = (c.ech[j] || 0) + r._reste; }
+    const tard = paiementEnRetard(r);   // b211 — une seule règle « en retard » pour tout l'app (Accueil, Argent, Analyse)
     [c, tot].forEach(o => {
-      if (!att) o.sans += r._reste;
-      else if (att < d0) { o.ret += r._reste; o.nbRet++; }
+      if (tard) { o.ret += r._reste; o.nbRet++; }
+      else if (!att) o.sans += r._reste;
       else if (att < d1) { o.mois += r._reste; o.nbMois++; }
       else if (att < d2) o.suiv += r._reste;
       else o.plus += r._reste;
     });
-    if (att && att >= d0 && att < d1) det.mois.push({ r, cl, att });
-    else if (att && att < d0) det.ret.push({ r, cl, att });
+    if (tard) det.ret.push({ r, cl, att });
+    else if (att && att < d1) det.mois.push({ r, cl, att });
   });
   const tri = (a, b) => (a.att || 0) - (b.att || 0);
   det.mois.sort(tri); det.ret.sort(tri);
@@ -3484,7 +3633,7 @@ function echeancesTel_() {
   PAYEURS_ORDRE_.forEach(k => Object.keys(m.par[k].ech).forEach(t => l.push({ t: Number(t), k, v: m.par[k].ech[t] })));
   if (!l.length) return "";
   l.sort((a, b) => a.t - b.t);
-  return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3><ul class="ech-l">${l.slice(0, 8).map(x => `<li class="${x.t < m.auj ? "is-ret" : ""}"><span class="ech-d">${escapeHtml(echJour_(x.t))}</span><span class="ech-p">${escapeHtml(PAYEURS_LIB_[x.k])}${x.t < m.auj ? " · pas encore noté" : ""}</span><strong>${formatMoney(x.v)}</strong></li>`).join("")}</ul>${l.length > 8 ? `<p class="card-sub">+ ${l.length - 8} autre(s) plus tard</p>` : ""}</div>`;
+  return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3><ul class="ech-l">${l.slice(0, 8).map(x => `<li class="${x.t < m.auj ? "is-ret" : ""}"><span class="ech-d">${escapeHtml(echJour_(x.t))}</span><span class="ech-p">${escapeHtml({ cd: "Comité", ligue: "Ligue", ffbb: "Fédération", cfj: "Clubs (CF Jeunes)", club: "Clubs" }[x.k] || PAYEURS_LIB_[x.k])}${x.t < m.auj ? " · pas reçu" : ""}</span><strong>${formatMoney(x.v)}</strong></li>`).join("")}</ul>${l.length > 8 ? `<p class="card-sub">+ ${l.length - 8} autre(s) plus tard</p>` : ""}</div>`;
 }
 /* b19 — Haut de la page Paiements.
    « À recevoir ce mois-ci » = reste dû des missions dont l'ÉCHÉANCE (colonne
@@ -3538,6 +3687,7 @@ function renderArgentTel_(root, rows) {
   };
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
+    ${dontOtm_(rows)}
     <div class="tel-kpis">
       <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
       <div class="tel-kpi tel-kpi--att"><strong>${formatMoney(sum(aVenir, "_reste"))}</strong><span>à venir</span></div>
@@ -3548,8 +3698,7 @@ function renderArgentTel_(root, rows) {
     ${bloc("tel-retard", "En retard", retards, true, "is-retard")}
     ${bloc("tel-avenir", "À percevoir", aVenir, true)}
     ${bloc("tel-recus", "Reçus", recus, false)}
-    ${bloc("tel-benev", "Bénévole", benev, false)}
-    <p class="card-sub tel-note">Analyse détaillée : sur ordinateur ou tablette.</p>`;
+    ${bloc("tel-benev", "Bénévole", benev, false)}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root);
 }
 function renderPaiements() {
@@ -3587,6 +3736,7 @@ function renderPaiements() {
   root.innerHTML = `
     ${barre}
     <h2 class="section-title">Paiements</h2>
+    ${dontOtm_(rows)}
     <div class="kpi-grid pay-kpis">
       <div class="kpi hero pay-kpi-attente"><label>À percevoir</label><strong>${formatMoneyC(totalDu)}</strong><span class="pay-mois-l">${moisEtSuivant_()}</span><span class="sub">${rows.filter(r => (r._reste || 0) > 0).length} mission(s) jouées ou désignées, pas encore soldées · saison ${escapeHtml(state.selectedSeason || "")}</span></div>
       <div class="kpi"><label>Déjà reçu</label><strong>${formatMoneyC(totalRecu)}</strong><span class="sub">${rows.filter(r => (r._encaisse || 0) > 0).length} paiement(s) encaissé(s)${benevoles.length ? " · " + benevoles.length + " bénévole(s)" : ""}</span></div>
@@ -3951,17 +4101,30 @@ const BAREME_CATS_ = ["Séniors", "U21", "U20", "U18", "U17", "U15", "U13", "U11
    1 à 5 € d'écart (arrondis, distancier du payeur). On saisit le montant du virement, l'app coche les matchs en attente
    de ce payeur (les plus anciens dont le total colle au montant), répartit le montant réel au prorata et les passe
    en « Reçu » (tolérance ±5 € côté moteur). */
-const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "Fédération" };
+const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "Fédération", club: "Club" };
+/* b211 — un club ne paie que SA part : chaque match payé par les clubs donne une ligne par club qui doit quelque chose
+   (CF Jeunes : recevant et visiteur, à parts égales ; coupes et amicaux : souvent le recevant seul). La ligne est le match
+   lui-même vu d'un côté (Object.create : mêmes colonnes) ; le virement s'enregistre dans « Reçu recevant » ou « Reçu visiteur ». */
+function virCote_(r, cote) { const o = Object.create(r); o.__cote = cote; return o; }
+function virCle_(r) { return get(r, "UID") + (r.__cote ? "|" + r.__cote : ""); }
+function virAttCoteC_(r, cote) {
+  const a = toNumber(get(r, cote === "visiteur" ? "Attendu visiteur" : "Attendu recevant"));
+  if (a > 0) return Math.round(a * 100);
+  return cote === "recevant" && !(toNumber(get(r, "Attendu visiteur")) > 0) ? Math.round(toNumber(get(r, "Indemnité totale")) * 100) : 0;   // rien de réparti : le recevant paie tout
+}
+function virRecuCoteC_(r, cote) { return Math.round(toNumber(get(r, cote === "visiteur" ? "Reçu visiteur" : "Reçu recevant")) * 100); }
 /* b165 — un virement ne peut payer que des matchs déjà joués à sa date. On propose aussi les matchs de ce payeur déjà
    notés « Reçu » à 10 jours près de cette date : l'arbitre les coche souvent avant de saisir le vrai montant du virement
    (cas réel : 55,20 + 16,60 notés reçus, virement de 72,60 € → l'outil allait chercher des matchs joués APRÈS le virement). */
-function virDejaRecu_(r) { return get(r, "Statut paiement") === "Reçu"; }
-function virDuC_(r) { return Math.round((virDejaRecu_(r) ? toNumber(get(r, "Indemnité totale")) : (r._reste || 0)) * 100); }
+function virDejaRecu_(r) { if (r.__cote) { const a = virAttCoteC_(r, r.__cote); return a > 0 && virRecuCoteC_(r, r.__cote) >= a; } return get(r, "Statut paiement") === "Reçu"; }
+function virDuC_(r) { if (r.__cote) { const a = virAttCoteC_(r, r.__cote); return virDejaRecu_(r) ? a : Math.max(0, a - virRecuCoteC_(r, r.__cote)); } return Math.round((virDejaRecu_(r) ? toNumber(get(r, "Indemnité totale")) : (r._reste || 0)) * 100); }
 function virCandidats_(payeur, jour) {
   const lim = jour || new Date(), proche = d => !!d && Math.abs(d - lim) <= 10 * 86400000;
-  return (state.allRows || []).filter(r => r._isActive && r._format !== "Alerte" && rbClasse_(r) === payeur && r._date && r._date <= lim
-    && !/^(Bénévole|Annulé)$/.test(get(r, "Statut paiement"))
-    && (virDejaRecu_(r) ? proche(parseFrDate(get(r, "Date reçu recevant") || get(r, "Date réception"))) : (r._reste || 0) > 0)).sort((a, b) => a._date - b._date);
+  const base = (state.allRows || []).filter(r => r._isActive && r._format !== "Alerte" && rbClasse_(r) === payeur && r._date && r._date <= lim
+    && !/^(Bénévole|Annulé)$/.test(get(r, "Statut paiement")));
+  if (payeur === "club") return base.flatMap(r => ["recevant", "visiteur"].map(c => virCote_(r, c)).filter(o => virAttCoteC_(o, o.__cote) > 0))
+    .filter(o => virDejaRecu_(o) ? proche(parseFrDate(get(o, o.__cote === "visiteur" ? "Date reçu visiteur" : "Date reçu recevant"))) : virDuC_(o) > 0).sort((a, b) => a._date - b._date);
+  return base.filter(r => virDejaRecu_(r) ? proche(parseFrDate(get(r, "Date reçu recevant") || get(r, "Date réception"))) : (r._reste || 0) > 0).sort((a, b) => a._date - b._date);
 }
 function virTaux_() { const t = Number(((typeof Profil !== "undefined" && Profil.config && Profil.config.tarifs) || {}).indemnite_km); return t > 0 && t < 2 ? t : 0.40; }
 // b89 — km estimés par Referee Tracker (pas lus sur une convocation) : 3x3, convocations e-mail sans montant.
@@ -3999,7 +4162,7 @@ function virSelection_(cands, montant, jour) {
   // (cas réel 25/11 : 378,80 € → RM2 du 21/11, payable en janvier, coché à la place du RM2 du 03/10 et du RF2 du 10/10).
   const t0 = (jour || new Date()).getTime(), prevus = cands.filter(r => { if (virDejaRecu_(r)) return false; const a = parseFrDate(get(r, "Date attendue")); return a && Math.abs(a.getTime() - t0) <= 3 * 86400000 + 86399999; });
   const totP = prevus.reduce((t, r) => t + virDuC_(r), 0), cible = Math.round(montant * 100);
-  if (prevus.length) return Math.abs(totP - cible) <= totP / 4 ? { sel: new Set(prevus.map(r => get(r, "UID"))), exp: null, prevus: true } : { sel: new Set(), exp: null };
+  if (prevus.length) return Math.abs(totP - cible) <= totP / 4 ? { sel: new Set(prevus.map(virCle_)), exp: null, prevus: true } : { sel: new Set(), exp: null };
   if (periode.length === cands.length) return res;
   return virChercher_(cands, montant);   // échéances inconnues : on cherche parmi tous les matchs joués
 }
@@ -4007,16 +4170,16 @@ function virChercher_(cands, montant) {
   // b89 — AUCUNE tolérance : on cherche le total exact au centime, sinon un écart expliqué par des km estimés.
   const cible = Math.round(montant * 100), c = cands.slice(0, 22), vals = c.map(virDuC_), n = c.length;
   let t = 0;
-  for (let i = 0; i < n; i++) { t += vals[i]; if (t === cible) return { sel: new Set(c.slice(0, i + 1).map(r => get(r, "UID"))), exp: null }; }
+  for (let i = 0; i < n; i++) { t += vals[i]; if (t === cible) return { sel: new Set(c.slice(0, i + 1).map(virCle_)), exp: null }; }
   let expl = null;
   t = 0;
   for (let i = 0; i < n && !expl; i++) { t += vals[i]; const e = virExplique_(c.slice(0, i + 1), cible - t); if (e) expl = { m: c.slice(0, i + 1), e }; }
   if (n <= 16) {
     for (let m = 1; m < (1 << n); m++) { let s = 0; for (let k = 0; k < n; k++) if (m & (1 << k)) s += vals[k];
-      if (s === cible) return { sel: new Set(c.filter((_, k) => m & (1 << k)).map(r => get(r, "UID"))), exp: null };
+      if (s === cible) return { sel: new Set(c.filter((_, k) => m & (1 << k)).map(virCle_)), exp: null };
       if (!expl) { const ch = c.filter((_, k) => m & (1 << k)), e = virExplique_(ch, cible - s); if (e) expl = { m: ch, e }; } }
   }
-  return expl ? { sel: new Set(expl.m.map(r => get(r, "UID"))), exp: expl.e } : { sel: new Set(), exp: null };
+  return expl ? { sel: new Set(expl.m.map(virCle_)), exp: expl.e } : { sel: new Set(), exp: null };
 }
 function virementZone_(root) {
   if (!root || root.querySelector(".vir-zone")) return;
@@ -4024,7 +4187,7 @@ function virementZone_(root) {
   /* b199 — écran refait : « De qui ? » en interrupteur, montant en grand (virgule acceptée sur iPhone : champ texte),
      date du jour en heure locale, bilan coloré au-dessus du bouton qui annonce ce qui sera enregistré, message de réussite
      gardé dans le bloc (il restait ouvert seulement jusqu'au rechargement de la page). La logique de rapprochement est inchangée. */
-  const court = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération" };
+  const court = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération", club: "Club" };
   const pDef = VIR_PAYEURS_[state._virPayeur] ? state._virPayeur : "cd", fDef = state._virForm || {};   // saisie en cours gardée si l'écran est redessiné
   z.innerHTML = `<summary><span class="vir-ic" aria-hidden="true">€</span><span class="vir-st"><b>J'ai reçu un virement</b><span class="card-sub">L'app retrouve les matchs payés.</span></span><span class="vir-ch" aria-hidden="true">›</span></summary>
     <div class="vir-corps">
@@ -4052,17 +4215,17 @@ function virementZone_(root) {
     state._virForm = { m: M.value, d: D.value };
     const jour = D.value ? new Date(D.value + "T23:59:59") : new Date();
     const cands = virCandidats_(P.value, jour), montant = toNumber(M.value);
-    if (!cands.length) { L.innerHTML = `<p class="vir-info">Aucun match ${P.value === "ffbb" ? "de la Fédération" : P.value === "ligue" ? "de la Ligue" : "du Comité"} joué avant cette date et encore en attente.</p>`; return; }
+    if (!cands.length) { L.innerHTML = `<p class="vir-info">Aucun match ${P.value === "ffbb" ? "de la Fédération" : P.value === "ligue" ? "de la Ligue" : P.value === "club" ? "payé par un club" : "du Comité"} joué avant cette date et encore en attente.</p>`; return; }
     const auto = montant > 0 ? virSelection_(cands, montant, jour) : { sel: new Set(), exp: null };
     const info = montant > 0
       ? (auto.sel.size ? (auto.prevus ? "Pas de total exact : les matchs annoncés par le payeur pour cette date sont cochés. Compare avec son avis de paiement." : "Matchs retrouvés : vérifie, puis enregistre.") + (cands.some(r => auto.sel.has(get(r, "UID")) && virDejaRecu_(r)) ? " Les matchs déjà notés reçus prendront le montant réel du virement." : "") : "Aucune combinaison ne donne ce montant : coche les matchs payés.")
       : (cands.length > 1 ? `Saisis le montant : l'app coche les matchs correspondants parmi tes ${cands.length} matchs en attente.` : "Saisis le montant : l'app vérifie s'il correspond à ton match en attente.");
     L.innerHTML = `<p class="vir-info">${escapeHtml(info)}</p>
-      <ul class="vir-ul vir-ul2">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(get(r, "UID"))}"${auto.sel.has(get(r, "UID")) ? " checked" : ""}><span class="vir-li-t"><span><b>${escapeHtml(rbFmtDate_(r._date))}</b> · ${escapeHtml(codeAffiche_(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
+      <ul class="vir-ul vir-ul2">${cands.map(r => `<li><label class="vir-li"><input type="checkbox" data-vir="${escapeHtml(virCle_(r))}"${auto.sel.has(virCle_(r)) ? " checked" : ""}><span class="vir-li-t"><span><b>${escapeHtml(rbFmtDate_(r._date))}</b> · ${escapeHtml(codeAffiche_(r) || r._format)}${virDejaRecu_(r) ? ' <em class="vir-tag">déjà noté reçu</em>' : ""}</span><small>${escapeHtml(r.__cote ? "Part de " + (cleanText(get(r, r.__cote === "visiteur" ? "Visiteur / événement" : "Recevant")) || r.__cote) : rbEquipes_(r))}${virEstime_(r) ? " · km estimés" : ""}</small></span><b class="vir-li-m">${formatMoney(virDuC_(r) / 100)}</b></label></li>`).join("")}</ul>
       <div class="vir-tot" id="virT"></div><button type="button" class="small-btn vir-go" id="virGo">Enregistrer le virement</button>`;
     let etat = null;
     const tot = () => {
-      const ch = [...L.querySelectorAll("[data-vir]:checked")].map(x => cands.find(r => get(r, "UID") === x.getAttribute("data-vir")));
+      const ch = [...L.querySelectorAll("[data-vir]:checked")].map(x => cands.find(r => virCle_(r) === x.getAttribute("data-vir")));
       const sC = ch.reduce((t, r) => t + virDuC_(r), 0), eC = Math.round(montant * 100) - sC, exp = virExplique_(ch, eC);
       etat = { ch, sC, eC, exp };
       const T = L.querySelector("#virT"), go = L.querySelector("#virGo");
@@ -4079,7 +4242,7 @@ function virementZone_(root) {
         T.classList.add("is-ko");
         const avant = (T.querySelector("#virEc") || {}).value || "";
         h = ligne + `<p class="vir-tot-m">Écart de <b>${eC > 0 ? "+" : ""}${formatMoney(eC / 100)}</b> : vérifie les matchs cochés, ou indique le match concerné (avis de paiement).</p>
-          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">Je ne sais pas (tout « à vérifier »)</option>${ch.map(r => `<option value="${escapeHtml(get(r, "UID"))}"${get(r, "UID") === avant ? " selected" : ""}>${escapeHtml((codeAffiche_(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
+          <label class="vir-ec"><span>Cet écart concerne</span><select id="virEc"><option value="">Je ne sais pas (tout « à vérifier »)</option>${ch.map(r => `<option value="${escapeHtml(virCle_(r))}"${virCle_(r) === avant ? " selected" : ""}>${escapeHtml((codeAffiche_(r) || r._format) + " du " + rbFmtDate_(r._date) + " (" + formatMoney(virDuC_(r) / 100) + ")")}</option>`).join("")}</select></label>`;
       }
       T.innerHTML = h; return etat;
     };
@@ -4090,7 +4253,7 @@ function virementZone_(root) {
       const cibleEc = eC && !exp ? ((L.querySelector("#virEc") || {}).value || "") : "";
       if (eC && !exp && !confirm(cibleEc ? `Le match choisi recevra ${eC > 0 ? "+" : ""}${formatMoney(eC / 100)} par rapport à sa convocation. Continuer ?` : "Le montant ne correspond pas aux matchs cochés : ils passeront tous « À vérifier », avec une note. Continuer ?")) return;
       const b = L.querySelector("#virGo"); b.disabled = true;
-      const du = new Map(ch.map(r => [get(r, "UID"), virDuC_(r)]));
+      const du = new Map(ch.map(r => [virCle_(r), virDuC_(r)]));
       let ok = 0, kmEchec = "";
       // 1) km retenus par le payeur : la convocation n'avait pas de km, on corrige l'indemnité au centime.
       if (exp) {
@@ -4098,20 +4261,21 @@ function virementZone_(root) {
         for (const r of exp.matchs) {
           const nouv = Math.round(toNumber(get(r, "Indemnité totale")) * 100) + dC;
           try { const res = await jsonp("km.comite", { uid: get(r, "UID"), indemnite: (nouv / 100).toFixed(2) });
-            if (res && res.success !== false) { du.set(get(r, "UID"), du.get(get(r, "UID")) + dC); if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(get(r, "UID"), res.row); }
+            if (res && res.success !== false) { du.set(virCle_(r), du.get(virCle_(r)) + dC); if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(get(r, "UID"), res.row); }
             else kmEchec = (res && res.error) || "erreur";
           } catch (e) { kmEchec = e && e.message ? e.message : "moteur injoignable"; }   // b97b : le virement est enregistré quand même
         }
       }
       // 2) chaque match reçoit exactement son dû ; un reste non expliqué va sur le dernier (reçu partiel / trop-perçu → à vérifier).
       // 2 bis) b181 — l'écart va sur le match désigné par l'arbitre ; sinon réparti comme avant, et tout le virement est « à vérifier ».
-      const parts = virParts_(ch.map(r => get(r, "UID")), du, Math.round(montant * 100), cibleEc);
+      const parts = virParts_(ch.map(virCle_), du, Math.round(montant * 100), cibleEc);
       const noteEc = eC && !exp && !cibleEc ? `Virement du ${rbFmtDate_(parseFrDate(D.value))} : ${formatMoney(montant)} reçus pour ${ch.length} match(s), écart ${eC > 0 ? "+" : ""}${formatMoney(eC / 100)} non attribué` : "";
       for (let i = 0; i < ch.length; i++) {
-        const uid = get(ch[i], "UID"), deja = virDejaRecu_(ch[i]) ? 0 : Math.round(toNumber(get(ch[i], "Reçu recevant")) * 100);   // b165 — déjà noté reçu : le montant est remplacé, pas ajouté
+        const uid = get(ch[i], "UID"), cote = ch[i].__cote === "visiteur" ? "visiteur" : "recevant";   // b211 — part du club visiteur
+        const deja = virDejaRecu_(ch[i]) ? 0 : (ch[i].__cote ? virRecuCoteC_(ch[i], cote) : Math.round(toNumber(get(ch[i], "Reçu recevant")) * 100));   // b165 — déjà noté reçu : le montant est remplacé, pas ajouté
         const part = parts[i];
         try {
-          const res = await jsonp("payment.update", Object.assign({ uid, recu_recevant: ((deja + part) / 100).toFixed(2), mode_recevant: "Virement", date_recu_recevant: D.value }, noteEc ? { a_verifier: "1", note: noteEc } : {}));
+          const res = await jsonp("payment.update", Object.assign({ uid, ["recu_" + cote]: ((deja + part) / 100).toFixed(2), ["mode_" + cote]: "Virement", ["date_recu_" + cote]: D.value }, noteEc ? { a_verifier: "1", note: noteEc } : {}));
           if (res && res.success !== false) { ok++; if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(uid, res.row); }
         } catch (e) { /* compte rendu à la fin */ }
       }
@@ -4138,12 +4302,13 @@ function virParts_(uids, du, montantC, cible) {
    « Annuler ce virement » remet ses matchs « à recevoir » : une erreur de saisie se corrige en annulant puis en ressaisissant. */
 function virGroupes_() {
   const g = new Map();
-  (state.allRows || []).forEach(r => {
-    const cls = rbClasse_(r), d = get(r, "Date reçu recevant"), m = toNumber(get(r, "Reçu recevant"));
-    if (!r._isActive || !VIR_PAYEURS_[cls] || get(r, "Mode recevant") !== "Virement" || !(m > 0) || !parseFrDate(d)) return;
+  (state.allRows || []).forEach(r => ["recevant", "visiteur"].forEach(cote => {   // b211 — un club peut payer la part visiteur
+    const cls = rbClasse_(r), C = cote === "visiteur" ? "visiteur" : "recevant", d = get(r, "Date reçu " + C), m = toNumber(get(r, "Reçu " + C));
+    if (cote === "visiteur" && cls !== "club") return;
+    if (!r._isActive || !VIR_PAYEURS_[cls] || get(r, "Mode " + C) !== "Virement" || !(m > 0) || !parseFrDate(d)) return;
     const t = parseFrDate(d).getTime(), k = cls + "|" + t; if (!g.has(k)) g.set(k, { cls, date: rbFmtDate_(parseFrDate(d)), t, total: 0, matchs: [] });
-    const x = g.get(k); x.total += Math.round(m * 100); x.matchs.push(r);
-  });
+    const x = g.get(k); x.total += Math.round(m * 100); x.matchs.push(cls === "club" ? virCote_(r, cote) : r);
+  }));
   return [...g.values()].sort((a, b) => b.t - a.t).slice(0, 8);
 }
 function virHistorique_(z) {
@@ -4158,7 +4323,7 @@ function virHistorique_(z) {
     if (!confirm(`Annuler le virement du ${x.date} (${formatMoney(x.total / 100)}) ? Ses ${x.matchs.length} match(s) repassent « à recevoir ». Tu pourras le ressaisir juste après avec le bon montant.`)) return;
     b.disabled = true; let ok = 0;
     for (const r of x.matchs) {
-      try { const res = await jsonp("payment.update", { uid: get(r, "UID"), recu_recevant: "0", recu_visiteur: "0", liberer_statut: "1" });
+      try { const res = await jsonp("payment.update", r.__cote ? { uid: get(r, "UID"), ["recu_" + r.__cote]: "0", liberer_statut: "1" } : { uid: get(r, "UID"), recu_recevant: "0", recu_visiteur: "0", liberer_statut: "1" });   // b211 — un club : seule sa part repasse à recevoir
         if (res && res.success !== false) { ok++; if (res.row && typeof remplacerLigne_ === "function") remplacerLigne_(get(r, "UID"), res.row); } } catch (e) { /* compte rendu ci-dessous */ }
     }
     setStatus(ok === x.matchs.length ? `Virement annulé : ${ok} match(s) à recevoir. Ressaisis-le ci-dessus.` : `Annulé sur ${ok}/${x.matchs.length} match(s) : réessaie pour les autres`, ok === x.matchs.length ? "ok" : "error");
@@ -4459,7 +4624,7 @@ function renderAnalyseTel_() {
   if (!rows.length) { root.innerHTML = `<h2 class="section-title">Analyse</h2>${empty("Aucun match sur cette période.")}`; return; }
   const gross = rows.reduce((t, r) => t + (r._amount || 0), 0), cost = rows.reduce((t, r) => t + realFuelCostClient(r._kmEff, r._date), 0);
   const km = rows.reduce((t, r) => t + (r._kmEff || 0), 0), recu = rows.reduce((t, r) => t + (r._recu || 0), 0);
-  const retard = rows.filter(r => r._statutPaie === "En retard").reduce((t, r) => t + Math.max(0, (r._amount || 0) - (r._recu || 0)), 0);
+  const retard = rows.filter(paiementEnRetard).reduce((t, r) => t + Math.max(0, (r._amount || 0) - (r._recu || 0)), 0);   // b211 — même règle qu'Argent (avant : seul le statut posé par le moteur, 24 retards sur 114)
   const fmt0 = v => Math.round(v).toLocaleString("fr-FR") + " €";
   // gains par mois (mois de la saison, dans l'ordre)
   const parMois = {}; rows.forEach(r => { if (!r._date) return; const k = r._date.getFullYear() * 100 + r._date.getMonth(); parMois[k] = (parMois[k] || 0) + (r._amount || 0); });
@@ -4475,6 +4640,7 @@ function renderAnalyseTel_() {
   const n5 = rows.filter(r => r._format === "5x5").length, n3 = rows.length - n5;
   root.innerHTML = `
     <h2 class="section-title">Analyse <span class="count">${escapeHtml(periode)}</span></h2>
+    ${dontOtm_(rows)}
     <div class="evt-kpis">
       <div class="evt-k"><span class="evt-v" style="color:var(--green, #1F9D61)">${fmt0(gross - cost)}</span><span class="evt-l">Net (indemnités − carburant)</span><span class="evt-s">${rows.length} matchs · ${n5} en 5×5 · ${n3} en 3×3</span></div>
       <div class="evt-k"><span class="evt-v">${fmt0(gross)}</span><span class="evt-l">Indemnités</span><span class="evt-s">dont ${fmt0(recu)} reçus</span></div>
@@ -4482,8 +4648,7 @@ function renderAnalyseTel_() {
       <div class="evt-k"><span class="evt-v" style="color:${retard > 0 ? "var(--red, #E0313C)" : "inherit"}">${fmt0(retard)}</span><span class="evt-l">En retard</span><span class="evt-s">${km > 0 ? (gross / km).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " € par km" : ""}</span></div>
     </div>
     ${barresMois ? `<div class="table-card evt-card"><h3>Indemnités par mois</h3>${barresMois}</div>` : ""}
-    <div class="table-card evt-card"><h3>Qui te paie</h3><p class="card-sub" style="margin:0 0 8px">Barre verte : part déjà reçue.</p>${lp.map(barreP).join("")}</div>
-    <p class="card-sub ant-pc">Analyse détaillée, estimation et export : sur ordinateur.</p>`;
+    <div class="table-card evt-card"><h3>Qui te paie</h3><p class="card-sub" style="margin:0 0 8px">Barre verte : part déjà reçue.</p>${lp.map(barreP).join("")}</div>`;   // b211 (audit G5)
 }
 function renderStats() {
   if (estTel_()) { renderAnalyseTel_(); return; }   // b100
@@ -4669,7 +4834,7 @@ function renderMatchsAnnules() {
         <td>${escapeHtml(rencontreLabel(r))}</td>
         <td>${escapeHtml(get(r, "Ville") || get(r, "Salle"))}</td>
         <td>${escapeHtml(get(r, "Warning général") || "—")}</td>
-        <td>${/^(Écartée|Annulé à la dernière minute)/.test(get(r, "Warning général")) ? `<button type="button" class="small-btn secondary" data-retablir-mission="${escapeHtml(get(r, "UID"))}">Rétablir</button>` : ""}</td>
+        <td>${/^(Écartée|Annulé à la dernière minute|Pas ta convocation)/.test(get(r, "Warning général")) ? `<button type="button" class="small-btn secondary" data-retablir-mission="${escapeHtml(get(r, "UID"))}">Rétablir</button>` : ""}</td>
       </tr>`).join("")}</tbody>
     </table></div></div>`;
   return foldable_("Matchs annulés", body, { count: rows.length });
@@ -4701,12 +4866,15 @@ function renderRepartitionRoles() {
   if (!rows.length) return "";
   const n1 = rows.filter(r => get(r, "Mon rôle") === "Crew Chief").length;
   const n2 = rows.filter(r => get(r, "Mon rôle") === "Arbitre n°2").length;
-  const autre = rows.length - n1 - n2;
+  const otm = rows.filter(r => r._role === "otm");   // b190 — matchs à la table de marque
+  const autre = rows.length - n1 - n2 - otm.length;
+  const postes = {}; otm.forEach(r => { const p = posteOtm_(get(r, "Mon rôle")).court; postes[p] = (postes[p] || 0) + 1; });
   const pct = n => rows.length ? Math.round((n / rows.length) * 100) : 0;
   return foldable_("Répartition des rôles (5×5)", `
     <div class="kpi-grid">
-      <div class="kpi"><label>1er arbitre (Crew Chief)</label><strong>${n1}</strong><span class="sub">${pct(n1)} % des missions</span></div>
-      <div class="kpi"><label>2ème arbitre</label><strong>${n2}</strong><span class="sub">${pct(n2)} % des missions</span></div>
+      ${n1 + n2 || !otm.length ? `<div class="kpi"><label>1er arbitre (Crew Chief)</label><strong>${n1}</strong><span class="sub">${pct(n1)} % des missions</span></div>
+      <div class="kpi"><label>2ème arbitre</label><strong>${n2}</strong><span class="sub">${pct(n2)} % des missions</span></div>` : ""}
+      ${otm.length ? `<div class="kpi"><label>Table de marque (OTM)</label><strong>${otm.length}</strong><span class="sub">${pct(otm.length)} % · ${Object.entries(postes).sort((a, b) => b[1] - a[1]).map(([p, n]) => n + " " + escapeHtml(p)).join(" · ")}</span></div>` : ""}
       ${autre ? `<div class="kpi"><label>Rôle non renseigné</label><strong>${autre}</strong></div>` : ""}
     </div>`);
 }
@@ -5266,7 +5434,9 @@ function renderEvalListe_(evaluations) {
 }
 
 function renderDesignationsParNiveau_() {
-  const rows = state.allRows.filter(r => r._isActive && r._format === "5x5");
+  const tous = state.allRows.filter(r => r._isActive && r._format === "5x5");
+  const rows = tous.filter(r => r._role !== "otm");   // b190 — un niveau OTM n'est pas un niveau d'arbitre
+  const nOtm = tous.length - rows.length;
   if (!rows.length) return "";
   const parSaison = {};
   rows.forEach(r => {
@@ -5285,7 +5455,7 @@ function renderDesignationsParNiveau_() {
         <td>${escapeHtml(s)}</td>
         ${niveaux.map(n => `<td class="num">${parSaison[s][n] || 0}</td>`).join("")}
       </tr>`).join("")}</tbody>
-    </table></div></div>`;
+    </table></div></div>${nOtm ? `<p class="card-sub otm-note">Désignations d'arbitre seulement : ${nOtm} match${nOtm > 1 ? "s" : ""} à la table de marque (OTM) non compté${nOtm > 1 ? "s" : ""}.</p>` : ""}`;
 }
 
 /* « GES - LIGUE REGIONALE GRAND EST » (extranet FFBB) → libellé lisible. */
@@ -5362,12 +5532,11 @@ function renderProgression() {
         <div class="kpi hero">
           <label>Niveau actuel</label>
           <strong>${actuel ? escapeHtml(actuel.niveau) : "Non renseigné"}</strong>
-          <span class="sub">${actuel ? "Depuis le " + escapeHtml(actuel.dateDebut) + (actuel.groupement ? " — " + escapeHtml(actuel.groupement) : "") : "À renseigner sur ordinateur"}</span>
+          <span class="sub">${actuel ? "Depuis le " + escapeHtml(actuel.dateDebut) + (actuel.groupement ? " — " + escapeHtml(actuel.groupement) : "") : "Pas encore renseigné"}</span>
           <button type="button" class="small-btn secondary fil-ouvrir" data-fil-niveau="${escapeHtml(actuel ? actuel.niveau : "")}">Filière arbitre →</button>
         </div>
       </div>
-      ${renderEvalTel_(evaluations)}
-      <p class="card-sub tel-note">Fiches complètes, plan de développement et graphiques : sur ordinateur ou tablette.</p>`;
+      ${renderEvalTel_(evaluations)}`;   // b211 (audit G5)
     root.querySelectorAll(".evt-row").forEach(r => r.addEventListener("click", () => r.classList.toggle("is-open")));
     return;
   }
@@ -6123,7 +6292,7 @@ function attachContactsPanelListeners_(root) {
       ouvrirModaleEdition_({
         titre: "Modifier la procédure",
         champs: PROC_CHAMPS_(procEnrichie_(p)),
-        onSave: async v => { const res = await jsonp("updateProcedure", Object.assign({ id: p.id }, v)); if (!res || !res.success) throw new Error((res && res.error) || "Erreur"); if (!res.result) throw new Error("Apps Script pas à jour"); state.procedures = null; loadProcedures(); setStatus("Procédure mise à jour", "ok"); },
+        onSave: async v => { const res = await jsonp("updateProcedure", Object.assign({ id: p.id }, v)); if (!res || !res.success) throw new Error((res && res.error) || "Erreur"); if (!res.result) throw new Error("Service pas encore disponible"); state.procedures = null; loadProcedures(); setStatus("Procédure mise à jour", "ok"); },
         onDelete: async () => { const res = await jsonp("deleteProcedure", { id: p.id }); if (!res.success) throw new Error(res.error || "Erreur"); state.procedures = null; loadProcedures(); },
         libSuppr: "Supprimer cette procédure", confirmSuppr: "Supprimer cette procédure ?"
       });
@@ -6559,7 +6728,7 @@ function renderQcm() {
     ${s && s.nb ? `
     <h2 class="section-title">Résultats</h2>
     <div class="kpi-grid">
-      <div class="kpi hero"><label>Moyenne</label><strong>${s.moyenne_pct}%</strong><span class="sub">${s.nb} série(s) enregistrée(s)</span></div>
+      <div class="kpi hero"><label>Moyenne</label><strong>${s.moyenne_pct}%</strong><span class="sub">${s.nb} série${s.nb > 1 ? "s" : ""} enregistrée${s.nb > 1 ? "s" : ""}</span></div>
       ${s.meilleur_score ? `<div class="kpi"><label>Meilleur score</label><strong>${s.meilleur_score.score}/${s.meilleur_score.total}</strong><span class="sub">${escapeHtml(s.meilleur_score.date)}</span></div>` : ""}
       ${s.tendance ? `<div class="kpi"><label>Tendance récente</label><strong style="font-size:15px">${escapeHtml(s.tendance)}</strong></div>` : ""}
     </div>
@@ -6607,7 +6776,7 @@ function renderQcm() {
     try {
       const res = await jsonp("deleteQcmSession", { id });
       if (!res || res.success === false) throw new Error((res && res.error) || "Erreur suppression");
-      if (!res.result || res.result.deleted !== true) throw new Error("le serveur n'a rien supprimé (ligne introuvable ou version Apps Script ancienne)");
+      if (!res.result || res.result.deleted !== true) throw new Error("le serveur n'a rien supprimé (ligne introuvable)");
       if (tr) tr.remove();
       setStatus("Résultat supprimé", "ok");
       const frais = await jsonpFrais("qcmStats");
@@ -7169,7 +7338,7 @@ document.addEventListener("click", async e => {
   try {
     const res = await jsonp("mission.ecarter", { uid });
     if (!res || res.success === false) throw new Error((res && res.error) || "Refusé par le serveur");
-    if (!res.result) throw new Error("Apps Script pas à jour");
+    if (!res.result) throw new Error("Service pas encore disponible");
     remplacerLigne_(uid, res.row);
     setStatus("Mission supprimée", "ok");
     renderAll();
@@ -7467,6 +7636,7 @@ function renderExport() {
       <div class="kpi"><label>Missions</label><strong>${rows.length}</strong><span class="sub">${t.five} en 5×5 · ${t.three} en 3×3</span></div>
       <div class="kpi"><label>Kilomètres A/R</label><strong>${formatNumber(t.km, " km")}</strong></div>
     </div>
+    ${dontOtm_(rows)}
 
     <div class="actions" style="margin-top:14px">
       <button class="small-btn" type="button" id="genPdfBtn"${rows.length ? "" : " disabled"}>${annuel ? "PDF annuel" : "Générer le PDF"}</button>
@@ -7759,7 +7929,7 @@ function downloadExportCsv() {
   const a = document.createElement("a");
   a.href = url;
   try { window.rtUsage && rtUsage.action("export_csv"); } catch (e) {}
-  a.download = `referee-tracker-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"))}.csv`;
+  a.download = `${MARQUE.fichier}-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"))}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -7798,7 +7968,7 @@ function generateExportPdf() {
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text("REFEREE TRACKER", 12, 12);
+  doc.text(MARQUE.nomMajuscules, 12, 12);
   doc.setTextColor(gold[0], gold[1], gold[2]);
   doc.setFontSize(10);
   doc.text(pdfSafe(`Arbitrage — ${exportPeriodLabel()}`), 12, 19);
@@ -7891,7 +8061,7 @@ function generateExportPdf() {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7.5);
       doc.setTextColor(grey[0], grey[1], grey[2]);
-      doc.text("Referee Tracker — net réel = indemnité versée moins coût carburant réel",
+      doc.text(MARQUE.nom + " — net réel = indemnité versée moins coût carburant réel",
         data.settings.margin.left, doc.internal.pageSize.getHeight() - 8);
       doc.text(`Page ${page}`, pageW - 12, doc.internal.pageSize.getHeight() - 8, { align: "right" });
     }
@@ -7902,7 +8072,7 @@ function generateExportPdf() {
   catch (e) { console.warn("Carte PDF ignorée :", e && e.message); }
 
   const suffix = state.exportMonth || (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"));
-  doc.save(`referee-tracker-${suffix}.pdf`);
+  doc.save(`${MARQUE.fichier}-${suffix}.pdf`);
   setStatus(`PDF généré — ${rows.length} mission(s)`, "ok");
 }
 
@@ -8398,6 +8568,7 @@ function renderAnalyse() {
     <div class="analysis-toolbar"><div class="toolbar-summary"><strong>${escapeHtml(AN.saison)}</strong> · ${rows.length} mission(s) · ${formatNumber(kmTotal, " km")} · ${formatHeures(heuresTotal)}</div></div>
 
     ${renderAnalyseHero(brut, carburant, net, partGardee, rows.length, kmTotal, heuresTotal)}
+    ${dontOtm_(rows)}
 
     <div id="analyseAvancee">${empty("Chargement des analyses avancées…")}</div>
 
@@ -8969,6 +9140,7 @@ function analyseRowsToutesSaisons() {
   return state.allRows
     .filter(r => r._isActive && r._format !== "Alerte")
     .filter(r => correspondRecherche_(r, mots))
+    .filter(passeRole_)
     .map(enrichirPourAnalyse_);
 }
 
@@ -10127,7 +10299,7 @@ function renderElicencePanel_() {
   const saison = e.saisonCourante || getCurrentSeason();
   const aDoc = !!(e.doc || e.docUrl);
   const ancienne = e.ancienneSaison ? `<p class="elic-vide">Nouvelle saison ${escapeHtml(saison)} : ta licence ${escapeHtml(e.ancienneSaison)} a été retirée. Dépose la licence de cette saison.</p>` : "";
-  const doc = !aDoc ? `${ancienne}${dropZone_("elicDocFile", "application/pdf,image/*", "Dépose ta licence " + saison, "PDF officiel ou capture de l'app · glisse le fichier ici ou touche pour choisir")}`
+  const doc = !aDoc ? `${ancienne}${dropZone_("elicDocFile", "application/pdf,image/*", "Dépose ta licence " + saison, "PDF officiel ou capture d'écran · glisse le fichier ici ou touche pour choisir")}`
     : e.carte && (e.carte.nom || e.carte.numero_licence) ? licCarteBloc_(e)
     : `<div class="elic-officiel">
         <div class="elic-officiel-head">
@@ -10436,7 +10608,7 @@ async function deposerDocElicence_(file, effacer) {
     rerenderPerso_();
     setStatus(effacer ? "Document retiré" : "e-Licence enregistrée", "ok");
   } catch (err) {
-    if (msg) msg.textContent = "Erreur : " + err.message + (/AUTH|inconnue|unknown/i.test(err.message) ? " (Apps Script b19 à déployer)" : "");
+    if (msg) msg.textContent = "Erreur : " + err.message + (/AUTH|inconnue|unknown/i.test(err.message) ? " (service pas encore disponible)" : "");
   }
 }
 function elicDocPleinEcran_() {
@@ -10494,7 +10666,7 @@ function modelePdf_(m) {
   const ligne = (lab, x2) => { d.setFontSize(10); d.text(pdfSafe(lab), L, y); d.line(L + d.getTextWidth(pdfSafe(lab)) + 2, y + 0.5, x2 || R, y + 0.5); y += 8; };
   const cadre = (titre, h) => { d.setFontSize(10); d.text(pdfSafe(titre), L, y); y += 2; d.rect(L, y, R - L, h); y += h + 6; };
   d.setFontSize(16); d.text(pdfSafe(m.titre), L, y); y += 5;
-  d.setFontSize(9); d.setTextColor(110); d.text(pdfSafe("Modele vierge - Referee Tracker"), L, y); d.setTextColor(0); y += 9;
+  d.setFontSize(9); d.setTextColor(110); d.text(pdfSafe("Modele vierge - " + MARQUE.nom), L, y); d.setTextColor(0); y += 9;
   ligne("Rencontre :"); ligne("Date :   ______ / ______ / __________      Salle :", R); ligne("Arbitres :");
   y += 2;
   if (m.role) {
@@ -10690,6 +10862,7 @@ function rfZoneAjout_(dispo) {
 function rfEtat_() { return state.rappForm || (state.rappForm = { id: "", uid: "", champs: {}, cases: {}, rep: {}, notes: "", description: "", manques: [], dq: [{}, {}, {}, {}], signes: {}, bin: {} }); }
 function rfProfil_() { return (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; }
 function rfFonction_(r) {
+  if (roleFamille_(get(r, "Mon rôle")) === "otm") return posteOtm_(get(r, "Mon rôle")).formulaire;   // b190 — OTM : case de la table (Marqueur, Chronométreur…)
   const role = String(get(r, "Mon rôle") || "").toLowerCase();
   if (/2|second|deuxi/.test(role)) return "2° Arbitre";
   if (/3|troisi/.test(role)) return "3° Arbitre";
@@ -10736,7 +10909,7 @@ function renderRapportsOfficiels_(ms) {
         return `<button type="button" class="rapp-modele rf-carte" data-rf-form="${escapeHtml(f.id)}" style="--rf:${coul}">
         <span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-txt"><strong>${escapeHtml(f.titre)}</strong><span class="card-sub">${escapeHtml(sous)}</span></span>
         ${delai ? `<span class="rf-delai">Sous ${escapeHtml(delai)}</span>` : ""}<span class="rf-go">Remplir →</span></button>`; }).join("")}</div>
-      <div class="rf-vierges"><h3 class="rf-v-t">Formulaires vierges</h3>
+      <div class="rf-vierges"${dispo && !Object.values(C).some(f => dispo[rfCle_(f)]) ? " hidden" : ""}><h3 class="rf-v-t">Formulaires vierges</h3>
         <div class="rf-v-liste">${Object.values(C).map(f => { const [ico, coul] = RF_ICO_[f.id] || ["▤", "#64748B"]; return `<div class="rf-v" style="--rf:${coul}"><span class="rf-ico" aria-hidden="true">${ico}</span><span class="rf-v-n">${escapeHtml(f.titre)}</span>
           <div class="rf-v-act">${dispo && dispo[rfCle_(f)] ? `<button type="button" class="small-btn secondary" data-rf-ouvrir="${escapeHtml(f.id)}">Ouvrir</button>` : `<span class="rf-v-manque">${dispo ? "À ajouter" : "…"}</span>`}
           ${dispo && dispo[rfCle_(f)] ? `<button type="button" class="small-btn secondary" data-rf-mail="${escapeHtml(f.id)}">Envoyer par mail</button>` : ""}</div>
@@ -11430,18 +11603,25 @@ const cltNorm_ = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").t
 async function chargerResultatsFfbb_(force) {
   if (typeof SB === "undefined" || !SB.actif || (CLT.charge && !force)) return;
   CLT.charge = true;
+  // b211 — seulement les compétitions des matchs dont un classement peut s'afficher (à venir ou joués depuis moins de 7 jours,
+  // comme renderClassementMatch_) : 1 700 lignes en moyenne au lieu des 13 263 de la table (mesure du 12/12, -87 %).
+  const depuis = Date.now() - 7 * 86400000;
+  const codes = [...new Set((state.allRows || []).filter(r => r._isActive && r._format === "5x5" && r._date && r._date.getTime() >= depuis)
+    .map(r => cleanText(get(r, "Code compétition")).toUpperCase()).filter(c => c && /^[A-Z0-9-]+$/.test(c) && !/^(AMI|CPE|3X3|\d)/.test(c)))].sort();
+  const sig = codes.join(",");
   if (!force) {
     try {
       const c = JSON.parse(localStorage.getItem(CLT_LS_) || "null");
-      if (c && Date.now() - c.t < 6 * 3600e3 && Array.isArray(c.l)) { CLT.lignes = c.l; CLT.maj = c.m; CLT.cache = {}; renderAllSoon_(); return; }
+      if (c && c.s === sig && Date.now() - c.t < 6 * 3600e3 && Array.isArray(c.l)) { CLT.lignes = c.l; CLT.maj = c.m; CLT.cache = {}; renderAllSoon_(); return; }
     } catch (e) { /* stockage indisponible */ }
   }
+  if (!codes.length) { CLT.lignes = []; CLT.cache = {}; return; }   // aucun championnat à venir : rien à télécharger
   try {
-    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&order=date.asc,id.asc");
+    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&or=(" + encodeURIComponent(codes.map(c => "competition.ilike." + c + "*").join(",")) + ")&order=date.asc,id.asc");
     let m = null; try { const meta = await SB.get("ffbb_meta?select=last_update&order=last_update.desc&limit=1"); m = meta && meta[0] ? meta[0].last_update : null; } catch (e) {}
     CLT.lignes = cltSansDoublons_(l).map(r => [String(r.date || "").slice(0, 10), String(r.competition || "").toUpperCase(), r.equipe1 || "", r.equipe2 || "", r.score1, r.score2, r.joue ? 1 : 0]);
     CLT.maj = m; CLT.cache = {};
-    try { localStorage.setItem(CLT_LS_, JSON.stringify({ t: Date.now(), l: CLT.lignes, m })); } catch (e) { /* quota : on garde en mémoire */ }
+    try { localStorage.setItem(CLT_LS_, JSON.stringify({ t: Date.now(), s: sig, l: CLT.lignes, m })); } catch (e) { /* quota : on garde en mémoire */ }
     renderAllSoon_();
   } catch (e) { console.warn("Résultats FFBB indisponibles :", e.message); CLT.charge = false; }
 }

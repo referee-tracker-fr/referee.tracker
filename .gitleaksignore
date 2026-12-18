@@ -23,3 +23,12 @@ a9a707041c8632c3718cadebbf56ed31eaec9c15:app.js:rt-id-google:10358
 4d812cbbf7de002c5dfeb7c2e8156f44b1695362:cgu.html:rt-email:70
 4d812cbbf7de002c5dfeb7c2e8156f44b1695362:mentions-legales.html:rt-email:27
 4d812cbbf7de002c5dfeb7c2e8156f44b1695362:mentions-legales.html:rt-email:54
+# Adresse PUBLIQUE du service client de la boutique (adresse publique de la boutique), affichée dans l'admin : ce n'est
+# ni une donnée personnelle. Anciens commits de boutique-admin, marqués le 12/12/2026 avec l'accord de Clément.
+3774e4cd0b410edb8cf557f5bf62944cadcf5c54:admin.js:rt-email:2243
+3774e4cd0b410edb8cf557f5bf62944cadcf5c54:admin.js:rt-email:2244
+613ff46af49950eea6097928b57552d6372b0dcc:admin.js:rt-email:2192
+15dea637731aeb630e6ea31e0686140464d31ed7:admin.js:rt-email:2140
+2fa91ac8cf6972ab7913b268c5496f265d31048d:admin.js:rt-email:1963
+# Le commentaire ci-dessus citait l'adresse en clair dans le commit 3ec99df (corrigé ensuite) :
+3ec99df124aa4bee61e6a96a6f922f1f3f904dbb:.gitleaksignore:rt-email:18

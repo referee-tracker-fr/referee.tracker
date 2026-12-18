@@ -20,6 +20,7 @@
   };
   // Lecture seule : les données et les exports restent visibles.
   const LECTURE_SEULE = { accueil: 1, matchs: 1, troisx3: 1, paiements: 1, export: 1 };
+  // b211 (D14 corrigée le 12/12) — nom affiché « Élite » partout ; liste officielle : ETUDES-2026-12-12/liste-officielle-packs.json.
   const NOMS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul", fondateur: "Fondateur" };
   const store = () => { try { return document.documentElement.classList.contains("rt-store") || (typeof estAppStore_ === "function" && estAppStore_()); } catch (e) { return false; } };
   const msgLecture = () => store() ? "Ton compte est en lecture seule : tes données restent visibles, mais tu ne peux plus les modifier."

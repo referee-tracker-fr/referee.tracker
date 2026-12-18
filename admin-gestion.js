@@ -1,0 +1,180 @@
+/* Modules « Abonnements » et « Comptabilité » de l'admin (b212).
+   Abonnements : la carte écrite pour la vente (aboCarteHtml, admin.js) devient une page à part.
+   Comptabilité : ne fait que LIRE. Recettes = livre de la fonction « paiement » (Stripe : abonnements ET boutique) quand elle répond ;
+   sinon, les commandes de la boutique seules, et la page le dit. Achats = achats fournisseur saisis dans l'Atelier.
+   Taux et plafonds 2026 : ETUDES-2026-11-29/boutique-crm-entreprise.md (à faire confirmer par l'URSSAF avant l'ouverture). */
+"use strict";
+(window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
+  const { $, esc, badge, toast, VZ, bq } = A;
+  // Taux, plafonds et rythme : Paramètres › Comptabilité (valeurs 2026 par défaut).
+  const C0 = () => A.regle("admin.compta"), acreLe = (jour) => { const c = C0(); return c.acre && (!c.acre_fin || jour <= c.acre_fin); };
+  const taux = (genre, jour) => { const c = C0(), base = genre === "m" ? c.taux_m : c.taux_s; return (acreLe(jour || A.jourIso()) ? base * (1 - c.acre_pct / 100) : base) + (c.liberatoire ? (genre === "m" ? 1 : 1.7) : 0); };
+  const plafonds = () => { const c = C0(); return [["Plafond micro, total", c.pl_micro, (t) => t.m + t.s], ["Plafond micro, services", c.pl_services, (t) => t.s], ["Franchise de TVA, total", c.pl_tva, (t) => t.m + t.s], ["Franchise de TVA, services", c.pl_tva_s, (t) => t.s]].filter((x) => x[1] > 0).map((x) => [x[0], x[1] * 100, x[2]]); };
+  const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  const moisParis = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 7);
+
+  // ---------- Abonnements ----------
+  A.SECTIONS.abos = "Abonnements";
+  A.rendus.abos = async function (force) {
+    const el = $("sec-abos");
+    if (force || A.cache.abos === undefined) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>'; A.cache.abos = await A.lireAbos(); }
+    if (A.courant() !== "abos") return;
+    const D = A.cache.abos, f = A.recherche().toLowerCase().trim();
+    el.innerHTML = A.aboCarteHtml(D) + (D ? "" : '<div class="card"><div class="card-head"><h3>Ce que tu pourras faire ici</h3></div><ul class="an-l"><li>Voir la formule, l\'essai et la date de fin de chaque arbitre.</li><li>Offrir une formule, prolonger un essai, remettre l\'accès complet.</li><li>Suivre les places Fondateur.</li></ul><p class="mut tiny">Tout est prêt. Cette page se remplit quand la base de la vente est installée.</p></div>');
+    if (f) el.querySelectorAll("tbody tr:not(.abo-form)").forEach((tr) => { tr.hidden = !tr.textContent.toLowerCase().includes(f); });
+  };
+
+  // ---------- Comptabilité : calculs ----------
+  // Une recette : { mois: "AAAA-MM", genre: "m" (marchandises) | "s" (services), v: centimes (négatif = remboursement) }
+  function recettesBoutique(commandes) {
+    const R = [];
+    (commandes || []).forEach((c) => {
+      R.push({ mois: moisParis(c.cree_le), genre: "m", v: Number(c.total) || 0 });
+      const L = c.remboursements || [], dit = L.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);
+      L.forEach((x) => R.push({ mois: moisParis(x.le || c.cree_le), genre: "m", v: -(Number(x.montant) || 0) }));   // sans date : rangé au mois de la vente (audit 13/12)
+      if (reel > dit) R.push({ mois: moisParis(c.cree_le), genre: "m", v: dit - reel });   // remboursement sans date connue : rangé au mois de la vente
+    });
+    return R;
+  }
+  // Livre des recettes de la fonction « paiement » : date ; référence ; client ; nature ; montant ; mode (séparateur « ; », guillemets doublés).
+  // « 12,90 », « 12,90 € », « 1 234,56 », « 1.234,56 », « -10,00 » → centimes (audit 13/12 : un symbole donnait 0 sans rien dire).
+  const montantLivre = (x) => { let t = String(x == null ? "" : x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; };
+  function recettesLivre(texte) {
+    const R = [];
+    String(texte || "").replace(/^﻿/, "").split(/\r?\n/).slice(1).forEach((l) => {
+      const c = [...l.matchAll(/(?:^|;)(?:"((?:[^"]|"")*)"|([^;]*))/g)].map((m) => (m[1] != null ? m[1].replace(/""/g, '"') : m[2]));
+      const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(c[0] || ""), iso = /^(\d{4})-(\d{2})-\d{2}/.exec(c[0] || "");
+      if (!fr && !iso) return;   // ligne « Total » ou vide
+      R.push({ mois: fr ? fr[3] + "-" + fr[2] : iso[1] + "-" + iso[2], genre: /marchandise/i.test(c[3] || "") ? "m" : "s", v: montantLivre(c[4]) });
+    });
+    return R;
+  }
+  function parMois(an, recettes, achats, commandes, depenses) {
+    const T = MOIS.map((nom, i) => ({ nom, cle: an + "-" + String(i + 1).padStart(2, "0"), m: 0, s: 0, achats: 0, port: 0, dep: 0 })), de = (k) => T.find((x) => x.cle === k);
+    recettes.forEach((r) => { const x = de(r.mois); if (x) x[r.genre] += r.v; });
+    (achats || []).forEach((a) => { if (a.statut === "annule" || a.cout == null) return; const x = de(moisParis(a.cree_le)); if (x) x.achats += Number(a.cout) || 0; });
+    (commandes || []).forEach((c) => { if (c.cout_envoi == null) return; const x = de(moisParis(c.expediee_le || c.cree_le)); if (x) x.port += Number(c.cout_envoi) || 0; });
+    (depenses || []).forEach((d) => { const x = de(String(d.le).slice(0, 7)); if (x) x.dep += Number(d.montant) || 0; });
+    return T;
+  }
+  const cotisations = (t, jour) => Math.round(Math.max(0, t.m) * taux("m", jour) / 100 + Math.max(0, t.s) * taux("s", jour) / 100);
+  // Prochaine déclaration trimestrielle : 30/04, 31/07, 31/10, 31/01 (à faire même à 0 €).
+  function echeance(d) {
+    if (C0().rythme === "mois") {   // au mois : le mois précédent, à déclarer avant la fin du mois en cours
+      const fin = new Date(d.getFullYear(), d.getMonth() + 1, 0), p = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+      return { le: fin, quoi: MOIS[p.getMonth()] + " " + p.getFullYear(), dans: Math.round((fin - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5) };
+    }
+    const a = d.getFullYear(), L = [[new Date(a, 0, 31), "4e trimestre " + (a - 1)], [new Date(a, 3, 30), "1er trimestre " + a], [new Date(a, 6, 31), "2e trimestre " + a], [new Date(a, 9, 31), "3e trimestre " + a], [new Date(a + 1, 0, 31), "4e trimestre " + a]];
+    const jour = new Date(a, d.getMonth(), d.getDate()), x = L.find((e) => e[0] >= jour);
+    return { le: x[0], quoi: x[1], dans: Math.round((x[0] - jour) / 864e5) };
+  }
+  A.compta = { taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, echeance };   // pour l'essai automatique du banc
+
+  // ---------- Autres dépenses (outils, hébergement, matériel…) : table compta_depenses, par la fonction « admin » ----------
+  const CATS = ["Outils et logiciels", "Hébergement", "Intelligence artificielle", "Matériel", "Emballage", "Publicité", "Banque et Stripe", "Assurance", "Autre"];
+  function depensesHtml(dep, an) {
+    if (dep.err) return '<div class="card"><div class="card-head"><h3>Autres dépenses</h3></div><p class="mut">' + (/Action inconnue|compta_depenses/.test(dep.err.message) ? "Prêt, mais pas encore installé sur le serveur : tu pourras noter ici tes outils, ton hébergement et ton matériel." : "Lecture impossible : " + esc(dep.err.message)) + "</p></div>";
+    const L = dep.L.filter((d) => String(d.le).startsWith(String(an)));
+    return '<div class="card"><div class="card-head"><h3>Autres dépenses ' + an + '</h3><button class="btn sm" id="dpCsv"' + (L.length ? "" : " disabled") + '>Exporter (CSV)</button></div><form class="row dp-f" id="dpF"><input type="date" name="le" required aria-label="Date" value="' + A.jourIso() + '"><input name="quoi" required maxlength="120" placeholder="Quoi (ex. Supabase)" aria-label="Quoi"><select name="cat" aria-label="Catégorie">' + CATS.map((c) => "<option>" + esc(c) + "</option>").join("") + '</select><input name="montant" required inputmode="decimal" maxlength="10" placeholder="Montant €" aria-label="Montant en euros"><button class="btn pri sm">Ajouter</button></form>' +
+      (L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Quoi</th><th>Catégorie</th><th class="right">Montant</th><th></th></tr></thead><tbody>' + L.map((d) => "<tr><td>" + esc(A.fmtD(d.le)) + "</td><td>" + esc(d.quoi) + "</td><td>" + esc(d.cat) + '</td><td class="num right">' + esc(bq.eurC(d.montant)) + '</td><td><button class="btn sm" data-dp="' + esc(d.id) + '">Supprimer</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune dépense notée.</p>') + "</div>";
+  }
+  function brancherDepenses(el, dep) {
+    const f = el.querySelector("#dpF"); if (!f) return; const relire = () => { A.cache.depenses = null; return A.rendus.compta(false); };
+    f.onsubmit = async (e) => { e.preventDefault(); const m = Math.round(Number(f.montant.value.trim().replace(/\s/g, "").replace(",", ".")) * 100); if (!(m > 0)) return toast("Montant mal écrit : chiffres seulement, ex. 12,90", "err");
+      const b = f.querySelector("button"); if (b.disabled) return; b.disabled = true; try { await A.admin("compta.depenses.ajouter", { le: f.le.value, quoi: f.quoi.value.trim(), cat: f.cat.value, montant: m }); toast("Dépense notée ✓", "ok"); await relire(); } catch (x) { toast(x.message, "err"); b.disabled = false; } };
+    el.querySelectorAll("[data-dp]").forEach((b) => (b.onclick = async () => { const d = dep.L.find((x) => String(x.id) === b.dataset.dp); if (!(await A.confirmer("Supprimer la dépense", esc(d.quoi) + " · " + esc(bq.eurC(d.montant)) + ". Elle disparaît des totaux.", "Supprimer", true))) return; try { await A.admin("compta.depenses.supprimer", { id: d.id }); await relire(); } catch (x) { toast(x.message, "err"); } }));
+    const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Catégorie", "Montant"]].concat(dep.L.filter((d) => String(d.le).startsWith(String(an))).map((d) => [A.fmtD(d.le), d.quoi, d.cat, (d.montant / 100).toFixed(2).replace(".", ",")])), "depenses-" + an + ".csv");
+  }
+
+  // Les mêmes chiffres que la page, pour l'assistant (euros, rien de nominatif).
+  A.compta.resume = async (annee) => {
+    const a = Number(annee); if (!(a >= 2020 && a <= 2100)) throw new Error("Année invalide");
+    const [b, l, d] = await Promise.all([bq.charger(false).catch(() => null), A.livreRecettes(a + "-01-01", a + "-12-31").catch(() => null), A.admin("compta.depenses.liste").then((j) => j.data || [], () => null)]);
+    const T = parMois(a, l ? recettesLivre(l) : recettesBoutique((b || {}).commandes), (b || {}).achats, (b || {}).commandes, d), e = (v) => Math.round(v) / 100, E = echeance(new Date()), c = C0();
+    return { annee: a, source: l ? "Stripe (boutique et abonnements)" : b ? "commandes de la boutique seulement, Stripe pas branché" : "aucune : ni boutique ni Stripe installés", mois: T.map((x) => ({ mois: x.nom, boutique: e(x.m), abonnements: e(x.s), achats_fournisseurs: e(x.achats), etiquettes: e(x.port), autres_depenses: d ? e(x.dep) : "pas installé", cotisations_estimees: e(cotisations(x, x.cle + "-15")) })),
+      taux_cotisations: { marchandises: taux("m"), services: taux("s"), a_confirmer: true }, plafonds: plafonds().map((p) => ({ nom: p[0], euros: e(p[1]) })), prochaine_declaration: { periode: E.quoi, avant_le: A.jourIso(E.le) }, entreprise_creee_le: c.creation || "pas encore", objectif: c.objectif || "aucun" };
+  };
+
+  // ---------- Comptabilité : page ----------
+  let an = new Date().getFullYear();
+  A.SECTIONS.compta = "Comptabilité";
+  A.rendus.compta = async function (force) {
+    const el = $("sec-compta"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture des recettes et des achats…</p>';
+    const voulu = an; A.cache.livres = (!force && A.cache.livres) || {};
+    const [bout, livre, dep] = await Promise.all([bq.charger(force).then((d) => ({ d }), (e) => ({ err: e })), A.cache.livres[voulu] || A.livreRecettes(voulu + "-01-01", voulu + "-12-31").then((csv) => ({ csv }), (e) => ({ err: e })), !force && A.cache.depenses ? { L: A.cache.depenses } : A.admin("compta.depenses.liste").then((j) => ({ L: (A.cache.depenses = j.data || []) }), (e) => ({ err: e }))]);
+    for (const x of [bout, livre, dep]) if (x.err && /AUTH_REQUIRED|MFA_REQUIRED/.test(x.err.message)) throw x.err;
+    if (!livre.err) A.cache.livres[voulu] = livre; if (A.courant() !== "compta" || voulu !== an) return;
+    const C = (bout.d || {}).commandes || [], achats = (bout.d || {}).achats || [], stripe = !livre.err;
+    const T = parMois(an, stripe ? recettesLivre(livre.csv) : recettesBoutique(C), achats, C, dep.L);
+    const tot = T.reduce((t, x) => ({ m: t.m + x.m, s: t.s + x.s, achats: t.achats + x.achats, port: t.port + x.port, dep: t.dep + x.dep }), { m: 0, s: 0, achats: 0, port: 0, dep: 0 }), ca = tot.m + tot.s, E = echeance(new Date()), R = C0(); T.forEach((x) => { x.cot = cotisations(x, x.cle + "-15"); }); const cot = T.reduce((t, x) => t + x.cot, 0);
+    const eur = bq.eurC, cel = (v) => '<td class="num right">' + (v ? esc(eur(v)) : '<span class="mut">—</span>') + "</td>";
+    const A2 = achats.filter((a) => a.statut !== "annule" && moisParis(a.cree_le).startsWith(String(an)));
+    const ans = [...new Set([new Date().getFullYear(), new Date().getFullYear() - 1, an].concat(C.map((c) => Number(moisParis(c.cree_le).slice(0, 4)))))].filter(Boolean).sort((x, y) => y - x);
+    el.innerHTML = '<div class="toolbar"><label class="chk">Année <select id="cpAn">' + ans.map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + "</option>").join("") + '</select></label><span class="sp"></span><span class="mut tiny">Lecture seule : rien n\'est déclaré ni payé d\'ici.</span></div>' +
+      (stripe ? "" : '<div class="card au-note"><b>Chiffres provisoires.</b> Le paiement en ligne (Stripe) n\'est pas branché : la page compte seulement les commandes de la boutique' + (bout.err ? ", et la boutique n'est pas installée non plus. Tout est donc à zéro" : "") + ".</div>") +
+      VZ.hero([
+        { v: eur(ca), l: "Chiffre d'affaires " + an, s: "boutique " + eur(tot.m) + " · abonnements " + eur(tot.s), c: "green", ic: "€" },
+        { v: eur(tot.achats + tot.port + tot.dep), l: "Dépenses", s: "fournisseurs " + eur(tot.achats) + " · étiquettes " + eur(tot.port) + " · autres " + eur(tot.dep), c: "navy", ic: "▤" },
+        { v: eur(cot), l: "Cotisations à prévoir", s: String(Math.round(taux("m") * 10) / 10).replace(".", ",") + " % boutique · " + String(Math.round(taux("s") * 10) / 10).replace(".", ",") + " % abonnements", c: "gold", ic: "⚑" },
+        { v: eur(ca - tot.achats - tot.port - tot.dep - cot), l: "Reste estimé", s: "avant frais Stripe" + (R.liberatoire ? "" : " et impôt"), c: "cyan", ic: "=" }]) +
+      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Prochaine déclaration URSSAF</h3>' + badge(E.dans === 0 ? "aujourd'hui" : "dans " + E.dans + " j", E.dans <= 10 ? "red" : E.dans <= 30 ? "orange" : "gray") + "</div><p><b>" + esc(E.quoi) + "</b>, avant le " + esc(E.le.toLocaleDateString("fr-FR")) + '. À faire même à 0 €, dès que l\'entreprise existe.</p><p class="mut tiny">Rythme : ' + (R.rythme === "mois" ? "tous les mois" : "tous les trimestres") + '. <a href="#config/admin.compta">Changer les taux, les plafonds ou le rythme</a></p></div>' +
+      '<div class="card"><div class="card-head"><h3>Plafonds de l\'année</h3><span class="sub">orange à ' + R.pl_alerte + ' %</span></div><div class="cp-p">' + (R.objectif ? [["Objectif de l'année", R.objectif * 100, (t) => t.m + t.s, true]] : []).concat(plafonds()).map(([nom, max, val, but]) => { const v = Math.max(0, val(tot)), p = Math.round(v / max * 100);
+        return '<div><span>' + esc(nom) + "</span><b>" + p + ' %</b><i class="cp-j"><em class="' + (but ? "" : p >= 100 ? "r" : p >= R.pl_alerte ? "o" : "") + '" style="width:' + Math.min(100, p) + '%"></em></i><small class="mut">' + esc(eur(v)) + " sur " + esc(eur(max)) + "</small></div>"; }).join("") + "</div></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Mois par mois</h3><button class="btn sm" id="cpCsv">Exporter (CSV)</button></div><div class="tbl"><table><thead><tr><th>Mois</th><th class="right">Boutique</th><th class="right">Abonnements</th><th class="right">À déclarer</th><th class="right">Achats</th><th class="right">Étiquettes</th><th class="right">Autres</th><th class="right">Cotisations</th></tr></thead><tbody>' +
+      T.map((x) => "<tr><td>" + x.nom + "</td>" + cel(x.m) + cel(x.s) + '<td class="num right"><b>' + esc(eur(x.m + x.s)) + "</b></td>" + cel(x.achats) + cel(x.port) + cel(x.dep) + cel(x.cot) + "</tr>").join("") +
+      "<tr><td><b>Total</b></td>" + cel(tot.m) + cel(tot.s) + '<td class="num right"><b>' + esc(eur(ca)) + "</b></td>" + cel(tot.achats) + cel(tot.port) + cel(tot.dep) + cel(cot) + "</tr></tbody></table></div></div>" +
+      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Livre des recettes</h3><span class="sub">obligatoire, à garder 10 ans</span></div><p class="mut tiny">Fichier prêt pour Excel, avec la boutique et les abonnements, d\'après les factures Stripe.</p><p>' + A.periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + esc(p.nom) + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg" class="mut tiny" role="status"></span></p></div>' +
+      '<div class="card"><div class="card-head"><h3>Registre des achats ' + an + '</h3><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div></div>' + depensesHtml(dep, an);
+    brancherDepenses(el, dep);
+    $("cpAn").onchange = (e) => { an = Number(e.target.value); A.rendus.compta(false).catch(A.erreur); };
+    const n2 = (v) => (v / 100).toFixed(2).replace(".", ",");
+    $("cpCsv").onclick = () => A.csv([["Mois", "Boutique (marchandises)", "Abonnements (services)", "Total à déclarer", "Achats", "Étiquettes", "Autres dépenses", "Cotisations estimées"]].concat(T.map((x) => [x.nom + " " + an, n2(x.m), n2(x.s), n2(x.m + x.s), n2(x.achats), n2(x.port), n2(x.dep), n2(x.cot)])), "comptabilite-" + an + ".csv");
+    $("cpAch").onclick = () => A.csv([["Date", "Fournisseur", "Référence", "Montant TTC", "Note"]].concat(A2.map((a) => [A.fmtD(a.cree_le), a.fournisseur, a.ref || "", a.cout == null ? "" : n2(a.cout), a.note || ""])), "registre-achats-" + an + ".csv");
+  };
+
+  // ---------- Liste « À faire » ----------
+  A.aFaire.ajouter({ id: "urssaf", nom: "Comptabilité", lire: async () => { const c = C0(); if (!c.creation || c.creation > A.jourIso() || !c.rappel_j) return []; const E = echeance(new Date());
+    return E.dans <= c.rappel_j ? [{ cle: E.quoi, s: E.dans <= 3 ? 1 : 2, t: "Déclaration URSSAF : " + E.quoi, d: "avant le " + E.le.toLocaleDateString("fr-FR") + ", même à 0 €", l: "#compta" }] : []; } });
+  // ---------- D20 : aucun article vendu à perte ; packs avec au moins 30 % de marge après Stripe ; stock de sécurité ----------
+  // Net d'une pièce = prix − frais Stripe − cotisations − vierge − marquage − emballage. Pack (id « pack-… ») : marge après Stripe (sans cotisations) / prix.
+  A.prixD20 = (f) => {
+    const at = (f && f.atelier) || {}, prix = Number(f && f.prix) || 0; if (at.cout == null || !prix) return { etat: "inconnu", texte: "coût d'achat non saisi : impossible de vérifier la règle « aucune vente à perte »" };
+    const R = A.regle("admin.atelier"), emb = Math.round(R.emballage_cout * 100), K = A.regle("admin.compta"), stripe = Math.round(prix * K.stripe_pct / 100 + K.stripe_fixe * 100), cout = at.cout + (at.cout_marquage || 0) + emb;
+    const net = prix - stripe - Math.round(prix * taux("m") / 100) - cout;
+    if (net < 0) return { etat: "perte", net, texte: "vendu à perte : il manque " + bq.eurC(-net) + " par pièce (prix " + bq.eurC(prix) + ", coûts " + bq.eurC(cout) + ", Stripe et cotisations " + bq.eurC(prix - net - cout) + ")" };
+    if (/^pack-/.test(f.id || "")) { const pct = Math.round(((prix - stripe - cout) / prix) * 1000) / 10; if (pct < R.marge_pack) return { etat: "pack", net, pct, texte: "pack à " + String(pct).replace(".", ",") + " % de marge après Stripe (minimum " + R.marge_pack + " %)" }; return { etat: "ok", net, pct, texte: "pack : " + String(pct).replace(".", ",") + " % de marge après Stripe" }; }
+    return { etat: "ok", net, texte: "il reste " + bq.eurC(net) + " par pièce" };
+  };
+  // Les 5 meilleures ventes parmi les articles achetés tout faits (stocke(id) ; les vêtements sont fabriqués à la commande, jamais stockés) ; stock à tenir = stock de sécurité pour elles, rien pour les autres.
+  A.stockD20 = (commandes, stock, stocke) => {
+    const v = {}, depuis = Date.now() - 90 * 864e5;
+    (commandes || []).filter((c) => c.statut !== "remboursee" && c.statut !== "annulee" && new Date(c.cree_le) >= depuis).forEach((c) => (c.lignes || []).filter((l) => !stocke || stocke(l.id)).forEach((l) => { const k = l.id + "|" + (l.couleur || ""); v[k] = (v[k] || 0) + (Number(l.qte) || 1); }));
+    const top = Object.entries(v).sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x[0]), S = A.regle("admin.atelier").stock_bas, q = (k) => Number(((stock || []).find((s) => s.article + "|" + (s.couleur || "") === k) || {}).qte) || 0;
+    return { top, manque: top.filter((k) => q(k) < S).map((k) => ({ k, qte: q(k), voulu: S })), enTrop: (stock || []).filter((s) => Number(s.qte) > 0 && !top.includes(s.article + "|" + (s.couleur || ""))) };
+  };
+  A.aFaire.ajouter({ id: "prix", nom: "Boutique : prix", lire: async (force) => {
+    let c; try { c = await bq.catalogue(); } catch (e) { if (bq.absente(e)) return []; throw e; }
+    const L = ((c && c.produits) || []).filter((p) => p.fiche && p.fiche.drop !== 0 && p.fiche.visible !== false).map((p) => [p, A.prixD20(Object.assign({ id: p.id }, p.fiche))]);
+    const mauvais = L.filter((x) => x[1].etat === "perte" || x[1].etat === "pack"), inconnus = L.filter((x) => x[1].etat === "inconnu"), P = [];
+    if (mauvais.length) P.push({ cle: "d20|" + mauvais.map((x) => x[0].id + x[0].fiche.prix).join(), s: 1, t: mauvais.length + " produit(s) en vente sous la règle de prix", d: mauvais.slice(0, 3).map((x) => x[0].fiche.nom[0] + " : " + x[1].texte).join(" · "), l: "#catalogue/" + mauvais[0][0].id });
+    if (inconnus.length) P.push({ cle: "d20i|" + inconnus.length, s: 3, t: inconnus.length + " produit(s) en vente sans coût d'achat", d: "la règle « aucune vente à perte » ne peut pas être vérifiée : " + inconnus.slice(0, 3).map((x) => x[0].fiche.nom[0]).join(", "), l: "#catalogue/" + inconnus[0][0].id });
+    return P;
+  } });
+  A.aFaire.ajouter({ id: "boutique", nom: "Boutique", lire: async (force) => {
+    let d; try { d = await bq.charger(force); } catch (e) { if (bq.absente(e)) return []; throw e; }   // boutique pas installée : rien à faire, la page l'explique
+    const P = [], nb = (n, un, pl) => n + " " + (n > 1 ? pl : un), C = d.commandes || [], enCours = C.filter((c) => bq.ENCOURS.includes(c.statut));
+    const al = enCours.map((c) => [c, bq.alerte(c)]).filter((x) => x[1]), rouges = al.filter((x) => x[1][1] === "red"), neuves = C.filter((c) => c.statut === "payee"), sav = (d.sav || []).filter((s) => s.statut === "ouvert"), tard = sav.filter(bq.savEnRetard);
+    const prets = enCours.filter((c) => { const L = bq.lignesAt(c).filter((x) => !x.x); return L.length && L.every((x) => x.m); }), floquer = enCours.reduce((t, c) => t + bq.lignesAt(c).filter((x) => !x.x && x.r && !x.m).length, 0);
+    if (rouges.length) P.push({ cle: "retard|" + rouges.map((x) => bq.refCmd(x[0].session)).join(), s: 1, t: nb(rouges.length, "commande de la boutique demande une action", "commandes de la boutique demandent une action"), d: rouges.slice(0, 3).map((x) => bq.refCmd(x[0].session) + " : " + x[1][0]).join(" · "), l: "#atelier" });
+    if (tard.length) P.push({ cle: "savtard|" + tard.length, s: 1, t: nb(tard.length, "client attend depuis plus de " + A.regle("admin.atelier").sav_h + " h", "clients attendent depuis plus de " + A.regle("admin.atelier").sav_h + " h"), d: "réponse promise sous 2 jours ouvrés", l: "#bqsav" });
+    if (sav.length > tard.length) P.push({ cle: "sav|" + (sav.length - tard.length), s: 2, t: nb(sav.length - tard.length, "demande client à traiter", "demandes clients à traiter"), d: "service client de la boutique", l: "#bqsav" });
+    if (neuves.length) P.push({ cle: "neuves|" + neuves.length, s: 2, t: nb(neuves.length, "commande à lancer chez le fournisseur", "commandes à lancer chez le fournisseur"), d: "bons de commande prêts dans l'Atelier", l: "#atelier" });
+    if (floquer) P.push({ cle: "floquer|" + floquer, s: 3, t: nb(floquer, "pièce à floquer", "pièces à floquer"), d: "reçues, prêtes pour la presse", l: "#atelier" });
+    if (prets.length) P.push({ cle: "colis|" + prets.length, s: 2, t: nb(prets.length, "colis à expédier", "colis à expédier"), d: "tout est floqué", l: "#atelier" });
+    await bq.catalogue().catch(() => null);   // fiches du catalogue : « fabrique » dit si l'article est fait à la commande
+    const D20 = A.stockD20(C, d.stock, (id) => (bq.fiche(id) || {}).fabrique === false);   // D20 : stock de sécurité pour les 5 meilleures ventes seulement
+    D20.manque.forEach((m) => { const [a, co] = m.k.split("|"); P.push({ cle: "d20s|" + m.k + "|" + m.qte, s: 3, t: "Stock de sécurité : " + bq.nomStock({ article: a, couleur: co }) + " (" + m.qte + " sur " + m.voulu + ")", d: "une des 5 meilleures ventes : à recommander", l: "#bqstock" }); });
+    if (D20.enTrop.length) P.push({ cle: "d20t|" + D20.enTrop.map((s) => s.article + s.couleur + s.qte).join(), s: 4, t: D20.enTrop.length + " article(s) en stock hors des 5 meilleures ventes", d: "règle D20 : ne pas les racheter (" + D20.enTrop.slice(0, 3).map(bq.nomStock).join(", ") + ")", l: "#bqstock" });
+    return P;
+  } });
+});

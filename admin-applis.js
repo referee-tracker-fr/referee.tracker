@@ -1,0 +1,129 @@
+/* Applications et rapports (b214) : les trois applications sur une page, les rapports de la semaine et du mois, et l'alerte sur le coût de l'IA.
+   Tout est lu avec les actions qui existent déjà ; rien n'est écrit. OTM Tracker n'a pas encore de base : sa carte le dit. */
+"use strict";
+(window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
+  const { $, esc, badge, regle, bq } = A, J = 864e5;
+  const sur = (p) => p.then((v) => v, (e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; });
+  const arbitres = async (force) => { if (force || !A.cache.arbitres) A.cache.arbitres = (await A.admin("arbitres.liste")).data || []; return A.cache.arbitres; };
+  const tickets = async (force) => { if (force || !A.cache.tickets) A.cache.tickets = (await A.admin("tickets.liste")).data || []; return A.cache.tickets; };
+  const services = async (force) => { if (force || !A.cache.services) A.cache.services = await A.rpcAdmin("rt_services_etat"); return A.cache.services || {}; };
+  const vu = (a) => [(a.usage || {}).derniere_activite, a.derniere_connexion].filter(Boolean).sort().pop();
+  const compte = (o) => Object.entries(o).sort((x, y) => y[1] - x[1]);
+  const versionAdmin = () => { const s = document.querySelector('script[src^="./admin.js"]'); return s ? new URL(s.src).searchParams.get("v") || "?" : "?"; };
+  const usd = (v) => (Number(v) || 0).toFixed(2).replace(".", ",") + " $";
+  const ligne = (l, v) => "<div><b>" + v + "</b><span>" + esc(l) + "</span></div>";
+
+  // Type d'officiel déduit des matchs (le serveur compte ceux dont le rôle commence par « OTM ») : « arbitre », « otm », « les-deux », ou null si le serveur ne le dit pas encore.
+  A.officielDe = (a) => (a.matchs_otm == null ? null : !a.matchs_otm ? "arbitre" : a.matchs_otm >= (a.matchs || 0) ? "otm" : "les-deux");
+  const officiels = (L) => { const T = L.map(A.officielDe); return { connu: T.some((x) => x !== null), otm: T.filter((x) => x === "otm").length, deux: T.filter((x) => x === "les-deux").length, matchs: L.reduce((s, a) => s + (Number(a.matchs_otm) || 0), 0) }; };
+  // ---------- Site vitrine (b226) : boutique ouverte ou « en préparation » (page floutée), bandeau, pages ----------
+  A.rendus.site = async function (force) {
+    const el = $("sec-site"); if (!el) return;
+    if (force || !A.cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; A.cache.config = await A.admin("config.get"); }
+    // La page boutique en ligne est-elle encore la page d'attente écrite en dur (avant l'installation de la vraie boutique) ?
+    // Lu dans la fiche de référencement du site (seule adresse du site que l'admin a le droit de lire) : description « … ouvre bientôt ».
+    const enDur = await fetch("https://www.referee-tracker.fr/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => ((d.pages || []).find((p) => p.url === "/boutique/") || {}).description || "").then((t) => /ouvre bientôt/i.test(t), () => null);
+    if (A.courant() !== "site") return;
+    const val = (k) => ((A.cache.config.data || []).find((r) => r.cle === k) || {}).valeur || {};
+    const bo = val("pub.boutique"), si = val("pub.site"), ouverte = bo.actif === true, bandeau = si.actif === true && String(si.texte || "").trim();
+    const SITE = "https://www.referee-tracker.fr", lien = (h, t) => '<a class="btn sm" target="_blank" rel="noopener" href="' + SITE + h + '">' + esc(t) + "</a>";
+    el.innerHTML = '<div class="grid-2">' +
+      '<div class="card"><div class="card-head"><h3>Boutique du site</h3>' + (ouverte ? badge("ouverte : la vente est possible", "green") : badge("en préparation : page floutée", "orange")) + "</div>" +
+        '<p class="tiny">' + (ouverte ? "Les visiteurs voient les articles et peuvent acheter." : "Les visiteurs voient la collection floutée avec « La boutique arrive bientôt » ; rien ne s'achète.") + "</p>" +
+        (enDur ? '<p class="mut tiny">Pour l\'instant, la page boutique en ligne est la page d\'attente fixe : ce bouton agira dès que la vraie boutique sera installée sur le site.</p>' : "") +
+        '<div class="row"><button type="button" class="btn sm ' + (ouverte ? "" : "pri") + '" id="siBq">' + (ouverte ? "Remettre en préparation (flou)" : "Ouvrir la vente") + '</button><a class="btn sm" href="#catalogue">Fiches articles</a><a class="btn sm" href="#boutique">Réglages de la boutique</a>' + lien("/boutique/", "Voir la page") + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Bandeau du site</h3>' + (bandeau ? badge("affiché", "green") : badge("aucun", "gray")) + "</div>" +
+        (bandeau ? '<p class="tiny"><b>' + esc(si.texte) + "</b>" + (si.lien ? ' <span class="mut">→ ' + esc(si.lien) + "</span>" : "") + "</p>" : '<p class="mut tiny">Une phrase en haut de toutes les pages du site : nouveauté, maintenance, boutique fermée pour les fêtes…</p>') +
+        '<div class="row"><a class="btn sm pri" href="#config/pub.site">' + (bandeau ? "Modifier" : "Écrire un bandeau") + "</a></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Pages du site</h3><span class="sub">s\'ouvrent dans un nouvel onglet</span></div><div class="row">' +
+        lien("/", "Accueil") + lien("/application/", "Referee Tracker") + lien("/otm/", "OTM Tracker") + lien("/boutique/", "Boutique") + '<a class="btn sm" target="_blank" rel="noopener" href="https://clips.referee-tracker.fr/">REF CLIPS</a>' + lien("/en/", "Version anglaise") +
+        '</div><div class="row"><a class="btn sm" href="#seo">Référencement (Google)</a></div></div>' +
+      "</div>";
+    $("siBq").onclick = async () => {
+      if (!confirm(ouverte ? "Remettre la boutique en préparation ? Les visiteurs verront la page floutée et ne pourront plus acheter." : "Ouvrir la vente sur le site ? Les visiteurs pourront acheter tout de suite.")) return;
+      try { await A.admin("boutique.config.set", { actif: !ouverte }); A.cache.config = null; A.toast(ouverte ? "Boutique remise en préparation" : "Vente ouverte"); A.rendus.site(true); }
+      catch (e) { A.toast(e.message, true); }
+    };
+  };
+  // ---------- Applications ----------
+  A.rendus.apps = async function (force) {
+    const el = $("sec-apps"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
+    // Version publiée de REF CLIPS : le fichier lu par l'app pour proposer la mise à jour (site clips).
+    const publiee = fetch("https://clips.referee-tracker.fr/version.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
+    const [L, M, abo, rc, pub] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) })), publiee]);
+    if (A.courant() !== "apps") return;
+    const O = officiels(L);
+    const t = Date.now(), actifs7 = L.filter((a) => vu(a) && t - new Date(vu(a)) < 7 * J).length, vMot = {};
+    ((M && M.data) || []).forEach((m) => { const v = (m.etat || {}).version || "inconnue"; vMot[v] = (vMot[v] || 0) + 1; });
+    const LA = (abo && abo.liste) || [], payants = LA.filter((a) => a.formule && a.etat !== "essai").length, essais = LA.filter((a) => a.etat === "essai").length;
+    const clips = LA.filter((a) => a.formule === "clips" || a.option_clips).length, T = (rc && rc.totaux) || {}, vRc = compte((rc && (rc.environnements || {}).version) || {});
+    const carte = (nom, coul, etat, chiffres, details, liens) => '<div class="card ap-c"><div class="card-head"><h3><span class="ap-pt" style="background:' + coul + '"></span>' + esc(nom) + "</h3>" + etat + '</div><div class="an-stock">' + chiffres + "</div>" + details + '<div class="row">' + liens + "</div></div>";
+    const vers = (V) => (V.length ? '<p class="mut tiny">Versions en service : ' + V.map(([v, n]) => esc(v) + " (" + n + ")").join(" · ") + "</p>" : "");
+    el.innerHTML = '<div class="ap">' +
+      carte("Referee Tracker", "#2563EB", badge("version " + versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""), "blue"),
+        ligne("comptes", L.length) + ligne("actifs 7 j", actifs7) + ligne("moteurs", (M && M.data || []).length) + ligne("abonnés payants", abo ? payants : "—") + ligne("en essai", abo ? essais : "—"),
+        vers(compte(vMot)) + (abo ? "" : '<p class="mut tiny">Abonnements : base pas encore installée, tout le monde garde l\'accès complet.</p>'),
+        '<a class="btn sm" href="#arbitres">Arbitres</a><a class="btn sm" href="#moteurs">Moteurs</a><a class="btn sm" href="#abos">Abonnements</a><a class="btn sm" href="#config/pub.app">Réglages de l\'app</a>') +
+      carte("REF CLIPS", "#E0313C", rc ? badge((T.arbitres || 0) + " utilisateur(s) sur 30 j", "green") : badge("statistiques illisibles", "orange"),
+        ligne("licences (abonnements)", abo ? clips : "—") + ligne("utilisateurs connus", T.arbitres_total ?? "—") + ligne("nouveaux 30 j", T.nouveaux ?? "—") + ligne("exports 30 j", T.exports ?? "—") + ligne("échecs d'export", T.echecs_export ?? "—"),
+        (pub && pub.version ? '<p class="tiny">Version publiée : <b>' + esc(pub.version) + "</b>" + (pub.notes ? ' <span class="mut">· ' + esc(String(pub.notes).slice(0, 120)) + "</span>" : "") + "</p>" : '<p class="mut tiny">Version publiée illisible.</p>') +
+        vers(vRc) + (vRc.length > 1 ? '<p class="mut tiny">' + (vRc.slice(1).reduce((s, x) => s + x[1], 0)) + " utilisateur(s) pas sur la version " + esc(vRc[0][0]) + ".</p>" : ""),
+        '<a class="btn sm" href="#rcaccueil">Tableau de bord REF CLIPS</a><a class="btn sm" href="#rctech">Versions et erreurs</a><a class="btn sm" href="#rcsignal">Signalements</a>' +
+        (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.mac || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.mac) + '">Téléchargement Mac</a>' : "") + (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.win || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.win) + '">Téléchargement Windows</a>' : "") +
+        '<a class="btn sm" target="_blank" rel="noopener" href="https://github.com/referee-tracker-fr/ref-clips-site/releases">Publier une version (GitHub)</a>') +
+      // OTM Tracker : même app, marque turquoise ; un officiel est « OTM » quand ses matchs ont le rôle OTM (règle de l'app, roleFamille_).
+      carte("OTM Tracker", "#0FB5AE", O.connu ? badge("en ligne · " + (O.otm + O.deux) + " officiel(s) de table", "green") : badge("en ligne", "green"),
+        ligne("OTM seuls", O.connu ? O.otm : "—") + ligne("arbitres et OTM", O.connu ? O.deux : "—") + ligne("matchs OTM", O.connu ? O.matchs : "—") + ligne("version", esc(versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""))),
+        O.connu ? '<p class="mut tiny">Un OTM seul voit l\'app aux couleurs d\'OTM Tracker ; un arbitre qui est aussi OTM a la partie OTM incluse dans son abonnement.</p>' : '<p class="mut tiny">Les rôles OTM s\'afficheront ici dès la mise à jour du serveur de l\'admin (comptage des matchs « OTM »).</p>',
+        '<a class="btn sm" href="#arbitres/otm">Voir les OTM</a><a class="btn sm" target="_blank" rel="noopener" href="https://www.referee-tracker.fr/otm/">Page OTM du site</a><a class="btn sm" href="#site">Site</a>') +
+      "</div>";
+  };
+
+  // Chiffre d'affaires de la boutique sur une période : ventes, moins les remboursements à leur date (sans date : date de la vente).
+  // Même règle que la Comptabilité (admin-gestion.js, recettesBoutique), audit 13/12.
+  const ca = (C, dans) => C.reduce((s, c) => { const R = c.remboursements || [], dit = R.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);
+    return s + (dans(c.cree_le) ? (Number(c.total) || 0) - (reel - dit) : 0) - R.filter((x) => dans(x.le || c.cree_le)).reduce((t, x) => t + (Number(x.montant) || 0), 0); }, 0);
+  // ---------- Rapports de la semaine et du mois ----------
+  let jours = 7;
+  async function chiffres(n, force) {
+    const t = Date.now(), dans = (d, a, b) => d && t - new Date(d) < a * J && t - new Date(d) >= b * J, P = (f) => [f(n, 0), f(2 * n, n)];
+    const [L, T, B, S, Pa] = await Promise.all([arbitres(force), sur(tickets(force)), sur(bq.charger(force)), sur(services(force)), sur(A.admin("paiements.global"))]);
+    const C = (B && B.commandes) || [], payee = (c) => c.statut !== "remboursee";
+    const R = [
+      ["Arbitres", "Nouveaux comptes", P((a, b) => L.filter((x) => dans(x.cree, a, b)).length)],
+      ["Arbitres", "Venus dans l'app", [L.filter((x) => dans(vu(x), n, 0)).length, null], "dernière visite dans la période"],
+      ["Arbitres", "Convocations reçues", [L.reduce((s, x) => s + ((x.convocations || {})[n === 7 ? "j7" : "j30"] || 0), 0), null]],
+      ["Échanges", "Tickets reçus", T ? P((a, b) => T.filter((x) => dans(x.created_at, a, b)).length) : null],
+      ["Échanges", "Tickets encore ouverts", T ? [T.filter((x) => x.statut !== "Fermé").length, null] : null],
+      ["Boutique", "Commandes", B ? P((a, b) => C.filter((c) => payee(c) && dans(c.cree_le, a, b)).length) : null],
+      ["Boutique", "Chiffre d'affaires", B ? P((a, b) => ca(C, (d) => dans(d, a, b)) / 100) : null, "ventes moins remboursements", "€"],
+      ["Argent", "Indemnités en retard (total)", Pa ? [(Pa.total || {}).retard || 0, null] : null, "", "€"],
+      ["Coûts", "IA, mois en cours", S ? [Number(S.ia_cout_mois) || 0, null] : null, S ? "mois dernier entier : " + usd(S.ia_cout_mois_prec) : "", "$"],
+    ];
+    return R.map(([g, l, v, d, u]) => ({ g, l, v, d, u }));
+  }
+  const nombre = (v, u) => (u === "€" ? (Math.round(v * 100) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" }) : u === "$" ? usd(v) : String(v));
+  const ecart = (x) => { if (!x.v || x.v[1] == null) return ""; const d = x.v[0] - x.v[1]; return d === 0 ? '<span class="mut">=</span>' : badge((d > 0 ? "+" : "−") + nombre(Math.abs(d), x.u), x.l === "Tickets reçus" || x.g === "Coûts" ? (d > 0 ? "orange" : "green") : d > 0 ? "green" : "orange"); };
+  A.rendus.rapports = async function (force) {
+    const el = $("sec-rapports"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
+    const R = await chiffres(jours, force); if (A.courant() !== "rapports") return;
+    const avant = jours === 7 ? "la semaine d'avant" : "le mois d'avant", fin = new Date(), debut = new Date(Date.now() - (jours - 1) * J), f = (d) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+    el.innerHTML = '<div class="toolbar rp-t"><div class="seg" role="group" aria-label="Période">' + [[7, "Semaine"], [30, "Mois"]].map(([n, l]) => '<button class="btn sm' + (n === jours ? " pri" : "") + '" data-j="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">Du ' + f(debut) + " au " + f(fin) + ", comparé à " + avant + '</span><span class="sp"></span><button class="btn sm" id="rpCsv">Exporter (CSV)</button><button class="btn sm" id="rpImp">Imprimer</button><button class="btn sm" id="rpIa">✦ Commenter avec l\'IA</button></div>' +
+      '<div class="card"><div class="tbl"><table class="rp"><thead><tr><th>Domaine</th><th>Indicateur</th><th class="right">Période</th><th class="right">Avant</th><th>Écart</th></tr></thead><tbody>' +
+      R.map((x) => "<tr><td>" + esc(x.g) + "</td><td>" + esc(x.l) + (x.d ? '<br><span class="mut tiny">' + esc(x.d) + "</span>" : "") + '</td><td class="right"><b>' + (x.v ? esc(nombre(x.v[0], x.u)) : '<span class="mut">illisible</span>') + '</b></td><td class="right">' + (x.v && x.v[1] != null ? esc(nombre(x.v[1], x.u)) : '<span class="mut">—</span>') + "</td><td>" + ecart(x) + "</td></tr>").join("") +
+      '</tbody></table></div><p class="mut tiny">« illisible » = la donnée n\'a pas pu être lue (service pas installé ou en panne). Le rapport du soir et le bilan mensuel des arbitres se règlent dans Synthèse et Automatismes.</p></div>';
+    el.querySelectorAll("[data-j]").forEach((b) => (b.onclick = () => { jours = Number(b.dataset.j); A.rendus.rapports(false).catch(A.erreur); }));
+    $("rpCsv").onclick = () => A.csv([["Domaine", "Indicateur", "Période", "Avant"]].concat(R.map((x) => [x.g, x.l, x.v ? x.v[0] : "", x.v && x.v[1] != null ? x.v[1] : ""])), "rapport-" + (jours === 7 ? "semaine" : "mois") + "-" + A.jourIso(Date.now()) + ".csv");
+    $("rpImp").onclick = () => window.print();
+    $("rpIa").onclick = () => A.ia.demander("Voici le rapport " + (jours === 7 ? "de la semaine" : "du mois") + " (période / " + avant.replace(/^(la|le) /, "") + ") : " + R.map((x) => x.l + " " + (x.v ? x.v[0] + (x.v[1] != null ? " / " + x.v[1] : "") : "illisible")).join(" ; ") + ". Dis-moi en 5 lignes ce qui va bien, ce qui se dégrade et quoi faire en premier.");
+  };
+
+  // ---------- Alerte sur le coût de l'IA (même seuil que les alertes par mail, Paramètres › Alertes pour toi) ----------
+  A.aFaire.ajouter({ id: "couts", nom: "Coûts", lire: async (force) => {
+    const R = regle("admin.alertes"); if (R.n_ia === "non") return [];
+    const S = await services(force), v = Number(S.ia_cout_mois) || 0, d = new Date(), j = d.getDate(), nj = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), prevu = j >= 5 ? (v / j) * nj : v;
+    if (v >= R.ia_usd) return [{ cle: "ia|" + d.getMonth() + "|" + R.ia_usd, s: 2, t: "IA : " + usd(v) + " dépensés ce mois-ci", d: "au-dessus de ton seuil de " + usd(R.ia_usd), l: "#services" }];
+    if (prevu >= R.ia_usd) return [{ cle: "ia-prevu|" + d.getMonth() + "|" + R.ia_usd, s: 3, t: "IA : environ " + usd(prevu) + " prévus ce mois-ci", d: usd(v) + " à ce jour, seuil " + usd(R.ia_usd), l: "#services" }];
+    return [];
+  } });
+});

@@ -54,7 +54,7 @@
   const LIEN_OK = /^(\/(?![\/\\])|https:\/\/(www\.)?referee-tracker\.fr\/)/;
   const RUBRIQUES = [["/guides/", "Guides"], ["/clips/", "REF CLIPS"], ["/otm/", "OTM Tracker"], ["/boutique/", "Boutique"], ["", "Pages principales"]];
   A.prep = { nombre: (si) => { const p = (si && si.preparation) || {}, L = p.pages || []; return L.includes("*") ? "tout le site" : L.length ? L.length + " page(s)" : ""; } };
-  A.reglages.ajouter({ id: "site_preparation", rub: "general", ic: "◌", coul: "#0F766E", titre: "Pages en préparation", desc: "Flouter une page du site vitrine, ou tout le site, avec un message", mots: "site vitrine flou préparation bientôt maintenance page cacher masquer",
+  if (A.reglages) A.reglages.ajouter({ id: "site_preparation", rub: "general", ic: "◌", coul: "#0F766E", titre: "Pages en préparation", desc: "Flouter une page du site vitrine, ou tout le site, avec un message", mots: "site vitrine flou préparation bientôt maintenance page cacher masquer",
     rendre: async (box) => {
       const c = A.cache.config || (A.cache.config = await A.admin("config.get")), cur = ((c.data || []).find((r) => r.cle === "pub.site") || {}).valeur || {}, p = cur.preparation || {};
       const tout = (p.pages || []).includes("*"), coches = new Set(tout ? p.exclues || [] : p.pages || []);

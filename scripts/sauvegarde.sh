@@ -8,7 +8,8 @@
 # SANS_ENVOI=1 : s'arrête après le chiffrement et laisse les fichiers dans $SORTIE (essai de restauration).
 set -euo pipefail
 umask 077
-: "${SUPABASE_DB_URL:?}"
+# Secrets pas encore posés (docs/SAUVEGARDE.md) : rien à faire, sans échec ni mail d'erreur chaque nuit.
+if [ -z "${SUPABASE_DB_URL:-}" ] || [ -z "${R2_BUCKET:-}" ]; then echo "Sauvegarde : secrets absents, rien à faire."; exit 0; fi
 ICI="$(cd "$(dirname "$0")" && pwd)"
 CLE_PUBLIQUE="${CLE_PUBLIQUE:-$ICI/rt-backup-public.pem}"
 JOUR=$(date -u +%Y-%m-%d)

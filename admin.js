@@ -234,7 +234,7 @@
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
   const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
     arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", bord: "Tableau de bord comparé", finance: "Finance : grand livre, trésorerie, objectif", apps: "Applications", rapports: "Rapports de la semaine et du mois",
-    boutique: "Commandes de la boutique", atelier: "Atelier", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
+    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
@@ -248,7 +248,7 @@
     { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
     { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
     { g: "Boutique & gestion" },
-    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["boutique", "atelier", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
+    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["atelier", "boutique", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
     { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
     { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["ca", "compta", "finance", "docs"] },
     { g: "Technique" },
@@ -261,7 +261,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Toutes les commandes", atelier: "À faire", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -2107,11 +2107,13 @@
     const risque = C.filter((c) => alerteCmd(c)).sort((a, b) => (joursAvant(a) ?? 99) - (joursAvant(b) ?? 99));
     const pieces = (l) => l.reduce((t, x) => t + (Number(x.l.qte) || 1), 0);
     compter("atelier", aFloquer.length + aExpedier.length);   // « à commander » est déjà compté dans l'onglet Commandes
-    el.innerHTML = '<p class="mut tiny">De la commande payée au colis : <b>1. À commander</b> (bon par fournisseur) → <b>2. Chez le fournisseur</b> (réception) → <b>3. À floquer</b> (fiche atelier) → <b>4. À expédier</b> (bon de livraison, n° de suivi). Le statut vu par le client avance tout seul. Expédition promise sous 21 jours : la date limite de chaque commande est affichée.</p>' +
+    const savOuverts = (d.sav || []).filter((s) => s.statut !== "resolu").length, rien = !aCommander.length && !enCours.length && !aFloquer.length && !aExpedier.length && !savOuverts;   // b231 : page d'arrivée de la Boutique
+    el.innerHTML = (rien ? '<div class="card au-note"><b>Rien à faire pour l\'instant.</b> Les nouvelles commandes payées apparaîtront ici, étape par étape.</div>' : "") +
+      '<p class="mut tiny">Chaque commande passe par 4 étapes : <b>1. commander</b> chez le fournisseur, <b>2. recevoir</b>, <b>3. floquer</b>, <b>4. expédier</b>. Le client est prévenu tout seul.</p>' +
       '<form class="row at-scan" id="atScan"><label for="atCode"><b>Douchette</b></label><input id="atCode" placeholder="Scanne, ou tape le code : TT-XXXXXX-1" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"><button class="btn sm">Ouvrir</button><span class="mut tiny">Tu peux scanner depuis n\'importe quelle page.</span></form>' +
       (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+" + regle("admin.atelier").commander_j + ", reçue à J+" + regle("admin.atelier").recevoir_j + ", expédiée à J+" + regle("admin.atelier").expedier_j + ") :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
       '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
-      tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + "</div>" +
+      tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + '<a class="tile ' + (savOuverts ? "red" : "gray") + '" href="#bqsav"><b>' + savOuverts + "</b><span>Clients qui attendent une réponse</span></a>" + "</div>" +
       '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
       '<div class="card"><div class="card-head"><h3>1. À commander</h3><span class="sub">regroupé par fournisseur · un bon CSV par fournisseur</span></div><div id="at1"></div></div>' +
       '<div class="card"><div class="card-head"><h3>2. Chez le fournisseur</h3><span class="sub">achats passés, en attente de livraison chez toi</span></div><div id="at2"></div></div>' +

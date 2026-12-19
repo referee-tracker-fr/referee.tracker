@@ -1120,3 +1120,6 @@ dialog.vr { max-width: 520px; } .vr-a { color: #B91C1C; font-weight: 700; margin
 @media (max-width: 700px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mob .on { color: #fff; } }
 @media print { .mob, .mob-voile { display: none !important; } }
 @media (max-width: 700px) { #sec-accueil { display: flex; flex-direction: column; gap: 14px; } #sec-accueil > * { margin-top: 0; margin-bottom: 0; } #acActiv { order: -1; } }
+
+/* b231 : tuile cliquable (Atelier > clients qui attendent) */
+a.tile{text-decoration:none;color:inherit}a.tile b,a.tile span{color:inherit}

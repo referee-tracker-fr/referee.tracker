@@ -7,6 +7,7 @@
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { esc, bq } = A, $ = (id) => document.getElementById(id);
   // Ouvre une page, puis vise un élément quand la page l'a dessiné (4 s au plus) : « focus » ou « clic ».
+  A.aller = aller;   // b231 : aussi pour les boutons des pages (Noter une dépense)
   function aller(h, sel, mode) {
     if (location.hash !== h) location.hash = h; else if (!sel) A.rendus[A.courant()] && A.rendus[A.courant()](false);
     if (!sel) return;

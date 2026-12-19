@@ -98,7 +98,7 @@
     const vues = R.L.filter((x) => (!type || (type === "f" ? x.v > 0 : x.v < 0)) && (!cherche || (x.client + " " + x.ref + " " + x.nature).toLowerCase().includes(cherche))).sort((x, y) => y.jour.localeCompare(x.jour));
     const cel = (v) => '<td class="num right">' + (v ? esc(eur(v)) : '<span class="mut">—</span>') + "</td>";
 
-    el.innerHTML = '<div class="toolbar"><label class="chk">Période <select id="caP">' + CHOIX.map((p) => '<option value="' + p.cle + '"' + (p.cle === choix ? " selected" : "") + ">" + esc(p.nom) + "</option>").join("") + '</select></label><span class="sp"></span><span class="mut tiny">Source : ' + esc(A.comptaSource.nom) + ". Lecture seule.</span></div>" +
+    el.innerHTML = '<div class="toolbar"><label class="chk">Période <select id="caP">' + CHOIX.map((p) => '<option value="' + p.cle + '"' + (p.cle === choix ? " selected" : "") + ">" + esc(p.nom) + "</option>").join("") + '</select></label><button class="btn pri sm" id="caDep" type="button">+ Noter une dépense</button><span class="sp"></span><span class="mut tiny">Source : '  + esc(A.comptaSource.nom) + ". Lecture seule.</span></div>" +
       (R.stripe ? "" : '<div class="card au-note"><b>Chiffres provisoires.</b> Stripe ne répond pas (paiement pas encore branché) : seule la boutique est comptée, les abonnements sont absents.</div>') +
       '<div class="card au-note">La plateforme de facturation électronique agréée fera foi (obligatoire au 1er septembre 2027 : factures et e-reporting). Cette page la lira dès qu\'elle sera choisie et ouverte.</div>' +
       VZ.hero([
@@ -117,6 +117,7 @@
       (vues.length ? vues.slice(0, 300).map((x) => "<tr><td>" + esc(x.jour.split("-").reverse().join("/")) + "</td><td>" + (R.stripe && x.ref ? '<a target="_blank" rel="noopener" href="https://dashboard.stripe.com/search?query=' + encodeURIComponent(x.ref) + '">' + esc(x.ref) + "</a>" : esc(x.ref)) + "</td><td>" + esc(x.client) + "</td><td>" + esc(x.nature) + '</td><td class="num right">' + esc(eur(x.v)) + "</td></tr>").join("") : '<tr><td colspan="5" class="vide">Aucune pièce.</td></tr>') +
       '</tbody></table></div><p class="mut tiny">' + (vues.length > 300 ? "300 premières lignes affichées, toutes dans les fichiers. " : "") + "Le PDF de chaque facture s'ouvre dans Stripe (lien sur le numéro) ; les factures et avoirs sont aussi archivés chaque mois dans l'espace « comptabilite » de la base.</p></div>";
 
+    $("caDep").onclick = () => (A.aller ? A.aller("#compta", "#dpF input[name=quoi]") : (location.hash = "#compta"));   // le formulaire des dépenses est sur la page Comptes
     $("caP").onchange = (e) => { choix = e.target.value; A.rendus.ca(false).catch(A.erreur); };
     $("caQ").onchange = (e) => { cherche = e.target.value.toLowerCase().trim(); A.rendus.ca(false).catch(A.erreur); };
     $("caT").onchange = (e) => { type = e.target.value; A.rendus.ca(false).catch(A.erreur); };

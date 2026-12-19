@@ -1,0 +1,51 @@
+# Sauvegarde complète et chiffrée de la base, CHAQUE NUIT (D35, ligne 6). Voir scripts/sauvegarde.sh et docs/SAUVEGARDE.md.
+# « Run workflow » avec essai = oui : essai de restauration complet sur la BASE D'ESSAI (aucune donnée réelle, rien envoyé dans R2).
+name: Sauvegarde quotidienne
+on:
+  schedule:
+    - cron: "30 2 * * *"   # chaque nuit, 3 h 30 (Paris, heure d'hiver)
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Essai de restauration sur la base d'essai (oui / non)"
+        default: "non"
+permissions:
+  contents: read
+concurrency: sauvegarde
+jobs:
+  sauvegarde:
+    if: github.repository == 'referee-tracker-fr/referee.tracker' && github.ref == 'refs/heads/main' && github.event.inputs.essai != 'oui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.0.0 }
+      - name: Sauvegarde chiffrée vers Cloudflare R2
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "Secrets pas encore posés : sauvegarde sautée."; exit 0; fi
+          bash scripts/sauvegarde.sh
+
+  # Essai de restauration de bout en bout, sans la vraie clé : copie de la BASE D'ESSAI → chiffrée avec une clé jetable →
+  # déchiffrée et vérifiée par restaurer.sh → restaurée dans une base Supabase neuve lancée sur la machine de GitHub → comptes comparés.
+  essai-restauration:
+    if: github.event.inputs.essai == 'oui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.0.0 }
+      - name: Essai complet
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_ESSAI }}
+        run: |
+          case "$SUPABASE_DB_URL" in *rglrhxfesrjvhnpadkah*) ;; *) echo "Le secret SUPABASE_DB_URL_ESSAI doit viser la base d'essai."; exit 1;; esac
+          bash scripts/essai-restauration.sh

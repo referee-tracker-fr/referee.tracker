@@ -6551,3 +6551,10 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .modif-pied { display: grid; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .modif-pied .rt-btn { width: 100%; margin: 0; }
 .modif-pied .rt-btn:disabled { opacity: .45; filter: grayscale(1); cursor: default; }
+
+/* b229 — OTM selon le sondage : code e-Marque et « Mon sac » dans le dossier, « Je ne peux pas venir » */
+.dos-emq { user-select: all; letter-spacing: .04em; word-break: break-all; }
+.dos-bloc h4 .sac-n { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.brief-pied { flex-wrap: wrap; gap: 8px; }
+.rt-info-txt .brief-act { flex-wrap: wrap; }
+.rt-info-txt .brief-act .small-btn { min-height: 44px; display: inline-flex; align-items: center; }

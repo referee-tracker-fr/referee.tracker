@@ -250,7 +250,7 @@
     { g: "Boutique & gestion" },
     { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["boutique", "atelier", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
     { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
-    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
+    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["ca", "compta", "finance", "docs"] },
     { g: "Technique" },
     { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
     { id: "seo", ic: "◎", nom: "Site", pages: ["site", "seo"] },
@@ -261,7 +261,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -4305,9 +4305,11 @@
     bonLivraison, imprimer, expedier: bqExpedierDlg, charger: chargerBoutique, catalogue: () => chargerCatalogue(false), oublier: () => { cache.boutique = null; }, absente: bqAbsente, ouvrir: (session) => { bqAOuvrir = session; if (courant === "boutique") rendus.boutique(false).catch(erreur); },
     nomStock: (x) => (BQ_STOCK.find(([a, c]) => a === x.article && c === (x.couleur || "")) || [])[2] || x.article + (x.couleur ? " · " + x.couleur : "") };
   // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.
-  const livreRecettes = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j.csv; };
-  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  // b231 : la réponse entière (csv, et « detail » par ligne de facture quand la fonction le donnera) pour la page Chiffre d'affaires.
+  const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
+  const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
+  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

@@ -40,13 +40,20 @@ function rtErreurProfil_(msg) { const e = new Error(msg); e.profilAbsent = true;
 /* b171 — un compte sans fiche d'arbitre n'entre pas dans l'app : on ferme CETTE session (pas celle de l'admin, rangée ailleurs)
    et on revient à l'écran de connexion avec l'explication. */
 const RT_SANS_FICHE_ = "Ce compte n'a pas d'espace arbitre. S'il s'agit du compte d'administration, ouvre la page d'administration.";
+/* b230 (audit compte unique, trou 1) — compte sans fiche qui n'est PAS un admin (créé à la boutique, par exemple) :
+   on l'envoie finir son inscription d'arbitre au lieu de parler d'administration. rt_est_admin exige la 2FA :
+   un admin connecté sans 2FA voit le message « inscription », qui rappelle aussi la page d'administration. */
+const RT_INSCRIPTION_URL_ = "https://www.referee-tracker.fr/inscription.html";
+const RT_SANS_FICHE_INSCRIPTION_ = "Ton compte existe, mais ton espace arbitre n'est pas encore créé. Termine ton inscription d'arbitre avec la même adresse e-mail. (Compte d'administration : ouvre la page d'administration.)";
 let _rtSansFicheEnCours = false;
 function rtCompteSansFiche_() {
   if (_rtSansFicheEnCours) return; _rtSansFicheEnCours = true;
-  Promise.resolve().then(() => SB.signOut("local")).catch(() => {}).then(() => {
+  let admin = false;
+  Promise.resolve().then(() => SB.write("POST", "rpc/rt_est_admin", {})).then(v => { admin = v === true; }).catch(() => {})
+  .then(() => SB.signOut("local")).catch(() => {}).then(() => {
     try { Session.clear(); } catch (e) {}
     _apiUrlP = null; _apiUrlSub = "";
-    try { showLogin(RT_SANS_FICHE_); } catch (e) {}
+    try { if (admin) showLogin(RT_SANS_FICHE_); else showLogin(RT_SANS_FICHE_INSCRIPTION_, { texte: "Terminer mon inscription d'arbitre", url: RT_INSCRIPTION_URL_ }); } catch (e) {}
     _rtSansFicheEnCours = false;
   });
 }
@@ -71,6 +78,7 @@ function apiUrlUtilisateur_(pourEcriture) {
       throw rtErreurProfil_("Compte pas encore configuré : ton moteur " + rtMarque_().nom + " n'est pas installé. Contacte l'administrateur.");
     }
     window.RT_AUTH.prenom = p.prenom ? String(p.prenom).slice(0, 40) : "";
+    rtFonctionsOtmLire_();   // b230 — « Mes fonctions » et niveau OTM depuis le profil (trou 6)
     try { localStorage.setItem(cle, JSON.stringify({ url: p.api_url, prenom: window.RT_AUTH.prenom })); } catch (e) {}
     return p.api_url;
   });
@@ -1057,7 +1065,7 @@ function showRecovery(type) {
   document.getElementById("rtResetPwd").focus();
 }
 
-function showLogin(message) {
+function showLogin(message, lien) {
   buildLoginOverlay();
   const el = document.getElementById("rtLogin");
   el.classList.add("is-visible");
@@ -1065,6 +1073,11 @@ function showLogin(message) {
     const msg = document.getElementById("rtLoginMsg");
     msg.textContent = message;
     msg.className = "rt-login-msg is-error";
+    if (lien && lien.url) {   // b230 — lien d'action sous le message (inscription d'arbitre)
+      const a = document.createElement("a");
+      a.href = lien.url; a.target = "_blank"; a.rel = "noopener"; a.className = "rt-login-lien"; a.textContent = lien.texte || lien.url;
+      msg.appendChild(document.createElement("br")); msg.appendChild(a);
+    }
   }
   const email = document.getElementById("rtEmail");
   if (Session.email) email.value = Session.email;
@@ -1574,6 +1587,16 @@ function envoyer(action, corps, succes) {
   }).catch(err => toast(err.message || "Échec", true));
 }
 
+/* b230 (audit compte unique, trou 6) — « Mes fonctions » et niveau OTM rangés dans le profil (profils.officiel / niveau_otm,
+   écrits par rpc/rt_profil_otm) et plus seulement sur l'appareil. Colonnes absentes (base pas encore à jour) : l'appareil
+   garde la main, comme avant. Le profil gagne sur l'appareil (un 2e téléphone retrouve le même choix). */
+function rtFonctionsOtmLire_() {
+  SB.get("profils?select=officiel,niveau_otm&limit=1").then(l => {
+    const p = (l && l[0]) || {}; if (!p.officiel) return;
+    let avant = ""; try { avant = localStorage.getItem("rt_officiel") || ""; localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
+    if (avant !== p.officiel) { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} }
+  }).catch(() => {});
+}
 function profilCorps_() {
   const officiel = val("pfOfficiel"), niveauOtm = val("pfNiveauOtm");   // b191 — OTM Tracker : « Mes fonctions » et niveau OTM
   return {
@@ -1593,6 +1616,7 @@ function saveProfil(corps) {
   // b229 — répartiteur gardé aussi sur l'appareil (le moteur ne l'enregistre pas encore), comme « Mes fonctions ».
   try { ["rt_rep_tel", "rt_rep_mail"].forEach((k, i) => { const v = i ? p.repartiteur_email : p.repartiteur_tel; if (v) localStorage.setItem(k, v); else if (v === "") localStorage.removeItem(k); }); } catch (e) {}
   try { if (p.officiel) localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
+  if (p.officiel) { try { SB.write("POST", "rpc/rt_profil_otm", { p_officiel: p.officiel, p_niveau_otm: p.niveau_otm || "" }).catch(() => {}); } catch (e) {} }   // b230 — trou 6
   return envoyer("settings.profil", corps, "Profil enregistré.").then(res => { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} return res; });   // b191 : onglets et marque suivent « Mes fonctions »
 }
 

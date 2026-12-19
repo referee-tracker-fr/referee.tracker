@@ -6558,3 +6558,5 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .brief-pied { flex-wrap: wrap; gap: 8px; }
 .rt-info-txt .brief-act { flex-wrap: wrap; }
 .rt-info-txt .brief-act .small-btn { min-height: 44px; display: inline-flex; align-items: center; }
+/* b230 — lien « Terminer mon inscription d'arbitre » sous le message de connexion */
+.rt-login-msg .rt-login-lien { display: inline-block; margin-top: 8px; color: var(--gold, #F5B800); font-weight: 700; text-decoration: underline; }

@@ -35,6 +35,8 @@
       '<div class="card"><div class="card-head"><h3>Bandeau du site</h3>' + (bandeau ? badge("affiché", "green") : badge("aucun", "gray")) + "</div>" +
         (bandeau ? '<p class="tiny"><b>' + esc(si.texte) + "</b>" + (si.lien ? ' <span class="mut">→ ' + esc(si.lien) + "</span>" : "") + "</p>" : '<p class="mut tiny">Une phrase en haut de toutes les pages du site : nouveauté, maintenance, boutique fermée pour les fêtes…</p>') +
         '<div class="row"><a class="btn sm pri" href="#config/pub.site">' + (bandeau ? "Modifier" : "Écrire un bandeau") + "</a></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Pages en préparation</h3>' + (A.prep.nombre(si) ? badge(A.prep.nombre(si), "orange") : badge("aucune", "gray")) + "</div>" +
+        '<p class="mut tiny">Flouter une page du site (ou tout le site) avec un message, comme Tarifs et Boutique avant leur ouverture.</p><div class="row"><a class="btn sm pri" href="#config/site_preparation">Choisir les pages</a></div></div>' +
       '<div class="card"><div class="card-head"><h3>Pages du site</h3><span class="sub">s\'ouvrent dans un nouvel onglet</span></div><div class="row">' +
         lien("/", "Accueil") + lien("/application/", "Referee Tracker") + lien("/otm/", "OTM Tracker") + lien("/boutique/", "Boutique") + '<a class="btn sm" target="_blank" rel="noopener" href="https://clips.referee-tracker.fr/">REF CLIPS</a>' + lien("/en/", "Version anglaise") +
         '</div><div class="row"><a class="btn sm" href="#seo">Référencement (Google)</a></div></div>' +
@@ -45,6 +47,49 @@
       catch (e) { A.toast(e.message, true); }
     };
   };
+  // ---------- Pages en préparation (D30, b231) : pub.site.preparation, lu par le Worker du site ----------
+  // { pages: [chemins] | ["*"], exclues: [chemins], titre, message, bouton_texte, bouton_lien }. L'anglais suit le français (Worker).
+  // Liste des pages : la fiche /seo-etat.json du site (déjà lue par l'admin), jamais une liste à tenir à jour à la main.
+  const SITE_V = "https://www.referee-tracker.fr", JAMAIS = /mon-compte|supprimer-mon-compte|aide|etat|mentions|cgv|cgu|confidentialite|legal|cookies|404/;
+  const LIEN_OK = /^(\/(?![\/\\])|https:\/\/(www\.)?referee-tracker\.fr\/)/;
+  const RUBRIQUES = [["/guides/", "Guides"], ["/clips/", "REF CLIPS"], ["/otm/", "OTM Tracker"], ["/boutique/", "Boutique"], ["", "Pages principales"]];
+  A.prep = { nombre: (si) => { const p = (si && si.preparation) || {}, L = p.pages || []; return L.includes("*") ? "tout le site" : L.length ? L.length + " page(s)" : ""; } };
+  A.reglages.ajouter({ id: "site_preparation", rub: "general", ic: "◌", coul: "#0F766E", titre: "Pages en préparation", desc: "Flouter une page du site vitrine, ou tout le site, avec un message", mots: "site vitrine flou préparation bientôt maintenance page cacher masquer",
+    rendre: async (box) => {
+      const c = A.cache.config || (A.cache.config = await A.admin("config.get")), cur = ((c.data || []).find((r) => r.cle === "pub.site") || {}).valeur || {}, p = cur.preparation || {};
+      const tout = (p.pages || []).includes("*"), coches = new Set(tout ? p.exclues || [] : p.pages || []);
+      let L = await fetch(SITE_V + "/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => (d.pages || []).map((x) => Object.assign({}, x, { url: String(x.url || "").replace(/^https?:\/\/[^/]+/, "") || "/" })).filter((x) => x.langue === "fr" && !JAMAIS.test(x.url)).map((x) => ({ url: x.url, titre: String(x.titre || x.url).split(/ — | : | \| /)[0] })), () => []);
+      [...coches].filter((u) => !L.some((x) => x.url === u)).forEach((u) => L.push({ url: u, titre: u }));   // page cochée qui n'est plus dans la fiche : gardée
+      const grp = RUBRIQUES.map(([deb, nom]) => [nom, L.filter((x) => (deb ? x.url.startsWith(deb) : !RUBRIQUES.some((r) => r[0] && x.url.startsWith(r[0]))))]).filter((g) => g[1].length);
+      const v = (k, d) => esc(p[k] != null ? p[k] : d);
+      box.innerHTML = '<p class="rg-note">Jamais floutées, quoi qu\'on coche : Mon compte, Aide, État du service et les pages légales.</p>' +
+        '<label class="chk"><input type="checkbox" id="ppTout"' + (tout ? " checked" : "") + '><span><b>Tout le site</b> en préparation</span></label>' +
+        '<p class="mut tiny" id="ppSens"></p>' + (L.length ? grp.map(([nom, P]) => '<fieldset class="rg-c rg-mod"><legend>' + esc(nom) + "</legend>" + P.map((x) => '<label class="chk"><input type="checkbox" data-pp="' + esc(x.url) + '"' + (coches.has(x.url) ? " checked" : "") + '><span>' + esc(x.titre) + ' <span class="mut tiny">' + esc(x.url) + "</span></span></label>").join("") + "</fieldset>").join("") : '<p class="err">Liste des pages illisible (fiche du site injoignable) : seul « Tout le site » est possible.</p>') +
+        '<section class="rg-g"><h3>Message affiché sur la page floutée</h3><div class="rg-c"><label for="ppT">Titre</label><input id="ppT" maxlength="80" value="' + v("titre", "Page en préparation") + '"></div>' +
+        '<div class="rg-c"><label for="ppM">Message</label><textarea id="ppM" rows="3" maxlength="400">' + v("message", "Cette page arrive très bientôt. Merci de ta patience !") + "</textarea></div>" +
+        '<div class="rg-c"><label for="ppB">Texte du bouton</label><input id="ppB" maxlength="40" value="' + v("bouton_texte", "Retour à l'accueil") + '"></div>' +
+        '<div class="rg-c"><label for="ppL">Lien du bouton</label><input id="ppL" maxlength="200" value="' + v("bouton_lien", "/") + '"><small>Une page du site : /, /tarifs.html ou https://www.referee-tracker.fr/…</small></div></section>' +
+        '<h3>Aperçu</h3><div class="pp-ap" aria-hidden="true"><div class="pp-carte"><b id="ppAT"></b><p id="ppAM"></p><span class="btn sm pri" id="ppAB"></span></div></div>' +
+        '<div class="row"><button type="button" class="btn pri" id="ppOk">Enregistrer</button><button type="button" class="btn" id="ppRien">Plus rien en préparation</button></div>';
+      const q = (id) => box.querySelector("#" + id);
+      const maj = () => { q("ppAT").textContent = q("ppT").value; q("ppAM").textContent = q("ppM").value; q("ppAB").textContent = q("ppB").value;
+        q("ppSens").textContent = q("ppTout").checked ? "Tout le site est flouté. Coche ci-dessous les pages à laisser VISIBLES (exceptions)." : "Coche les pages à flouter."; };
+      q("ppTout").addEventListener("change", () => box.querySelectorAll("[data-pp]").forEach((x) => (x.checked = false)));   // le sens des cases change : on repart de zéro
+      box.addEventListener("input", maj); box.addEventListener("change", maj); maj();
+      const enregistrer = async (prep, quoi) => {
+        const lien = prep.bouton_lien; if (lien && !LIEN_OK.test(lien)) return A.toast("Lien du bouton : une page du site seulement", "err");
+        const frais = (await A.admin("config.get")).data || [], base = (frais.find((r) => r.cle === "pub.site") || {}).valeur || {};   // relu juste avant : le bandeau n'est jamais écrasé
+        try { await A.admin("config.set", { cle: "pub.site", valeur: Object.assign({}, base, { preparation: prep }) }); }
+        catch (e) { return A.toast(/Réglage inconnu : preparation/.test(e.message) ? "Le serveur ne connaît pas encore les pages en préparation : il faut d'abord installer la nouvelle version de la fonction « admin »." : e.message, "err"); }
+        A.cache.config = null; A.toast(quoi, "ok");
+      };
+      q("ppOk").onclick = () => { const choix = [...box.querySelectorAll("[data-pp]:checked")].map((x) => x.dataset.pp), t = q("ppTout").checked;
+        if (!t && !choix.length) return A.toast("Coche au moins une page, ou « Tout le site »", "err");
+        enregistrer({ pages: t ? ["*"] : choix, exclues: t ? choix : [], titre: q("ppT").value.trim(), message: q("ppM").value.trim(), bouton_texte: q("ppB").value.trim(), bouton_lien: q("ppL").value.trim() },
+          t ? "Tout le site est en préparation" + (choix.length ? " (sauf " + choix.length + " page(s))" : "") : choix.length + " page(s) en préparation"); };
+      q("ppRien").onclick = async () => { if (await A.confirmer("Plus rien en préparation", "Toutes les pages du site redeviennent visibles.", "Tout rendre visible")) enregistrer(Object.assign({}, p, { pages: [], exclues: [] }), "Toutes les pages sont visibles"); };
+    } });
+
   // ---------- Applications ----------
   A.rendus.apps = async function (force) {
     const el = $("sec-apps"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';

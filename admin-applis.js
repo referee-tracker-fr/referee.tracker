@@ -48,27 +48,32 @@
     };
   };
   // ---------- Pages en préparation (D30, b231) : pub.site.preparation, lu par le Worker du site ----------
-  // { pages: [chemins] | ["*"], exclues: [chemins], titre, message, bouton_texte, bouton_lien }. L'anglais suit le français (Worker).
+  // { pages: [préfixes FR et EN] | ["*"], exclues: [préfixes], titre, message, bouton_texte, bouton_lien, titre_en?, message_en?, bouton_texte_en? }
+  // Un chemin qui finit par « / » couvre tout le dossier. Textes EN facultatifs : le site reprend le FR s'ils manquent.
   // Liste des pages : la fiche /seo-etat.json du site (déjà lue par l'admin), jamais une liste à tenir à jour à la main.
-  const SITE_V = "https://www.referee-tracker.fr", JAMAIS = /mon-compte|supprimer-mon-compte|aide|etat|mentions|cgv|cgu|confidentialite|legal|cookies|404/;
-  const LIEN_OK = /^(\/(?![\/\\])|https:\/\/(www\.)?referee-tracker\.fr\/)/;
-  const RUBRIQUES = [["/guides/", "Guides"], ["/clips/", "REF CLIPS"], ["/otm/", "OTM Tracker"], ["/boutique/", "Boutique"], ["", "Pages principales"]];
-  A.prep = { nombre: (si) => { const p = (si && si.preparation) || {}, L = p.pages || []; return L.includes("*") ? "tout le site" : L.length ? L.length + " page(s)" : ""; } };
+  const SITE_V = "https://www.referee-tracker.fr", LIEN_OK = /^(\/(?![\/\\])|https:\/\/(www\.)?referee-tracker\.fr\/)/;
+  // Jamais floutables (refusées aussi par la fonction admin et par le site) : même liste partout.
+  const JAMAIS = ["/mon-compte.html", "/en/my-account.html", "/supprimer-mon-compte.html", "/en/delete-account.html", "/aide.html", "/cgv.html", "/en/terms-of-sale.html", "/resiliation.html", "/en/cancel-subscription.html"];
+  const DEPART = ["/tarifs.html", "/boutique/", "/en/pricing.html", "/en/shop/"];   // ce qui est flouté aujourd'hui, si rien n'est encore enregistré
+  const RUBRIQUES = [["/en/", "Version anglaise"], ["/guides/", "Guides"], ["/clips/", "REF CLIPS"], ["/otm/", "OTM Tracker"], ["/boutique/", "Boutique"], ["", "Pages principales"]];
+  const pagesDe = (si) => { const p = si && si.preparation; return p ? p.pages || [] : DEPART; };
+  A.prep = { nombre: (si) => { const L = pagesDe(si); return L.includes("*") ? "tout le site" : L.length ? L.length + " page(s)" : ""; }, JAMAIS, DEPART };
   if (A.reglages) A.reglages.ajouter({ id: "site_preparation", rub: "general", ic: "◌", coul: "#0F766E", titre: "Pages en préparation", desc: "Flouter une page du site vitrine, ou tout le site, avec un message", mots: "site vitrine flou préparation bientôt maintenance page cacher masquer",
     rendre: async (box) => {
-      const c = A.cache.config || (A.cache.config = await A.admin("config.get")), cur = ((c.data || []).find((r) => r.cle === "pub.site") || {}).valeur || {}, p = cur.preparation || {};
+      const c = A.cache.config || (A.cache.config = await A.admin("config.get")), cur = ((c.data || []).find((r) => r.cle === "pub.site") || {}).valeur || {}, p = cur.preparation || { pages: DEPART };
       const tout = (p.pages || []).includes("*"), coches = new Set(tout ? p.exclues || [] : p.pages || []);
-      let L = await fetch(SITE_V + "/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => (d.pages || []).map((x) => Object.assign({}, x, { url: String(x.url || "").replace(/^https?:\/\/[^/]+/, "") || "/" })).filter((x) => x.langue === "fr" && !JAMAIS.test(x.url)).map((x) => ({ url: x.url, titre: String(x.titre || x.url).split(/ — | : | \| /)[0] })), () => []);
-      [...coches].filter((u) => !L.some((x) => x.url === u)).forEach((u) => L.push({ url: u, titre: u }));   // page cochée qui n'est plus dans la fiche : gardée
-      const grp = RUBRIQUES.map(([deb, nom]) => [nom, L.filter((x) => (deb ? x.url.startsWith(deb) : !RUBRIQUES.some((r) => r[0] && x.url.startsWith(r[0]))))]).filter((g) => g[1].length);
-      const v = (k, d) => esc(p[k] != null ? p[k] : d);
-      box.innerHTML = '<p class="rg-note">Jamais floutées, quoi qu\'on coche : Mon compte, Aide, État du service et les pages légales.</p>' +
+      let L = await fetch(SITE_V + "/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => (d.pages || []).map((x) => ({ url: String(x.url || "").replace(/^https?:\/\/[^/]+/, "") || "/", titre: String(x.titre || x.url).split(/ — | : | \| /)[0] })), () => []);
+      L = L.filter((x) => !JAMAIS.includes(x.url) && !/404/.test(x.url));
+      [...coches].filter((u) => !L.some((x) => x.url === u)).forEach((u) => L.push({ url: u, titre: u }));   // chemin coché absent de la fiche (dossier entier, page retirée) : gardé
+      const grp = RUBRIQUES.map(([deb, nom]) => [nom, L.filter((x) => RUBRIQUES.find((r) => !r[0] || x.url.startsWith(r[0]))[0] === deb)]).filter((g) => g[1].length);
+      const v = (k, d) => esc(p[k] != null ? p[k] : d), champ = (id, l, k, d, max, long) => '<div class="rg-c"><label for="' + id + '">' + l + "</label>" + (long ? '<textarea id="' + id + '" rows="3" maxlength="' + max + '">' + v(k, d) + "</textarea>" : '<input id="' + id + '" maxlength="' + max + '" value="' + v(k, d) + '">') + "</div>";
+      box.innerHTML = '<p class="rg-note">Jamais floutées, quoi qu\'on coche : Mon compte, suppression du compte, Aide, CGV et résiliation (français et anglais).</p>' +
         '<label class="chk"><input type="checkbox" id="ppTout"' + (tout ? " checked" : "") + '><span><b>Tout le site</b> en préparation</span></label>' +
-        '<p class="mut tiny" id="ppSens"></p>' + (L.length ? grp.map(([nom, P]) => '<fieldset class="rg-c rg-mod"><legend>' + esc(nom) + "</legend>" + P.map((x) => '<label class="chk"><input type="checkbox" data-pp="' + esc(x.url) + '"' + (coches.has(x.url) ? " checked" : "") + '><span>' + esc(x.titre) + ' <span class="mut tiny">' + esc(x.url) + "</span></span></label>").join("") + "</fieldset>").join("") : '<p class="err">Liste des pages illisible (fiche du site injoignable) : seul « Tout le site » est possible.</p>') +
-        '<section class="rg-g"><h3>Message affiché sur la page floutée</h3><div class="rg-c"><label for="ppT">Titre</label><input id="ppT" maxlength="80" value="' + v("titre", "Page en préparation") + '"></div>' +
-        '<div class="rg-c"><label for="ppM">Message</label><textarea id="ppM" rows="3" maxlength="400">' + v("message", "Cette page arrive très bientôt. Merci de ta patience !") + "</textarea></div>" +
-        '<div class="rg-c"><label for="ppB">Texte du bouton</label><input id="ppB" maxlength="40" value="' + v("bouton_texte", "Retour à l'accueil") + '"></div>' +
+        '<p class="mut tiny" id="ppSens"></p>' + (L.length ? grp.map(([nom, P]) => (nom === "Version anglaise" ? "<details" + (P.some((x) => coches.has(x.url)) ? " open" : "") + '><summary class="tiny">Pages en anglais (' + P.length + ")</summary>" : "") + '<fieldset class="rg-c rg-mod"><legend>' + esc(nom) + "</legend>" + P.map((x) => '<label class="chk"><input type="checkbox" data-pp="' + esc(x.url) + '"' + (coches.has(x.url) ? " checked" : "") + '><span>' + esc(x.titre) + ' <span class="mut tiny">' + esc(x.url) + "</span></span></label>").join("") + "</fieldset>" + (nom === "Version anglaise" ? "</details>" : "")).join("") : '<p class="err">Liste des pages illisible (fiche du site injoignable) : seul « Tout le site » est possible.</p>') +
+        '<p class="mut tiny">Un chemin qui finit par « / » couvre tout le dossier (ex. /boutique/). Pense à cocher aussi la page anglaise.</p>' +
+        '<section class="rg-g"><h3>Message affiché sur la page floutée</h3>' + champ("ppT", "Titre", "titre", "Page en préparation", 80) + champ("ppM", "Message", "message", "Cette page arrive très bientôt. Merci de ta patience !", 400, true) + champ("ppB", "Texte du bouton", "bouton_texte", "Retour à l'accueil", 40) +
         '<div class="rg-c"><label for="ppL">Lien du bouton</label><input id="ppL" maxlength="200" value="' + v("bouton_lien", "/") + '"><small>Une page du site : /, /tarifs.html ou https://www.referee-tracker.fr/…</small></div></section>' +
+        '<section class="rg-g"><h3>En anglais (facultatif)</h3><p class="mut tiny">Vide = le texte français est repris sur les pages anglaises.</p>' + champ("ppTe", "Title", "titre_en", "", 80) + champ("ppMe", "Message", "message_en", "", 400, true) + champ("ppBe", "Button text", "bouton_texte_en", "", 40) + "</section>" +
         '<h3>Aperçu</h3><div class="pp-ap" aria-hidden="true"><div class="pp-carte"><b id="ppAT"></b><p id="ppAM"></p><span class="btn sm pri" id="ppAB"></span></div></div>' +
         '<div class="row"><button type="button" class="btn pri" id="ppOk">Enregistrer</button><button type="button" class="btn" id="ppRien">Plus rien en préparation</button></div>';
       const q = (id) => box.querySelector("#" + id);
@@ -77,17 +82,19 @@
       q("ppTout").addEventListener("change", () => box.querySelectorAll("[data-pp]").forEach((x) => (x.checked = false)));   // le sens des cases change : on repart de zéro
       box.addEventListener("input", maj); box.addEventListener("change", maj); maj();
       const enregistrer = async (prep, quoi) => {
-        const lien = prep.bouton_lien; if (lien && !LIEN_OK.test(lien)) return A.toast("Lien du bouton : une page du site seulement", "err");
+        if (prep.bouton_lien && !LIEN_OK.test(prep.bouton_lien)) return A.toast("Lien du bouton : une page du site seulement", "err");
+        const interdites = (prep.pages || []).filter((u) => JAMAIS.includes(u)); if (interdites.length) return A.toast("Ces pages ne peuvent pas être floutées : " + interdites.join(", "), "err");
+        ["titre_en", "message_en", "bouton_texte_en"].forEach((k) => { if (!prep[k]) delete prep[k]; });   // vide = repli sur le français
         const frais = (await A.admin("config.get")).data || [], base = (frais.find((r) => r.cle === "pub.site") || {}).valeur || {};   // relu juste avant : le bandeau n'est jamais écrasé
         try { await A.admin("config.set", { cle: "pub.site", valeur: Object.assign({}, base, { preparation: prep }) }); }
         catch (e) { return A.toast(/Réglage inconnu : preparation/.test(e.message) ? "Le serveur ne connaît pas encore les pages en préparation : il faut d'abord installer la nouvelle version de la fonction « admin »." : e.message, "err"); }
         A.cache.config = null; A.toast(quoi, "ok");
       };
+      const textes = () => ({ titre: q("ppT").value.trim(), message: q("ppM").value.trim(), bouton_texte: q("ppB").value.trim(), bouton_lien: q("ppL").value.trim(), titre_en: q("ppTe").value.trim(), message_en: q("ppMe").value.trim(), bouton_texte_en: q("ppBe").value.trim() });
       q("ppOk").onclick = () => { const choix = [...box.querySelectorAll("[data-pp]:checked")].map((x) => x.dataset.pp), t = q("ppTout").checked;
         if (!t && !choix.length) return A.toast("Coche au moins une page, ou « Tout le site »", "err");
-        enregistrer({ pages: t ? ["*"] : choix, exclues: t ? choix : [], titre: q("ppT").value.trim(), message: q("ppM").value.trim(), bouton_texte: q("ppB").value.trim(), bouton_lien: q("ppL").value.trim() },
-          t ? "Tout le site est en préparation" + (choix.length ? " (sauf " + choix.length + " page(s))" : "") : choix.length + " page(s) en préparation"); };
-      q("ppRien").onclick = async () => { if (await A.confirmer("Plus rien en préparation", "Toutes les pages du site redeviennent visibles.", "Tout rendre visible")) enregistrer(Object.assign({}, p, { pages: [], exclues: [] }), "Toutes les pages sont visibles"); };
+        enregistrer(Object.assign({ pages: t ? ["*"] : choix, exclues: t ? choix : [] }, textes()), t ? "Tout le site est en préparation" + (choix.length ? " (sauf " + choix.length + " page(s))" : "") : choix.length + " page(s) en préparation"); };
+      q("ppRien").onclick = async () => { if (await A.confirmer("Plus rien en préparation", "Toutes les pages du site redeviennent visibles, Tarifs et Boutique compris.", "Tout rendre visible")) enregistrer(Object.assign({ pages: [], exclues: [] }, textes()), "Toutes les pages sont visibles"); };
     } });
 
   // ---------- Applications ----------

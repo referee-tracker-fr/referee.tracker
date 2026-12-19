@@ -42,7 +42,24 @@
     },
     abonnes: () => A.lireAbos(),
   };
-  A.comptaSource = A.comptaSource || sourceStripe;
+  // Source Pennylane (D32) : lue par la fonction admin (clé rangée en secret du serveur, jamais dans le navigateur). Tant que le secret manque
+  // (ou que le serveur n'a pas l'action), la fonction répond « inactive » et la page reste sur Stripe. Une panne de Pennylane : Stripe, et la page le dit.
+  const sourcePennylane = {
+    nom: "Stripe (fonction paiement) et base", actif: null,
+    async recettes(du, au) {
+      if (this.actif !== false) {
+        let j = null, panne = "";
+        try { j = await A.admin("compta.pennylane", { du, au }); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; if (/Action inconnue/.test(e.message)) j = { actif: false }; else panne = e.message; }
+        if (j) this.actif = j.actif === true;
+        if (j && j.actif) { this.nom = "Pennylane (plateforme agréée)"; return { stripe: true, pennylane: true, L: (j.lignes || []).map((x) => ({ jour: jourFr(x.date), ref: x.reference || "", client: x.client || "", nature: x.nature || "", v: Math.round(Number(x.montant) * 100) || 0, pdf: x.pdf || null })) }; }
+        if (panne) { const R = await sourceStripe.recettes(du, au); return Object.assign(R, { panne }); }
+      }
+      this.nom = sourceStripe.nom; return sourceStripe.recettes(du, au);
+    },
+    abonnes: () => A.lireAbos(),
+  };
+  A.comptaSources = { stripe: sourceStripe, pennylane: sourcePennylane };
+  A.comptaSource = A.comptaSource || sourcePennylane;
 
   // ---------- Calculs (sans affichage, testés par tests/ca.test.js) ----------
   // Périodes : saison du 1er septembre au 31 août, ou année civile (celle de l'URSSAF).
@@ -99,8 +116,9 @@
     const cel = (v) => '<td class="num right">' + (v ? esc(eur(v)) : '<span class="mut">—</span>') + "</td>";
 
     el.innerHTML = '<div class="toolbar"><label class="chk">Période <select id="caP">' + CHOIX.map((p) => '<option value="' + p.cle + '"' + (p.cle === choix ? " selected" : "") + ">" + esc(p.nom) + "</option>").join("") + '</select></label><button class="btn pri sm" id="caDep" type="button">+ Noter une dépense</button><span class="sp"></span><span class="mut tiny">Source : '  + esc(A.comptaSource.nom) + ". Lecture seule.</span></div>" +
+      (R.panne ? '<div class="card au-note"><b>Pennylane ne répond pas</b> (' + esc(R.panne) + ") : chiffres lus dans Stripe en attendant.</div>" : "") +
       (R.stripe ? "" : '<div class="card au-note"><b>Chiffres provisoires.</b> Stripe ne répond pas (paiement pas encore branché) : seule la boutique est comptée, les abonnements sont absents.</div>') +
-      '<div class="card au-note">La plateforme de facturation électronique agréée fera foi (obligatoire au 1er septembre 2027 : factures et e-reporting). Cette page la lira dès qu\'elle sera choisie et ouverte.</div>' +
+      (R.pennylane ? "" : '<div class="card au-note">La plateforme de facturation électronique agréée fera foi (obligatoire au 1er septembre 2027 : factures et e-reporting). Pennylane est choisie : cette page la lira dès que son compte sera ouvert et sa clé posée dans le serveur.</div>') +
       VZ.hero([
         { v: eur(tot.total), l: "Chiffre d'affaires, " + P.nom, s: "abonnements " + eur(tot.total - tot.boutique - tot.retour) + " · boutique " + eur(tot.boutique) + " · retours " + eur(tot.retour), c: "green", ic: "€" },
         { v: U ? String(S.payes) : "—", l: "Abonnés payants", s: U ? S.parFormule.filter((x) => x[1]).map((x) => x[0] + " " + x[1]).join(" · ") || "aucun pour l'instant" : "base de la vente pas installée", c: "navy", ic: "★" },
@@ -114,8 +132,8 @@
       '<div class="card"><div class="card-head"><h3>Charges, ' + esc(P.nom) + '</h3><span class="sub">' + esc(eur(totCh)) + '</span></div><table><tbody>' + charges.map((x) => "<tr><td>" + esc(x[0]) + "</td>" + cel(x[1]) + "</tr>").join("") + '</tbody></table><p class="mut tiny">IA, hébergement et autres : <a href="#compta">dépenses notées</a>' + (dep ? "" : " (pas encore installées sur le serveur)") + ".</p></div></div>" +
       '<div class="card"><div class="card-head"><h3>Livre des recettes : factures et avoirs</h3><span class="sub">' + vues.length + ' ligne(s)</span></div><div class="toolbar"><input id="caQ" type="search" placeholder="Arbitre, client, numéro…" aria-label="Rechercher un arbitre ou une pièce" value="' + esc(cherche) + '"><select id="caT" aria-label="Type de pièce"><option value="">Factures et avoirs</option><option value="f"' + (type === "f" ? " selected" : "") + '>Factures</option><option value="a"' + (type === "a" ? " selected" : "") + '>Avoirs et remboursements</option></select><span class="sp"></span><button class="btn sm" id="caLCsv">CSV</button><button class="btn sm" id="caLPdf">PDF</button></div>' +
       '<div class="tbl"><table><thead><tr><th>Date</th><th>Pièce</th><th>Client</th><th>Nature</th><th class="right">Montant</th></tr></thead><tbody>' +
-      (vues.length ? vues.slice(0, 300).map((x) => "<tr><td>" + esc(x.jour.split("-").reverse().join("/")) + "</td><td>" + (R.stripe && x.ref ? '<a target="_blank" rel="noopener" href="https://dashboard.stripe.com/search?query=' + encodeURIComponent(x.ref) + '">' + esc(x.ref) + "</a>" : esc(x.ref)) + "</td><td>" + esc(x.client) + "</td><td>" + esc(x.nature) + '</td><td class="num right">' + esc(eur(x.v)) + "</td></tr>").join("") : '<tr><td colspan="5" class="vide">Aucune pièce.</td></tr>') +
-      '</tbody></table></div><p class="mut tiny">' + (vues.length > 300 ? "300 premières lignes affichées, toutes dans les fichiers. " : "") + "Le PDF de chaque facture s'ouvre dans Stripe (lien sur le numéro) ; les factures et avoirs sont aussi archivés chaque mois dans l'espace « comptabilite » de la base.</p></div>";
+      (vues.length ? vues.slice(0, 300).map((x) => "<tr><td>" + esc(x.jour.split("-").reverse().join("/")) + "</td><td>" + (x.pdf ? '<a target="_blank" rel="noopener" href="' + esc(x.pdf) + '">' + esc(x.ref) + "</a>" : R.stripe && !R.pennylane && x.ref ? '<a target="_blank" rel="noopener" href="https://dashboard.stripe.com/search?query=' + encodeURIComponent(x.ref) + '">' + esc(x.ref) + "</a>" : esc(x.ref)) + "</td><td>" + esc(x.client) + "</td><td>" + esc(x.nature) + '</td><td class="num right">' + esc(eur(x.v)) + "</td></tr>").join("") : '<tr><td colspan="5" class="vide">Aucune pièce.</td></tr>') +
+      '</tbody></table></div><p class="mut tiny">' + (vues.length > 300 ? "300 premières lignes affichées, toutes dans les fichiers. " : "") + (R.pennylane ? "Le PDF de chaque pièce s'ouvre dans Pennylane (lien sur le numéro, valable 30 minutes : actualise la page s'il a expiré).</p></div>" : "Le PDF de chaque facture s'ouvre dans Stripe (lien sur le numéro) ; les factures et avoirs sont aussi archivés chaque mois dans l'espace « comptabilite » de la base.</p></div>");
 
     $("caDep").onclick = () => (A.aller ? A.aller("#compta", "#dpF input[name=quoi]") : (location.hash = "#compta"));   // le formulaire des dépenses est sur la page Comptes
     $("caP").onchange = (e) => { choix = e.target.value; A.rendus.ca(false).catch(A.erreur); };

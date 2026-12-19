@@ -32,7 +32,7 @@ Puis ouvrir :
   ouvre un réglage précis ; `?cfg=ancien` = le serveur d'aujourd'hui (il refuse « Application des arbitres » et « Seuils d'alerte »,
   état des clés inconnu) ; `?seuils=court` = des seuils déjà enregistrés (moteur en retard dès 40 min, 14 jours sans convocation).
   Abonnements et Comptabilité (`#abos`, `#compta`, b212) : `?abos=oui` = la vente et Stripe sont branchés (sinon absents, comme en vrai).
-  Chiffre d'affaires (`#ca`, b231) : avec `?abos=oui`, faux livre Stripe sur 12 mois (formules, Fondateur, Soutien, boutique, avoir) ; sans, la boutique seule.
+  Chiffre d'affaires (`#ca`, b231 ; Pennylane simulé : `?pennylane=oui` actif, `?pennylane=panne` erreur, sinon pas de clé) : avec `?abos=oui`, faux livre Stripe sur 12 mois (formules, Fondateur, Soutien, boutique, avoir) ; sans, la boutique seule.
   Boutique (b212, `faux-boutique.js`) : commandes, achats, SAV, stock et produits inventés ; les gestes marchent en mémoire.
   `?boutique=absente` = le serveur d'aujourd'hui (boutique pas installée) ; `?boutique=vide` = installée, sans commande.
   Assistant (`#assistant`, b213) : fausse IA, aucun appel réel. Elle choisit une recherche d'après un mot de la question (ticket, moteur,

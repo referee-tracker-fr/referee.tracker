@@ -2026,13 +2026,14 @@ function briefHtml_(r) {
       <h3>${escapeHtml(rec || "Rencontre")}${vis ? `<small>vs</small>${escapeHtml(vis)}` : ""}</h3>
       <div class="brief-chips"><span class="acc-chip acc-chip--niv">${escapeHtml(niv.badge)}</span>${role ? `<span class="acc-chip">${escapeHtml(role)}</span>` : ""}</div>
     </div>`;
+  const otmHaut = otm ? dossierOtmHaut_(r) : "";   // b229 — code e-Marque et « Mon sac »
   // 1. Équipes
   const b1 = bloc(1, "Les équipes", clt || nd(CLT.lignes === null ? "Classement en cours de chargement…" : "Classement non disponible pour cette compétition (coupe, tournoi, finale ou résultats pas encore publiés)."));
   // 5. Trajet
   const trajetC = (ligne("Rendez-vous", rdv) + ligne("Trajet estimé", kmAller ? Math.round(kmAller) + " km · " + trajet + " min" : "") + ligne("Départ conseillé", depart)) || nd("Trajet non calculé : adresse de la salle ou heure manquante.");
   const b5 = bloc(5, "Le trajet", trajetC);
   if (!complet)   // D9 : Essentiel et Pro voient les équipes, le classement, le trajet et l'heure de départ
-    return tete + b1 + bloc(2, "Le trajet", trajetC) + `<p class="dos-invit">Historique avec ces clubs, table, salle, enjeu et points de vigilance : dans le dossier complet de la formule Élite.</p>` + dossierPied_(r);
+    return tete + otmHaut + b1 + bloc(2, "Le trajet", trajetC) + `<p class="dos-invit">Historique avec ces clubs, table, salle, enjeu et points de vigilance : dans le dossier complet de la formule Élite.</p>` + dossierPied_(r);
   // 2. Historique
   const h = dossierHistorique_(r), noms = [rec, vis];
   const b2 = bloc(2, "Ton historique", h.club.map((x, i) => noms[i] ? ligne(noms[i], x.n ? x.n + " match" + (x.n > 1 ? "s" : "") + " · dernier le " + x.der._date.toLocaleDateString("fr-FR") : "premier match avec ce club") : "").join("")
@@ -2065,9 +2066,60 @@ function briefHtml_(r) {
   // 8. Règles
   const regles = briefRegles_(r), hn = typeof qcmNiveau_ === "function" && qcmNiveau_() === "HN";
   const b8 = bloc(8, "Règles à revoir", regles.length ? `<p class="dos-sous">${hn ? "Haut niveau" : "Hors haut niveau"}</p><ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`);
-  return tete + b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + dossierPied_(r);
+  return tete + otmHaut + b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + dossierPied_(r);
 }
-function dossierPied_(r) { return `<div class="brief-pied"><button type="button" class="small-btn secondary" data-brief-match="${escapeHtml(get(r, "UID"))}">Tout le détail du match</button></div>`; }
+function dossierPied_(r) {
+  const avenir = r._date && r._date >= new Date(new Date().setHours(0, 0, 0, 0)) && cleanText(get(r, "Statut")) !== "Annulé";
+  return `<div class="brief-pied"><button type="button" class="small-btn secondary" data-brief-match="${escapeHtml(get(r, "UID"))}">Tout le détail du match</button>${avenir ? `<button type="button" class="small-btn secondary" data-empeche="${escapeHtml(get(r, "UID"))}">Je ne peux pas venir</button>` : ""}</div>`;
+}
+
+/* b229 — sondage OTM (12/2026) : le code e-Marque en tête du dossier et « Mon sac », coché sur l'appareil pour chaque match. */
+const SAC_OTM_ = [["chrono", "Chronomètre"], ["sifflet", "Sifflet"], ["stylos", "Stylos et correcteur"], ["polo", "Polo officiel OTM"],
+  ["suivi", "Fiche de suivi des entrées en jeu"], ["rapport", "Fiches de rapport vierges"], ["guide", "Guide OTM (papier ou PDF)"]];
+function sacEtat_(uid) { try { return JSON.parse(localStorage.getItem("rt-sac-" + uid) || "{}") || {}; } catch (e) { return {}; } }
+function dossierOtmHaut_(r) {
+  const code = cleanText(get(r, "Code e-Marque")), uid = get(r, "UID"), e = sacEtat_(uid), n = SAC_OTM_.filter(([k]) => e[k]).length;
+  return (code ? `<section class="brief-bloc dos-bloc"><h4>Code e-Marque</h4><div class="brief-l"><strong class="dos-emq">${escapeHtml(code)}</strong><button type="button" class="small-btn secondary" data-cc-copier="${escapeHtml(code)}">Copier</button></div></section>` : "")
+    + `<section class="brief-bloc dos-bloc"><h4>Mon sac <small class="sac-n">${n} / ${SAC_OTM_.length}</small></h4><ul class="cl-liste">${SAC_OTM_.map(([k, l]) => `<li class="${e[k] ? "is-done" : ""}"><label><input type="checkbox" data-sac="${escapeHtml(uid)}" value="${k}"${e[k] ? " checked" : ""}> <span>${escapeHtml(l)}</span></label></li>`).join("")}</ul></section>`;
+}
+document.addEventListener("change", ev => {
+  const c = ev.target && ev.target.closest && ev.target.closest("input[data-sac]"); if (!c) return;
+  const e = sacEtat_(c.dataset.sac); if (c.checked) e[c.value] = 1; else delete e[c.value];
+  try { localStorage.setItem("rt-sac-" + c.dataset.sac, JSON.stringify(e)); } catch (x) {}
+  c.closest("li").classList.toggle("is-done", c.checked);
+  const n = c.closest("section").querySelector(".sac-n"); if (n) n.textContent = SAC_OTM_.filter(([k]) => e[k]).length + " / " + SAC_OTM_.length;
+});
+
+/* b229 — « Je ne peux pas venir » : appel et mail au répartiteur (Mon profil), SMS aux autres officiels et au club dont le numéro est connu. */
+function repartiteur_() {
+  let p = {}; try { p = (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; } catch (e) {}
+  let tel = p.repartiteur_tel || "", mail = p.repartiteur_email || "";
+  try { tel = tel || localStorage.getItem("rt_rep_tel") || ""; mail = mail || localStorage.getItem("rt_rep_mail") || ""; } catch (e) {}
+  return { tel: normalizePhoneFr(tel), mail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(mail).trim()) ? String(mail).trim() : "" };
+}
+function ouvrirEmpeche_(uid) {
+  const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
+  const rep = repartiteur_(), rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement"));
+  const quoi = [niveauCarte(r).badge, [rec, vis].filter(Boolean).join(" – ")].filter(Boolean).join(" "), role = cleanText(get(r, "Mon rôle"));
+  const quand = [r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "", fmtHeure(heureDe_(r))].filter(Boolean).join(" à ");
+  const num = get(r, "N° rencontre") ? " (rencontre n° " + cleanText(get(r, "N° rencontre")) + ")" : "";
+  const sujet = "Empêchement – " + quoi + " – " + quand;
+  const corps = "Bonjour,\n\nJe ne pourrai pas assurer ma désignation" + (role ? " (" + role + ")" : "") + " sur le match " + quoi + num + " du " + quand + ".\nMotif : \n\nJe vous appelle également.\n\nCordialement";
+  const sms = encodeURIComponent("Bonjour, je ne pourrai pas être présent(e) au match " + quoi + " du " + quand + ". Le répartiteur est prévenu.");
+  const telClub = normalizePhoneFr((String(get(r, "Correspondant recevant (nom + tél)") || "").match(/(?:\+33|0)[\d .-]{8,}/) || [""])[0]);
+  const autres = [[cleanText(get(r, "Collègue nom")) || "Collègue", normalizePhoneFr(get(r, "Collègue téléphone"))], ["Club recevant", telClub]].filter(x => x[1].length === 10);
+  ouvrirInfo_("Je ne peux pas venir", `<p><strong>Le règlement demande de prévenir le répartiteur par mail ET par téléphone</strong>, le plus tôt possible.</p>
+    ${rep.tel || rep.mail ? `<div class="brief-act">${rep.tel ? `<a class="small-btn" href="tel:${rep.tel}">Appeler le répartiteur</a>` : ""}${rep.mail ? `<a class="small-btn secondary" href="mailto:${encodeURIComponent(rep.mail)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}">Écrire au répartiteur</a>` : ""}</div>` : ""}
+    ${!rep.tel || !rep.mail ? `<p>${rep.tel || rep.mail ? "Il manque " + (rep.tel ? "l'e-mail" : "le téléphone") + " du répartiteur" : "Téléphone et e-mail du répartiteur pas encore renseignés"} : ajoute-les dans Mon profil pour les avoir ici en un geste.</p><p><button type="button" class="small-btn secondary" data-empeche-profil>Remplir dans Mon profil</button></p>` : ""}
+    ${autres.length ? `<p>Préviens aussi :</p><div class="brief-act">${autres.map(([n, t]) => `<a class="small-btn secondary" href="sms:${t}?&body=${sms}">SMS · ${escapeHtml(n)}</a>`).join("")}</div>` : `<p>Préviens aussi les autres officiels et le club${dossierEstOtm_(r) ? " (les autres OTM de la table)" : ""} : leurs numéros ne sont pas sur la convocation.</p>`}`);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-empeche]"); if (b) return ouvrirEmpeche_(b.dataset.empeche);
+  if (e.target.closest && e.target.closest("[data-empeche-profil]")) {
+    ["rtInfoOv", "rtBrief"].forEach(id => { const x = document.getElementById(id); if (x) x.remove(); });
+    const p = document.getElementById("rtProfileBtn"); if (p) p.click();
+  }
+});
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-dos-note-ok]"); if (!b) return;
   const r = (state.allRows || []).find(x => get(x, "UID") === b.dataset.dosNoteOk); if (!r) return;
@@ -3151,6 +3203,7 @@ const RDV_MINUTES = { france: 60, region: 45, departement: 35 };
    PNF / RF2 45 min · DMU11…DMU21, DM4 DM3 DM2, PRM 35 min.
    Code inconnu : repli sur le niveau (France 1h00, Région 45, Département 35). */
 function rdvMinutes_(row) {
+  if (row && row._role === "otm") return 60;   // b229 — sondage OTM : à la table, arrivée 1 h avant le match, quel que soit le niveau
   const c = String(codeCompetition(row) || "").toUpperCase();
   const lib = cleanText(get(row, "Libellé compétition")).toUpperCase();
   const exam = isExaminateur_(row);

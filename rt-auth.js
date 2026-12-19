@@ -117,9 +117,9 @@ const Session = {
     window.__rtEmail = "";
     try { SB.clear(); } catch (e) {}
     try {
-      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app"].forEach(k => localStorage.removeItem(k));
+      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
-        /^(rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
+        /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
     } catch (e) {}
   }
@@ -1169,6 +1169,7 @@ function renderProfile() {
       ${rtChampsOfficiel_(p)}
       <div class="rt-field"><label for="pfMailFfbb">Email connu de ta fédération${p.email_ffbb ? "" : ' <span class="rt-tag">à renseigner</span>'}</label>
         <input id="pfMailFfbb" type="email" value="${esc(p.email_ffbb)}" placeholder="celui qui reçoit tes convocations"></div>
+      ${rtChampsRepartiteur_(p)}
       <div class="rt-field"><label for="pfAdr">Adresse de départ</label>
         <input id="pfAdr" type="text" value="${esc(p.adresse)}"></div>
       <div class="rt-row">
@@ -1511,7 +1512,7 @@ function renderProfile() {
 /* b210 — un seul bouton « Enregistrer » en bas de Mon profil (demande de Clément) : grisé tant que rien n'a changé ;
    il enregistre l'identité, l'adresse, les zones et les frais kilométriques modifiés, puis ferme la fenêtre.
    Les interrupteurs (IA, notifications, rappel, thème…) restent appliqués tout de suite, comme avant. */
-const PF_CHAMPS_ = { profil: ["pfOfficiel", "pfNiveauOtm", "pfNom", "pfNiveau", "pfMailFfbb", "pfAdr", "pfCp", "pfVille", "pfZcd", "pfZligueOn", "pfZcf"], tarifs: ["pfIndem"] };
+const PF_CHAMPS_ = { profil: ["pfOfficiel", "pfNiveauOtm", "pfNom", "pfNiveau", "pfMailFfbb", "pfRepTel", "pfRepMail", "pfAdr", "pfCp", "pfVille", "pfZcd", "pfZligueOn", "pfZcf"], tarifs: ["pfIndem"] };
 let PF_DEPART_ = {};
 function pfValeur_(id) { const e = document.getElementById(id); return !e ? null : e.type === "checkbox" ? e.checked : e.value.trim(); }
 function pfMemoriser_() { PF_DEPART_ = {}; Object.keys(PF_CHAMPS_).forEach(g => PF_CHAMPS_[g].forEach(id => { PF_DEPART_[id] = pfValeur_(id); })); pfMajBouton_(); }
@@ -1580,6 +1581,7 @@ function profilCorps_() {
       officiel: officiel, niveau_otm: niveauOtm,
       niveau: val("pfNiveau"), nom_ffbb: val("pfNom"), email_ffbb: val("pfMailFfbb"),
       adresse: val("pfAdr"), code_postal: val("pfCp"), ville: val("pfVille"),
+      repartiteur_tel: val("pfRepTel"), repartiteur_email: val("pfRepMail"),   // b229 — « Je ne peux pas venir »
       zones: { cd: val("pfZcd"), ligue: (document.getElementById("pfZligueOn") || {}).checked ? rtLigueDuCd_(val("pfZcd")) : "", cf: !!(document.getElementById("pfZcf") || {}).checked }   // b70, b199 : ligue déduite du comité
     }
   };
@@ -1588,6 +1590,8 @@ function saveProfil(corps) {
   corps = corps || profilCorps_();
   // b191 — « Mes fonctions » et niveau OTM gardés aussi sur l'appareil (le moteur ne les enregistre pas encore).
   const p = corps.profil || {};
+  // b229 — répartiteur gardé aussi sur l'appareil (le moteur ne l'enregistre pas encore), comme « Mes fonctions ».
+  try { ["rt_rep_tel", "rt_rep_mail"].forEach((k, i) => { const v = i ? p.repartiteur_email : p.repartiteur_tel; if (v) localStorage.setItem(k, v); else if (v === "") localStorage.removeItem(k); }); } catch (e) {}
   try { if (p.officiel) localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
   return envoyer("settings.profil", corps, "Profil enregistré.").then(res => { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} return res; });   // b191 : onglets et marque suivent « Mes fonctions »
 }
@@ -2104,6 +2108,17 @@ function cablerPremiereConnexion_() {
 /* b128 — niveau choisi dans la liste imposée (filière FFBB) : un menu, plus de saisie libre.
    Une ancienne valeur hors liste reste affichée (marquée « à mettre à jour ») tant qu'on n'en choisit pas une autre. */
 /* b191 — OTM Tracker : « Mes fonctions » (Arbitre / OTM / les deux) et niveau OTM, dans Identité & adresse. */
+/* b229 — répartiteur (facultatif) : appelé et prévenu par mail depuis « Je ne peux pas venir » dans le dossier de match. */
+function rtChampsRepartiteur_(p) {
+  let tel = p.repartiteur_tel || "", mail = p.repartiteur_email || "";
+  try { tel = tel || localStorage.getItem("rt_rep_tel") || ""; mail = mail || localStorage.getItem("rt_rep_mail") || ""; } catch (e) {}
+  return `<div class="rt-row">
+        <div class="rt-field"><label for="pfRepTel">Répartiteur : téléphone <span class="rt-muted">(facultatif)</span></label>
+          <input id="pfRepTel" type="tel" autocomplete="off" inputmode="tel" value="${esc(tel)}" placeholder="0600000000"></div>
+        <div class="rt-field"><label for="pfRepMail">Répartiteur : e-mail <span class="rt-muted">(facultatif)</span></label>
+          <input id="pfRepMail" type="email" autocomplete="off" value="${esc(mail)}" placeholder="pour prévenir d'un empêchement"></div>
+      </div>`;
+}
 function rtChampsOfficiel_(p) {
   if (typeof OFFICIELS_ === "undefined") return "";
   let choix = p.officiel || "", nivOtm = p.niveau_otm || "";

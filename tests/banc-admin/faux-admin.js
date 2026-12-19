@@ -223,6 +223,10 @@
       case "inscription.accepter": return ok();
       case "config.get": return ok({ data: CONFIG, historique: CFG_HIST, cles: CLES_CFG });   // b205 : toutes les lignes, comme le vrai serveur
       case "config.set": return configSet(b);
+      case "compta.pennylane": {   // b231 (D32) — Pennylane SIMULÉ : ?pennylane=oui (actif), ?pennylane=panne (erreur), sinon pas de clé
+        const PL = P.get("pennylane"); if (PL === "panne") return { ok: false, error: "PENNYLANE_429", _status: 502 }; if (PL !== "oui") return ok({ actif: false });
+        const L = livreBanc(b.du, b.au).csv.split("\r\n").slice(1).filter((l) => /^\d/.test(l)).map((l) => { const c = l.split(";"); return { date: c[0], reference: c[1].replace(/^F-/, "PL-F-").replace(/^AV-/, "PL-AV-"), client: c[2], nature: c[3], montant: Number(c[4].replace(",", ".")), pdf: "https://app.pennylane.com/banc.pdf" }; });
+        return ok({ actif: true, lignes: L }); }
       case "boutique.config.set": { let c = CONFIG.find((r) => r.cle === "pub.boutique"); if (!c) CONFIG.push(c = { cle: "pub.boutique", valeur: {}, maj_le: iso(now) }); if (typeof b.actif === "boolean") c.valeur = { ...c.valeur, actif: b.actif }; return ok({ ok: true }); }
       case "compta.depenses.liste": return CFG_MODE === "ancien" ? { ok: false, error: "Action inconnue", _status: 400 } : ok({ data: DEPENSES.slice().sort((x, y) => y.le.localeCompare(x.le)) });   // b213
       case "compta.depenses.ajouter": { const d = { id: Date.now(), le: b.le, quoi: b.quoi, cat: b.cat, montant: b.montant }; if (!/^\d{4}-\d{2}-\d{2}$/.test(b.le) || !b.quoi || !Number.isInteger(b.montant) || b.montant < 1) return { ok: false, error: "Montant invalide", _status: 400 }; DEPENSES.push(d); return ok({ id: d.id }); }
@@ -379,6 +383,14 @@
     return [];
   }
 
+  // b231 — livre des recettes INVENTÉ, avec les natures écrites par la fonction « paiement » (formules, Fondateur, Soutien, boutique, avoir), sur les 12 derniers mois.
+  function livreBanc(du, au) {
+    const N = [["Referee Tracker Essentiel", 3.99], ["Referee Tracker Pro", 39.99], ["Referee Tracker Élite (REF CLIPS inclus)", 7.99], ["Offre Fondateur Referee Tracker (Élite jusqu'au 31/08/2028)", 34.99], ["Referee Tracker Pro + Soutien Referee Tracker", 42.99], ["REF CLIPS", 2.99], ["Vente de marchandises : Polo arbitre", 61.49], ["Remboursement", -10]];
+    const L = []; for (let k = 0; k < 40; k++) { const d = new Date(now - k * 9 * J), x = N[k % N.length], jr = d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+      if (jr >= du && jr <= au) L.push([jr.split("-").reverse().join("/"), (x[1] < 0 ? "AV-" : "F-") + (1000 + k), A[k % A.length].prenom + " Banc", x[0], x[1].toFixed(2).replace(".", ","), "Carte bancaire (Stripe)"].join(";")); }
+    const total = L.reduce((t, l) => t + Number(l.split(";")[4].replace(",", ".")), 0);
+    return { ok: true, lignes: L.length, total, csv: "\uFEFFDate d'encaissement;Référence de la pièce;Client;Nature de la prestation;Montant (€);Mode de règlement\r\n" + L.join("\r\n") + "\r\n;;;Total;" + total.toFixed(2).replace(".", ",") + ";\r\n" };
+  }
   /* ---------- Interception de fetch ---------- */
   const vrai = window.fetch.bind(window);
   const repondre = (o, st) => new Promise((res) => setTimeout(() => res(new Response(o === null && (st === 204) ? null : JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } })), LENT));
@@ -413,8 +425,7 @@
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) { if (corps.action === "activer") autoReg["pub.bilan_mensuel"] = { actif: corps.actif === true, maj: iso(Date.now()) };   // b203
       return repondre({ ok: true, apercu: "<p>Bilan du banc</p>", envoyes: 0, actif: autoReg["pub.bilan_mensuel"].actif }); }
     if (/\/functions\/v1\/boutique/.test(u)) { const r = window.__banqueBoutique.fonction(corps), st = r._status; delete r._status; return repondre(r, st); }   // b212
-    if (/\/functions\/v1\/paiement/.test(u)) return P.get("abos") !== "oui" ? repondre({ ok: false, error: "PAIEMENT_FERME" }, 503)
-      : repondre({ ok: true, lignes: 3, total: 91.48, csv: "\uFEFFDate d'encaissement;Référence de la pièce;Client;Nature de la prestation;Montant (€);Mode de règlement\r\n" + corps.du.slice(0, 4) + "-03-05;F-1;\"Banc; Un\";Abonnement;39,99;Carte\r\n" + corps.du.slice(0, 4) + "-03-09;F-2;Client;Vente de marchandises;61,49;Carte\r\n" + corps.du.slice(0, 4) + "-04-01;R-1;Client;Vente de marchandises;-10,00;Carte\r\n;;;Total;91,48;\r\n" });
+    if (/\/functions\/v1\/paiement/.test(u)) return P.get("abos") !== "oui" ? repondre({ ok: false, error: "PAIEMENT_FERME" }, 503) : repondre(livreBanc(corps.du, corps.au));   // b231 : natures réelles de la fonction
     const mr = u.match(/\/rest\/v1\/rpc\/([a-z_]+)/); if (mr) { const r = rpc(mr[1], corps); const st = r && r._status; if (st) { delete r._status; return repondre(r, st); } return repondre(r); }
     const mt = u.match(/\/rest\/v1\/(.+)$/); if (mt) { const r = rest(mt[1], m); if (r && r._status) return repondre(null, r._status); return repondre(r); }
     return repondre({ message: "Adresse inconnue du banc : " + u }, 404);

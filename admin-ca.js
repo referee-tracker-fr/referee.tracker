@@ -108,7 +108,7 @@
     const stripe = R.L.filter((x) => x.v > 0).reduce((t, x) => t + Math.round(x.v * K.stripe_pct / 100 + K.stripe_fixe * 100), 0);
     const C = (b && b.commandes) || [], boxtal = C.filter((c) => c.cout_envoi != null && dansP(c.expediee_le || c.cree_le)).reduce((t, c) => t + Number(c.cout_envoi), 0);
     const fourn = ((b && b.achats) || []).filter((a) => a.statut !== "annule" && a.cout != null && dansP(a.cree_le)).reduce((t, a) => t + Number(a.cout), 0);
-    const parCat = {}; (dep || []).filter((d) => d.le >= P.du && d.le <= P.au).forEach((d) => (parCat[d.cat] = (parCat[d.cat] || 0) + Number(d.montant)));
+    const parCat = {}; (dep || []).filter((d) => d.le >= P.du && d.le <= P.au && A.compta.compte(d)).forEach((d) => (parCat[d.cat] = (parCat[d.cat] || 0) + Number(d.montant)));
     const charges = [["Stripe (frais estimés)", stripe], ["Boxtal (étiquettes)", boxtal], ["Fournisseurs", fourn]].concat(Object.entries(parCat)), totCh = charges.reduce((t, x) => t + x[1], 0);
     const g = { m: 0, s: 0 }; Rd.L.forEach((x) => { g[/marchandise/i.test(x.nature) ? "m" : "s"] += x.v; });
     const coti = A.compta.cotisations(g, iso(fin));

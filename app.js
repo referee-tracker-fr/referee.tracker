@@ -3848,13 +3848,13 @@ function renderArgentTel_(root, rows) {
   };
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
-    ${dontOtm_(rows)}
     <div class="tel-kpis">
-      <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
+      <div class="tel-kpi ${retards.length ? "tel-kpi--ko" : ""}"><strong>${formatMoney(sum(retards, "_reste"))}</strong><span>en retard${retards.length ? " · " + retards.length : ""}</span></div>
       <div class="tel-kpi tel-kpi--att"><strong>${formatMoney(sum(aVenir, "_reste"))}</strong><span>à venir</span></div>
-      <div class="tel-kpi ${retards.length ? "tel-kpi--ko" : ""}"><strong>${formatMoney(sum(retards, "_reste"))}</strong><span>en retard</span></div>
+      <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
     </div>
     <p class="pay-mois-l pay-mois-l--tel">${moisEtSuivant_()}</p>
+    ${dontOtm_(rows)}
     ${echeancesTel_()}
     ${bloc("tel-retard", "En retard", retards, true, "is-retard")}
     ${bloc("tel-avenir", "À percevoir", aVenir, true)}
@@ -4363,7 +4363,8 @@ function virementZone_(root) {
       <div id="virL" class="vir-l"></div>
       <div id="virH" class="vir-h"></div>
     </div>`;
-  const tete = root.querySelector(":scope > h2, :scope > .section-title, :scope > .page-head, :scope > header");   // b98 — le titre de la page reste en haut
+  // b238 (retour de Clément) : sur téléphone, le bouton « J'ai reçu un virement » vient après les chiffres et les virements attendus.
+  const tete = (estTel_() && (root.querySelector(":scope > .ech-tel") || root.querySelector(":scope > .pay-mois-l--tel"))) || root.querySelector(":scope > h2, :scope > .section-title, :scope > .page-head, :scope > header");   // b98 — le titre de la page reste en haut
   if (tete) tete.after(z); else root.prepend(z);
   if (state._virOuvert) z.open = true;
   z.addEventListener("toggle", () => { state._virOuvert = z.open; if (!z.open) state._virMsg = ""; });

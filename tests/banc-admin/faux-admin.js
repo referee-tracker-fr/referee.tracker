@@ -91,6 +91,8 @@
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
   const CFG_MODE = P.get("cfg") || "", IA = P.get("ia") || "";   // ia= : b213
   const CLES_CFG = ["pub.tarifs", "pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc", "admin.validations", "pub.site"]);   // b213, b226
+  const FOURN = VIDE ? [] : [{ id: 1, nom: "TopTex", site: "https://www.toptex.fr", compte_client: "C-12345", contact: "Service client", mail_commande: "commandes@example.com", franco: 15000, delai_j: 3, mode_commande: "site", actif: true },
+    { id: 2, nom: "Wordans", site: "https://www.wordans.fr", franco: 9900, delai_j: 4, mode_commande: "site", actif: true, note: "Décision A2 : TopTex ou Wordans" }, { id: 3, nom: "VK Gravure", mode_commande: "mail", actif: true }];   // b237
   const DEPENSES = VIDE ? [] : [{ id: 2, le: jour(6), quoi: "Adresse du site", cat: "Hébergement et outils", montant: 1299 }, { id: 1, le: jour(20), quoi: "Étiquettes autocollantes", cat: "Matériel", montant: 890 },
     // b234 — arrivées par le robot RT Compta (INVENTÉES) : validée, à vérifier (illisible), justificatif D35 hors totaux
     { id: 3, le: jour(2), quoi: "Supabase Inc · Abonnement Pro", cat: "Hébergement", montant: 2532, fournisseur: "Supabase Inc", piece: "INV-42", pdf_url: "https://drive.google.com/file/d/banc1/view", statut: "ok", source: "mail", justificatif: false },
@@ -245,6 +247,13 @@
       case "tickets.liste": return ok({ data: TICKETS.filter((t) => !uid || t.user_id === uid) });
       case "ticket.repondre": return ok({ prevenu: true });
       // b236 — lot A : adresse de connexion, export RGPD, renvoi de facture (rien ne part vraiment)
+      // b237 — fournisseurs, facture ↔ achat, pilotage OTM (INVENTÉS)
+      case "fournisseurs.liste": return ok({ data: FOURN.slice().sort((x, y) => x.nom.localeCompare(y.nom)) });
+      case "fournisseurs.set": { if (!String(b.nom || "").trim()) return { ok: false, error: "Nom obligatoire", _status: 400 }; if (FOURN.some((f) => f.nom === b.nom && f.id !== b.id)) return { ok: false, error: "Ce fournisseur existe déjà", _status: 400 };
+        if (b.id) Object.assign(FOURN.find((f) => f.id === b.id), b); else FOURN.push(Object.assign({}, b, { id: FOURN.length + 100 })); return ok({ id: b.id || FOURN.length + 99 }); }
+      case "fournisseurs.supprimer": FOURN.splice(FOURN.findIndex((f) => f.id === b.id), 1); return ok();
+      case "compta.depenses.lier": { const d = DEPENSES.find((x) => x.id === b.id); if (!d) return { ok: false, error: "Dépense introuvable", _status: 404 }; d.achat_id = b.achat_id; return ok(); }
+      case "otm.stats": return ok({ officiels: { arbitre: 3, otm: 1, "les-deux": 1, sans_role: 1 }, niveaux_otm: { "Départemental": 1, "Régional": 1 }, matchs_otm: 21, matchs_otm_30j: 4, comptes: A.length });
       case "comptes.fusionner": { const d = A.find((x) => x.id === b.doublon), g = A.find((x) => x.id === b.garder); if (!d || !g || d === g) return { ok: false, error: "Comptes invalides", _status: 400 };   // b236
         const attendu = "FUSIONNER " + d.prenom, rap = { essai: b.essai !== false, tables: { matchs: { deplaces: 12, conflits: 1 }, commandes_moteur: { deplaces: 3, conflits: 0 }, consentements: { deplaces: 0, conflits: 1 } } };
         if (b.essai !== false) return ok({ essai: true, rapport: rap, attendu, fichiers: 2, moteur_doublon: true, garder: g.email, doublon: d.email });

@@ -248,7 +248,7 @@
     { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
     { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
     { g: "Boutique & gestion" },
-    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["atelier", "boutique", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
+    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["atelier", "boutique", "bqsav", "catalogue", "bqfourn", "bqexped", "bqstock", "bqpromos", "bqreglages"] },
     { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
     { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["ca", "compta", "finance", "docs"] },
     { g: "Technique" },
@@ -261,7 +261,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Toutes les commandes", atelier: "À faire", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Toutes les commandes", atelier: "À faire", bqsav: "Service client", catalogue: "Catalogue", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -1777,6 +1777,7 @@
     if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
       try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
     try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites ici */ }
+    if (OUTILS.fournisseurs) await OUTILS.fournisseurs.charger(force).catch(() => null);   // b237 : liste des fournisseurs (fiche produit)
     if (courant !== page) return;
     BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
@@ -2210,13 +2211,14 @@
     w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
   }
   // Bon de commande d'un fournisseur : une ligne par pièce vierge (référence, coloris chez lui, taille), quantités cumulées.
-  const csvAchat = (fournisseur, resume, nom) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
-    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
+  const csvAchat = (fournisseur, resume, nom, pied) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
+    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design]), (pied || []).map((t) => [t])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
   rendus.atelier = async function (force) {
     const el = $("sec-atelier");
     if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
       try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
     try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites dans l'admin */ }
+    if (OUTILS.fournisseurs) await OUTILS.fournisseurs.charger(force).catch(() => null);   // b237 : franco des bons
     if (courant !== "atelier") return;
     const d = cache.boutique, C = (d.commandes || []).filter((c) => BQ_ENCOURS.includes(c.statut)), achats = d.achats || [];
     const transporteurOn = ((d.config || {}).auto || {}).transporteur === true;   // Boxtal branché : étiquette en un clic
@@ -2262,6 +2264,11 @@
       { t: "Statut", k: "statut", r: (c) => bqBadge(c.statut) },
     ], C, { recherche: rechercheCourante, tri: "Date limite", sens: 1, vide: "Aucune commande en cours" });
 
+    // b237 — franco : coût d'achat des pièces (fiche › atelier › coût) comparé au franco de la fiche fournisseur.
+    const francoDe = (nom, rangs) => { if (!OUTILS.fournisseurs || !OUTILS.fournisseurs.liste().length) return null; let total = 0, inconnus = 0;
+      rangs.forEach((x) => { const c = ((ficheBq(x.id) || {}).atelier || {}).cout; if (c == null) inconnus += x.qte; else total += c * x.qte; }); return OUTILS.fournisseurs.franco(nom, total, inconnus); };
+    const piedBon = (nom, rangs) => { const F = OUTILS.fournisseurs && OUTILS.fournisseurs.parNom(nom), fr = francoDe(nom, rangs);
+      return [fr ? fr.csv : "", F && F.compte_client ? "Compte client : " + F.compte_client : "", F && F.mail_commande ? "Commande à : " + F.mail_commande : "", F && F.site ? "Site : " + F.site : ""].filter(Boolean); };
     // --- 1. à commander : par fournisseur, lignes regroupées par pièce vierge
     const parF = new Map();
     // Un bon par fournisseur : « TopTex (Kariban) » et « TopTex (Proact) » partent dans la même commande TopTex.
@@ -2279,7 +2286,8 @@
     const avantLe = (j) => (j - MARGE <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - MARGE) * JOUR_MS).toISOString().slice(0, 10))) + " (" + MARGE + " jours pour la livraison, le flocage et l'envoi)</span>");
     if (parF.size) z1.innerHTML = fournisseurs.map((g, gi) => {
       const rangs = [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr"));
-      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") +
+      const fr = francoDe(g.f, rangs);   // b237
+      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") + (fr ? " " + badge(fr.texte, fr.couleur) : "") +
         '<span class="at-esp"></span><button class="btn sm" data-bon="' + gi + '">Bon CSV</button><button class="btn sm pri" data-passe="' + gi + '">J\'ai passé la commande</button></div>' +
         '<div class="tbl"><table><thead><tr><th>Référence</th><th>Coloris chez lui</th><th>Taille</th><th class="num right">Qté</th><th>Article · design · coupe</th><th>Commandes</th><th></th></tr></thead><tbody>' +
         rangs.map((x, ri) => { const st = stock.get(x.id + "|" + x.couleur);
@@ -2289,7 +2297,7 @@
     }).join("");
     const groupes = fournisseurs.map((g) => ({ f: g.f, rangs: [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr")) }));
     const resumeDe = (g) => g.rangs.map((x) => ({ ref: x.ref, coloris: x.coloris, taille: x.taille, qte: x.qte, article: x.article, design: x.design, coupe: x.coupe }));
-    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g)); }));
+    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g), null, piedBon(g.f, g.rangs)); }));
     z1.querySelectorAll("[data-stock]").forEach((b) => b.addEventListener("click", async () => {
       const [gi, ri] = b.dataset.stock.split("-").map(Number), x = groupes[gi].rangs[ri];
       if (!(await confirmer("Pris dans ton stock", x.qte + " × " + esc(x.article) + " " + esc([x.coloris, x.taille].filter(Boolean).join(" ")) + " : la pièce est déjà chez toi ? Elle passe à « reçue » (le compteur de stock baisse s'il existe).", "Oui"))) return;
@@ -2570,6 +2578,11 @@
     const f = CAT.f, nouveau = CAT.nouveau;
     f.points = f.points || [[], []]; f.couleurs = f.couleurs || []; f.designs = f.designs || []; f.images = f.images || {}; f.surDemande = f.surDemande || []; f.fournisseur = f.fournisseur || { nom: "", ref: "" };
     const v = (x) => esc(x == null ? "" : x);
+    // b237 — fournisseur choisi dans la liste (page Fournisseurs) ; un texte libre ancien reste visible « à rattacher ». Sans liste : champ texte.
+    const choixFournisseur = (nom) => { const L = (OUTILS.fournisseurs && OUTILS.fournisseurs.liste()) || []; if (!L.length) return champ("fournisseur.nom", "Fournisseur", nom, { max: 60 });
+      const connu = OUTILS.fournisseurs.parNom(nom);
+      return '<label class="cat-l">Fournisseur<select data-c="fournisseur.nom"><option value="">— à choisir —</option>' + L.filter((x) => x.actif || (connu && x.id === connu.id)).map((x) => '<option value="' + v(x.nom) + '"' + (connu && x.id === connu.id ? " selected" : "") + ">" + esc(x.nom) + "</option>").join("") +
+        (nom && !connu ? '<option value="' + v(nom) + '" selected>' + esc(nom) + " (texte libre : à rattacher)</option>" : "") + '</select><span class="mut tiny"><a href="#bqfourn">Gérer les fournisseurs</a></span></label>'; };
     const champ = (c, lib, val, o) => { o = o || {};
       return '<label class="cat-l">' + esc(lib) + (o.zone ? '<textarea data-c="' + c + '" rows="' + (o.rows || 3) + '" maxlength="' + (o.max || 300) + '">' + v(val) + "</textarea>"
         : '<input data-c="' + c + '"' + (o.type ? ' type="' + o.type + '"' : "") + (o.attr || "") + ' maxlength="' + (o.max || 60) + '" value="' + v(val) + '">') + (o.aide ? '<span class="mut tiny">' + esc(o.aide) + "</span>" : "") + "</label>"; };
@@ -2624,7 +2637,7 @@
       '<div class="card"><div class="card-head"><h3>Photos</h3><span class="sub">la 1re photo s\'affiche sur la carte ; nomme « Dos » la vue de dos pour l\'effet au survol</span></div>' +
         (nouveau && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? '<p class="mut">Remplis d\'abord l\'identifiant du produit, puis ajoute les photos.</p>' : "") + photos +
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
-      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + choixFournisseur(f.fournisseur.nom) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
       (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
         const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(regle("admin.atelier").emballage_cout * 100) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);   // audit 13/12 : même calcul que la règle D20
         return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +

@@ -97,12 +97,21 @@
       q("ppRien").onclick = async () => { if (await A.confirmer("Plus rien en préparation", "Toutes les pages du site redeviennent visibles, Tarifs et Boutique compris.", "Tout rendre visible")) enregistrer(Object.assign({ pages: [], exclues: [] }, textes()), "Toutes les pages sont visibles"); };
     } });
 
+  // b237 — pilotage OTM : rôle DÉCLARÉ dans le profil (profils.officiel, niveau OTM) à côté du rôle déduit des matchs ;
+  // officiels qui tiennent des matchs OTM sans rôle déclaré : à compléter dans leur fiche (Profil).
+  function otmPilotage(S, L) {
+    if (!S) return '<p class="mut tiny">Pilotage OTM détaillé : la fonction « admin » doit être mise à jour (action otm.stats).</p>';
+    const o = S.officiels || {}, aCompleter = L.filter((a) => (Number(a.matchs_otm) || 0) > 0 && !(a.profil || {}).officiel);
+    return '<div class="an-stock">' + ligne("déclarés OTM (profil)", (o.otm || 0) + (o["les-deux"] || 0)) + ligne("arbitres seuls (profil)", o.arbitre || 0) + ligne("sans rôle déclaré", o.sans_role || 0) + ligne("matchs OTM 30 j", S.matchs_otm_30j) + "</div>" +
+      (Object.keys(S.niveaux_otm || {}).length ? '<p class="tiny">Niveaux OTM : ' + Object.entries(S.niveaux_otm).map(([k, n]) => esc(k) + " (" + n + ")").join(" · ") + "</p>" : "") +
+      (aCompleter.length ? '<p class="tiny">' + badge(aCompleter.length + " officiel(s) avec des matchs OTM sans rôle déclaré", "orange") + " " + aCompleter.slice(0, 6).map((a) => '<a href="#arbitres/' + esc(a.id) + '">' + esc((a.profil || {}).prenom || a.email) + "</a>").join(", ") + "</p>" : "");
+  }
   // ---------- Applications ----------
   A.rendus.apps = async function (force) {
     const el = $("sec-apps"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     // Version publiée de REF CLIPS : le fichier lu par l'app pour proposer la mise à jour (site clips).
     const publiee = fetch("https://clips.referee-tracker.fr/version.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
-    const [L, M, abo, rc, pub] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) })), publiee]);
+    const [L, M, abo, rc, pub, OS] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) })), publiee, sur(A.admin("otm.stats"))]);   // b237 : pilotage OTM
     if (A.courant() !== "apps") return;
     const O = officiels(L);
     const t = Date.now(), actifs7 = L.filter((a) => vu(a) && t - new Date(vu(a)) < 7 * J).length, vMot = {};
@@ -127,6 +136,7 @@
       carte("OTM Tracker", "#0FB5AE", O.connu ? badge("en ligne · " + (O.otm + O.deux) + " officiel(s) de table", "green") : badge("en ligne", "green"),
         ligne("OTM seuls", O.connu ? O.otm : "—") + ligne("arbitres et OTM", O.connu ? O.deux : "—") + ligne("matchs OTM", O.connu ? O.matchs : "—") + ligne("version", esc(versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""))),
         O.connu ? '<p class="mut tiny">Un OTM seul voit l\'app aux couleurs d\'OTM Tracker ; un arbitre qui est aussi OTM a la partie OTM incluse dans son abonnement.</p>' : '<p class="mut tiny">Les rôles OTM s\'afficheront ici dès la mise à jour du serveur de l\'admin (comptage des matchs « OTM »).</p>',
+        otmPilotage(OS, L) +
         '<a class="btn sm" href="#arbitres/otm">Voir les OTM</a><a class="btn sm" target="_blank" rel="noopener" href="https://www.referee-tracker.fr/otm/">Page OTM du site</a><a class="btn sm" href="#site">Site</a>') +
       "</div>";
   };

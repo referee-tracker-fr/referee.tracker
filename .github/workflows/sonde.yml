@@ -1,0 +1,61 @@
+# b237 (20/12/2026) — Sonde extérieure, gratuite, indépendante de Supabase : toutes les 15 minutes, vérifie que les fonctions
+# « paiement » et « boutique » répondent et que la surveillance (tâche planifiée rt-surveillance) est passée il y a moins de 20 min.
+# Sinon : le contrôle échoue (GitHub prévient par mail l'auteur du dernier changement de ce fichier) + mail Resend et notification
+# admin si les secrets existent (RESEND_API_KEY, ALERTE_MAIL = destinataire, ALERTE_DE = expéditeur d'un domaine validé chez Resend ; PUSH_SECRET, ADMIN_USER_ID). Seule la clé PUBLIQUE de Supabase est écrite ici.
+# Limite connue : GitHub suspend les contrôles planifiés d'un dépôt sans activité depuis 60 jours (un clic « Enable » les relance).
+name: Sonde extérieure
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sonde
+  cancel-in-progress: true
+jobs:
+  sonde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SB: https://jlstedchnmdteazuqbly.supabase.co
+      CLE_PUBLIQUE: sb_publishable_B1w244FrkzbIn-SZ-T_z8w_4HVg9stb
+    steps:
+      - name: Paiement, boutique, surveillance
+        id: v
+        run: |
+          pb=""
+          for f in paiement boutique; do
+            r=$(curl -s -m 20 "$SB/functions/v1/$f" -H "apikey: $CLE_PUBLIQUE" || true)
+            echo "$r" | grep -q '"ok":true' || pb="$pb fonction $f sans réponse ;"
+          done
+          s=$(curl -s -m 20 -X POST "$SB/rest/v1/rpc/rt_sante_publique" -H "apikey: $CLE_PUBLIQUE" -H "Content-Type: application/json" -d '{}' || true)
+          pb="$pb$(python3 -c '
+          import json, sys, datetime as d
+          try:
+              j = json.loads(sys.argv[1]); t = j.get("surveillance_dernier")
+              if not t: print(" surveillance jamais passée ;"); raise SystemExit
+              age = (d.datetime.fromisoformat(j["maintenant"]) - d.datetime.fromisoformat(t)).total_seconds() / 60
+              if age > 20: print(" surveillance muette depuis %d min ;" % age)
+              elif j.get("surveillance_statut") != "succeeded": print(" dernier passage de la surveillance en échec ;")
+          except SystemExit: pass
+          except Exception: print(" état de la surveillance illisible (base injoignable ?) ;")
+          ' "$s")"
+          echo "pb=$pb" >> "$GITHUB_OUTPUT"
+          if [ -n "$pb" ]; then echo "::error::$pb"; exit 1; fi
+          echo "Tout répond."
+      - name: Alerte (mail et notification)
+        if: failure()
+        env:
+          PB: ${{ steps.v.outputs.pb }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERTE_MAIL: ${{ secrets.ALERTE_MAIL }}
+          ALERTE_DE: ${{ secrets.ALERTE_DE }}
+          PUSH_SECRET: ${{ secrets.PUSH_SECRET }}
+          ADMIN_USER_ID: ${{ secrets.ADMIN_USER_ID }}
+        run: |
+          texte="Referee Tracker : la sonde extérieure a vu un problème :${PB:- (contrôle en erreur)}. Ouvre l'admin (Technique) pour voir le détail."
+          corps=$(python3 -c 'import json,sys; print(json.dumps({"from": sys.argv[3], "to": [sys.argv[1]], "subject": "[Alerte] Sonde extérieure", "text": sys.argv[2]}))' "$ALERTE_MAIL" "$texte" "Referee Tracker <$ALERTE_DE>")
+          if [ -n "$RESEND_API_KEY" ] && [ -n "$ALERTE_MAIL" ] && [ -n "$ALERTE_DE" ]; then curl -s -m 20 -o /dev/null -w "mail %{http_code}\n" https://api.resend.com/emails -H "Authorization: Bearer $RESEND_API_KEY" -H "Content-Type: application/json" -d "$corps" || true; else echo "Pas de mail : secrets RESEND_API_KEY / ALERTE_MAIL / ALERTE_DE absents."; fi
+          push=$(python3 -c 'import json,sys; print(json.dumps({"user_id": sys.argv[1], "title": "Alerte : sonde extérieure", "body": sys.argv[2][:400], "url": "https://app.referee-tracker.fr/admin.html#sante", "tag": "rt-sonde"}))' "$ADMIN_USER_ID" "$texte")
+          if [ -n "$PUSH_SECRET" ] && [ -n "$ADMIN_USER_ID" ]; then curl -s -m 20 -o /dev/null -w "notification %{http_code}\n" "$SB/functions/v1/push" -H "x-push-secret: $PUSH_SECRET" -H "Content-Type: application/json" -d "$push" || true; else echo "Pas de notification : secrets PUSH_SECRET / ADMIN_USER_ID absents."; fi

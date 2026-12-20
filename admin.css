@@ -1129,3 +1129,5 @@ a.tile{text-decoration:none;color:inherit}a.tile b,a.tile span{color:inherit}
 .dp-av td{background:rgba(245,158,11,.07)}.dp-act{white-space:nowrap}.dp-act .btn{margin-left:4px}
 /* b236 : vue « Son app » de la fiche */
 .vue-a h3{margin:0 0 6px;font-size:14px}
+/* b237 : procédure « Expédier sans Boxtal » */
+.exp-et{list-style:none;padding:0;margin:0}.exp-et li{margin-bottom:10px}

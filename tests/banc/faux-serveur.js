@@ -148,6 +148,17 @@
       case "hotels": return ok({ data: [] });
       case "ping": return ok({ pong: true });
       // b228 — « Modifier le match » : même règle que le vrai moteur (ZB228.gs) pour les valeurs d'origine gardées.
+      // b235 — match de club sans convocation : contrôles essentiels du vrai moteur (ZB235.gs), ligne ajoutée à la table matchs du banc.
+      case "match.ajouter": {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "")) return rep({ success: false, error: "Date du match manquante ou illisible" });
+        if (!(b.club || "").trim()) return rep({ success: false, error: "Club à indiquer (celui qui organise ou reçoit)" });
+        const POSTES = { arbitre: "Arbitre", marqueur: "OTM – Marqueur", "aide-marqueur": "OTM – Aide-marqueur", chrono: "OTM – Chronométreur", "chrono-tirs": "OTM – Chronométreur des tirs" };
+        const uid = "MANUEL_" + b.date.replace(/-/g, "") + "_banc" + (T.matchs.length + 1);
+        T.matchs.push({ uid, source: "MANUEL", format: "5x5", statut: "Actif", saison: "2026/2027", date_match: b.date, heure_rdv: b.heure || "",
+          recevant: b.club, salle: b.salle || "", ville: b.ville || "", mon_role: POSTES[b.poste] || "Arbitre", indemnite_totale: b.montant || "",
+          libelle_competition: b.competition || "Match de club", niveau_administratif: "Club", user_id: UID });
+        return ok({ row: null });
+      }
       case "match.modifier": {
         let lignes = []; try { lignes = state.allRows; } catch (e) {}   // « state » est une constante de app.js, pas une propriété de window
         const brut = (lignes || []).map(window.rawOf_).find(r => r && r.UID === b.uid);

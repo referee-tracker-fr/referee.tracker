@@ -23,6 +23,8 @@
   // ---------- Que faire d'un code lu ----------
   let ouvert = null;   // { code, le, valider } : la pièce affichée ; la scanner une 2e fois (après 1,2 s) la valide, sans toucher la souris
   async function lu(code) {
+    if (A.scanIntercept && A.scanIntercept(code)) return;   // b242 : la station douchette traite elle-même ce qu'elle lit
+    if (A.CODE_ERP && A.CODE_ERP.test(code)) { bip(); return A.ouvrirCode ? A.ouvrirCode(code) : toast(code + " : module pas encore chargé", "err"); }   // ART-, ACH-, OF-, COL-…
     const m = FORME.exec(code); if (!m) return; bip();
     if (ouvert && ouvert.code === code && A.dlgOuvert()) { if (A.regle("admin.atelier").double && Date.now() - ouvert.le > 1200 && ouvert.valider) ouvert.valider(); return; }
     let d; try { d = await bq.charger(false); await bq.catalogue(); } catch (e) { return toast(bq.absente(e) ? "La boutique n'est pas encore installée." : e.message, "err"); }
@@ -72,7 +74,7 @@
       });
   }
   // Saisie à la main (code abîmé, ou téléphone) : même chemin que la douchette. Le « TT- » est facultatif.
-  A.lireCode = (t) => { let c = String(t || "").trim().toUpperCase(); if (/^[A-Z0-9]{6}(-\d{1,2})?$/.test(c)) c = "TT-" + c; if (!FORME.test(c)) { toast("Code attendu : TT-XXXXXX ou TT-XXXXXX-1", "err"); return false; } lu(c); return true; };
+  A.lireCode = (t) => { let c = String(t || "").trim().toUpperCase(); if (/^[A-Z0-9]{6}(-\d{1,2})?$/.test(c)) c = "TT-" + c; if (!FORME.test(c) && !(A.CODE_ERP && A.CODE_ERP.test(c))) { toast("Code attendu : TT-XXXXXX ou TT-XXXXXX-1", "err"); return false; } lu(c); return true; };
 
   // ---------- La douchette : frappes très rapprochées, terminées par Entrée ----------
   let tampon = [], dernier = 0;
@@ -82,7 +84,7 @@
     const t = performance.now(); if (t - dernier > 90) tampon = []; dernier = t;
     if (e.key === "Enter" || e.key === "Tab") {
       const L = tampon; tampon = []; if (L.length < 9) return;
-      const code = [L.map((x) => x.k).join("").toUpperCase(), L.map((x) => x.p).join("")].find((x) => FORME.test(x)); if (!code) return;
+      const code = [L.map((x) => x.k).join("").toUpperCase(), L.map((x) => x.p).join("")].find((x) => FORME.test(x) || (A.CODE_ERP && A.CODE_ERP.test(x))); if (!code) return;
       e.preventDefault(); e.stopPropagation();
       const z = document.activeElement; if (z && /INPUT|TEXTAREA/.test(z.tagName) && z.value) {   // la douchette a aussi tapé dans le champ : on retire ce qu'elle y a mis
         const brut = L.map((x) => x.k).join(""); if (z.value.endsWith(brut)) { z.value = z.value.slice(0, -brut.length); z.dispatchEvent(new Event("input", { bubbles: true })); } }

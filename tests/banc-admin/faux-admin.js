@@ -91,10 +91,20 @@
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
   const CFG_MODE = P.get("cfg") || "", IA = P.get("ia") || "";   // ia= : b213
   const CLES_CFG = ["pub.tarifs", "pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc", "admin.validations", "pub.site"]);   // b213, b226
+  const ART = (id, nom, type, seuil) => ({ id, nom, type, seuil, a_la_commande: type === "textile", fournisseurs: { nom: type === "textile" ? "TopTex" : "Totalsport" } });
+  const aPolo = ART("polo", "Polo piqué", "textile", null), aHood = ART("hoodie-arch", "Sweat capuche", "textile", null), aFox = ART("fox40-classic", "Fox 40 Classic", "accessoire", 5);
+  const VARS = VIDE ? [] : [{ id: 42, code: "ART-00042", article_id: "polo", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", qte: 0, cmp: 1290, erp_articles: aPolo },
+    { id: 43, code: "ART-00043", article_id: "polo", couleur: "navy", couleur_fournisseur: "Navy", taille: "M", qte: 0, cmp: 1310, erp_articles: aPolo },
+    { id: 107, code: "ART-00107", article_id: "hoodie-arch", couleur: "noir", taille: "XL", qte: 0, cmp: 2420, erp_articles: aHood },
+    { id: 200, code: "ART-00200", article_id: "fox40-classic", couleur: "noir", taille: "", qte: 2, cmp: 450, erp_articles: aFox }];   // b242 : sifflets sous le seuil
+  const MVTS = VIDE ? [] : [{ id: 1, le: "2026-12-01T10:00:00Z", qte: 6, type: "reprise", doc: "boutique_stock", note: "Reprise du stock avant D38", erp_variantes: VARS[3] }, { id: 2, le: "2026-12-10T10:00:00Z", qte: -4, type: "expedition", doc: "TT-A1B2C3", erp_variantes: VARS[3] }];
   const BONS = VIDE ? [] : [   // b241
     { id: 7, numero: "ACH-2026-0007", fournisseur_id: 1, statut: "a_commander", date_limite: "2026-12-22", factures: [], erp_bon_lignes: [
       { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_test_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
       { id: 2, qte: 2, prix_unitaire: 2420, items: [{ session: "cs_test_D4E5F6", i: 1 }], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
+    { id: 6, numero: "ACH-2026-0006", fournisseur_id: 1, statut: "commande", total: 9680, ref_fournisseur: "TX-480", factures: [], erp_bon_lignes: [
+      { id: 61, qte: 3, recu: 0, prix_unitaire: 1290, items: [{ session: "cs_test_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
+      { id: 62, qte: 2, recu: 0, prix_unitaire: 2420, items: [], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
     { id: 4, numero: "ACH-2026-0004", fournisseur_id: 1, statut: "recu", total: 5240, ancien_achat_id: 1, ref_fournisseur: "T-991", factures: [{ id: 9, montant: 8040, quoi: "Facture TopTex T-991" }], erp_bon_lignes: [
       { id: 3, qte: 4, prix_unitaire: 1310, items: [], erp_variantes: { code: "ART-00043", couleur: "navy", taille: "M", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } }] }];
   const FOURN = VIDE ? [] : [{ id: 1, nom: "TopTex", site: "https://www.toptex.fr", compte_client: "C-12345", contact: "Service client", mail_commande: "commandes@example.com", franco: 15000, delai_j: 3, mode_commande: "site", actif: true },
@@ -264,6 +274,16 @@
         return ok({ id, numero }); }
       case "erp.bon.maj": { const x = BONS.find((y) => y.id === b.id); if (!x) return { ok: false, error: "Bon introuvable", _status: 404 };
         Object.assign(x, { statut: b.statut }, b.statut === "commande" ? { ref_fournisseur: b.ref_fournisseur, total: b.total, ancien_achat_id: b.ancien_achat_id } : {}); return ok(); }
+      // b242 — stock (INVENTÉ) : variantes, mouvements, réception
+      case "erp.stock.liste": return ok({ data: VARS });
+      case "erp.mouvements.liste": return ok({ data: MVTS.slice().reverse() });
+      case "erp.mouvement.ajouter": { const v = VARS.find((x) => x.id === b.variante_id); if (!v) return { ok: false, error: "Variante introuvable", _status: 404 }; if (!b.note) return { ok: false, error: "Dis pourquoi en une phrase", _status: 400 };
+        v.qte += b.qte; MVTS.push({ id: MVTS.length + 1, le: new Date().toISOString(), qte: b.qte, type: b.type, note: b.note, erp_variantes: v }); return ok({ id: MVTS.length }); }
+      case "erp.article.maj": { VARS.filter((v) => v.article_id === b.id).forEach((v) => Object.assign(v.erp_articles, { type: b.type, seuil: b.seuil, a_la_commande: b.a_la_commande })); return ok(); }
+      case "erp.reception.enregistrer": { const x = BONS.find((y) => y.id === b.bon_id); if (!x || !["commande", "recu_partiel"].includes(x.statut)) return { ok: false, error: "Ce bon n'attend pas de livraison", _status: 400 };
+        let ec = 0; (b.lignes || []).forEach((r) => { const l = x.erp_bon_lignes.find((y) => y.id === r.ligne_id); l.recu = (l.recu || 0) + r.ok; ec += r.manquant + r.abime + r.erreur;
+          const v = VARS.find((y) => y.code === l.erp_variantes.code); if (v && r.ok) { v.qte += r.ok; MVTS.push({ id: MVTS.length + 1, le: new Date().toISOString(), qte: r.ok, type: "reception", doc: x.numero, erp_variantes: v }); } });
+        const complet = x.erp_bon_lignes.every((l) => (l.recu || 0) >= l.qte); x.statut = complet ? "recu" : "recu_partiel"; return ok({ numero: "REC-2026-0001", complet, ecarts: ec }); }
       case "fournisseurs.liste": return ok({ data: FOURN.slice().sort((x, y) => x.nom.localeCompare(y.nom)) });
       case "fournisseurs.set": { if (!String(b.nom || "").trim()) return { ok: false, error: "Nom obligatoire", _status: 400 }; if (FOURN.some((f) => f.nom === b.nom && f.id !== b.id)) return { ok: false, error: "Ce fournisseur existe déjà", _status: 400 };
         if (b.id) Object.assign(FOURN.find((f) => f.id === b.id), b); else FOURN.push(Object.assign({}, b, { id: FOURN.length + 100 })); return ok({ id: b.id || FOURN.length + 99 }); }

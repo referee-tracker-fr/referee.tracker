@@ -71,7 +71,7 @@
   A.rendus.accueil = async function (force) {
     await dessinerAccueil(force); ruban();
     const el = $("sec-accueil"); if (A.courant() !== "accueil" || !el) return;
-    if (!$("acActiv")) { const c = document.createElement("div"); c.id = "acActiv"; c.className = "card vz-card"; const h = el.querySelector(".vz-hero"); if (h) h.after(c); else el.prepend(c); }
+    if (!$("acActiv")) { const c = document.createElement("div"); c.id = "acActiv"; c.className = "card vz-card"; const h = el.querySelector(".vz-kpis") || el.querySelector(".vz-hero"); if (h) h.after(c); else el.prepend(c); }
     activites().catch(() => {});
   };
   document.addEventListener("rt-compteurs", () => { if (A.courant() === "accueil") activites().catch(() => {}); });

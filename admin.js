@@ -238,23 +238,50 @@
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
-    // b240 (D38) — admin façon ERP : 10 modules validés par Clément (maquettes ETUDES-2026-12-20/admin-erp). b241 : Achats (bons, fournisseurs) ;
-    // b244 : Expédition (colis à la douchette, étiquette, remise ; procédure sans Boxtal). L'Atelier (4 étapes) reste dans Production. Les id « accueil » et « config » sont gardés (réglages).
+    // b246 (D39, prototype ETUDES-2026-12-20/admin-v2 validé par Clément) : 9 groupes, une entrée par métier, façon Shopify.
+    // Les adresses des pages ne changent pas ; seuls leur rangement et les noms changent. Les icônes sont dessinées par ICONES (clé ou couleur « # »).
     { g: "Pilotage" },
-    { id: "accueil", ic: "⌂", nom: "Pilotage", pages: ["accueil", "cockpit", "bord", "analyses", "assistant", "synthese", "rapports"] },
-    { g: "Logistique" },
-    { id: "ventes", ic: "⬢", nom: "Ventes", pages: ["boutique", "clients", "bqsav", "bqpromos"] },
-    { id: "achats", ic: "⇣", nom: "Achats", pages: ["bons", "bqfourn"] },
-    { id: "stock", ic: "▥", nom: "Stock", pages: ["articles", "mouvements", "station", "catalogue", "bqstock"] },
-    { id: "production", ic: "◐", nom: "Production", pages: ["of", "atelier"] },
-    { id: "expedition", ic: "➚", nom: "Expédition", pages: ["colis", "bqexped"] },
-    { g: "Abonnements et applis" },
-    { id: "abonnes", ic: "◉", nom: "Abonnés", pages: ["arbitres", "abos", "inscriptions", "suivi", "userstats", "qualite", "tickets", "messages", "communication", "agenda", "paiements", "alertes"] },
-    { id: "apps", ic: "▦", nom: "Applications", pages: ["apps", "appstats", "usage", "moteurs", "site", "seo", "sante", "tech", "rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
-    { g: "Gestion" },
-    { id: "finance", ic: "€", nom: "Finance", pages: ["ca", "compta", "finance", "docs", "services"] },
-    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config", "auto", "bqreglages", "materiel", "journal"] }
+    { id: "accueil", ic: "accueil", nom: "Accueil", pages: ["accueil", "assistant", "synthese", "rapports"] },
+    { id: "analyses", ic: "analyses", nom: "Analyses", pages: ["cockpit", "bord", "analyses", "appstats", "usage", "userstats"] },
+    { g: "Ventes" },
+    { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique"] },
+    { id: "clients", ic: "abonnes", nom: "Clients", pages: ["clients"] },
+    { id: "sav", ic: "mails", nom: "Service client", pages: ["bqsav", "tickets"] },
+    { id: "promos", ic: "promos", nom: "Codes promo", pages: ["bqpromos"] },
+    { id: "expedition", ic: "expedition", nom: "Expédition", pages: ["colis", "bqexped"] },
+    { g: "Catalogue et stock" },
+    { id: "catalogue", ic: "catalogue", nom: "Catalogue", pages: ["catalogue"] },
+    { id: "stock", ic: "inventaire", nom: "Inventaire", pages: ["articles", "mouvements", "bqstock"] },
+    { id: "codes", ic: "codes", nom: "Codes-barres et scan", pages: ["station", "materiel"] },
+    { g: "Production et achats" },
+    { id: "production", ic: "production", nom: "File de flocage", pages: ["of", "atelier"] },
+    { id: "achats", ic: "achats", nom: "Achats fournisseurs", pages: ["bons", "bqfourn"] },
+    { g: "Logiciels" },
+    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "abos", "inscriptions", "suivi", "qualite", "moteurs", "agenda", "paiements", "alertes", "messages", "communication"] },
+    { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
+    { g: "Argent" },
+    { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "finance", "services", "docs"] },
+    { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta"] },
+    { g: "Site" },
+    { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
+    { g: "Contrôle" },
+    { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages"] },
+    { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
   ];
+  // b246 — icônes du menu (traits simples, même style que le prototype) ; une clé inconnue affiche la clé telle quelle.
+  const ICONES = {
+    accueil: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", analyses: "M4 20V11M10 20V5M16 20v-6M22 20H2",
+    commandes: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", expedition: "M2 6h11v10H2zM13 10h4l4 3v3h-8M5 19a1.6 1.6 0 1 0 .1 0M17 19a1.6 1.6 0 1 0 .1 0",
+    achats: "M3 4h2l2.5 11h11L21 7H6.5M9 20h.1M18 20h.1", inventaire: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10",
+    codes: "M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14", finance: "M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9",
+    declarer: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8", controle: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4",
+    mails: "M3 5h18v14H3zM3 6l9 7 9-7", abonnes: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6",
+    catalogue: "M3 12V4h8l10 10-8 8zM7.5 8h.1", promos: "M19 5L5 19M7 7h.1M17 17h.1", production: "M4 20h16M6 20V10h12v10M9 10V6h6v4M12 3v3",
+    site: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", tech: "M3 12h4l3-7 4 14 3-7h4",
+  };
+  const icone = (k) => k && k[0] === "#" ? '<i class="nav-pt" style="background:' + esc(k) + '" aria-hidden="true"></i>'
+    : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
+
   // Nom court de chaque page dans les onglets de son module.
   const ONGLETS = { clients: "Clients", materiel: "Matériel", colis: "Colis", of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
@@ -274,7 +301,7 @@
   function dessinerMenu() {
     const caches = regle("admin.interface").masques || [], vus = MODULES.filter((m) => m.g || m.id === "accueil" || m.id === "config" || !caches.includes(m.id));   // b213 : modules masqués par réglage
     $("nav").innerHTML = vus.filter((m, i) => !m.g || (vus[i + 1] && !vus[i + 1].g)).map((m) => (m.g ? '<p class="nav-g">' + esc(m.g) + "</p>"
-      : '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '"><i aria-hidden="true">' + esc(m.ic) + "</i><span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>')).join("");
+      : '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '">' + icone(m.ic) + "<span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>')).join("");
   }
   // b213 — réglages décrits dans admin-reglages.js, lus partout par regle("admin.atelier").stock_bas (valeurs d'origine si rien n'est enregistré).
   const REGLES = {}, regle = (cle) => REGLES[cle] || {};
@@ -303,7 +330,7 @@
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
     majCompteurs();
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = mod.pages.length > 1 ? mod.nom : SECTIONS[sec];
+    $("topTitre").textContent = mod.nom;   // b246 : toujours le nom court du module (la page est dans le sous-menu)
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
     if (avant !== sec && courant === sec) animerSection($("sec-" + sec));
@@ -3420,6 +3447,15 @@
       return '<div class="vz-heat">' + valeurs.map((v, h) => '<div title="' + h + "h : " + esc(lib ? lib(v) : v) + '" style="--a:' + (v ? .15 + .85 * v / max : 0).toFixed(2) + '"><span>' + h + "</span></div>").join("") + '</div><div class="vz-heat-leg"><span>moins</span><i></i><span>plus</span></div>';
     },
     jauge(v, max, c) { const p = max ? Math.min(100, Math.round(v / max * 100)) : 0; return '<span class="vz-j"><i style="width:' + p + "%;background:" + (c || "#16A34A") + '"></i></span>'; },
+    spark(v, c) {   // b246 — petite courbe d'une case de chiffres (prototype admin-v2) ; rien si moins de 2 valeurs
+      v = (v || []).map((x) => Number(x) || 0); if (v.length < 2) return "";
+      const mx = Math.max(...v), mn = Math.min(...v), W = 120, H = 36, pts = v.map((x, i) => [(i * W) / (v.length - 1), H - 3 - ((H - 6) * (x - mn)) / (mx - mn || 1)]);
+      return '<svg class="vz-spark" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true"><path d="M' + pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join("L") + "L" + W + "," + H + "L0," + H + 'Z" fill="' + c + '" opacity=".14"/><polyline points="' + pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ") + '" fill="none" stroke="' + c + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+    },
+    kpis(items) {   // b246 — [{l, v, serie, c, pied, tr, lien}] → cases blanches avec petite courbe, évolution et « Détail › »
+      return '<div class="vz-kpis">' + items.map((x) => { const tr = x.tr == null || x.tr === "" ? "" : '<span class="vz-evo ' + (Number(x.tr) >= 0 ? "up" : "down") + '">' + (Number(x.tr) >= 0 ? "↑ " : "↓ ") + Math.abs(Number(x.tr)) + " %</span>";
+        return '<a class="vz-kpi" href="' + esc(x.lien || "#") + '"><span class="vz-kpi-l">' + esc(x.l) + '</span><span class="vz-kpi-row"><b class="vz-v">' + x.v + "</b>" + VZ.spark(x.serie, x.c || "#257de0") + '</span><span class="vz-kpi-pied"><span>' + tr + (x.pied ? (tr ? " " : "") + esc(x.pied) : "") + "</span>" + (x.lien ? "<span>Détail ›</span>" : "") + "</span></a>"; }).join("") + "</div>";
+    },
     carte(titre, sous, corps, cl) { return '<div class="card vz-card ' + (cl || "") + '"><div class="card-head"><h2>' + esc(titre) + "</h2>" + (sous ? '<span class="sub">' + esc(sous) + "</span>" : "") + "</div>" + corps + "</div>"; },
   };
   const _appstatsAncien = rendus.appstats;
@@ -3790,6 +3826,7 @@
       force || !cache.appstats ? sur(async () => { cache.appstats = await rpcAdmin("rt_stats_app"); }) : null,
       force || !cache.userstats ? sur(async () => { cache.userstats = await rpcAdmin("rt_stats_users"); }) : null,
       force || !cache.acSynth ? sur(async () => { cache.acSynth = (await synthLire(2)) || []; }) : null,
+      sur(async () => { cache.acBq = await chargerBoutique(false); }),   // b246 : commandes de la boutique dans les cases de chiffres (null si boutique absente)
     ]);
     if (courant !== "accueil") return;   // on a changé de page pendant le chargement
     el.dataset.pret = "1";
@@ -3803,12 +3840,16 @@
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
       '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div>" +
       '<div class="ac-hero-b"><a class="btn pri" href="#synthese">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; coûts</a></div></div>' +
-      VZ.hero([
-        { v: VZ.n(K.actifs_7j), l: "Arbitres actifs 7 j", s: VZ.n(K.comptes) + " comptes · " + pct(K.actifs_7j, K.comptes), c: "green", ic: "▲" },
-        { v: VZ.n(som("a_venir")), l: "Matchs à venir", s: VZ.n(som("matchs_saison")) + " cette saison", c: "blue", ic: "⚑" },
-        { v: eur(som("reste_a_recevoir")), l: "Reste à recevoir", s: som("en_retard") + " paiement(s) en retard", c: som("en_retard") ? "red" : "gold", ic: "€" },
-        { v: enLigne + "/" + M.length, l: "Moteurs en marche", s: libres + " moteur(s) en réserve", c: enLigne < M.length ? "gold" : "navy", ic: "⚙" },
-        { v: VZ.n((F.inscriptions_attente || 0) + (F.tickets_ouverts || 0)), l: "Demandes à traiter", s: (F.inscriptions_attente || 0) + " inscription(s) · " + (F.tickets_ouverts || 0) + " ticket(s)", c: "violet", ic: "✉" }]) +
+      // b246 — cases de chiffres façon prototype (petite courbe, évolution vs la semaine d'avant, « Détail › »). Chiffres réels seulement.
+      (() => { const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
+        const BQ = cache.acBq, CB = BQ ? (BQ.commandes || []).filter((c) => c.cree_le && Date.now() - Date.parse(c.cree_le) < 30 * 864e5) : null, jourCle = (t) => String(t).slice(0, 10);
+        const jours14 = Array.from({ length: 14 }, (_, k) => jourCle(new Date(Date.now() - (13 - k) * 864e5).toISOString())), parJour = CB ? jours14.map((jr) => CB.filter((c) => jourCle(c.cree_le) === jr).length) : null;
+        return VZ.kpis([
+          { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#appstats" },
+          { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
+          CB ? { l: "Commandes boutique 30 jours", v: VZ.n(CB.length), serie: parJour, c: "#f47230", pied: eurC(CB.reduce((t, c) => t + (Number(c.total) || 0), 0)) + " de ventes", lien: "#boutique" }
+            : { l: "Commandes boutique", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
+          { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]); })() +
       '<div class="vz-g2">' +
       // b205 — liste « À faire » unique : tous les modules y versent leurs points (admin-afaire.js). Sans ce fichier, on garde l'ancienne liste.
       (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div><em>›</em></li>").join("") + "</ul>" : '<p class="ac-ok">✓ Rien d\'urgent. Tout tourne.</p>')) +

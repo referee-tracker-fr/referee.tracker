@@ -1197,3 +1197,59 @@ body.st-on #sec-station{position:fixed;inset:0;z-index:24;overflow:auto;backgrou
 .cl-kpi b{display:block;font-size:22px}.cl-kpi span{font-size:12px;color:var(--muted)}
 .ma-lus{list-style:none;padding:0;margin:10px 0}.ma-lus li{padding:6px 0;border-bottom:1px solid var(--line)}
 @media (max-width:760px){.cl-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* ===== b246 (D39) — habillage du prototype admin-v2 : barre du haut marine d'un bord à l'autre, menu clair à icônes par groupes,
+   sous-pages dépliées, cases de chiffres blanches avec petite courbe. Le thème sombre garde ses couleurs (variables). ===== */
+:root { --menu-bg: #EBEDF0; --menu-tx: #303338; --menu-on: #fff; --menu-g: #6D7480; --menu-sous: #4A4F57; --barre-h: 56px; }
+:root[data-theme="dark"] { --menu-bg: #0E1A30; --menu-tx: #C9D3E6; --menu-on: #1B2740; --menu-g: #7F8FAE; --menu-sous: #A7B3CC; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="dark"]) { --menu-bg: #0E1A30; --menu-tx: #C9D3E6; --menu-on: #1B2740; --menu-g: #7F8FAE; --menu-sous: #A7B3CC; } }
+.side { background: var(--menu-bg); color: var(--menu-tx); padding: 0 10px 16px; gap: 10px; border-right: 1px solid var(--line); }
+.brand { height: var(--barre-h); margin: 0 -10px 4px; padding: 0 16px; background: var(--navy-900); color: #fff; border-radius: 0; }
+.brand img { width: 30px; height: 30px; border-radius: 8px; }
+.brand strong { font-style: normal; font-size: 14px; } .brand span { color: #93A0BE; font-size: 10.5px; }
+.nav { gap: 1px; }
+.nav-g { margin: 16px 10px 4px; font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--menu-g); }
+.nav a { color: var(--menu-tx); font-weight: 600; font-size: 13px; padding: 7px 10px; border-radius: 8px; gap: 11px; }
+.nav a:hover { background: rgba(255, 255, 255, .5); } :root[data-theme="dark"] .nav a:hover { background: rgba(255, 255, 255, .06); }
+.nav a.active { background: var(--menu-on); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.nav a .nav-ic { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav a .nav-pt { width: 10px; height: 10px; border-radius: 50%; flex: none; margin: 0 4px; }
+.nav-count { background: #DADDE2; color: #303338; font-weight: 800; } .nav a.active .nav-count { background: #DADDE2; color: #303338; }
+:root[data-theme="dark"] .nav-count, :root[data-theme="dark"] .nav a.active .nav-count { background: #2A3653; color: #E8ECF6; }
+.side-foot .mut { color: var(--menu-g); } .side-foot .btn { background: var(--surface); border-color: var(--line); color: var(--text); }
+@media (min-width: 1101px) {
+  .nav .nav-sous { margin: 0 0 4px 20px; padding-left: 6px; border-left: 2px solid #D3D7DD; }
+  .nav .nav-sous a { padding: 5px 10px; font-size: 13px; font-weight: 500; color: var(--menu-sous); }
+  .nav .nav-sous a.active { background: var(--menu-on); color: var(--text); font-weight: 700; }
+}
+/* barre du haut : marine, même hauteur que le bloc de la marque, d'un bord à l'autre */
+.main { padding-top: 0; }
+.top { height: var(--barre-h); margin: 0 -22px 16px; padding: 0 22px; background: var(--navy-900); color: #fff; border-bottom: 0; gap: 14px; }
+.top h1 { font-size: 16px; font-weight: 700; }
+.search { width: min(560px, 46vw); } .search span { color: #B9C3D6; }
+.search input { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .17); color: #fff; height: 36px; border-radius: 10px; }
+.search input::placeholder { color: #B9C3D6; } .search input:focus { outline-color: #FFC400; }
+.top .btn { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .16); color: #fff; }
+.top .btn:hover { background: rgba(255, 255, 255, .18); }
+.loader { margin-top: -16px; }
+@media (max-width: 1100px) { .top { margin: 0 -14px 14px; padding: 0 14px; } .brand { padding: 0; } .nav a .nav-pt { margin: 0; } }
+@media (max-width: 700px) { .top { position: sticky; top: 0; } .side { padding-top: 0; } .side .brand { height: var(--barre-h); } }
+/* accueil : « Bonjour Clément » sobre, cases de chiffres */
+.ac-hero { background: none; box-shadow: none; color: var(--text); padding: 6px 0 2px; border-radius: 0; margin-bottom: 10px; }
+.ac-hero h2 { font-size: 22px; } .ac-date { color: var(--muted); opacity: 1; } .ac-etat { color: var(--muted); }
+.ac-hero .btn:not(.pri) { background: var(--surface); color: var(--text); border-color: var(--line); }
+.vz-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 6px 0 18px; }
+.vz-kpi { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 12px; text-decoration: none; color: inherit; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.vz-kpi:hover { border-color: var(--navy-600); }
+.vz-kpi-l { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }
+.vz-kpi-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 6px 0 8px; }
+.vz-kpi .vz-v { font-size: 25px; margin: 0; white-space: nowrap; }
+.vz-spark { width: 46%; height: 36px; flex: none; }
+.vz-kpi-pied { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 12.5px; color: var(--muted); }
+.vz-kpi-pied > span:last-child { color: var(--navy-600); font-weight: 600; white-space: nowrap; }
+.vz-evo { font-weight: 700; } .vz-evo.up { color: var(--green); } .vz-evo.down { color: var(--danger); }
+@media (max-width: 1100px) { .vz-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .vz-kpi .vz-v { font-size: 20px; } .vz-spark { width: 38%; } .vz-kpi-pied > span:last-child { display: none; } }
+@media (max-width: 1100px) and (min-width: 701px) { .nav-g { font-size: 0; margin: 10px 14px 4px; height: 1px; background: var(--line); } }
+@media (max-width: 700px) { .top { height: auto; flex-wrap: wrap; padding: 8px 14px 10px; margin: 0 -14px 12px; row-gap: 8px; } .top h1 { flex: 1 1 auto; } .search { order: 3; flex: 1 1 100%; width: auto; } }
+.top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 90px; } .top .search { margin-right: auto; }
+.top .rt-tout { color: var(--text); }

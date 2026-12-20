@@ -72,7 +72,14 @@
   S.forEach((s) => appliquer(s.cle, (s.local && lireLocal()[s.cle]) || null));
   A.reglages.schemas = S; A.reglages.appliquer = appliquer; A.reglages.surChangement = (f) => { ecouteurs.push(f); S.forEach((s) => f(s.cle, A.REGLES[s.cle])); };
   // Au démarrage : les valeurs de la base (elles priment sur celles de cet appareil).
-  A.reglages.lire = async () => { const L = (await A.sbRest("config_globale?select=cle,valeur&cle=in.(" + S.map((s) => s.cle).join(",") + ")")) || []; L.forEach((x) => { if (x && x.cle && x.valeur) appliquer(x.cle, x.valeur); }); };
+  A.reglages.lire = async () => { const L = (await A.sbRest("config_globale?select=cle,valeur&cle=in.(" + S.map((s) => s.cle).join(",") + ")")) || []; L.forEach((x) => { if (x && x.cle && x.valeur) appliquer(x.cle, x.valeur); });
+    // b236 : un réglage gardé sur cet appareil (serveur d'avant) part sur le serveur, pour le retrouver partout ; déjà sur le serveur : la copie locale est oubliée.
+    // L'affichage (thème, zoom, page d'ouverture) reste propre à chaque appareil.
+    const ici = lireLocal(), base = new Set(L.map((x) => x && x.cle));
+    for (const k of Object.keys(ici)) { if (!PAR[k] || k === "admin.interface") continue;
+      if (base.has(k)) { A.reglages.oublierIci(k); continue; }
+      try { await A.admin("config.set", { cle: k, valeur: ici[k] }); A.reglages.oublierIci(k); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; } }   // serveur ancien : gardé ici, réessayé au prochain démarrage
+  };
   A.reglages.garderIci = (cle, v) => { if (!(PAR[cle] || {}).local) return false; try { const o = lireLocal(); o[cle] = v; localStorage.setItem(CLE_LOCAL, JSON.stringify(o)); } catch (e) { return false; } appliquer(cle, v); return true; };
   A.reglages.oublierIci = (cle) => { try { const o = lireLocal(); delete o[cle]; localStorage.setItem(CLE_LOCAL, JSON.stringify(o)); } catch (e) { /* rien à oublier */ } };
   const locales = () => lireLocal();

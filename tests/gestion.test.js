@@ -46,5 +46,12 @@ assert.deepStrictEqual(S.manque.map((m) => m.k), ["a1|noir", "a2|noir", "a3|noir
 // b234 (D35) : justificatifs (TopTex, Boxtal, Stripe) et pièces sans montant hors totaux ; un avoir fournisseur (négatif) réduit les dépenses.
 { const D = [{ le: "2027-03-02", montant: 2532 }, { le: "2027-03-03", montant: 8000, justificatif: true }, { le: "2027-03-04", montant: null, statut: "a_verifier" }, { le: "2027-03-05", montant: -400 }];
   assert.strictEqual(de(parMois(2027, [], [], [], D), 3).dep, 2132); assert.deepStrictEqual(D.map(A.compta.compte), [true, false, false, true]); }
+// b236 — essai d'un code promo (même règle que le serveur ; parité complète : SUPABASE/boutique/boutique/promo-parite.test.ts)
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "pourcent", valeur: 10 }, 6000, "2027-06-15"), { remise: 600 });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 99999 }, 6000, "2027-06-15"), { remise: 6000 });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "pourcent", valeur: 20, min_panier: 5000 }, 4999, "2027-06-15"), { erreur: "PROMO_MIN", min: 5000 });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 500, fin: "2027-06-14" }, 6000, "2027-06-15"), { erreur: "PROMO" });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 500, max_usages: 1, usages: 1 }, 6000, "2027-06-15"), { erreur: "PROMO" });
+assert.deepStrictEqual(A.promoEssai(null, 6000, "2027-06-15"), { erreur: "PROMO" });
 console.log("gestion : OK (règle de prix D20 et stock de sécurité)");
 

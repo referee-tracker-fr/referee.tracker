@@ -244,10 +244,16 @@
       case "baremes_proposes.liste": return ok({ data: VIDE ? [] : [{ id: 4, user_id: A[2].id, cd: "cd57", ligue: "lrgeb", parts: { Loisir: 19, "U13": 21 }, delai_cd: 30, delai_ligue: 45, commentaire: "Barème voté en juin", statut: "a_valider", maj: iso(now - 3 * J), profil: { user_id: A[2].id, prenom: A[2].prenom, nom_ffbb: A[2].nom } }] });
       case "tickets.liste": return ok({ data: TICKETS.filter((t) => !uid || t.user_id === uid) });
       case "ticket.repondre": return ok({ prevenu: true });
+      // b236 — lot A : adresse de connexion, export RGPD, renvoi de facture (rien ne part vraiment)
+      case "user.email": { if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(b.email || "")) return { ok: false, error: "E-mail invalide", _status: 400 }; const x = A.find((y) => y.id === b.user_id); if (!x) return { ok: false, error: "Utilisateur introuvable", _status: 404 }; envois.push({ action: "user.email", a: b.email }); x.email = b.email; return ok({ prevenus: { ancien: true, nouveau: true } }); }
+      case "arbitre.exporter": return ok({ export: { ok: true, format: "rt-export-1", date: iso(now), compte: { email: "inventé" }, donnees: { profils: [{ user_id: b.user_id, prenom: "banc" }] } } });
+      case "facture.renvoyer": if (!/^https:\/\/(pay|invoice)\.stripe\.com\//.test(b.lien || "")) return { ok: false, error: "Lien de facture refusé (Stripe seulement)", _status: 400 }; envois.push({ action: "facture.renvoyer", a: b.email }); return ok();
       case "message.envoyer": { let cibles = (b.cible === "tous" ? A : b.cible === "actifs" ? A.filter((x) => x.statut === "actif") : A.filter((x) => x.id === b.cible)).filter((x) => x.statut !== "suspendu");
         if (b.type === "promo") cibles = cibles.filter((x) => (profil(x, A.indexOf(x)).communications || {}).offres === true);
         if (!cibles.length) return { ok: false, error: "Aucun destinataire", _status: 404 };
-        if (b.compter) return ok({ destinataires: cibles.length, noms: cibles.map((x) => x.prenom) });
+        const total = P.get("envoi") === "gros" ? 260 : cibles.length;   // b236 : ?envoi=gros = au-delà de la limite de 200
+        if (b.compter) return ok({ destinataires: Math.min(total, 200), total, limite: 200, noms: cibles.map((x) => x.prenom) });
+        if (total > 200) return { ok: false, error: "Envoi à " + total + " arbitres : 200 au plus par envoi.", _status: 400 };
         if (b.test) return ok({ test: true, a: "admin@example.com", destinataires_reels: cibles.length });
         envois.push(b); return ok({ destinataires: cibles.length, mails: cibles.length, pushs: 1 }); }
       case "notes.liste": return ok({ data: NOTES.filter((n) => n.user_id === uid) });

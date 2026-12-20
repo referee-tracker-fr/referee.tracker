@@ -182,9 +182,9 @@
       });
     });
   }
-  function saisir(titre, texte, placeholder, valide, libelle) {
+  function saisir(titre, texte, placeholder, valide, libelle, valeur) {   // b236 : valeur = déjà remplie (facultatif)
     return new Promise((res) => {
-      dialogue(titre, "<p>" + texte + '</p><input id="sVal" placeholder="' + esc(placeholder || "") + '" autocomplete="off"><p id="sErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="sNon">Annuler</button><button class="btn pri" id="sOui">' + esc(libelle || "Valider") + "</button></div>", (b) => {
+      dialogue(titre, "<p>" + texte + '</p><input id="sVal" placeholder="' + esc(placeholder || "") + '" value="' + esc(valeur || "") + '" autocomplete="off"><p id="sErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="sNon">Annuler</button><button class="btn pri" id="sOui">' + esc(libelle || "Valider") + "</button></div>", (b) => {
         const inp = b.querySelector("#sVal"); inp.focus();
         const go = () => { const v = inp.value.trim(); const err = valide ? valide(v) : null; if (err) { b.querySelector("#sErr").textContent = err; return; } fermerDlg(); res(v); };
         b.querySelector("#sNon").onclick = () => { fermerDlg(); res(null); };
@@ -421,7 +421,7 @@
         badge("créé " + fmtD(u.cree)) + badge("vu le " + vuTxt(vuLe(u))) + badge((f.evaluations || 0) + " évaluation(s)") + (f.consentements && f.consentements.length ? badge("CGU " + f.consentements[0].version, "green") : badge("CGU non acceptées", "red")) +
         (f.push || []).map((x) => badge("notifications · " + appareilCourt(x.appareil) + (x.echecs ? " · " + x.echecs + " éch." : ""), x.echecs >= 3 ? "orange" : "green")).join("") +
         (nonTraitees ? badge(nonTraitees + " alerte(s) non traitée(s)", "orange") : "") + "</div>" +
-      '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
+      '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fMail">Changer l\'adresse de connexion</button><button class="btn sm" id="fExport">Exporter ses données (RGPD)</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
         '<button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + "</button>" + '<button class="btn sm" id="fPing">Tester le moteur</button><span id="fPingRes" class="mut tiny"></span></div>' +
       '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"abo\">Abonnement</button><button data-tab=\"bout\">Boutique</button><button data-tab=\"histo\">Historique</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
       '<div class="tabpane on" data-pane="profil"><div id="fCompte"><p class="mut">Compte : chargement…</p></div>' +   // b200 — conteneur de l'onglet Profil (il manquait : le profil restait affiché sous les autres onglets)
@@ -614,6 +614,23 @@
       } catch (e) { msg.textContent = e.message; msg.className = "err"; } finally { body.querySelector("#pSave").disabled = false; }
     });
     body.querySelector("#fLien").addEventListener("click", async () => { if (!(await confirmer("Lien mot de passe", "Envoyer à <strong>" + esc(u.email) + "</strong> le mail « définis ton mot de passe » ?", "Envoyer"))) return; try { await admin("user.lien", { user_id: userId }); toast("Lien envoyé", "ok"); } catch (e) { toast(e.message, "err"); } });
+    // b236 — adresse de connexion (demande de support) et export RGPD (demande reçue par mail)
+    body.querySelector("#fMail").addEventListener("click", async () => {
+      const v = await saisir("Changer l'adresse de connexion", "Adresse actuelle : <strong>" + esc(u.email) + "</strong>. Nouvelle adresse :", "", (x) => (/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(x.trim()) ? null : "Adresse invalide"), "Continuer");
+      if (v == null) return; const nv = v.trim().toLowerCase();
+      if (!(await confirmer("Changer l'adresse de connexion", "<strong>" + esc(u.email) + "</strong> → <strong>" + esc(nv) + "</strong>.<br>L'arbitre se connectera avec la nouvelle adresse (même mot de passe). Les deux adresses reçoivent un court message de sécurité. L'adresse de réception des convocations ne change pas.", "Changer"))) return;
+      try { const j = await admin("user.email", { user_id: userId, email: nv }); toast("Adresse changée" + (j.prevenus && j.prevenus.nouveau ? " · arbitre prévenu" : " · message non parti, préviens-le toi-même"), "ok"); invalider(); fermerDrawer(); }
+      catch (e) { toast(/Action inconnue/.test(e.message) ? "Le serveur ne sait pas encore changer une adresse : la fonction « admin » doit être mise à jour." : e.message, "err"); }
+    });
+    body.querySelector("#fExport").addEventListener("click", async () => {
+      if (!(await confirmer("Exporter ses données", "Préparer le fichier de <u>toutes</u> les données de <strong>" + esc(nomDe(p, u.email)) + "</strong> (droit d'accès RGPD, réponse sous 30 jours). Le fichier est téléchargé ici : à transmettre à l'arbitre par un moyen sûr. Rien n'est envoyé automatiquement.", "Préparer le fichier"))) return;
+      const bt = body.querySelector("#fExport"); bt.disabled = true; bt.textContent = "Préparation…";
+      try { const j = await admin("arbitre.exporter", { user_id: userId });
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(j.export, null, 2)], { type: "application/json" }));
+        a.download = "export-rgpd-" + String(p.prenom || "arbitre").normalize("NFD").replace(/[^A-Za-z0-9]+/g, "-") + "-" + jourIso() + ".json"; a.click(); toast("Fichier prêt (tracé dans le journal)", "ok"); }
+      catch (e) { toast(/Action inconnue/.test(e.message) ? "Le serveur ne sait pas encore exporter : la fonction « admin » doit être mise à jour." : e.message, "err"); }
+      finally { bt.disabled = false; bt.textContent = "Exporter ses données (RGPD)"; }
+    });
     body.querySelector("#fCode").addEventListener("click", async () => { if (!(await confirmer("Code de première connexion", "Régénérer le code (l'ancien devient invalide) et l'envoyer par mail à <strong>" + esc(p.email_connexion || u.email) + "</strong> ?", "Régénérer et envoyer"))) return; try { await admin("code.regenerer", { user_id: userId }); toast("Code envoyé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fPing").addEventListener("click", async () => { const r = body.querySelector("#fPingRes"); r.textContent = "Test en cours…"; try { const j = await admin("sante.ping", { user_id: userId }); r.innerHTML = j.ping ? badge("OK · " + j.latence_ms + " ms", "green") : badge("KO · HTTP " + (j.http || "—") + " · " + (j.detail || "") , "red"); } catch (e) { r.innerHTML = badge(e.message, "red"); } });
@@ -1696,6 +1713,8 @@
       '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
       '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
       '<p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. « achat mini » : montant d\'articles à partir duquel le code marche (vide = aucun). Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p>' +
+      '<div class="row bq-promo-essai"><b>Essayer un code</b><input id="bqTCode" placeholder="CODE" maxlength="24" style="text-transform:uppercase" aria-label="Code à essayer"><input id="bqTPanier" type="number" min="0" step="0.01" value="60" style="width:110px" aria-label="Montant des articles en euros"><span class="mut tiny">€ d\'articles</span><button class="btn sm" id="bqTOk">Essayer</button><span id="bqTRes" class="tiny" role="status"></span></div>' +
+      '<p class="mut tiny">L\'essai applique les mêmes règles que le paiement (dates, plafond d\'usages, achat minimum) sans rien consommer. Le port n\'est jamais remisé. Tant que la boutique est fermée, le site refuse tout code.</p>' +
       '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p>' +
       '<h4 style="margin:14px 0 6px">Codes uniques (un client = un code, valable une fois)</h4>' +
       '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
@@ -1973,6 +1992,16 @@
         relire(true);
       } catch (e) { toast(e.message, "err"); }
     } });
+    el.querySelector("#bqTOk").onclick = () => {   // b236 : essai d'un code (règle du serveur, aucun usage compté)
+      const code = el.querySelector("#bqTCode").value.trim().toUpperCase(), panier = Math.round(Number(el.querySelector("#bqTPanier").value) * 100), out = el.querySelector("#bqTRes");
+      if (!/^[A-Z0-9-]{3,24}$/.test(code)) { out.innerHTML = badge("code mal écrit : 3 à 24 lettres, chiffres ou tirets", "red"); return; }
+      if (!(panier > 0)) { out.innerHTML = badge("indique un montant d'articles", "red"); return; }
+      const p = promos.find((x) => x.code === code), r = OUTILS.promoEssai(p, panier);
+      out.innerHTML = r.remise ? badge("valable : −" + eurC(r.remise) + " → " + eurC(panier - r.remise) + " d'articles", "green") + (panier - r.remise < 50 ? " " + badge("refusé au paiement : il reste moins de 0,50 €", "orange") : "")
+        : r.erreur === "PROMO_MIN" ? badge("refusé : achat minimum " + eurC(r.min), "orange")
+        : badge(!p ? "code inconnu" : !p.actif ? "code désactivé" : p.debut && OUTILS.jourIso() < p.debut ? "pas encore commencé (dès le " + fmtD(p.debut) + ")" : p.fin && OUTILS.jourIso() > p.fin ? "terminé depuis le " + fmtD(p.fin) : p.max_usages != null && p.usages >= p.max_usages ? "plafond d'usages atteint" : "refusé", "red");
+      if (cfg.actif !== true) out.insertAdjacentHTML("beforeend", " " + badge("boutique fermée : refusé sur le site pour l'instant", "gray"));
+    };
     el.querySelector("#bqPAdd").onclick = async () => {
       const t = el.querySelector("#bqPType").value, brut = el.querySelector("#bqPVal").value;
       const valeur = t === "montant" ? euros(brut) : Number(brut);   // saisie en euros pour un montant fixe
@@ -2929,16 +2958,21 @@
     $("tkUser").addEventListener("change", (e) => { filtreTkUser = e.target.value; rendus.tickets(false); });
     $("btnCsvTk").addEventListener("click", () => csv([["date", "arbitre", "categorie", "gravite", "onglet", "description", "statut", "reponse"]].concat(l.map((t) => { const a = arb(t.user_id); return [t.created_at, a ? nomDe(a.profil, a.email) : t.user_id, t.categorie, t.gravite, t.onglet, t.description, t.statut, t.reponse]; })), "tickets.csv"));
     const grav = (g) => badge(g || "—", /bloquant|critique|haute/i.test(g || "") ? "red" : /moyen|gênant/i.test(g || "") ? "orange" : "");
+    // b236 — échéance : 24 h pour un bloquant, sinon le délai de Paramètres › Arbitres à relancer (« ticket en attente après », 48 h par défaut).
+    const echeance = (t) => (t.statut === "Fermé" ? Infinity : Date.parse(t.created_at) + (/bloquant|critique/i.test(t.gravite || "") ? 24 : regle("admin.suivi").ticket_h) * 36e5);
+    const echeanceHtml = (t) => { const e = echeance(t); if (e === Infinity) return '<span class="mut">—</span>'; const h = (e - Date.now()) / 36e5;
+      return badge(h < 0 ? "en retard de " + depuis(new Date(e).toISOString()).replace(/^il y a /, "") : "avant le " + new Date(e).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), h < 0 ? "red" : h < 12 ? "orange" : ""); };
     tableau($("tblTk"), [
       { t: "Date", k: "created_at", r: (t) => fmt(t.created_at) + (t.id_ref ? '<br><span class="mono mut tiny">' + esc(t.id_ref) + "</span>" : "") },
       { t: "Arbitre", k: (t) => { const a = arb(t.user_id); return a ? nomDe(a.profil, a.email) : t.user_id; }, r: (t) => { const a = arb(t.user_id); return a ? '<a href="#arbitres/' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</a>" : '<span class="mono tiny">' + esc(t.user_id) + "</span>"; } },
       { t: "Type", k: "categorie", r: (t) => esc(t.categorie || "—") + (t.onglet ? '<br><span class="mut tiny">' + esc(t.onglet) + "</span>" : "") },
       { t: "Gravité", k: "gravite", r: (t) => grav(t.gravite) },
+      { t: "À traiter avant", k: echeance, r: echeanceHtml },
       { t: "Description", r: (t) => "<div style=\"max-width:380px;white-space:pre-wrap\">" + esc(t.description || "") + "</div>" + (t.appareil ? '<span class="mut tiny">' + esc(appareilCourt(t.appareil)) + "</span>" : "") },
       { t: "Réponse", r: (t) => (t.reponse ? '<div style="max-width:300px;white-space:pre-wrap"><i>' + esc(t.reponse) + "</i></div>" : '<span class="mut">—</span>') },
       { t: "Statut", k: (t) => t.statut || "Ouvert", r: (t) => badgeStatut(t.statut || "Ouvert") },
       { t: "", cl: "actions", r: (t) => '<button class="btn sm pri" data-act="rep">Répondre</button>' + (t.statut !== "Fermé" ? '<button class="btn sm" data-act="fermer">Fermer</button>' : '<button class="btn sm" data-act="rouvrir">Rouvrir</button>') },
-    ], l, { recherche: rechercheCourante, tri: "Date", sens: -1, filtre: (t) => (!filtreTk || (t.statut || "Ouvert") === filtreTk) && (!filtreTkUser || t.user_id === filtreTkUser), texte: (t) => { const a = arb(t.user_id); return [t.categorie, t.gravite, t.description, t.reponse, t.statut, a && nomDe(a.profil, a.email)].join(" ").toLowerCase(); },
+    ], l, { recherche: rechercheCourante, tri: "À traiter avant", sens: 1, filtre: (t) => (!filtreTk || (t.statut || "Ouvert") === filtreTk) && (!filtreTkUser || t.user_id === filtreTkUser), texte: (t) => { const a = arb(t.user_id); return [t.categorie, t.gravite, t.description, t.reponse, t.statut, a && nomDe(a.profil, a.email)].join(" ").toLowerCase(); },
       action: async (act, t) => {
         try {
           if (act === "rep") {
@@ -3085,8 +3119,9 @@
       bt.disabled = true; btT.disabled = true;   // b200 — un double clic n'envoie plus deux fois
       try {
         const corps = { cible, sujet, texte, canal, type, filtres: filtres(), cle: $("msEnv").dataset.cle || ($("msEnv").dataset.cle = crypto.randomUUID()) };   // audit 13/12 : un même envoi ne part qu'une fois
-        // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus, 200 au plus)
+        // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus ; au-delà de 200, refusé)
         const n = await admin("message.envoyer", Object.assign({ compter: true }, corps));
+        if (n.total > n.limite) return toast("Envoi à " + n.total + " arbitres : " + n.limite + " au plus par envoi. Restreins par comité, ligue ou niveau et fais plusieurs envois.", "err");   // b235 : avant, la liste était coupée à 200 sans le dire
         if (type === "promo") { const et = await nvMail("etat").catch(() => null); if (et && window.majCompteurEnvois) window.majCompteurEnvois(et);
           if (et && et.envois_ce_mois >= et.max) return toast("Limite atteinte : " + et.envois_ce_mois + " communications commerciales ce mois-ci (" + et.max + " au plus). Prochain envoi possible le 1er du mois.", "err"); }
         const lib = $("msCible").selectedOptions[0].textContent;
@@ -4311,7 +4346,7 @@
   const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
   const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
-  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

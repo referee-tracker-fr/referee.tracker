@@ -68,7 +68,22 @@
     const jour = new Date(a, d.getMonth(), d.getDate()), x = L.find((e) => e[0] >= jour);
     return { le: x[0], quoi: x[1], dans: Math.round((x[0] - jour) / 864e5) };
   }
-  A.compta = { taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, echeance };   // pour l'essai automatique du banc
+  A.compta = { taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, echeance };
+  // b236 — essai d'un code promo dans l'admin : MÊME règle que le serveur (validerPromo, SUPABASE/boutique/boutique/logique.ts), sans consommer d'usage.
+  // Garder les deux identiques : SUPABASE/boutique/boutique/promo-parite.test.ts les compare.
+  A.promoEssai = function (p, sousTotal, jour) {
+    if (!p || p.actif !== true) return { erreur: "PROMO" };
+    const j = jour || new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    if (p.debut && j < String(p.debut)) return { erreur: "PROMO" };
+    if (p.fin && j > String(p.fin)) return { erreur: "PROMO" };
+    if (p.max_usages != null && Number(p.usages) >= Number(p.max_usages)) return { erreur: "PROMO" };
+    if (Number(p.min_panier) > 0 && sousTotal < Number(p.min_panier)) return { erreur: "PROMO_MIN", min: Number(p.min_panier) };
+    const v = Number(p.valeur); let remise = 0;
+    if (p.type === "pourcent" && Number.isInteger(v) && v >= 1 && v <= 100) remise = Math.floor(sousTotal * v / 100);
+    else if (p.type === "montant" && Number.isInteger(v) && v > 0) remise = Math.min(v, sousTotal);
+    else return { erreur: "PROMO" };
+    return remise > 0 ? { remise } : { erreur: "PROMO" };
+  };   // pour l'essai automatique du banc
 
   // ---------- Autres dépenses (outils, hébergement, matériel…) : table compta_depenses, par la fonction « admin » ----------
   const CATS = ["Outils et logiciels", "Hébergement", "Intelligence artificielle", "Matériel", "Emballage", "Publicité", "Banque et Stripe", "Assurance", "Autre"];

@@ -64,7 +64,7 @@
       (p.montant != null ? ligne("Montant", esc(eur(Math.abs(p.montant)))) : "") + ligne(p.t === "DEP" ? "Catégorie" : "État", esc(p.statut)) + "</dl>";
     if (p.t === "CMD" || p.t === "AV") { corps += '<div class="card"><h3>Lignes</h3><ul class="an-l">' + (o.lignes || []).map((l) => "<li>" + esc(bq.ligneTxt(l)) + " — " + esc(eur(l.prix * l.qte)) + "</li>").join("") + "</ul></div>";
       if (o.email) lies.push(['<button type="button" class="btn sm" data-cli>Fiche client</button>']); lies.push(['<button type="button" class="btn sm" data-cmd>Ouvrir la commande</button>']);
-      if (/^https:\/\/(pay|invoice)\.stripe\.com\//.test(o.facture_pdf || "")) lies.push(['<a class="btn sm" target="_blank" rel="noopener" href="' + esc(o.facture_pdf) + '">Facture ' + esc(o.facture_numero || "") + "</a>"]);
+      if (/^https:\/\/(pay|invoice)\.stripe\.com\//.test(o.facture_pdf || "")) lies.push(['<a class="btn sm" target="_blank" rel="noopener" href="' + esc(o.facture_pdf) + '">Facture ' + esc(o.facture_numero || "") + "</a>"], ['<button type="button" class="btn sm" data-renv>Renvoyer la facture</button>']);   // b236
       const achats = (bq.lignesAt(o) || []).map((x) => x.a).filter(Boolean); [...new Set(achats)].forEach((a) => lies.push(['<span class="badge">ACH-' + esc(pad(a)) + "</span>"])); }
     if (p.t === "ACH") { corps += '<div class="card"><h3>Lignes</h3><ul class="an-l">' + (o.lignes || []).map((l) => "<li>" + esc([l.qte + " ×", l.article, l.design, l.coloris, l.coupe, l.taille, l.ref].filter(Boolean).join(" · ")) + "</li>").join("") + "</ul></div>";
       (o.commandes || []).forEach((s) => lies.push(['<span class="badge">' + esc(bq.refCmd(s)) + "</span>"])); }
@@ -75,6 +75,13 @@
     $("drawerBody").innerHTML = corps;
     const z = $("drawerBody"), cl = z.querySelector("[data-cli]"), cm = z.querySelector("[data-cmd]");
     if (cl) cl.onclick = () => A.compte.ouvrir({ email: o.email }).catch(A.erreur);
+    const rv = z.querySelector("[data-renv]");   // b236 : renvoyer le lien de la facture Stripe (adresse modifiable : le client peut en demander une autre)
+    if (rv) rv.onclick = async () => {
+      const em = await A.saisir("Renvoyer la facture " + (o.facture_numero || ""), "Adresse qui reçoit le lien de la facture :", "adresse e-mail", (x) => (/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(x.trim()) ? null : "Adresse invalide"), "Envoyer", o.email || "");
+      if (em == null) return;
+      try { await A.admin("facture.renvoyer", { email: em.trim(), lien: o.facture_pdf, numero: o.facture_numero || "" }); toast("Facture renvoyée (tracé dans le journal)", "ok"); }
+      catch (e) { toast(/Action inconnue/.test(e.message) ? "Le serveur ne sait pas encore renvoyer une facture : la fonction « admin » doit être mise à jour." : e.message, "err"); }
+    };
     if (cm) cm.onclick = () => { A.fermerDrawer(); bq.ouvrir(o.session); location.hash = "#boutique"; };
     let G = []; try { G = await gestes(p); } catch (e) { if (/AUTH_REQUIRED/.test(e.message)) throw e; }
     const H = evenements(p).concat(G).filter((x) => x[0]).sort((x, y) => String(x[0]).localeCompare(String(y[0])));

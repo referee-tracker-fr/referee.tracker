@@ -143,7 +143,7 @@
   const quitter = () => { document.body.classList.remove("st-on"); S.actif = false; };
   window.addEventListener("hashchange", () => { if (!/^#station/.test(location.hash)) quitter(); });
   // Un code lu par la douchette pendant la station : c'est elle qui le traite.
-  A.scanIntercept = (code) => (S.actif && S.mode && S.modes[S.mode] ? (S.modes[S.mode].scan(code), true) : false);
+  A.scanIntercept = (code) => (A.courant() === "materiel" && A.testScan ? (A.testScan(code), true) : S.actif && S.mode && S.modes[S.mode] ? (S.modes[S.mode].scan(code), true) : false);   // b245 : essai dans Paramètres > Matériel
   A.rendus.station = async function () {
     const el = $("sec-station"); document.body.classList.add("st-on"); S.actif = true;
     const m = (location.hash.split("/")[1] || "").toLowerCase();

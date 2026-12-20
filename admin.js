@@ -243,7 +243,7 @@
     { g: "Pilotage" },
     { id: "accueil", ic: "⌂", nom: "Pilotage", pages: ["accueil", "cockpit", "bord", "analyses", "assistant", "synthese", "rapports"] },
     { g: "Logistique" },
-    { id: "ventes", ic: "⬢", nom: "Ventes", pages: ["boutique", "bqsav", "bqpromos"] },
+    { id: "ventes", ic: "⬢", nom: "Ventes", pages: ["boutique", "clients", "bqsav", "bqpromos"] },
     { id: "achats", ic: "⇣", nom: "Achats", pages: ["bons", "bqfourn"] },
     { id: "stock", ic: "▥", nom: "Stock", pages: ["articles", "mouvements", "station", "catalogue", "bqstock"] },
     { id: "production", ic: "◐", nom: "Production", pages: ["of", "atelier"] },
@@ -253,10 +253,10 @@
     { id: "apps", ic: "▦", nom: "Applications", pages: ["apps", "appstats", "usage", "moteurs", "site", "seo", "sante", "tech", "rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { g: "Gestion" },
     { id: "finance", ic: "€", nom: "Finance", pages: ["ca", "compta", "finance", "docs", "services"] },
-    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config", "auto", "bqreglages", "journal"] }
+    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config", "auto", "bqreglages", "materiel", "journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { colis: "Colis", of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { clients: "Clients", materiel: "Matériel", colis: "Colis", of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -268,7 +268,7 @@
   function majCompteurs() {
     MODULES.forEach((m) => { if (!m.pages) return; const b = document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (!b) return;
       b.textContent = m.pages.reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : Number(compteurs[p]) || 0), 0) || ""; });
-    document.querySelectorAll("#sousNav a[data-page]").forEach((a) => { a.querySelector(".nav-count").textContent = compteurs[a.dataset.page] || ""; });
+    document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { a.querySelector(".nav-count").textContent = compteurs[a.dataset.page] || ""; });
     document.dispatchEvent(new Event("rt-compteurs"));   // b216 : tuiles « Mes activités » de l'accueil
   }
   function dessinerMenu() {
@@ -294,6 +294,11 @@
     document.querySelectorAll("#nav a").forEach((a) => { const on = a.dataset.mod === mod.id; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     sn.innerHTML = mod.pages.length > 1 ? mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + ">" + esc(ONGLETS[p] || SECTIONS[p]) + '<b class="nav-count"></b></a>').join("") : "";
     sn.classList.toggle("hidden", mod.pages.length < 2);
+    // b245 (D38) — comme les logiciels de gestion (Shopify, Erplain, QuickBooks) : le module ouvert se déplie dans le menu de gauche
+    // avec ses pages ; sur grand écran, ce sous-menu remplace la rangée d'onglets (gardée sur tablette et téléphone).
+    document.querySelectorAll("#nav .nav-sous").forEach((x) => x.remove());
+    const lienMod = document.querySelector('#nav a[data-mod="' + mod.id + '"]');
+    if (lienMod && mod.pages.length > 1) lienMod.insertAdjacentHTML("afterend", '<div class="nav-sous">' + mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + "><span>" + esc(ONGLETS[p] || SECTIONS[p]) + '</span><b class="nav-count"></b></a>').join("") + "</div>");
     const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
     majCompteurs();

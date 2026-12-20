@@ -2862,6 +2862,7 @@ function renderMatchCard(row) {
         <span class="mrow-chev" aria-hidden="true"></span>
       </div>
       <div class="card-body">
+        ${crayonModif_(row)}
         ${renderMoneyStrip(row._amount, cost, net)}
         ${creneau3x3Html_(row)}
         ${renderTransport_(row, uid)}
@@ -3031,9 +3032,15 @@ function renderDetails(row) {
 
 /* b228 — « Modifier le match » : 8 champs ; le moteur (action match.modifier, ZB228.gs) contrôle les valeurs, garde celles
    de la convocation dans « Corrections » et ne réécrit plus un champ corrigé quand la convocation revient. */
-const MODIF_CHAMPS_ = [["Heure/RDV", "Début du match", "time"], ["Salle", "Salle", "text"], ["Adresse", "Adresse", "text"], ["Ville", "Ville", "text"],
-  ["Km A/R stats", "Km aller-retour", "km"], ["Collègue nom", "Collègue", "text"], ["Collègue téléphone", "Téléphone du collègue", "tel"], ["Indemnité totale", "Indemnité (€)", "euros"]];
+// b238 (retour de Clément, 20/12) : seulement ce qui est le plus souvent faux sur une convocation. Le moteur accepte encore les autres champs.
+const MODIF_CHAMPS_ = [["Heure/RDV", "Début du match", "time"], ["Salle", "Salle", "text"], ["Adresse", "Adresse", "text"],
+  ["Km A/R stats", "Km aller-retour", "km"], ["Indemnité totale", "Indemnité (€)", "euros"]];
 const MODIF_LIB_CHAMP_ = { "Salle": "Salle", "Adresse": "Adresse", "Ville": "Ville", "KM A/R": "Km A/R stats", "Collègue": "Collègue nom", "Tél. collègue": "Collègue téléphone" };
+function crayonModif_(row) {   // b238 — retour de Clément : petit pinceau discret plutôt qu'un gros bouton
+  if (cleanText(get(row, "Statut")) === "Annulé" || row._format === "Alerte") return "";
+  const n = Object.keys(correctionsDe_(row)).length;
+  return `<div class="modif-crayon-ligne"><button type="button" class="modif-crayon${n ? " is-corr" : ""}" data-modifier-match="${escapeHtml(get(row, "UID"))}" aria-label="Corriger le match${n ? " (déjà corrigé)" : ""}" title="Corriger le match"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Corriger</span></button></div>`;
+}
 function correctionsDe_(row) { try { const o = JSON.parse(get(row, "Corrections") || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
 function modifValeur_(row, champ) {
   const v = get(row, champ);
@@ -3047,11 +3054,16 @@ function ouvrirModifier_(uid) {
   const corr = correctionsDe_(r), paye = /^(Reçu|Reçu partiel)$/.test(cleanText(get(r, "Statut paiement")));
   const attr = t => t === "time" ? 'type="time"' : t === "km" ? 'type="number" inputmode="numeric" min="0" max="2000"' : t === "tel" ? 'type="tel" inputmode="tel" autocomplete="off"' : t === "euros" ? 'type="text" inputmode="decimal"' : 'type="text" maxlength="120"';
   const ov = document.createElement("div"); ov.id = "rtModif"; ov.className = "rt-brief-ov";
-  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtModifT"><header class="rt-brief-h"><strong id="rtModifT">Modifier le match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header>
-    <div class="rt-brief-c modif-c"><p class="modif-sous">${escapeHtml([niveauCarte(r).badge, [cleanText(get(r, "Recevant")), cleanText(get(r, "Visiteur / événement"))].filter(Boolean).join(" – ")].filter(Boolean).join(" · "))}</p>
-      ${MODIF_CHAMPS_.map(([c, lib, t]) => `<label class="modif-l"><span>${escapeHtml(lib)}${corr[c] !== undefined ? ` <i class="corr-pt" aria-label="corrigé par toi"></i><small>convocation : ${escapeHtml(String(corr[c] === "" ? "vide" : corr[c]))}</small>` : ""}</span>
-        <input ${attr(t)} data-modif="${escapeHtml(c)}" value="${escapeHtml(modifValeur_(r, c))}"${c === "Indemnité totale" && paye ? ' disabled title="Match déjà payé"' : ""}></label>`).join("")}
-      <p class="modif-note">Tes corrections restent même si la convocation est renvoyée. La date, le rôle et les équipes viennent de la convocation.</p>
+  const champ = ([c, lib, t]) => `<label class="modif-l"><span>${escapeHtml(lib)}${corr[c] !== undefined ? ` <i class="corr-pt" aria-label="corrigé par toi"></i>` : ""}</span>
+        <input ${attr(t)} data-modif="${escapeHtml(c)}" value="${escapeHtml(modifValeur_(r, c))}"${c === "Indemnité totale" && paye ? ' disabled title="Match déjà payé"' : ""}>${corr[c] !== undefined ? `<small>Sur la convocation : ${escapeHtml(String(corr[c] === "" ? "vide" : corr[c]))}</small>` : ""}</label>`;
+  const ch = k => champ(MODIF_CHAMPS_.find(x => x[0] === k));
+  const titreM = [cleanText(get(r, "Recevant court") || get(r, "Recevant")), cleanText(get(r, "Visiteur court") || get(r, "Visiteur / événement"))].filter(Boolean).join(" – ");
+  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtModifT"><header class="rt-brief-h"><strong id="rtModifT">Corriger le match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header>
+    <div class="rt-brief-c modif-c"><div class="modif-tete"><strong>${escapeHtml(titreM || "Mission")}</strong><span>${escapeHtml([r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "", niveauCarte(r).badge].filter(Boolean).join(" · "))}</span></div>
+      <p class="modif-note">Corrige seulement ce qui est faux. La convocation suivante ne l'écrasera pas.</p>
+      <div class="modif-grp"><h4>Horaire</h4>${ch("Heure/RDV")}</div>
+      <div class="modif-grp"><h4>Lieu</h4>${ch("Salle")}${ch("Adresse")}</div>
+      <div class="modif-grp"><h4>Argent</h4><div class="modif-2">${ch("Km A/R stats")}${ch("Indemnité totale")}</div>${paye ? '<p class="modif-note">Match déjà payé : l\'indemnité ne se change plus.</p>' : ""}</div>
       <p class="modif-err" role="alert" hidden></p></div>
     <footer class="modif-pied"><button type="button" class="rt-btn" id="modifOk" disabled>Enregistrer</button>${Object.keys(corr).length ? '<button type="button" class="action-link secondary" id="modifAnnul">Annuler mes corrections</button>' : ""}</footer></div>`;
   const depart = {}; ov.querySelectorAll("[data-modif]").forEach(i => { depart[i.dataset.modif] = i.value; });
@@ -3436,7 +3448,7 @@ function renderActions(row) {
     sub.push(`<button type="button" class="action-link secondary" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Signaler une annulation</button>`);
   }
   // b228 — l'arbitre corrige son match (horaire, lieu, km, collègue, indemnité) ; la convocation qui revient ne l'écrase plus.
-  if (cleanText(get(row, "Statut")) !== "Annulé") sub.push(`<button type="button" class="action-link secondary" data-modifier-match="${escapeHtml(get(row, "UID"))}">Modifier le match${Object.keys(correctionsDe_(row)).length ? " · corrigé" : ""}</button>`);
+  // b238 — « Modifier le match » devient un petit pinceau en haut à droite de la carte ouverte (crayonModif_).
   // b20 — 3x3 : supprimer une mission créée par erreur (passe en « Annulé », agenda nettoyé).
   if (row._format === "3x3" && paie !== "Reçu" && paie !== "Reçu partiel") {
     sub.push(`<button type="button" class="action-link secondary act-danger-btn" data-supprimer-mission="${escapeHtml(get(row, "UID"))}">Supprimer</button>`);

@@ -3358,7 +3358,13 @@
     const el = $("sec-sante");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
     const l = cache.arbitres;
-    el.innerHTML = '<div class="card"><div class="card-head"><h2>Moteurs & synchronisation</h2><span class="sub">ping depuis l\'Edge (délai 10 s) · synchro = dernier passage du moteur · push = échecs consécutifs</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
+    // b252 (D39, retours de Clément) — 4 chiffres en tête : à quoi sert la page se voit tout de suite.
+    const avecMoteur = l.filter((u) => !!(u.profil || {}).api_url), enRetard = avecMoteur.filter((u) => heures(u.derniere_synchro) > 48), pushKo = l.filter((u) => u.push && u.push.echecs >= 5), sansConsent = l.filter((u) => !u.consentement);
+    el.innerHTML = '<div class="tiles"><div class="tile ' + (enRetard.length ? "orange" : "green") + '"><b>' + (avecMoteur.length - enRetard.length) + " / " + avecMoteur.length + '</b><span>Moteurs à jour</span><small>' + (enRetard.length ? enRetard.length + " sans nouvelles depuis 48 h" : "tous passés depuis moins de 48 h") + '</small></div>' +
+      '<div class="tile ' + (pushKo.length ? "red" : "green") + '"><b>' + pushKo.length + '</b><span>Notifications en panne</span><small>5 échecs de suite ou plus</small></div>' +
+      '<div class="tile ' + (sansConsent.length ? "gold" : "green") + '"><b>' + sansConsent.length + '</b><span>Sans consentement</span><small>CGU pas encore acceptées</small></div>' +
+      '<div class="tile navy"><b>' + l.length + '</b><span>Comptes</span><small>' + (l.length - avecMoteur.length) + " sans moteur</small></div></div>" +
+      '<div class="card"><div class="card-head"><h2>Moteurs</h2><span class="sub">un moteur par arbitre : il lit ses convocations</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
       '<div class="card"><div class="card-head"><h2>Journal administrateur</h2><input id="jrnAct" placeholder="Filtrer par action (ex. profil.set)" style="width:220px"><select id="jrnUser"><option value="">Tous les arbitres</option>' + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><button class="btn sm" id="btnJournal">Afficher</button><button class="btn sm" id="btnJrnCsv">Export CSV</button></div><div id="jrn"><p class="mut tiny">Clique « Afficher » pour charger le journal (paginé par 100).</p></div></div>';
     const moteur = (u) => !!(u.profil || {}).api_url;
     const tblSante = tableau($("tblSante"), [
@@ -4210,7 +4216,7 @@
   }
   rendus.seo = async function (force) {
     const el = $("sec-seo");
-    if (force || !cache.seo) {
+    if (force || !cache.seo || !cache.seo.f) {   // b252 : la page Site web ne lit que les chiffres Google (f absent) ; ici on complète avec la fiche du site
       el.innerHTML = '<p class="mut">Chargement…</p>';
       const forcer = seoForcer; seoForcer = false;
       const [g, f] = await Promise.all([

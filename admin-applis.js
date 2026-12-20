@@ -27,7 +27,14 @@
     const val = (k) => ((A.cache.config.data || []).find((r) => r.cle === k) || {}).valeur || {};
     const bo = val("pub.boutique"), si = val("pub.site"), ouverte = bo.actif === true, bandeau = si.actif === true && String(si.texte || "").trim();
     const SITE = "https://www.referee-tracker.fr", lien = (h, t) => '<a class="btn sm" target="_blank" rel="noopener" href="' + SITE + h + '">' + esc(t) + "</a>";
-    el.innerHTML = '<div class="grid-2">' +
+    // b252 — 4 chiffres Google en tête (relevé déjà lu par la page Référencement ; sinon on le demande une fois)
+    if (!A.cache.seo) { try { A.cache.seo = { g: await A.admin("seo.google", {}), f: null }; } catch (e) { A.cache.seo = { g: { erreurAppel: e.message }, f: null }; } }
+    const G = (A.cache.seo.g || {}).donnees || null, T = (G && G.total) || {}, P = (G && G.total_prec) || {}, ev = (a, b) => (b ? (a >= b ? "↑ " : "↓ ") + Math.abs(Math.round(((a - b) * 100) / b)) + " %" : "");
+    if (A.courant() !== "site") return;
+    el.innerHTML = (G ? '<div class="tiles"><div class="tile navy"><b>' + (T.clics || 0).toLocaleString("fr-FR") + '</b><span>Clics Google (28 j)</span><small>' + ev(T.clics || 0, P.clics) + '</small></div><div class="tile"><b>' + (T.impressions || 0).toLocaleString("fr-FR") + '</b><span>Affichages</span><small>' + ev(T.impressions || 0, P.impressions) + '</small></div>' +
+        '<div class="tile ' + ((T.position || 99) <= 10 ? "green" : "gold") + '"><b>' + (T.position ? T.position.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—") + '</b><span>Position moyenne</span><small>objectif : moins de 10</small></div><div class="tile"><b>' + (G.pages || []).length + '</b><span>Pages vues dans Google</span><small><a href="#seo">Détail ›</a></small></div></div>'
+      : '<p class="mut tiny">Chiffres Google : <a href="#seo">Référencement</a>' + ((A.cache.seo.g || {}).configure === false ? " (pas encore relié à Google)" : "") + "</p>") +
+      '<div class="grid-2">' +
       '<div class="card"><div class="card-head"><h3>Boutique du site</h3>' + (ouverte ? badge("ouverte : la vente est possible", "green") : badge("en préparation : page floutée", "orange")) + "</div>" +
         '<p class="tiny">' + (ouverte ? "Les visiteurs voient les articles et peuvent acheter." : "Les visiteurs voient la collection floutée avec « La boutique arrive bientôt » ; rien ne s'achète.") + "</p>" +
         (enDur ? '<p class="mut tiny">Pour l\'instant, la page boutique en ligne est la page d\'attente fixe : ce bouton agira dès que la vraie boutique sera installée sur le site.</p>' : "") +

@@ -685,6 +685,7 @@ function loadData() {
       }
       state.allRows = lignes;
       state._lastLoadTs = Date.now();
+      try { rappelsMatchs_(); } catch (e) {}   // app des stores : rappels du téléphone
       const cacheInfo = window.RT_CACHE_INFO && window.RT_CACHE_INFO.matchs;
       if (cacheInfo && cacheInfo.stale) {
         setStatus("Actualisation en cours…", "");
@@ -1940,6 +1941,26 @@ const DUREE_MATCH_MIN_ = 120;   // un match reste « en cours » 2 h après le c
 
 /* Prochain match = 1er match non terminé (début + 2 h > maintenant), toutes dates.
    Samedi 18h30 puis 20h30 : à 20h30 pile on passe au second. */
+/* App des stores : rappels programmés par le téléphone (sans serveur ni compte Apple/Google) : la veille à 18 h et
+   2 h avant le rendez-vous, pour les matchs des 14 prochains jours. Rien dans le navigateur. */
+function rappelsMatchs_() {
+  if (!(window.RT_NATIF && RT_NATIF.actif && RT_NATIF.rappels)) return;
+  const now = Date.now(), fin = now + 14 * 864e5, liste = [];
+  state.allRows.filter(r => r._isActive && r._format !== "Alerte").forEach(r => {
+    const debut = startDT_(r); if (!debut || debut.getTime() < now || debut.getTime() > fin) return;
+    const t = parseHeure(heureDe_(r)), rdvMin = r._format === "3x3" ? 0 : (rdvMinutes_(r) || 0);
+    const rdv = t ? new Date(debut.getTime() - rdvMin * 60000) : null;
+    const hm = d => String(d.getHours()).padStart(2, "0") + "h" + String(d.getMinutes()).padStart(2, "0");
+    const affiche = [cleanText(get(r, "Recevant")), cleanText(get(r, "Visiteur / événement"))].filter(Boolean).join(" – ") || "Match";
+    const lieu = [cleanText(get(r, "Salle")), cleanText(get(r, "Ville"))].filter(Boolean).join(" · ");
+    const veille = new Date(debut.getFullYear(), debut.getMonth(), debut.getDate() - 1, 18, 0);
+    const uid = String(get(r, "UID") || affiche + debut.getTime());
+    liste.push({ cle: uid + ":veille", quand: veille, titre: "Demain : " + affiche, texte: (t ? "Début à " + hm(debut) + (rdv && rdvMin ? ", RDV " + hm(rdv) : "") : "Heure à confirmer") + (lieu ? " · " + lieu : ""), url: "./?uid=" + encodeURIComponent(uid) });
+    if (rdv) liste.push({ cle: uid + ":rdv", quand: new Date(rdv.getTime() - 2 * 3600000), titre: "Dans 2 h : " + affiche, texte: (rdvMin ? "RDV " + hm(rdv) : "Début à " + hm(debut)) + (lieu ? " · " + lieu : ""), url: "./?uid=" + encodeURIComponent(uid) });
+  });
+  RT_NATIF.rappels(liste.filter(x => x.quand.getTime() > now));
+}
+window.rappelsMatchs_ = rappelsMatchs_;
 function prochainMatch_(actifs) {
   const now = Date.now();
   return actifs
@@ -10829,7 +10850,7 @@ function renderRapportsPanel_() {
       <div class="rapp-form-grid">
         <div class="field"><label for="rappJour">Date du match</label><input id="rappJour" type="date" max="${isoLocal_(new Date())}" title="Vide : les 5 derniers jours" /></div>
         <div class="field rapp-f-match"><label for="rappMatch">Match</label><select id="rappMatch">${rappMatchOptions_(ms)}</select></div>
-        <div class="field"><label for="rappRole">Type</label><select id="rappRole">${RAPP_TYPES_SAISIE_.map(x => `<option>${escapeHtml(x)}</option>`).join("")}</select></div>
+        <div class="field"><label for="rappRole">Type</label><select id="rappRole">${RAPP_TYPES_SAISIE_.filter(x => !rfLocalSeul_(x)).map(x => `<option>${escapeHtml(x)}</option>`).join("")}</select></div>
         <div class="field rapp-f-notes"><label for="rappNotes">Notes (optionnel)</label><input id="rappNotes" type="text" /></div>
       </div>
       <div class="rapp-src">
@@ -10885,6 +10906,9 @@ const RF_PDF_EMPREINTES_ = {   // SHA-256 des versions connues (celles dont les 
 };
 // Titre lu dans le PDF quand la version n'est pas connue (ordre important : « disciplinaire » en dernier).
 const RF_PDF_TITRES_ = [["commotion-cerebrale", /commotion/i], ["reclamation", /r[ée]clamation/i], ["incident-materiel", /mat[ée]riel/i], ["faute-disqualifiante", /disqualifiante/i], ["incident-disciplinaire", /disciplinaire/i]];
+// App des stores : le protocole commotion (donnée de santé d'un joueur) reste sur le téléphone : ni copie serveur ni Drive,
+// ni assistant IA, ni envoi par notre serveur. Rien n'est « collecté » au sens d'Apple (règles 5.1.1(ix) et confidentialité).
+function rfLocalSeul_(c) { return !!(window.RT_NATIF && RT_NATIF.actif) && /commotion/i.test(String((c && (c.id || c.fichier)) || c || "")); }
 function rfCle_(c) { return String((c && (c.fichier || c.id)) || "").split("/").pop().replace(/\.pdf$/i, ""); }
 function rfIdb_() {
   return new Promise((ok, ko) => { try { const r = indexedDB.open("rt-formulaires", 1); r.onupgradeneeded = () => r.result.createObjectStore("pdf"); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch (e) { ko(e); } });
@@ -11077,7 +11101,7 @@ function renderRapportsOfficiels_(ms) {
   const stFaits = etape("faits", ++n, "Ce qui s'est passé", e.description ? "rédigé" : "", `
       <p class="card-sub">Avec tes mots, dans l'ordre : qui, quand, quoi (propos exacts entre guillemets), ta décision, la suite. L'assistant met en forme sans rien ajouter.</p>
       <textarea id="rfNotes" class="rf-notes" rows="5" placeholder="Ex. : 3e QT, 6:12, 45-47. Le n°7 de l'équipe A (M. X) conteste une faute et me dit « … ». Faute technique, puis…">${escapeHtml(e.notes || "")}</textarea>
-      <div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>
+      ${rfLocalSeul_(c) ? `<p class="card-sub">Données de santé : ce formulaire reste sur ton téléphone, sans assistant ni copie en ligne.</p>` : `<div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>`}
       ${e.manques && e.manques.length ? `<div class="rf-manques"><strong>À compléter ou vérifier :</strong><ul>${e.manques.map(m => `<li>${escapeHtml(m)}</li>`).join("")}</ul></div>` : ""}
       <label class="rf-lab" for="rfDesc">${c.acroform ? "Remarques complémentaires (texte du formulaire)" : "Texte qui sera écrit sur le formulaire"}</label>
       <textarea id="rfDesc" class="rf-notes" rows="7">${escapeHtml(e.description || "")}</textarea>`, true);
@@ -11184,6 +11208,12 @@ async function rfGenerer_(root, enregistrer) {
   const r = (state.allRows || []).find(x => get(x, "UID") === e.uid);
   const nom = (c.id + "_" + (e.champs.date || "").replace(/\//g, "-") + "_" + (e.champs.equipe_a || "match").replace(/[^A-Za-z0-9]+/g, "-").slice(0, 30) + ".pdf").replace(/-+/g, "-");
   const natif = !!(window.RT_NATIF && RT_NATIF.actif);   // b210 — app des stores
+  if (enregistrer && rfLocalSeul_(c)) {   // commotion : PDF gardé sur le téléphone, partagé par l'arbitre lui-même
+    e.dernier = { id: "", nom, blob, url: URL.createObjectURL(blob) };
+    const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); }
+    dire("PDF prêt. Il reste sur ton téléphone : partage-le à la commission avec « Partager ».");
+    return;
+  }
   if (!enregistrer) {
     if (natif) { RT_NATIF.apercu(blob, nom); dire("Aperçu ouvert."); return; }
     window.open(URL.createObjectURL(blob), "_blank", "noopener"); dire("Aperçu ouvert dans un nouvel onglet."); return;
@@ -11369,7 +11399,7 @@ function renderRapportAssistant_(ms) {
       <textarea id="raTexte" rows="22" spellcheck="true">${escapeHtml(a.texteFige || rappAssistTexte_(a, ms))}</textarea>
       <div class="rapp-act"><button type="button" class="small-btn" id="raCopier">Copier le texte</button> <button type="button" class="small-btn secondary" id="raPdf">Télécharger en PDF</button> <button type="button" class="small-btn secondary" id="raVider">Effacer le brouillon</button></div>
       <!-- b71 — relecture IA : proposition à côté, jamais appliquée sans un clic de l'arbitre. -->
-      <div class="rapp-ia">
+      <div class="rapp-ia"${rfLocalSeul_(a.type) ? " hidden" : ""}>
         <div class="rapp-ia-head"><strong>Relecture par l'assistant</strong><span class="card-sub">orthographe, formulation neutre, structure attendue par la commission · rien n'est inventé</span></div>
         <div class="rapp-act"><button type="button" class="small-btn" id="raRelire">Relire mon rapport</button>${a.texteFige ? ' <button type="button" class="small-btn secondary" id="raOriginal">Revenir à mon texte</button>' : ""}</div>
         <div id="raIaZone" hidden></div>

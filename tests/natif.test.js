@@ -35,5 +35,17 @@ const tel = (plateforme, Plugins = {}) => ({ isNativePlatform: () => true, getPl
   const partages = []; const p = charger(tel("ios", { Share: { share: async o => { partages.push(o.text); } } }));
   assert.strictEqual(p.N.texte("bonjour"), true); assert.deepStrictEqual(partages, ["bonjour"]);
   assert.strictEqual(N.texte("bonjour"), false, "sans l'extension, le code habituel continue");
-  console.log("natif : OK (navigateur inchangé, versions trop anciennes, partage)");
+  // Rappels du téléphone : seulement si l'arbitre a autorisé les notifications, reprogrammés sans doublon.
+  const journal = [], LN = { perm: "granted", en: [], checkPermissions: async () => ({ display: LN.perm }), getPending: async () => ({ notifications: LN.en }),
+    cancel: async o => { journal.push("cancel:" + o.notifications.length); LN.en = []; }, schedule: async o => { journal.push("schedule:" + o.notifications.length); LN.en = o.notifications; }, addListener() {} };
+  const rp = charger(tel("ios", { LocalNotifications: LN }));
+  const dans = h => new Date(Date.now() + h * 3600000);
+  const L = [{ cle: "M1:veille", quand: dans(5), titre: "Demain : A – B", texte: "Début à 20h00" }, { cle: "M1:rdv", quand: dans(20), titre: "Dans 2 h : A – B", texte: "RDV 19h15" }];
+  assert.strictEqual(await rp.N.rappels(L), true); assert.deepStrictEqual(journal, ["schedule:2"]);
+  await rp.N.rappels(L); assert.deepStrictEqual(journal, ["schedule:2"], "même liste : rien de refait");
+  await rp.N.rappels(L.slice(0, 1)); assert.deepStrictEqual(journal, ["schedule:2", "cancel:2", "schedule:1"]);
+  LN.perm = "denied"; assert.strictEqual(await rp.N.rappels(L), false, "notifications refusées : rien de programmé");
+  assert.strictEqual(LN.en.length, 1);
+  assert.strictEqual(await rp.N.push.etat().then(e => e.refuse), true);
+  console.log("natif : OK (navigateur inchangé, versions trop anciennes, partage, rappels du téléphone)");
 })().catch(e => { console.error(e); process.exit(1); });

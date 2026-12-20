@@ -127,6 +127,29 @@
   }, true);
 
   /* ---------- 3. Notifications natives ---------- */
+  // Rappels de match programmés par le téléphone (extension LocalNotifications) : marchent sans compte ni serveur.
+  const LN = ext("LocalNotifications");
+  const idDe = s => { let h = 0; for (const ch of String(s)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0; return Math.abs(h) % 2000000000 + 1; };
+  let rappelsFaits = "";
+  async function rappels(liste) {
+    if (!LN || coupe()) return false;
+    let p = {}; try { p = await LN.checkPermissions(); } catch (e) { return false; }
+    if (p.display !== "granted") return false;
+    const voulus = (liste || []).slice(0, 60).map(x => ({ id: idDe(x.cle), title: String(x.titre).slice(0, 80), body: String(x.texte).slice(0, 160), schedule: { at: x.quand, allowWhileIdle: true }, extra: { url: x.url || "" }, channelId: "rt" }));
+    const empreinte = JSON.stringify(voulus.map(x => [x.id, x.schedule.at.getTime(), x.title, x.body]));
+    if (empreinte === rappelsFaits) return true;
+    try {
+      const en = await LN.getPending(); if (en && en.notifications && en.notifications.length) await LN.cancel({ notifications: en.notifications.map(n => ({ id: n.id })) });
+      if (voulus.length) await LN.schedule({ notifications: voulus });
+      rappelsFaits = empreinte; return true;
+    } catch (e) { return false; }
+  }
+  if (LN) {
+    try {
+      LN.addListener("localNotificationActionPerformed", a => ouvrirCible((a && a.notification && a.notification.extra && a.notification.extra.url) || ""));
+      if (plateforme === "android" && typeof LN.createChannel === "function") LN.createChannel({ id: "rt", name: "Rappels de match", description: "La veille et 2 h avant le rendez-vous", importance: 4, visibility: 1 }).catch(() => {});
+    } catch (e) {}
+  }
   const PN = ext("PushNotifications");
   const PREFIXE = plateforme === "ios" ? "apns:" : "fcm:";
   let attenteJeton = null;
@@ -175,8 +198,13 @@
     } catch (e) { /* extension absente ou ancienne : pas de notifications natives */ }
   }
   const push = {
-    dispo: () => !!PN,
+    dispo: () => !!(PN || LN),
     async etat() {
+      if (!PN && LN) {   // sans notifications du serveur (pas encore branchées) : les rappels du téléphone
+        let p = {}; try { p = await LN.checkPermissions(); } catch (e) {}
+        if (p.display === "denied") return { ok: false, refuse: true, texte: "Refusées dans les réglages du téléphone : Réglages, Notifications, Referee Tracker." };
+        return { ok: p.display === "granted" && !coupe(), refuse: false, texte: "Pas encore activées sur ce téléphone." };
+      }
       if (!PN) return { ok: false, refuse: false, texte: "Notifications indisponibles sur cet appareil." };
       let p = {}; try { p = await PN.checkPermissions(); } catch (e) {}
       if (p.receive === "denied") return { ok: false, refuse: true, texte: "Refusées dans les réglages du téléphone : Réglages, Notifications, Referee Tracker." };
@@ -184,8 +212,15 @@
       return { ok: p.receive === "granted" && m.indexOf(PREFIXE) === 0 && !coupe(), refuse: false, texte: "Pas encore activées sur ce téléphone." };
     },
     async activer() {
-      if (!PN) throw new Error("Notifications indisponibles sur cet appareil");
+      if (!PN && !LN) throw new Error("Notifications indisponibles sur cet appareil");
       try { localStorage.removeItem("rt_push_off"); localStorage.removeItem("rt_push_plus_tard"); } catch (e) {}
+      if (LN) {
+        let q = await LN.checkPermissions();
+        if (q.display !== "granted") q = await LN.requestPermissions();
+        if (q.display !== "granted") throw new Error("Autorisation refusée : Réglages du téléphone, Notifications, Referee Tracker");
+        rappelsFaits = ""; try { if (typeof window.rappelsMatchs_ === "function") window.rappelsMatchs_(); } catch (e) {}
+        if (!PN) return true;
+      }
       let p = await PN.checkPermissions();
       if (p.receive !== "granted") p = await PN.requestPermissions();
       if (p.receive !== "granted") throw new Error("Autorisation refusée : Réglages du téléphone, Notifications, Referee Tracker");
@@ -195,6 +230,7 @@
       return true;
     },
     async desactiver() {
+      try { if (LN) { const en = await LN.getPending(); if (en && en.notifications && en.notifications.length) await LN.cancel({ notifications: en.notifications.map(n => ({ id: n.id })) }); rappelsFaits = ""; } } catch (e) {}
       const m = memo();
       if (m) { try { await SB.write("DELETE", "push_subscriptions?endpoint=eq." + encodeURIComponent(m)); } catch (e) {} }
       try { if (PN && typeof PN.unregister === "function") await PN.unregister(); } catch (e) {}
@@ -295,5 +331,5 @@
   // Le moteur refuse cette version (SITE_OBSOLETE) : recharger ne servirait à rien, les fichiers sont dans l'app.
   const versionRefusee = () => reglageStores().then(majObligatoire);
 
-  window.RT_NATIF = { actif: true, plateforme, SITE, texte, tropVieille, verifierVersion, versionRefusee, fichier, apercu, pdf, ouvrirLien, push, _retour: retour };
+  window.RT_NATIF = { actif: true, plateforme, SITE, texte, rappels, tropVieille, verifierVersion, versionRefusee, fichier, apercu, pdf, ouvrirLien, push, _retour: retour };
 })();

@@ -2574,7 +2574,10 @@
       '<label class="cat-l cat-case"><input type="checkbox" id="tcOuverte"' + (tcMontrees.length ? " checked" : "") + "> Afficher la collection Table Crew dans la boutique</label>" +
       '<p class="mut tiny">' + TC.length + " vêtements, dont " + tcMontrees.filter((p) => p.fiche.drop > 0).length + " affichés et en vente" + (tcMontrees.length && tcMontrees.length < TC.length ? " (" + (TC.length - tcMontrees.length) + " masqués à la main)" : "") +
       ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></div>" : "";
-    el.innerHTML = '<p class="mut tiny">Les produits de la boutique, collections Third Team (arbitres) et Table Crew (officiels de table). Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. Achat à l\'unité : le coût saisi dans « Atelier » doit être le prix TTC d\'une pièce (port du fournisseur à part) ; une fiche vendue à perte est refusée.</p>' +
+    // b251 (D39, retours de Clément) — Catalogue lisible d'un coup : 4 tuiles, « + Ajouter un article », pastilles de filtre ; plus de paragraphe d'explication.
+    const enVente = P.filter((p) => p.fiche.drop > 0 && p.fiche.visible !== false), masques = P.filter((p) => p.fiche.visible === false), bientot = P.filter((p) => !(p.fiche.drop > 0) && p.fiche.visible !== false);
+    el.innerHTML = '<div class="ensuite' + (bientot.length ? "" : " ok") + '"><div><b>' + (bientot.length ? "Et maintenant : " + bientot.length + " article(s) affiché(s) mais pas encore en vente." : "Tous les articles affichés sont en vente.") + "</b><span>Un article a trois états : masqué (toi seul le vois), affiché sans vente (« bientôt »), en vente. Une modification est en ligne dans la minute.</span></div></div>" +
+      '<div class="tiles"><div class="tile green"><b>' + enVente.length + '</b><span>En vente</span></div><div class="tile gold"><b>' + bientot.length + '</b><span>Affichés, pas en vente</span></div><div class="tile"><b>' + masques.length + '</b><span>Masqués</span></div><div class="tile navy"><b>' + P.length + '</b><span>Articles</span><small>' + new Set(P.map((p) => p.fiche.cat)).size + " rayon(s)</small></div></div>" +
       '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' + carteTc +
       (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
     if (!P.length) return;
@@ -2716,6 +2719,20 @@
         ((f.equip || {}).car || []).map((r, i) => "<tr>" + [0, 1, 2, 3].map((j) => '<td><input data-c="equip.car.' + i + "." + j + '" value="' + v(r[j]) + '" maxlength="' + (j % 2 ? 120 : 40) + '"></td>').join("") + '<td><button type="button" class="btn sm danger" data-moins="car" data-i="' + i + '">×</button></td></tr>').join("") +
         '</tbody></table></div><button type="button" class="btn sm" data-plus="car">+ Caractéristique</button></div>' : "") +
       '<div class="row cat-barre"><button class="btn pri" data-sauver="1">Enregistrer</button><a class="btn" href="#catalogue">Annuler</a>' + (nouveau ? "" : '<button class="btn danger" data-supprimer="1">Supprimer ce produit</button>') + "</div>";
+    // b251 — l'éditeur ne montre plus 10 cartes d'un coup : 5 étapes, une à la fois (L'essentiel · Textes · Tailles et coloris · Photos · Fabrication).
+    // Le bouton Enregistrer et les erreurs restent visibles quelle que soit l'étape ; les champs restent tous dans la page (rien ne change pour la sauvegarde).
+    (() => { const ETAPES = [["essentiel", "L'essentiel", /Produit et vente/], ["textes", "Textes", /Textes de la fiche/], ["tailles", "Tailles et coloris", /Tailles|Modèle femme|Coloris|Designs/], ["photos", "Photos", /Photos/], ["fab", "Fabrication et achat", /Fournisseur|Atelier|Sifflets/]];
+      const cartes = [...el.querySelectorAll(":scope > .card")]; if (cartes.length < 4) return;
+      cartes.forEach((c) => { const h = (c.querySelector("h3") || {}).textContent || ""; const e = ETAPES.find((x) => x[2].test(h)); c.dataset.etape = e ? e[0] : "fab"; });
+      CAT.etape = CAT.etape || "essentiel";
+      const nav = document.createElement("div"); nav.className = "filtres cat-etapes";
+      nav.innerHTML = ETAPES.map((x, i) => '<button type="button" data-et="' + x[0] + '"' + (x[0] === CAT.etape ? ' class="on"' : "") + ">" + (i + 1) + ". " + x[1] + "</button>").join("");
+      cartes[0].before(nav);
+      const montrer = () => { cartes.forEach((c) => { c.hidden = c.dataset.etape !== CAT.etape; }); nav.querySelectorAll("[data-et]").forEach((b) => b.classList.toggle("on", b.dataset.et === CAT.etape)); };
+      nav.querySelectorAll("[data-et]").forEach((b) => (b.onclick = () => { CAT.etape = b.dataset.et; montrer(); }));
+      // Une erreur de validation ouvre l'étape du premier champ en faute (le message d'erreur cite le champ ; on cherche sa carte).
+      el.ouvrirEtapeDe = (champ) => { const x = el.querySelector('[data-c="' + champ + '"]'); const c = x && x.closest(".card"); if (c && c.dataset.etape) { CAT.etape = c.dataset.etape; montrer(); } };
+      montrer(); })();
     // --- lecture du formulaire dans la fiche (avant chaque changement de structure et avant l'enregistrement)
     function lire() {
       const avantC = f.couleurs.map((c) => c.k), avantD = f.designs.map((d) => d.k);

@@ -674,7 +674,7 @@ function loadData() {
   jsonp("matchs")
     .then(res => {
       if (!res.success) throw new Error(res.error || "Erreur API");
-      const lignes = normalizeRows(res.data || []);
+      const lignes = normalizeRows((res.data || []).concat(OTM_CLUB_.lignes()));   // b237 — matchs de club saisis sur l'appareil
       // Garde anti-perte : une réponse vide alors qu'on affiche déjà des
       // lignes = hoquet serveur. On conserve l'affichage courant, on ne
       // réécrit rien et on ne re-rend pas à vide.
@@ -1812,6 +1812,7 @@ function officielUtilisateur_() { return officielChoisi_() || officielDevine_(st
    abonnement Referee Tracker (aucun supplément). Un OTM seul (pas arbitre) paie un abonnement OTM Tracker
    aux mêmes tarifs. Les packs n'existent pas encore dans l'app : tout le monde y a droit pour l'instant. À brancher ici. */
 function droitOutilsOtm_() { return true; }
+
 /* b157 — retour de Yassine : « ajouter un match, c'est galère ». Bouton visible sur les listes de matchs qui explique
    les deux cas : nouvelle convocation (transfert du mail FFBB) et anciens matchs (import des PDF). */
 const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout-match aria-label="Ajouter un match" title="Ajouter un match"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg></button>`;   // b160 — même forme que le « i »
@@ -1819,14 +1820,74 @@ document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
   const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
+  // b237 — un OTM peut saisir un match de club (sans convocation) ; la liste permet d'en retirer un.
+  const otm = officielUtilisateur_() !== "arbitre";
+  const clubs = otm ? OTM_CLUB_.lire() : [];
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
     <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
+    ${otm ? `<p><strong>Match de club (table de marque)</strong> : sans convocation, saisis-le toi-même. <button type="button" class="small-btn secondary" data-otm-club-form>Saisir un match de club</button></p>
+    ${clubs.length ? `<p class="card-sub">Saisis sur cet appareil : ${clubs.map(m => `${escapeHtml(m.date)} ${escapeHtml(m.recevant)} <button type="button" class="action-link secondary" data-otm-club-suppr="${escapeHtml(m.uid)}">retirer</button>`).join(" · ")}</p>` : ""}` : ""}
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
 });
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-copier-adr]"); if (!b) return;
   const v = b.dataset.copierAdr;
   try { navigator.clipboard.writeText(v).then(() => { b.textContent = "Adresse copiée ✓"; }); } catch (err) { window.prompt("Copie cette adresse :", v); }
+});
+/* b237 — OTM Tracker, match de club (audit OTM du 09/12 §3 + sondage) : en dessous du championnat de France,
+   la table est tenue par les OTM du club recevant, sans convocation, sans indemnité. Ces matchs se saisissent
+   à la main ; ils comptent dans les matchs (0 €, « Bénévole »), jamais dans l'argent.
+   shortcut: gardés sur l'appareil (pas de synchronisation entre appareils), à monter vers la base quand le
+   moteur central saura recevoir un match sans convocation. */
+const OTM_CLUB_POSTES_ = ["Marqueur", "Aide-marqueur", "Chronométreur", "Chronométreur des tirs"];
+const OTM_CLUB_ = {
+  lire() { try { const l = JSON.parse(localStorage.getItem("rt_otm_club") || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
+  ecrire(l) { try { localStorage.setItem("rt_otm_club", JSON.stringify(l)); } catch (e) {} },
+  lignes() {
+    return this.lire().map(m => ({
+      UID: m.uid, Source: "Match de club (saisi à la main)", Format: "5x5", Statut: "Actif", Saison: "",
+      "Mon rôle": "OTM – " + (OTM_CLUB_POSTES_.indexOf(m.poste) >= 0 ? m.poste : "Marqueur"),
+      "Date match": m.date, "Heure/RDV": m.heure || "", Recevant: m.recevant || "",
+      "Visiteur / événement": m.visiteur || "", "Libellé compétition": m.competition || "",
+      "Niveau administratif": "Match de club", Salle: m.salle || "", Ville: m.ville || "",
+      "Code e-Marque": m.emarque || "", "Statut paiement": "Bénévole", "Indemnité totale": 0, "Km A/R stats": 0
+    }));
+  },
+  ajouter(m) { const l = this.lire(); l.push(Object.assign({ uid: "CLUB-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7) }, m)); this.ecrire(l); },   // hasard : deux ajouts dans la même milliseconde (double-clic) restent distincts
+  retirer(uid) { this.ecrire(this.lire().filter(x => x.uid !== uid)); }
+};
+function otmClubEstLocal_(uid) { return /^CLUB-/.test(String(uid || "")); }
+function otmClubRafraichir_() {   // remélange les saisies locales aux lignes déjà affichées, sans appel réseau
+  const serveur = (state.allRows || []).map(rawOf_).filter(r => !otmClubEstLocal_(r.UID));
+  state.allRows = normalizeRows(serveur.concat(OTM_CLUB_.lignes()));
+  try { renderAll(); } catch (e) {}
+}
+function otmClubFormulaire_() {
+  const ch = (id, label, type, attrs) => `<label class="rt-field" style="display:block;margin:8px 0"><span>${label}</span><input id="${id}" type="${type || "text"}" ${attrs || ""} style="width:100%"></label>`;
+  ouvrirInfo_("Match de club (table de marque)", `
+    <p>Tu tiens la table pour ton club, sans convocation ? Saisis le match : il compte dans tes matchs (0 €), pas dans ton argent. Gardé sur cet appareil.</p>
+    ${ch("ocDate", "Date *", "date", 'required')}
+    ${ch("ocHeure", "Heure du match", "time")}
+    <label class="rt-field" style="display:block;margin:8px 0"><span>Mon poste</span><select id="ocPoste" style="width:100%">${OTM_CLUB_POSTES_.map(p => `<option>${p}</option>`).join("")}</select></label>
+    ${ch("ocRecevant", "Équipe recevante *", "text", 'placeholder="Mon club"')}
+    ${ch("ocVisiteur", "Équipe visiteuse", "text")}
+    ${ch("ocCompet", "Compétition", "text", 'placeholder="DM3, U15, amical…"')}
+    ${ch("ocSalle", "Salle", "text")}${ch("ocVille", "Ville", "text")}
+    ${ch("ocEmarque", "Code e-Marque (si tu es marqueur)", "text")}
+    <p><button type="button" class="small-btn" data-otm-club-save>Ajouter ce match</button> <span id="ocMsg" role="status"></span></p>`);
+}
+document.addEventListener("click", e => {
+  if (e.target.closest && e.target.closest("[data-otm-club-form]")) { const ov = document.getElementById("rtInfoOv"); if (ov) ov.remove(); otmClubFormulaire_(); return; }
+  const sup = e.target.closest && e.target.closest("[data-otm-club-suppr]");
+  if (sup) { OTM_CLUB_.retirer(sup.dataset.otmClubSuppr); const ov = document.getElementById("rtInfoOv"); if (ov) ov.remove(); otmClubRafraichir_(); setStatus("Match de club retiré.", "ok"); return; }
+  if (!e.target.closest || !e.target.closest("[data-otm-club-save]")) return;
+  const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+  const msg = document.getElementById("ocMsg");
+  if (!v("ocDate") || !v("ocRecevant")) { if (msg) msg.textContent = "Il manque la date ou l'équipe recevante."; return; }
+  OTM_CLUB_.ajouter({ date: v("ocDate"), heure: v("ocHeure"), poste: v("ocPoste"), recevant: v("ocRecevant"), visiteur: v("ocVisiteur"), competition: v("ocCompet"), salle: v("ocSalle"), ville: v("ocVille"), emarque: v("ocEmarque") });
+  const ov = document.getElementById("rtInfoOv"); if (ov) ov.remove();
+  otmClubRafraichir_();
+  setStatus("Match de club ajouté.", "ok");
 });
 function renderMatchs() { if (estTel_()) return renderMatchsTel_(); renderMatchPanel("matchs", "5x5", "5×5"); }
 /* b53 — téléphone : 5×5 et 3×3 dans une seule liste, puces de filtre. */
@@ -3393,7 +3454,7 @@ function renderActions(row) {
     sub.push(`<button type="button" class="action-link secondary" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Signaler une annulation</button>`);
   }
   // b228 — l'arbitre corrige son match (horaire, lieu, km, collègue, indemnité) ; la convocation qui revient ne l'écrase plus.
-  if (cleanText(get(row, "Statut")) !== "Annulé") sub.push(`<button type="button" class="action-link secondary" data-modifier-match="${escapeHtml(get(row, "UID"))}">Modifier le match${Object.keys(correctionsDe_(row)).length ? " · corrigé" : ""}</button>`);
+  if (cleanText(get(row, "Statut")) !== "Annulé" && !otmClubEstLocal_(get(row, "UID"))) sub.push(`<button type="button" class="action-link secondary" data-modifier-match="${escapeHtml(get(row, "UID"))}">Modifier le match${Object.keys(correctionsDe_(row)).length ? " · corrigé" : ""}</button>`);
   // b20 — 3x3 : supprimer une mission créée par erreur (passe en « Annulé », agenda nettoyé).
   if (row._format === "3x3" && paie !== "Reçu" && paie !== "Reçu partiel") {
     sub.push(`<button type="button" class="action-link secondary act-danger-btn" data-supprimer-mission="${escapeHtml(get(row, "UID"))}">Supprimer</button>`);

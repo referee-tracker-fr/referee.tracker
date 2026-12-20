@@ -54,6 +54,9 @@ jobs:
       - name: Rôle par match Arbitre / OTM (OTM Tracker)
         run: node tests/otm.test.js
 
+      - name: Match de club OTM saisi à la main
+        run: node tests/otm-club.test.js
+
       - name: Page d'administration (menu, sections, versions, protections)
         run: node tests/admin.test.js
       - name: Comptabilité et codes-barres de l'admin

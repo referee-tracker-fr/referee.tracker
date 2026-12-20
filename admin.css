@@ -1127,3 +1127,5 @@ a.tile{text-decoration:none;color:inherit}a.tile b,a.tile span{color:inherit}
 .pp-ap{position:relative;border-radius:12px;padding:28px 12px;margin:6px 0 12px;background:repeating-linear-gradient(45deg,rgba(148,163,184,.25) 0 10px,rgba(148,163,184,.1) 10px 20px)}.pp-carte{max-width:360px;margin:auto;background:#fff;color:#0B1F4D;border-radius:12px;padding:16px;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.18)}.pp-carte p{margin:6px 0 12px;white-space:pre-line;overflow-wrap:anywhere}.pp-carte b{overflow-wrap:anywhere}
 /* b234 : dépenses lues par le robot RT Compta */
 .dp-av td{background:rgba(245,158,11,.07)}.dp-act{white-space:nowrap}.dp-act .btn{margin-left:4px}
+/* b236 : vue « Son app » de la fiche */
+.vue-a h3{margin:0 0 6px;font-size:14px}

@@ -13,6 +13,39 @@
   const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
   const moisParis = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 7);
 
+  // ---------- b236 : tarifs des formules (config_globale « pub.tarifs », centimes), suivis par la fonction paiement ----------
+  // Grille du code = celle de SUPABASE/paiement/paiement/logique.ts (PRIX) : sert de valeur de départ et de repli.
+  const PRIX_CODE = { essentiel: { mois: 249, saison: 1999 }, pro: { mois: 499, saison: 3999 }, elite: { mois: 699, saison: 5599 }, clips: { mois: 399, saison: 3199 }, option_clips: { mois: 249, saison: 1999 }, fondateur: { unique: 3499 } };
+  const NOMS_F = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul", option_clips: "Option REF CLIPS (avec Essentiel ou Pro)", fondateur: "Fondateur (une fois)" };
+  const virgule = (c) => (c / 100).toFixed(2).replace(".", ",");
+  if (A.reglages) A.reglages.ajouter({ id: "tarifs", rub: "compta", ic: "€", coul: "#B45309", titre: "Tarifs des formules", desc: "Prix au mois et à la saison, Fondateur : suivis par le paiement", mots: "prix tarif formule abonnement essentiel pro élite fondateur clips",
+    rendre: async (box) => {
+      const c = A.cache.config || (A.cache.config = await A.admin("config.get")), regle = ((c.data || []).find((r) => r.cle === "pub.tarifs") || {}).valeur || null;
+      const G = Object.fromEntries(Object.keys(PRIX_CODE).map((k) => [k, Object.assign({}, PRIX_CODE[k], (regle || {})[k] || {})]));
+      box.innerHTML = '<p class="rg-note">Les nouvelles ventes et les changements de formule suivent cette grille. Un abonnement au mois déjà ouvert garde son prix (Stripe). Le site et les CGV doivent afficher les mêmes prix : vérifie-les ci-dessous avant de mettre en ligne. Une hausse se prévient aux abonnés à l\'avance.</p>' +
+        (regle ? "" : '<p class="mut tiny">Aucune grille réglée : le paiement suit la grille écrite dans le code (affichée ici).</p>') +
+        '<div class="tbl"><table><thead><tr><th>Formule</th><th>Au mois (€)</th><th>À la saison (€)</th><th>Saison / 10 mois</th></tr></thead><tbody>' + Object.keys(PRIX_CODE).map((k) => "<tr><td>" + esc(NOMS_F[k]) + "</td>" +
+          (G[k].unique != null ? '<td colspan="2"><input data-t="' + k + '.unique" inputmode="decimal" style="width:90px" value="' + virgule(G[k].unique) + '"></td><td></td>'
+            : '<td><input data-t="' + k + '.mois" inputmode="decimal" style="width:90px" value="' + virgule(G[k].mois) + '"></td><td><input data-t="' + k + '.saison" inputmode="decimal" style="width:90px" value="' + virgule(G[k].saison) + '"></td><td class="tiny" data-eco="' + k + '"></td>') + "</tr>").join("") + "</tbody></table></div>" +
+        '<div class="row"><button class="btn pri" id="taOk">Enregistrer la grille</button><button class="btn" id="taVerif">Vérifier le site et les CGV</button><button class="btn" id="taCode">Revenir aux prix du code</button></div><div id="taRes" class="tiny"></div>';
+      const lire = () => { const T = {}; let err = ""; box.querySelectorAll("[data-t]").forEach((i) => { const [k, p] = i.dataset.t.split("."), v = Math.round(Number(i.value.trim().replace(/\s/g, "").replace(",", ".")) * 100); if (!Number.isInteger(v) || v < 50) err = err || NOMS_F[k] + " : prix mal écrit (0,50 € au moins)"; (T[k] = T[k] || {})[p] = v; }); return { T, err }; };
+      const eco = () => { const { T } = lire(); Object.keys(T).forEach((k) => { const z = box.querySelector('[data-eco="' + k + '"]'); if (z && T[k].mois && T[k].saison) { const e = Math.round((1 - T[k].saison / (10 * T[k].mois)) * 100); z.textContent = e > 0 ? "−" + e + " %" : "pas moins cher"; z.className = "tiny " + (e > 0 ? "" : "err"); } }); };
+      box.addEventListener("input", eco); eco();
+      box.querySelector("#taVerif").onclick = async () => { const { T, err } = lire(), out = box.querySelector("#taRes"); if (err) return toast(err, "err"); out.textContent = "Lecture du site…";
+        const prix = [...new Set(Object.values(T).flatMap((g) => Object.values(g)).map(virgule))];
+        let j; try { j = await A.admin("site.verifier_prix", { prix }); } catch (e) { out.innerHTML = '<p class="err">' + esc(/Action inconnue/.test(e.message) ? "Vérification du site : la fonction « admin » doit être mise à jour." : e.message) + "</p>"; return; }
+        const lignes = (j.pages || []).map((x) => "<li>" + esc(x.page) + " : " + (x.erreur ? badge("illisible : " + x.erreur, "gray") : x.absents.length ? badge("absents : " + x.absents.join(", ") + " €", "orange") : badge("tous les prix y sont", "green")) + "</li>");
+        out.innerHTML = "<ul class=\"an-l\">" + lignes.join("") + '</ul><p class="mut tiny">Un prix « absent » d\'une page qui ne le montre pas (ex. Fondateur sur le panier) peut être normal ; sur les CGV, tous doivent y être.</p>'; };
+      const enregistrer = async (T, quoi) => {
+        const diff = Object.keys(T).flatMap((k) => Object.keys(T[k]).filter((p) => T[k][p] !== G[k][p]).map((p) => NOMS_F[k] + " " + (p === "unique" ? "" : p === "mois" ? "au mois" : "à la saison") + " : " + virgule(G[k][p]) + " € → <b>" + virgule(T[k][p]) + " €</b>"));
+        if (!diff.length) return toast("Aucun prix n'a changé", "");
+        if (!(await A.confirmer(quoi, "<ul class=\"an-l\"><li>" + diff.join("</li><li>") + "</li></ul>Les nouvelles ventes suivent ces prix dans la minute. Abonnés au mois en cours : prix inchangé. Pense au site et aux CGV.", "Enregistrer", true))) return;
+        try { await A.admin("config.set", { cle: "pub.tarifs", valeur: T }); A.cache.config = null; toast("Grille enregistrée (tracée dans le journal)", "ok"); await A.rendus.config(false); }
+        catch (e) { toast(/Clé de configuration inconnue/.test(e.message) ? "Le serveur ne connaît pas encore les tarifs réglables : la fonction « admin » doit être mise à jour." : e.message, "err"); } };
+      box.querySelector("#taOk").onclick = () => { const { T, err } = lire(); if (err) return toast(err, "err"); enregistrer(T, "Changer les tarifs"); };
+      box.querySelector("#taCode").onclick = () => enregistrer(JSON.parse(JSON.stringify(PRIX_CODE)), "Revenir aux prix du code");
+    } });
+
   // ---------- Abonnements ----------
   A.SECTIONS.abos = "Abonnements";
   A.rendus.abos = async function (force) {

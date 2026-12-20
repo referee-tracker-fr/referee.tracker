@@ -215,7 +215,7 @@
         (l.length ? l.map((r, i) => '<tr data-i="' + rows.indexOf(r) + '"' + (opts.clic ? ' class="clic"' : "") + ">" + cols.map((c) => '<td class="' + (c.cl || "") + '">' + c.r(r) + "</td>").join("") + "</tr>").join("") : '<tr><td colspan="' + cols.length + '" class="vide">' + esc(opts.vide || "Aucun résultat") + "</td></tr>") +
         "</tbody></table></div>" + '<p class="mut tiny tbl-foot">' + l.length + " / " + rows.length + " ligne(s)</p>";
       cible.querySelectorAll("th[data-tri]").forEach((th) => th.addEventListener("click", () => { if (tri === th.dataset.tri) sens = -sens; else { tri = th.dataset.tri; sens = 1; } rendre(); }));
-      if (opts.clic) cible.querySelectorAll("tr.clic").forEach((tr) => tr.addEventListener("click", (ev) => { if (ev.target.closest("button,a")) return; opts.clic(rows[Number(tr.dataset.i)]); }));
+      if (opts.clic) cible.querySelectorAll("tr.clic").forEach((tr) => tr.addEventListener("click", (ev) => { if (ev.target.closest("button,a,input,label")) return; opts.clic(rows[Number(tr.dataset.i)]); }));
       if (opts.action) cible.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => opts.action(b.dataset.act, rows[Number(b.closest("tr").dataset.i)], b)));
     }
     rendre(); const t = { rendre, cible }; tablesVues.add(t); return t;
@@ -348,6 +348,7 @@
   // 2. ARBITRES
   // =====================================================================
   let filtreStatut = "", filtreOfficiel = "";   // b226 : filtre arbitre / OTM
+  const selArb = new Set();   // b236 : arbitres cochés pour une action groupée (gardés tant que la page est ouverte)
   rendus.arbitres = async function (force, params) {
     const el = $("sec-arbitres");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
@@ -362,7 +363,12 @@
       '<span class="sp"></span><input id="invEmail" type="email" placeholder="E-mail d\'un nouvel arbitre" style="width:240px"><button class="btn sm" id="btnCreate">Créer sans mail</button><button class="btn sm" id="btnInvite">Inviter</button><button class="btn sm" id="btnCsvArb">CSV</button></div><p class="mut tiny" style="margin:0 0 6px">Clique sur une ligne pour ouvrir la fiche (profil, matchs, alertes, tickets, compte).</p><div id="tblArb"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreStatut = p.dataset.f; rendus.arbitres(false); }));
     if ($("fOff")) $("fOff").onchange = (e) => { filtreOfficiel = e.target.value; rendus.arbitres(false); };
+    [...selArb].forEach((id) => { if (!l.some((u) => u.id === id)) selArb.delete(id); });
+    if (!$("arbSel")) $("tblArb").insertAdjacentHTML("beforebegin", '<div id="arbSel" class="toolbar arb-sel" hidden></div>');
+    const barre = () => { const b = $("arbSel"), n = selArb.size; b.hidden = !n; if (!n) return;
+      b.innerHTML = "<b>" + n + " arbitre(s) choisi(s)</b>" + '<button class="btn sm" data-g="code">Envoyer le code de 1re connexion</button><button class="btn sm" data-g="offrir">Offrir une formule…</button><button class="btn sm" data-g="suspendre">Suspendre</button><button class="btn sm" data-g="reactiver">Réactiver</button><span class="sp"></span><button class="btn sm" data-g="vider">Tout décocher</button>'; };
     tableau($("tblArb"), [
+      { t: "✓", r: (u) => '<input type="checkbox" data-sel="' + esc(u.id) + '"' + (selArb.has(u.id) ? " checked" : "") + ' aria-label="Choisir ' + esc((u.profil || {}).prenom || u.email) + '">' },
       { t: "Arbitre", k: (u) => nomDe(u.profil || {}, ""), cl: "nw", r: (u) => "<strong>" + esc((u.profil || {}).prenom || "—") + "</strong> " + esc(nomFamille(u.profil || {})) + (u.admin ? " " + badge("admin", "navy") : "") + (u.mfa ? " " + badge("2FA") : "") },
       { t: "E-mail", k: "email", cl: "nw", r: (u) => '<span class="ellip" title="' + esc(u.email) + '">' + esc(u.email) + "</span>" },
       { t: "Réception", k: (u) => (u.profil || {}).adresse_reception || "", cl: "nw", r: (u) => { const a = (u.profil || {}).adresse_reception; return a ? '<span class="mono" title="' + esc(a) + '">' + esc(a.split("@")[0]) + '<span class="mut">@…</span></span>' : "—"; } },
@@ -381,6 +387,29 @@
       { t: "Offres", k: (u) => (comm(u).offres ? 1 : 0) + (comm(u).whatsapp ? 1 : 0), r: (u) => (comm(u).offres ? badge("e-mail", "green") : badge("non", "gray")) + (comm(u).whatsapp ? " " + badge("WhatsApp", "green") : "") },
     ], l, { recherche: rechercheCourante, tri: "Arbitre", filtre: (u) => (!filtreStatut || statut(u) === filtreStatut) && (!filtreOfficiel || (filtreOfficiel === "otm-tous" ? ["otm", "les-deux"].includes(off(u)) : off(u) === filtreOfficiel)), clic: (u) => ouvrirFiche(u.id),
       texte: (u) => [u.email, (u.profil || {}).prenom, (u.profil || {}).nom_ffbb, (u.profil || {}).adresse_reception, (u.profil || {}).niveau, zonesTxt((u.profil || {}).zones), statut(u)].join(" ").toLowerCase() });
+    barre();
+    $("tblArb").onchange = (e) => { const c = e.target.closest("[data-sel]"); if (!c) return; if (c.checked) selArb.add(c.dataset.sel); else selArb.delete(c.dataset.sel); barre(); };
+    const thSel = $("tblArb").querySelector('th[data-tri="✓"]'); if (thSel) thSel.title = "Coche des arbitres pour une action groupée";
+    $("arbSel").onclick = async (e) => {
+      const g = e.target.closest("[data-g]"); if (!g) return; const quoi = g.dataset.g;
+      if (quoi === "vider") { selArb.clear(); barre(); $("tblArb").querySelectorAll("[data-sel]").forEach((c) => (c.checked = false)); return; }
+      const L = l.filter((u) => selArb.has(u.id)), noms = L.map((u) => nomDe(u.profil || {}, u.email)).join(", ");
+      let faire, titre;
+      if (quoi === "code") { titre = "Envoyer le code de première connexion"; faire = (u) => admin("code.regenerer", { user_id: u.id }); }
+      if (quoi === "suspendre") { titre = "Suspendre"; faire = (u) => admin("user.suspendre", { user_id: u.id }); }
+      if (quoi === "reactiver") { titre = "Réactiver"; faire = (u) => admin("user.reactiver", { user_id: u.id }); }
+      if (quoi === "offrir") {
+        const choix = await new Promise((res) => dialogue("Offrir une formule à " + L.length + " arbitre(s)", '<label>Formule <select id="gF"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option></select></label> <label>Jusqu\'au <input type="date" id="gJ" value="' + aboFinSaison(new Date()) + '"></label><p class="mut tiny">Aucun prélèvement. Un arbitre qui paie au mois est refusé (résilie d\'abord son abonnement).</p><div class="dlg-actions"><button class="btn" id="gN">Annuler</button><button class="btn pri" id="gO">Continuer</button></div>',
+          (z) => { z.querySelector("#gN").onclick = () => { fermerDlg(); res(null); }; z.querySelector("#gO").onclick = () => { const v = { f: z.querySelector("#gF").value, j: z.querySelector("#gJ").value }; fermerDlg(); res(v.j ? v : null); }; }));
+        if (!choix) return; titre = "Offrir " + PACKS[choix.f] + " jusqu'au " + choix.j.split("-").reverse().join("/");
+        faire = (u) => rpcAdmin("rt_admin_offrir", { p_user: u.id, p_action: "offrir", p_formule: choix.f, p_jusqu_au: choix.j, p_clips: false });
+      }
+      if (!faire || !(await confirmer(titre, "<b>" + L.length + " arbitre(s)</b> : " + esc(noms) + ".<br>Chaque compte est traité l'un après l'autre et tracé dans le journal." + (quoi === "code" ? " Un mail part à chacun." : ""), "Lancer", quoi === "suspendre"))) return;
+      const rates = []; let n = 0;
+      for (const u of L) { try { await faire(u); n++; } catch (x) { rates.push(nomDe(u.profil || {}, u.email) + " : " + x.message); } }
+      dialogue(titre, "<p><b>" + n + " fait(s)</b>" + (rates.length ? ", " + rates.length + " refusé(s) :</p><ul>" + rates.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>" : ".</p>"));
+      selArb.clear(); cache.abos = undefined; rendus.arbitres(true).catch(erreur);
+    };
     $("btnCsvArb").addEventListener("click", () => csv([["prenom", "nom_ffbb", "email", "adresse_reception", "statut", "niveau", "zones", "moteur", "derniere_connexion", "matchs", "derniere_synchro", "push", "cgu"]].concat(l.map((u) => { const p = u.profil || {}; return [p.prenom, p.nom_ffbb, u.email, p.adresse_reception, statut(u), p.niveau, zonesTxt(p.zones), p.api_url ? "oui" : "non", u.derniere_connexion, u.matchs, u.derniere_synchro, (u.push || {}).n || 0, (u.consentement || {}).version]; })), "arbitres.csv"));
     $("btnInvite").addEventListener("click", async () => {
       const email = $("invEmail").value.trim(); if (!email) return toast("Saisis un e-mail", "err");
@@ -1353,6 +1382,18 @@
   // sans nouvelles, « arrêté » après 3 h (avant : 30 min → la moitié des moteurs paraissaient lents alors qu'ils tournaient).
   const santeMoteur = (x) => { if (x.battement_min == null) return x.sante; return x.battement_min < SEUILS.moteur_retard_min ? "ok" : x.battement_min < SEUILS.moteur_arrete_min ? "lent" : "arrete"; };
   const moteursNorm = (l) => { (l || []).forEach((x) => { x.sante = santeMoteur(x); }); return l || []; };
+  // b236 — erreurs des moteurs (7 j, tous arbitres) avec le message du moteur ; « Relancer » renvoie la même commande.
+  const RELANCABLES = ["synchro", "carburant", "diagnostic", "declencheurs", "adresse", "tarifs", "vehicule", "vehicule_set"];
+  async function erreursMoteurs(z, l, vMax, aMaj) {
+    const maj = aMaj ? '<p class="tiny">' + badge(aMaj + " moteur(s) à mettre à jour", "orange") + " vers b" + vMax + ' : sur le Mac, <code>zsh rt-beta.sh --maj-tous</code> (avec ton accord de mise en ligne).</p>' : "";
+    let L; try { L = (await admin("commandes.erreurs")).data || []; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; z.innerHTML = '<div class="card">' + maj + '<p class="mut tiny">' + (/Action inconnue/.test(e.message) ? "Détail des erreurs : la fonction « admin » doit être mise à jour." : esc(e.message)) + "</p></div>"; return; }
+    const nom = (id) => { const m = l.find((x) => x.user_id === id); return m ? nomDe({ prenom: m.prenom, nom_ffbb: m.nom }) : "?"; };
+    const msg = (r) => { const t = typeof r === "string" ? r : r && (r.erreur || r.error || r.message) ? r.erreur || r.error || r.message : r ? JSON.stringify(r) : ""; return String(t).slice(0, 300); };
+    z.innerHTML = '<div class="card"><div class="card-head"><h3>Erreurs des 7 derniers jours</h3><span class="sub">' + L.length + " commande(s) en erreur</span></div>" + maj +
+      (L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Arbitre</th><th>Commande</th><th>Message du moteur</th><th></th></tr></thead><tbody>' + L.map((c, i) => "<tr><td>" + esc(fmt(c.cree)) + "</td><td>" + esc(nom(c.user_id)) + "</td><td>" + esc(c.action) + '</td><td class="tiny">' + esc(msg(c.resultat) || "—") + "</td><td>" + (RELANCABLES.includes(c.action) ? '<button class="btn sm" data-rel="' + i + '">Relancer</button>' : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucune erreur.</p>') + "</div>";
+    z.querySelectorAll("[data-rel]").forEach((b) => (b.onclick = async () => { const c = L[Number(b.dataset.rel)]; b.disabled = true;
+      try { await admin("commande.creer", { user_id: c.user_id, action_moteur: c.action, params: c.params || {} }); toast("Commande « " + c.action + " » renvoyée à " + nom(c.user_id) + " (sous 10 min)", "ok"); } catch (e) { b.disabled = false; toast(e.message, "err"); } }));
+  }
   rendus.moteurs = async function (force) {
     const el = $("sec-moteurs");
     if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; const [j] = await Promise.all([admin("moteurs.liste"), seuilsLire()]); cache.moteurs = moteursNorm(j.data); }   // b205 : seuils lus avant de classer les moteurs
@@ -1361,7 +1402,7 @@
     el.innerHTML = '<p class="mut tiny">Chaque arbitre a son moteur (Google Apps Script) qui lit ses convocations toutes les 5 min. Vert : nouvelles il y a moins de ' + hm(SEUILS.moteur_retard_min) + ' (chaque moteur se signale une fois par heure) · orange : moins de ' + hm(SEUILS.moteur_arrete_min) + ' · rouge : arrêté. Ces délais se règlent dans <a href="#config/admin.seuils">Paramètres › Seuils d\'alerte</a>. « Inconnu » : moteur antérieur à b86 (pas encore d\'état publié).</p>' +
       '<div class="tiles">' + tuileB(l.length, "Moteurs", "") + tuileB(n("ok"), "En marche", "green") + tuileB(n("lent"), "En retard", "orange") + tuileB(n("arrete"), "Arrêtés", "red") + tuileB(n("inconnu"), "État inconnu", "") +
         tuileB(l.reduce((t, x) => t + x.commandes.attente, 0), "Commandes en attente", "") + tuileB(l.reduce((t, x) => t + x.commandes.erreur, 0), "Commandes en erreur (7 j)", "") + "</div>" +
-      '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button><button class="btn sm" id="moSync">Synchroniser tous les moteurs</button></div><div id="moT"></div>';
+      '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button><button class="btn sm" id="moSync">Synchroniser tous les moteurs</button></div><div id="moT"></div><div id="moErr"></div>';
     // b200 — envoi en parallèle, boutons bloqués pendant l'envoi, échecs signalés (avant : un par un, échecs muets, message vert même à 0)
     const tous = async (act, lib) => { const bts = el.querySelectorAll("#moDiag, #moSync"); if ([...bts].some((b) => b.disabled)) return;
       if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + l.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
@@ -1374,10 +1415,13 @@
     el.querySelector("#moDiag").onclick = () => tous("diagnostic", "Diagnostic complet");
     el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
     const S = { ok: badge("en marche", "green"), lent: badge("en retard", "orange"), arrete: badge("arrêté", "red"), inconnu: badge("inconnu", "gray") };
+    // b236 : version la plus récente parmi les moteurs (« b229 » → 229) ; plus ancienne = à mettre à jour (rt-beta.sh --maj-tous sur le Mac)
+    const numV = (v) => Number((/b(\d+)/i.exec(String(v || "")) || [])[1]) || 0, vMax = Math.max(0, ...l.map((x) => numV(x.etat.version)));
+    erreursMoteurs(el.querySelector("#moErr"), l, vMax, l.filter((x) => numV(x.etat.version) && numV(x.etat.version) < vMax).length).catch(erreur);
     tableau(el.querySelector("#moT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + '<br><span class="mut tiny mono">' + esc(x.reception || "") + "</span>" },
       { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
-      { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") },
+      { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") + (numV(x.etat.version) && numV(x.etat.version) < vMax ? " " + badge("à mettre à jour", "orange") : "") },
       { t: "Départ", k: (x) => (x.etat.adresse || {}).ville || "", r: (x) => { const a = x.etat.adresse || {}; return a.renseignee ? esc([a.code_postal, a.ville].filter(Boolean).join(" ")) + (a.localisee ? "" : " " + badge("non localisée", "red")) : x.etat.publie ? badge("manquante", "red") : "—"; } },
       { t: "Véhicule", k: (x) => ((x.etat.vehicules || []).slice(-1)[0] || {}).nom || "", r: (x) => { const v = (x.etat.vehicules || []).slice(-1)[0]; return v ? esc(v.nom) + '<br><span class="tiny mut">' + esc(v.conso) + " · " + esc(v.carburant || "E10 par défaut") + "</span>" : "—"; } },
       { t: "Carburant relevé", k: (x) => (x.etat.carburant || {}).prix || 0, r: (x) => (x.etat.carburant ? esc(x.etat.carburant.prix) + " €/L" : "—") },
@@ -1703,7 +1747,7 @@
       tuileB(savATraiter.length, "Demandes clients à traiter", SAV.some(savEnRetard) ? "red" : savATraiter.length ? "orange" : "gray", SAV.some(savEnRetard) ? "réponse promise sous 2 jours ouvrés : en retard" : savOuverts.length ? savOuverts.length + " non résolue(s)" : "") + "</div>" +
       '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><select id="bqF"><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select></div><div id="bqT"></div></div>' +
       '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Service client</h3><select id="bqSavF"><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select></div>' +
-      '<p class="mut tiny">Les demandes du formulaire « Service client » du site arrivent ici et dans ta boîte boutique@ (réponds directement au mail : ta réponse part au client). Le client a reçu un accusé avec la marche à suivre et la promesse d\'une réponse sous 2 jours ouvrés.</p><div id="bqSav"></div></div>' +
+      '<p class="mut tiny">Les demandes du formulaire « Service client » du site arrivent ici et dans ta boîte boutique@ (réponds depuis la demande, ou directement au mail : ta réponse part au client). Le client a reçu un accusé avec la marche à suivre et la promesse d\'une réponse sous 2 jours ouvrés.</p><div id="bqSav"></div></div>' +
       '<div class="card" data-bq="boutique"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
       '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
       '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
@@ -1844,6 +1888,8 @@
       dialogue("SAV-" + s.id + " · " + (SAV_MOTIFS[s.motif] || s.motif), '<div class="tiny">' +
         "<p><b>" + esc(fmt(s.cree_le)) + "</b> · " + savBadge(s.statut) + " " + savAge(s) + "<br>" + esc(s.nom || "—") + " · " + esc(s.email || "") + "</p>" +
         '<pre class="bq-apercu">' + esc(s.message || "") + "</pre>" +
+        (s.reponses || []).map((x) => '<p class="mut">Ta réponse du ' + esc(fmt(x.le)) + " :</p><pre class=\"bq-apercu\">" + esc(x.texte || "") + "</pre>").join("") +   // b236
+        '<label style="display:block;margin:8px 0">Réponse au client <span class="mut">(part par mail ; s\'il répond, sa réponse arrive à boutique@)</span><br><textarea id="svRep" rows="4" maxlength="4000" style="width:100%" placeholder="Bonjour ' + esc(String(s.nom || "").split(" ")[0]) + ', …"></textarea></label>' +
         (c ? "<p>Commande <b>" + esc(refCmd(c.session)) + "</b> · " + bqBadge(c.statut) + " · payé " + esc(eurC(c.total)) + (c.suivi ? " · suivi " + esc(c.suivi) : "") + (c.livree_le ? " · livrée le " + esc(fmtD(c.livree_le)) : "") + "<br>" + lignes.map((l) => esc(bqLigneTxt(l))).join("<br>") + "</p>" : "") +
         (et.id ? '<p class="mut">Étiquette retour créée le ' + esc(fmtD(et.cree_le)) + (et.envoyee_le ? " · envoyée au client le " + esc(fmtD(et.envoyee_le)) : " · PDF en attente chez Boxtal (il part tout seul au client)") + (et.recu_le ? " · <b>colis revenu le " + esc(fmtD(et.recu_le)) + "</b>" : "") + "</p>" : "") +
         (s.echange ? "<p>Échange lancé : commande <b>" + esc(refCmd(s.echange)) + "</b> (à 0 €, dans l'Atelier).</p>" : "") +
@@ -1856,12 +1902,18 @@
         (mailSur(s.email) ? '<a class="btn" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' : "") +
         (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
         (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
-        '<button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
+        '<button class="btn" id="svEnv">Envoyer la réponse</button><button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
           const err = (e) => { bo.querySelector("#svErr").textContent = SAV_ERREURS[e.message] || e.message; };
           bo.querySelector("#svOk").onclick = async () => {
             try { await admin("boutique.sav.maj", { id: s.id, statut: bo.querySelector("#svSt").value, note: bo.querySelector("#svNote").value.trim() }); fermerDlg(); toast("Demande SAV-" + s.id + " mise à jour ✓", "ok"); relire(true); } catch (e) { err(e); }
           };
           const rb = bo.querySelector("#svRemb"); if (rb) rb.onclick = () => bqRembourser(c);
+          bo.querySelector("#svEnv").onclick = async () => {   // b236 : réponse envoyée depuis l'admin, gardée dans la demande
+            const texte = bo.querySelector("#svRep").value.trim(), st = bo.querySelector("#svSt").value; if (texte.length < 2) return err(new Error("Écris d'abord ta réponse"));
+            if (!(await confirmer("Envoyer la réponse", "À <b>" + esc(s.email) + "</b> (SAV-" + s.id + ") :<pre class=\"bq-apercu\">" + esc(texte) + "</pre>", "Envoyer"))) return;
+            try { await boutiqueFn("admin.sav_repondre", { id: s.id, texte, statut: st === "ouvert" ? "en_cours" : st }); fermerDlg(); toast("Réponse envoyée à " + s.email, "ok"); relire(true); }
+            catch (e) { err(/Action inconnue|ACTION/.test(e.message) ? new Error("La fonction « boutique » doit être mise à jour pour envoyer depuis l'admin : utilise « Répondre par mail » en attendant.") : e); }
+          };
           // Étiquette retour : deux clics (elle est facturée par Boxtal) ; le PDF part au client par mail dès que Boxtal le fournit.
           const eb = bo.querySelector("#svEtq");
           if (eb) eb.onclick = async () => {
@@ -3763,14 +3815,16 @@
   const aboFormHtml = (a, venteOuverte) => {
     const u = esc(a.user_id), auj = new Date(), iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
     return '<form class="abo-modif" data-abo-envoi="' + u + '" data-prenom="' + esc(a.prenom || "") + '">' +
-      '<label>Action <select name="quoi"><option value="offrir">Offrir une formule</option><option value="essai">Prolonger l\'essai</option><option value="a_decider">Remettre l\'accès complet (à décider)</option></select></label> ' +
+      '<label>Action <select name="quoi"><option value="offrir">Offrir une formule</option><option value="essai">Prolonger l\'essai</option><option value="a_decider">Remettre l\'accès complet (à décider)</option>' + (a.au_mois ? '<option value="resilier">Résilier son abonnement au mois</option>' : "") + '<option value="rembourser">Rembourser sur sa dernière facture</option></select></label> ' +
+      '<label>Montant € <input name="montant" inputmode="decimal" maxlength="8" style="width:80px" placeholder="ex. 3,99"></label> <label>Motif <input name="motif" maxlength="200" placeholder="demande par mail…"></label> ' +
       '<label>Formule <select name="formule"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option><option value="clips">REF CLIPS seul</option></select></label> ' +
       '<label><input type="checkbox" name="clips"> + REF CLIPS (Essentiel ou Pro)</label> ' +
       '<label>Jusqu\'au <input type="date" name="jusqu_au" value="' + aboFinSaison(auj) + '" min="' + iso(auj) + '"></label> ' +
       '<button class="btn sm" type="submit">Valider</button>' +
-      '<span class="mut tiny"> Aucun prélèvement. Tracé dans le journal.' + (venteOuverte ? "" : " Sans effet visible tant que la vente est fermée (tout le monde a l'accès complet).") + "</span></form>";
+      '<span class="mut tiny"> Offrir, essai, à décider : aucun prélèvement. Résilier : plus de prélèvement, accès jusqu\'à la fin payée, mail à l\'arbitre. Rembourser : avoir Stripe, carte recréditée, accès inchangé. Montant et motif servent seulement à « Rembourser » ; tout est tracé dans le journal.' + (venteOuverte ? "" : " Sans effet visible tant que la vente est fermée (tout le monde a l'accès complet).") + "</span></form>";
   };
-  const ABO_ERREURS = { abonnement_stripe_en_cours: "cet arbitre paie au mois chez Stripe : résilie d'abord son abonnement dans Stripe, sinon il continuerait d'être prélevé.",
+  const ABO_ERREURS = { abonnement_stripe_en_cours: "cet arbitre paie au mois : résilie d'abord son abonnement (action « Résilier »), sinon il continuerait d'être prélevé.",
+    AUCUN_ABONNEMENT: "pas d'abonnement au mois en cours.", AUCUNE_FACTURE: "aucune facture payée connue pour cet arbitre.", MONTANT_TROP_GRAND: "plus que le montant payé sur la dernière facture.", VALIDATION: "montant ou motif manquant (motif : 3 caractères au moins).", PAIEMENT_FERME: "le paiement n'est pas branché.", AUTH: "réservé à l'administrateur (double authentification).", ACTION: "la fonction « paiement » doit être mise à jour.",
     date_invalide: "date invalide (aujourd'hui au plus tôt, un peu plus de deux saisons au plus).", formule_inconnue: "formule inconnue.", arbitre_inconnu: "arbitre introuvable.", AUTH_REQUIRED: "réservé à l'administrateur." };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-abo-modif]"); if (!b) return;
@@ -3780,6 +3834,20 @@
     const f = e.target.closest && e.target.closest("[data-abo-envoi]"); if (!f) return;
     e.preventDefault();
     const action = f.quoi.value, formule = f.formule.value, clips = f.clips.checked && (formule === "essentiel" || formule === "pro"), jusqu = f.jusqu_au.value;
+    if (action === "resilier" || action === "rembourser") {   // b236 : gestes Stripe par la fonction « paiement » (admin + double authentification)
+      const montant = Math.round(Number(String(f.montant.value).trim().replace(/\s/g, "").replace(",", ".")) * 100), motif = f.motif.value.trim(), m = document.getElementById("aboMsg");
+      if (action === "rembourser" && (!(montant > 0) || motif.length < 3)) return toast("Indique le montant et le motif du remboursement", "err");
+      if (!(await confirmer(action === "resilier" ? "Résilier l'abonnement" : "Rembourser", action === "resilier" ? "Arrêter les prélèvements de <b>" + esc(f.dataset.prenom) + "</b> ? Il garde l'accès jusqu'à la fin de la période payée et reçoit le mail de résiliation." : "Rembourser <b>" + esc(eurC(montant)) + "</b> à <b>" + esc(f.dataset.prenom) + "</b> sur sa dernière facture (avoir Stripe, carte recréditée) ? Motif : " + esc(motif) + ". Un remboursement ne se reprend pas.", action === "resilier" ? "Résilier" : "Rembourser", true))) return;
+      const bt = f.querySelector("button"); bt.disabled = true;
+      try {
+        const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "admin_" + action, user_id: f.dataset.aboEnvoi, montant, motif }) });
+        const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status);
+        const t = action === "resilier" ? "Résilié : plus de prélèvement" + (j.jusqu_au ? ", accès jusqu'au " + fmtD(j.jusqu_au) : "") : "Remboursé " + eurC(montant) + " (avoir " + (j.avoir || "") + ")";
+        toast(t, "ok"); if (m) m.textContent = "Fait : " + f.dataset.prenom + " · " + t + ".";
+        cache.abos = undefined; if (courant === "abos") await rendus.abos(true).catch(() => {});
+      } catch (err) { const cle = Object.keys(ABO_ERREURS).find((k) => String(err.message).includes(k)); toast("Refusé : " + (cle ? ABO_ERREURS[cle] : err.message), "err"); }
+      bt.disabled = false; return;
+    }
     const NOMS = PACKS, date = jusqu ? jusqu.split("-").reverse().join("/") : "";
     const phrase = action === "offrir" ? "Offrir " + NOMS[formule] + (clips ? " + REF CLIPS" : "") + " à " + f.dataset.prenom + " jusqu'au " + date + " ?"
       : action === "essai" ? "Prolonger l'essai de " + f.dataset.prenom + " jusqu'au " + date + " (toutes les fonctions) ?"

@@ -245,6 +245,7 @@
       case "tickets.liste": return ok({ data: TICKETS.filter((t) => !uid || t.user_id === uid) });
       case "ticket.repondre": return ok({ prevenu: true });
       // b236 — lot A : adresse de connexion, export RGPD, renvoi de facture (rien ne part vraiment)
+      case "commandes.erreurs": return ok({ data: VIDE ? [] : [{ id: 77, user_id: A[0].id, action: "synchro", params: {}, resultat: { erreur: "Gmail : accès refusé (autorisation expirée)" }, cree: iso(now - 5 * 36e5) }, { id: 76, user_id: A[1].id, action: "profil", params: {}, resultat: "niveau inconnu", cree: iso(now - 30 * 36e5) }] });   // b236
       case "user.email": { if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(b.email || "")) return { ok: false, error: "E-mail invalide", _status: 400 }; const x = A.find((y) => y.id === b.user_id); if (!x) return { ok: false, error: "Utilisateur introuvable", _status: 404 }; envois.push({ action: "user.email", a: b.email }); x.email = b.email; return ok({ prevenus: { ancien: true, nouveau: true } }); }
       case "arbitre.exporter": return ok({ export: { ok: true, format: "rt-export-1", date: iso(now), compte: { email: "inventé" }, donnees: { profils: [{ user_id: b.user_id, prenom: "banc" }] } } });
       case "facture.renvoyer": if (!/^https:\/\/(pay|invoice)\.stripe\.com\//.test(b.lien || "")) return { ok: false, error: "Lien de facture refusé (Stripe seulement)", _status: 400 }; envois.push({ action: "facture.renvoyer", a: b.email }); return ok();
@@ -384,7 +385,7 @@
   // Abonnements (b176), INVENTÉS : ?abos=oui = la base de la vente est créée, vente fermée.
   const offerts = {};
   function abonnements() {
-    const fiche = (x, i) => ({ user_id: x.id, prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null });
+    const fiche = (x, i) => ({ user_id: x.id, prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null, au_mois: i === 3 });
     return { paiement: { actif: false }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche).map((x) => { const o = offerts[x.user_id]; return o ? Object.assign(x, { formule: o.p_formule, pack: o.p_formule || "complet", etat: o.p_action === "offrir" ? "offert" : "a_decider", payee_jusqu_au: o.p_jusqu_au }) : x; }) };
   }
   function rest(chemin, methode) {
@@ -440,7 +441,8 @@
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) { if (corps.action === "activer") autoReg["pub.bilan_mensuel"] = { actif: corps.actif === true, maj: iso(Date.now()) };   // b203
       return repondre({ ok: true, apercu: "<p>Bilan du banc</p>", envoyes: 0, actif: autoReg["pub.bilan_mensuel"].actif }); }
     if (/\/functions\/v1\/boutique/.test(u)) { const r = window.__banqueBoutique.fonction(corps), st = r._status; delete r._status; return repondre(r, st); }   // b212
-    if (/\/functions\/v1\/paiement/.test(u)) return P.get("abos") !== "oui" ? repondre({ ok: false, error: "PAIEMENT_FERME" }, 503) : repondre(livreBanc(corps.du, corps.au));   // b231 : natures réelles de la fonction
+    if (/\/functions\/v1\/paiement/.test(u)) return P.get("abos") !== "oui" ? repondre({ ok: false, error: "PAIEMENT_FERME" }, 503) : /^admin_/.test(corps.action || "") ? (envois.push({ action: "paiement." + corps.action, user_id: corps.user_id, montant: corps.montant }), repondre(corps.action === "admin_rembourser" && !(corps.motif || "").trim() ? { ok: false, error: "VALIDATION" } : { ok: true, avoir: "AV-BANC-1", jusqu_au: iso(now + 20 * J) }))   // b236
+      : repondre(livreBanc(corps.du, corps.au));   // b231 : natures réelles de la fonction
     const mr = u.match(/\/rest\/v1\/rpc\/([a-z_]+)/); if (mr) { const r = rpc(mr[1], corps); const st = r && r._status; if (st) { delete r._status; return repondre(r, st); } return repondre(r); }
     const mt = u.match(/\/rest\/v1\/(.+)$/); if (mt) { const r = rest(mt[1], m); if (r && r._status) return repondre(null, r._status); return repondre(r); }
     return repondre({ message: "Adresse inconnue du banc : " + u }, 404);

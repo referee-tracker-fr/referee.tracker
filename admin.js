@@ -241,8 +241,7 @@
     // b246 (D39, prototype ETUDES-2026-12-20/admin-v2 validé par Clément) : 9 groupes, une entrée par métier, façon Shopify.
     // Les adresses des pages ne changent pas ; seuls leur rangement et les noms changent. Les icônes sont dessinées par ICONES (clé ou couleur « # »).
     { g: "Pilotage" },
-    { id: "accueil", ic: "accueil", nom: "Accueil", pages: ["accueil", "assistant", "synthese", "rapports"] },
-    { id: "analyses", ic: "analyses", nom: "Analyses", pages: ["cockpit", "bord", "analyses", "appstats", "usage", "userstats"] },
+    { id: "accueil", ic: "accueil", nom: "Accueil", pages: ["accueil"] },
     { g: "Ventes" },
     { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique"] },
     { id: "clients", ic: "abonnes", nom: "Clients", pages: ["clients"] },
@@ -258,15 +257,16 @@
     { id: "production", ic: "production", nom: "File de flocage", pages: ["of", "atelier"] },
     { id: "achats", ic: "achats", nom: "Achats fournisseurs", pages: ["bons", "bqfourn"] },
     { g: "Logiciels" },
-    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "abos", "inscriptions", "suivi", "qualite", "moteurs", "agenda", "paiements", "alertes", "messages", "communication"] },
+    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "abos", "inscriptions", "suivi", "appstats", "usage", "userstats", "cockpit", "bord", "analyses", "qualite", "moteurs", "agenda", "paiements", "alertes", "messages", "communication"] },
     { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { g: "Argent" },
-    { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "finance", "services", "docs"] },
-    { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta"] },
+    { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "services"] },
+    { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
     { g: "Site" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
     { g: "Contrôle" },
     { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages"] },
+    { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
     { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
   ];
   // b246 — icônes du menu (traits simples, même style que le prototype) ; une clé inconnue affiche la clé telle quelle.
@@ -278,13 +278,13 @@
     declarer: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8", controle: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4",
     mails: "M3 5h18v14H3zM3 6l9 7 9-7", abonnes: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6",
     catalogue: "M3 12V4h8l10 10-8 8zM7.5 8h.1", promos: "M19 5L5 19M7 7h.1M17 17h.1", production: "M4 20h16M6 20V10h12v10M9 10V6h6v4M12 3v3",
-    facture: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", site: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", tech: "M3 12h4l3-7 4 14 3-7h4",
+    facture: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", ia: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z", site: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", tech: "M3 12h4l3-7 4 14 3-7h4",
   };
   const icone = (k) => k && k[0] === "#" ? '<i class="nav-pt" style="background:' + esc(k) + '" aria-hidden="true"></i>'
     : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
 
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { retours: "Retours et échanges", clients: "Clients", materiel: "Matériel", colis: "Colis", of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { retours: "Retours et échanges", clients: "Clients", materiel: "Matériel", colis: "Colis", of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -3682,6 +3682,14 @@
   // b102 — SYNTHÈSE DU JOUR : mise en page (verdict, comparaison avec la veille, actions), historique en base (admin_syntheses).
   const jourIso = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
   async function synthLire(n) { return (await sbRest("admin_syntheses?select=jour,chiffres,synthese,cree_le&order=jour.desc&limit=" + (n || 14))) || []; }
+  // b248 — l'accueil produit la synthèse du jour tout seul s'il n'y en a pas encore (une tentative par jour et par navigateur ; on peut la couper dans Paramètres › Interface).
+  let synthEnCours = null;
+  function synthProduire() {
+    if (synthEnCours) return synthEnCours;
+    synthEnCours = (async () => { await iaAppel(""); if (iaAppel.synth) { const P = iaAppel.prenoms || ((x) => x), lisible = JSON.parse(P(JSON.stringify(Object.assign({}, iaAppel.synth, { actions: undefined })))); await synthEcrire(iaDonnees.chiffres, lisible); cache.acSynth = null; } })()
+      .finally(() => { synthEnCours = null; });
+    return synthEnCours;
+  }
   async function synthEcrire(chiffres, synthese) {
     const r = await fetch(SB_URL + "/rest/v1/admin_syntheses?on_conflict=jour", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json", Prefer: "return=minimal,resolution=merge-duplicates" },
       body: JSON.stringify({ jour: jourIso(), chiffres: chiffres || {}, synthese: synthese || null, cree_le: new Date().toISOString() }) });
@@ -3862,11 +3870,22 @@
     const F = C.file || {}, h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
     const coulEtat = { red: "#E0313C", orange: "#EA580C", green: "#16A34A", gray: "#64748B" }[E[1]] || "#64748B";
     const SEVC = { 1: "#E0313C", 2: "#EA580C", 3: "#F2B705", 4: "#64748B" };
+    // b248 (D39, retours de Clément) — un accueil qui ne noie pas : la synthèse IA en tête (produite toute seule), « Et maintenant », 4 chiffres,
+    // la liste À faire et l'activité. Les analyses détaillées sont dans Referee Tracker, les rapports dans Assistant IA.
+    const SY = (cache.acSynth || []).find((x) => x.jour === jourIso() && x.synthese), SYv = (cache.acSynth || []).find((x) => x.jour < jourIso());
+    const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
+    const cleAuto = "rt_admin_synth_auto", autoFaite = localStorage.getItem(cleAuto) === jourIso(), autoOk = regle("admin.interface").synthese_auto !== false && iaAppel && typeof iaAppel === "function";
+    let carteSy;
+    if (SY) { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, Dl = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
+      carteSy = '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "Synthèse IA du jour") + '</b><a class="btn sm" href="#synthese">Poser une question ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
+        ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
+        (Dl.length ? '<div class="ac-sy-d">' + Dl.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; }
+    else if (synthEnCours || (autoOk && !autoFaite)) carteSy = '<div class="card ac-sy ac-sy-att" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>En préparation…</b></div><p class="mut">L\'assistant lit les indicateurs et les compare à hier (30 s à 1 min 30). La page se met à jour toute seule.</p></div>';
+    else carteSy = '<div class="card ac-sy" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Pas encore produite aujourd\'hui</b><button class="btn sm pri" id="acSyGo">Produire maintenant</button></div></div>';
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
-      '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div>" +
-      '<div class="ac-hero-b"><a class="btn pri" href="#synthese">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; coûts</a></div></div>' +
-      // b246 — cases de chiffres façon prototype (petite courbe, évolution vs la semaine d'avant, « Détail › »). Chiffres réels seulement.
+      '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div></div>" +
+      carteSy + '<div id="acPilote"></div>' +
       (() => { const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
         const BQ = cache.acBq, CB = BQ ? (BQ.commandes || []).filter((c) => c.cree_le && Date.now() - Date.parse(c.cree_le) < 30 * 864e5) : null, jourCle = (t) => String(t).slice(0, 10);
         const jours14 = Array.from({ length: 14 }, (_, k) => jourCle(new Date(Date.now() - (13 - k) * 864e5).toISOString())), parJour = CB ? jours14.map((jr) => CB.filter((c) => jourCle(c.cree_le) === jr).length) : null;
@@ -3877,29 +3896,15 @@
             : { l: "Commandes boutique", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
           { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]); })() +
       '<div class="vz-g2">' +
-      // b205 — liste « À faire » unique : tous les modules y versent leurs points (admin-afaire.js). Sans ce fichier, on garde l'ancienne liste.
-      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div><em>›</em></li>").join("") + "</ul>" : '<p class="ac-ok">✓ Rien d\'urgent. Tout tourne.</p>')) +
+      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler</p>')) +
       VZ.carte("Activité des arbitres", "30 derniers jours", VZ.aire([{ nom: "Actifs", v: J.map((d) => d.actifs || 0) }, { nom: "Matchs importés", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }], J.map((d) => jj(d.jour)), { h: 220 })) +
-      "</div><div class=\"vz-g2\">" +
-      VZ.carte("Argent de la saison", "tous arbitres", VZ.anneau([{ l: "Reçu", v: som("recu_saison"), c: "#16A34A" }, { l: "Reste à recevoir", v: Math.max(0, som("reste_a_recevoir")), c: "#E0313C" }], pct(som("recu_saison"), som("indemnites_saison")), "encaissé")) +
-      VZ.carte("Les plus actifs", "matchs de la saison", VZ.barresH(U.filter((u) => u.matchs_saison).sort((a, b) => b.matchs_saison - a.matchs_saison).slice(0, 8).map((u) => ({ l: u.prenom, v: u.matchs_saison })))) +
-      "</div>" +
-      "";
-    // b102 — synthèse IA du jour en tête (ou bouton pour la lancer) + entonnoir d'activation des comptes
-    const SY = (cache.acSynth || []).find((x) => x.jour === jourIso() && x.synthese), SYv = (cache.acSynth || []).find((x) => x.jour < jourIso());
-    const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
-    const carteSy = SY ? (() => { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, D = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
-        return '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "") + '</b><a class="btn sm" href="#synthese">Voir la synthèse ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
-          ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
-          (D.length ? '<div class="ac-sy-d">' + D.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; })()
-      : "";   // b157 — plus de 2e bloc « Synthèse IA » : le bouton est dans le bandeau « Bonjour Clément »
-    const tot = U.length || 0, acc = U.filter((u) => u.accueil_termine).length, avecM = U.filter((u) => u.matchs_saison > 0).length, act30 = U.filter((u) => u.jours_actifs_30j > 0).length;
-    const entonnoir = VZ.carte("Activation des comptes", "du compte créé à l'arbitre actif", VZ.barresH([{ l: "Comptes créés", v: tot, c: "#0B1F4D" }, { l: "Accueil terminé", v: acc, c: "#2563EB" }, { l: "Au moins 1 match importé", v: avecM, c: "#7C3AED" }, { l: "Actifs sur 30 jours", v: act30, c: "#16A34A" }, { l: "Actifs sur 7 jours", v: Math.min(K.actifs_7j || 0, tot), c: "#F2B705" }], (v) => v + " · " + pct(v, tot)));
-    el.querySelector(".ac-hero").insertAdjacentHTML("afterend", '<div id="acPilote"></div>' + carteSy);   // b240 : « Et maintenant » + parcours (admin-ensuite.js)
-    el.insertAdjacentHTML("beforeend", '<div class="vz-g2">' + entonnoir + VZ.carte("Inscriptions", "30 derniers jours", VZ.aire([{ nom: "Nouveaux comptes", v: J.map((d) => d.nouveaux || 0), c: "#F2B705" }], J.map((d) => jj(d.jour)), { h: 200 })) + "</div>");
+      "</div>";
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
     if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
     if (OUTILS.pilotage) OUTILS.pilotage.monter($("acPilote")).catch(() => {});
+    const lancer = () => synthProduire().then(() => { if (courant === "accueil") rendus.accueil(false).catch(erreur); }, (e) => { if (courant === "accueil") { const z = el.querySelector(".ac-sy"); if (z) z.innerHTML = '<div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Indisponible : ' + esc(e.message) + '</b></div>'; } });
+    if (!SY && autoOk && !autoFaite && !synthEnCours) { localStorage.setItem(cleAuto, jourIso()); lancer(); }
+    const go = $("acSyGo"); if (go) go.onclick = () => { go.disabled = true; go.textContent = "En préparation…"; lancer(); };
   };
 
   // =====================================================================
@@ -4135,37 +4140,35 @@
     const sb = [D.db_mo / 500 * 100, D.storage_mo / 1024 * 100, D.mau_30j / 50000 * 100];
     const cf = [D.adresses_reception / 200 * 100];
     const ia = Number(D.ia_cout_mois) || 0, iaP = Number(D.ia_cout_mois_prec) || 0, IJ = D.ia_jours || [];
-    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Mesuré le ' + fmt(D.genere) + ' · limites des offres gratuites en vigueur (à revérifier si un service change ses conditions)</span></div>' +
-      VZ.hero([
-        { v: n1(D.db_mo) + " Mo", l: "Base de données", s: "sur 500 Mo gratuits", c: sb[0] >= 50 ? "gold" : "green", ic: "◫" },
-        { v: n1(D.storage_mo) + " Mo", l: "Fichiers déposés", s: VZ.n(D.storage_fichiers) + " fichier(s) · 1 Go gratuit", c: "blue", ic: "⬒" },
-        { v: VZ.n(D.adresses_reception) + " / 200", l: "Adresses de réception", s: "règles Cloudflare (1 par arbitre)", c: cf[0] >= 50 ? "gold" : "navy", ic: "@" },
-        { v: VZ.n(D.moteurs_actifs), l: "Moteurs actifs", s: "Google Apps Script, compte gratuit", c: "violet", ic: "⚙" },
-        { v: ia.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $", l: "IA ce mois-ci", s: "mois dernier : " + iaP.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $", c: "gold", ic: "✦" }]) +
-      '<div class="sv-g">' +
-      carte("Supabase", "Offre gratuite (Free)", "#3ECF8E",
-        ligne("Base de données", D.db_mo, 500, "Mo") + ligne("Fichiers (Storage)", D.storage_mo, 1024, "Mo") + ligne("Utilisateurs actifs / mois", D.mau_30j, 50000, "") +
-        '<p class="mut tiny">Plus grosses tables : ' + (D.plus_grosses_tables || []).slice(0, 4).map((t) => esc(t.table) + " " + n1(t.mo) + " Mo").join(" · ") + "</p>",
-        sb, "la base dépasse 400 Mo, ou dès que tu veux des sauvegardes quotidiennes gérées par Supabase et aucune mise en pause (Pro : 25 $/mois).", "https://supabase.com/dashboard/project/jlstedchnmdteazuqbly") +
-      carte("Cloudflare", "Email Routing + DNS (gratuit)", "#F38020",
-        ligne("Adresses de réception (règles de routage)", D.adresses_reception, 200, "") +
-        '<p class="mut tiny">Chaque arbitre = 1 règle. Au-delà de 200, il faudra une adresse « attrape-tout » ou un autre service de réception.</p>',
-        cf, "tu approches 150 arbitres (prévoir l'adresse attrape-tout, toujours gratuite).", "https://dash.cloudflare.com") +
-      carte("Google (Apps Script, Gmail, Drive)", "Compte Google gratuit referee.tracker@gmail.com", "#4285F4",
-        ligne("Moteurs actifs (1 par arbitre)", D.moteurs_actifs, 20, "repère") +
-        '<ul class="sv-lim"><li>Exécutions déclenchées : <b>90 min par jour</b> pour TOUT le compte</li><li>Appels web (UrlFetch) : <b>20 000 / jour</b></li><li>Lecture Gmail : <b>20 000 / jour</b> · envoi : <b>100 destinataires / jour</b></li><li>Stockage Drive + Gmail : <b>15 Go</b></li></ul>',
-        [D.moteurs_actifs / 20 * 100], "plus de 15 à 20 arbitres actifs, ou si des moteurs s'arrêtent avec « quota dépassé » : passer à Google Workspace (≈ 7 €/mois, quotas ×3 à ×10) ou répartir les moteurs sur 2 comptes.", "https://script.google.com/home/executions") +
-      // b200 — hébergement chez Cloudflare depuis le 24/11/2026 (l'ancienne carte « GitHub Pages » était périmée)
-      carte("Cloudflare Workers", "Hébergement de l'app, du site et de REF CLIPS (offre gratuite)", "#F38020",
-        '<ul class="sv-lim"><li>Requêtes : <b>100 000 par jour</b> pour tout le compte. L\'app passe par son programme pour chaque fichier (en-têtes de sécurité), donc chaque fichier compte.</li>' +
-        '<li>Publications automatiques (Workers Builds) : <b>3 000 minutes par mois</b>, une à la fois</li><li>Au-delà de la limite du jour : les adresses restent servies par GitHub Pages (secours)</li></ul>' +
-        '<p class="mut tiny">Pas mesuré ici : le nombre de requêtes du jour se lit dans le tableau de bord Cloudflare (Workers › referee-tracker-app › Métriques).</p>',
-        null, "les requêtes approchent 80 000 par jour (vers plusieurs centaines d'arbitres actifs) : Workers Paid à 5 $/mois.", "https://dash.cloudflare.com") +
-      carte("Anthropic (IA Claude)", "Paiement à l'usage", "#D97757",
-        (IJ.length ? VZ.aire([{ nom: "Coût IA par jour (centimes de $)", v: IJ.map((d) => Math.round((Number(d.cout) || 0) * 100)), c: "#D97757" }], IJ.map((d) => jj(d.jour)), { h: 150 }) : "") +
-        '<p class="mut tiny">Ce mois-ci : ' + ia.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $ · mois dernier : " + iaP.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $. Plafonds par fonction : Réglages › IA.</p>",
-        [ia / 50 * 100], "rien à « passer en pro » : surveille la courbe et le plafond de dépenses de ta console Anthropic.", "https://console.anthropic.com/settings/billing") +
-      "</div>";
+    // b248 (D39, retours de Clément) — Services et coûts : un tableau qu'on lit d'un coup (service, à quoi il sert, où il en est, coût du mois),
+    // 4 chiffres en tête, et les limites détaillées repliées. Les coûts variables (Stripe, Boxtal, fournisseurs) sont dans Finance.
+    const pct = (v, max) => Math.min(100, Math.round(((Number(v) || 0) / max) * 100)), usd = (v) => (Number(v) || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $";
+    const S = [
+      { nom: "Supabase", sert: "base de données, comptes, fonctions", etat: Math.max(sb[0], sb[1], sb[2]), detail: n1(D.db_mo) + " Mo de base sur 500 · " + n1(D.storage_mo) + " Mo de fichiers sur 1 024", cout: 0, palier: "Pro à 25 $/mois quand la base dépasse 400 Mo", lien: "https://supabase.com/dashboard/project/jlstedchnmdteazuqbly", c: "#3ECF8E" },
+      { nom: "Cloudflare", sert: "hébergement de l'app, du site, de REF CLIPS ; adresses de réception", etat: cf[0], detail: VZ.n(D.adresses_reception) + " adresses sur 200 · 100 000 requêtes par jour", cout: 0, palier: "Workers Paid à 5 $/mois vers plusieurs centaines d'arbitres actifs", lien: "https://dash.cloudflare.com", c: "#F38020" },
+      { nom: "Google", sert: "moteurs des arbitres (Apps Script), Gmail, Drive", etat: pct(D.moteurs_actifs, 20), detail: VZ.n(D.moteurs_actifs) + " moteurs actifs · 90 min d'exécution par jour pour tout le compte", cout: 0, palier: "Workspace à 7 €/mois au-delà de 15 à 20 arbitres actifs", lien: "https://script.google.com", c: "#4285F4" },
+      { nom: "Anthropic (IA)", sert: "assistant, synthèse du jour, lecture des factures", etat: pct(ia, 50), detail: "mois dernier : " + usd(iaP), cout: ia, unite: "$", palier: "paiement à l'usage : plafonds par fonction dans Réglages › IA", lien: "https://console.anthropic.com/settings/billing", c: "#D97757" },
+      { nom: "Stripe", sert: "paiements des abonnements et de la boutique", etat: null, detail: "1,5 % + 0,25 € par paiement européen, retenus sur les virements", cout: null, palier: "frais variables : voir Finance › Vue d'ensemble", lien: "https://dashboard.stripe.com", c: "#635BFF" },
+      { nom: "Boxtal", sert: "étiquettes d'envoi et de retour", etat: null, detail: "payé à l'étiquette", cout: null, palier: "coût par colis : voir Finance", lien: "https://www.boxtal.com", c: "#0B1F3B" },
+      { nom: "Pennylane", sert: "facturation et comptabilité (plateforme agréée)", etat: null, detail: "pas encore branché", cout: null, palier: "abonnement à prendre avant l'ouverture (check-list)", lien: "https://app.pennylane.com", c: "#1D4ED8" },
+    ];
+    S.forEach((x) => { if (x.etat != null) x.etat = Math.round(x.etat); });
+    const fixes = S.reduce((t, x) => t + (x.unite === "$" ? 0 : Number(x.cout) || 0), 0), proches = S.filter((x) => x.etat != null && x.etat >= 50).length;
+    el.innerHTML = '<p class="mut tiny">Mesuré le ' + fmt(D.genere) + "</p>" +
+      VZ.kpis([
+        { l: "Coût des services ce mois", v: fixes.toLocaleString("fr-FR") + " € + " + usd(ia), c: "#257de0", pied: "tout est sur les offres gratuites, sauf l'IA" },
+        { l: "IA ce mois-ci", v: usd(ia), serie: IJ.map((d) => Number(d.cout) || 0), c: "#D97757", tr: iaP ? Math.round(((ia - iaP) * 100) / iaP) : null, pied: "mois dernier " + usd(iaP), lien: "#config" },
+        { l: "Services proches d'une limite", v: String(proches), c: proches ? "#EA580C" : "#16A34A", pied: proches ? "à plus de 50 % de l'offre gratuite" : "large marge partout" },
+        { l: "Base de données", v: n1(D.db_mo) + " Mo", c: "#3ECF8E", pied: "sur 500 Mo gratuits" }]) +
+      '<div class="card sans"><table class="dense"><thead><tr><th>Service</th><th>À quoi il sert</th><th>Où il en est</th><th class="right">Coût du mois</th><th>Prochain palier</th></tr></thead><tbody>' +
+      S.map((x) => '<tr><td><span class="sv-pt" style="background:' + x.c + '"></span><b><a href="' + esc(x.lien) + '" target="_blank" rel="noopener">' + esc(x.nom) + "</a></b></td><td>" + esc(x.sert) + "</td><td>" + (x.etat == null ? '<span class="mut">' + esc(x.detail) + "</span>" : badge(x.etat >= 80 ? "à " + x.etat + " %" : x.etat >= 50 ? x.etat + " %" : "ok · " + x.etat + " %", x.etat >= 80 ? "red" : x.etat >= 50 ? "orange" : "green") + ' <span class="mut tiny">' + esc(x.detail) + "</span>") +
+        '</td><td class="num right"><b>' + (x.cout == null ? '<span class="mut">variable</span>' : x.unite === "$" ? usd(x.cout) : x.cout + " €") + '</b></td><td class="mut tiny">' + esc(x.palier) + "</td></tr>").join("") + "</tbody></table></div>" +
+      (IJ.length ? '<div class="card"><div class="card-head"><h3>IA : coût par jour</h3><span class="sub">centimes de dollar</span></div>' + VZ.aire([{ nom: "Coût IA", v: IJ.map((d) => Math.round((Number(d.cout) || 0) * 100)), c: "#D97757" }], IJ.map((d) => jj(d.jour)), { h: 150 }) + "</div>" : "") +
+      '<details class="plus"><summary>Détail des limites gratuites</summary><div class="sv-g">' +
+      carte("Supabase", "Offre gratuite (Free)", "#3ECF8E", ligne("Base de données", D.db_mo, 500, "Mo") + ligne("Fichiers (Storage)", D.storage_mo, 1024, "Mo") + ligne("Utilisateurs actifs / mois", D.mau_30j, 50000, ""), sb, "la base dépasse 400 Mo (Pro : 25 $/mois).", "https://supabase.com/dashboard/project/jlstedchnmdteazuqbly") +
+      carte("Cloudflare", "Email Routing + DNS + Workers (gratuit)", "#F38020", ligne("Adresses de réception", D.adresses_reception, 200, ""), cf, "tu approches 150 arbitres (adresse attrape-tout, gratuite).", "https://dash.cloudflare.com") +
+      carte("Google", "Compte gratuit", "#4285F4", ligne("Moteurs actifs (1 par arbitre)", D.moteurs_actifs, 20, "repère"), [D.moteurs_actifs / 20 * 100], "plus de 15 à 20 arbitres actifs : Google Workspace (≈ 7 €/mois).", "https://script.google.com") +
+      "</div></details>";
   };
 
   // =====================================================================

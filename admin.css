@@ -1274,3 +1274,18 @@ body.st-on #sec-station{position:fixed;inset:0;z-index:24;overflow:auto;backgrou
 .bq-hc { margin: 0 0 10px; }
 .rt-ret .fleches { margin-bottom: 10px; }
 @media (max-width: 760px) { .bande { flex-wrap: wrap; } .bande button, .bande div { flex: 1 1 45%; } .fleches li { font-size: 0; padding: 8px 2px 8px 12px; } .fleches li.ici { font-size: 11px; flex: 3; } .ensuite { flex-wrap: wrap; } }
+/* ===== b248 (D39, retours de Clément) — accueil épuré, finance en récap, services en tableau, achats « à commander » ===== */
+.ac-sy { border-left: 6px solid var(--c, #64748B); } .ac-sy-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .ac-sy-h b { flex: 1; font-size: 15px; }
+.ac-sy-att { animation: sy-pulse 1.6s ease-in-out infinite alternate; } @keyframes sy-pulse { from { opacity: .75; } to { opacity: 1; } }
+.fi-etat { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+.card.sans { padding: 0; overflow: hidden; } .card.sans table { width: 100%; }
+table.dense th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 10px 12px; background: var(--surface-2); text-align: left; }
+table.dense td { padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+.sv-pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
+details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color: var(--navy-600); font-weight: 700; font-size: 13px; }
+.ach-besoins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ach-b { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; color: inherit; text-decoration: none; background: var(--surface); }
+.ach-b.on { border-color: #EA580C; } .ach-b b { display: block; font-size: 26px; line-height: 1.1; color: var(--text); } .ach-b.on b { color: #EA580C; }
+.ach-b span { display: block; font-weight: 700; font-size: 13px; } .ach-b small { color: var(--muted); font-size: 12px; }
+@media (max-width: 760px) { .ach-besoins { grid-template-columns: minmax(0, 1fr); } }
+.card.sans { overflow-x: auto; }

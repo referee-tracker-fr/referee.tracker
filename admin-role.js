@@ -17,7 +17,6 @@
   const NOUVEAU = [["Message aux arbitres", "#messages", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#invEmail"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
     ["Dépense", "#compta", "#dpF input[name=quoi]"], ["Question à l'assistant", "#assistant", "#asQ"]];
   const RUBAN = {
-    accueil: [["Tableau de bord comparé", "#bord"], ["✦ Synthèse du jour", "#synthese"], ["Rapports semaine et mois", "#rapports"], ["Applications", "#apps"]],
     apps: [["Rapports", "#rapports"], ["Services et coûts", "#services"]],
     assistant: [["Nouvelle question", "#assistant", "#asQ"], ["Synthèse du jour", "#synthese"], ["Rapports", "#rapports"]],
     arbitres: [["Inviter un arbitre", "#arbitres", "#invEmail"], ["À relancer", "#suivi"], ["Inscriptions", "#inscriptions"], ["Exporter (CSV)", "#arbitres", "#btnCsvArb", "clic"]],
@@ -69,10 +68,7 @@
   }
   const dessinerAccueil = A.rendus.accueil;
   A.rendus.accueil = async function (force) {
-    await dessinerAccueil(force); ruban();
-    const el = $("sec-accueil"); if (A.courant() !== "accueil" || !el) return;
-    if (!$("acActiv")) { const c = document.createElement("div"); c.id = "acActiv"; c.className = "card vz-card"; const h = el.querySelector(".vz-kpis") || el.querySelector(".vz-hero"); if (h) h.after(c); else el.prepend(c); }
-    activites().catch(() => {});
+    await dessinerAccueil(force); ruban();   // b248 : les tuiles « Mes activités » ont quitté l'accueil (tout est dans À faire et le menu)
   };
-  document.addEventListener("rt-compteurs", () => { if (A.courant() === "accueil") activites().catch(() => {}); });
+
 });

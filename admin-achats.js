@@ -33,7 +33,17 @@
     const ens = actifs[0] ? ensuite("Commande le bon " + actifs[0].numero + " chez " + ((actifs[0].fournisseurs || {}).nom || "?") + (actifs[0].date_limite ? " avant le " + A.fmtD(actifs[0].date_limite) : "") + ".",
         "Ouvre-le : tout ce qu'il faut pour passer la commande toi-même est dedans.", '<a class="btn pri" href="#bons/' + actifs[0].id + '">Ouvrir ' + esc(actifs[0].numero) + "</a>")
       : ensuite("Aucun bon à commander.", "Les besoins d'achat viennent des commandes clients payées : Production > Atelier, étape 1, bouton « Préparer le bon ».", '<a class="btn" href="#atelier">Besoins d\'achat (Atelier)</a>');
-    el.innerHTML = ens + '<div class="tbl"><table><thead><tr><th>Bon</th><th>Fournisseur</th><th>Étape</th><th>Date limite</th><th class="right">Bon</th><th>Franco</th><th>Facture</th></tr></thead><tbody>' +
+    // b248 (D39, retours de Clément) — « À commander » en tête : le textile des commandes payées pas encore acheté, et le flex ou les
+    // consommables sous leur seuil. Un clic ouvre l'étape 1 de l'Atelier (textile) ou le stock (rouleaux), où le bon se prépare.
+    let txt = 0, cmds = 0, bas = [];
+    try { const d = await A.bq.charger(false); (d.commandes || []).filter((c) => A.bq.ENCOURS.includes(c.statut)).forEach((c) => { const n = A.bq.lignesAt(c).filter((l) => !l.x && l.a == null).length; if (n) { txt += n; cmds++; } }); } catch (x) { /* boutique pas installée */ }
+    try { if (A.stock) { const V = await A.stock.charger(false), parA = new Map(); V.forEach((v) => { const ar = v.erp_articles || { id: v.article_id }; const g = parA.get(ar.id) || { a: ar, q: 0 }; g.q += Number(v.qte) || 0; parA.set(ar.id, g); });
+      bas = [...parA.values()].filter((g) => g.a.seuil != null && g.q < g.a.seuil); } } catch (x) { /* stock pas installé */ }
+    const aCmd = '<div class="card"><div class="card-head"><h3>À commander</h3><span class="sub">ce que les commandes et le stock réclament</span></div><div class="ach-besoins">' +
+      '<a class="ach-b' + (txt ? " on" : "") + '" href="#atelier"><b>' + txt + '</b><span>pièce(s) de textile à acheter</span><small>' + (txt ? "pour " + cmds + " commande(s) payée(s) · Atelier, étape 1" : "rien en attente") + "</small></a>" +
+      '<a class="ach-b' + (bas.length ? " on" : "") + '" href="#articles"><b>' + bas.length + '</b><span>rouleau(x) ou consommable(s) sous le seuil</span><small>' + (bas.length ? esc(bas.slice(0, 3).map((g) => g.a.nom).join(", ")) + (bas.length > 3 ? "…" : "") : "stock au-dessus des seuils") + "</small></a>" +
+      '<a class="ach-b" href="#bqfourn"><b>' + ((A.fournisseurs && A.fournisseurs.liste().length) || 0) + "</b><span>fournisseur(s)</span><small>fiches, franco, jour de commande</small></a></div></div>";
+    el.innerHTML = ens + aCmd + '<div class="card sans"><table class="dense"><thead><tr><th>Bon</th><th>Fournisseur</th><th>Étape</th><th>Date limite</th><th class="right">Bon</th><th>Franco</th><th>Facture</th></tr></thead><tbody>' +
       (liste.length ? liste.map((x) => { const t = trois(x), f = franco(x), s = STATUT[x.statut] || [x.statut, "gray"];
         return '<tr class="clic" data-b="' + x.id + '"><td><b>' + esc(x.numero) + "</b></td><td>" + esc((x.fournisseurs || {}).nom || "—") + "</td><td>" + badge(s[0], s[1]) + "</td><td>" + esc(x.date_limite ? A.fmtD(x.date_limite) : "—") +
           '</td><td class="num right">' + esc(e(t.bon)) + "</td><td>" + (f && ["prepare", "a_commander"].includes(x.statut) ? badge(f.texte, f.couleur) : "") + "</td><td>" +

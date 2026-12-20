@@ -1820,9 +1820,52 @@ document.addEventListener("click", async e => {
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
   const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
+    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" data-match-club>Saisir le match</button></p>
     <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
 });
+/* b235 (audit 20/12) — match de club sans convocation : date, heure, salle, ville, poste, montant, payeur, club.
+   Le moteur (action « match.ajouter », ZB235.gs) contrôle tout et crée le match comme une convocation. */
+const CLUB_POSTES_ = [["arbitre", "Arbitre"], ["marqueur", "OTM – Marqueur"], ["aide-marqueur", "OTM – Aide-marqueur"], ["chrono", "OTM – Chronométreur"], ["chrono-tirs", "OTM – Chronométreur des tirs"]];
+const CLUB_PAYEURS_ = [["club", "Le club (en salle ou par virement)"], ["deux-clubs", "Les deux clubs, moitié chacun"], ["comite", "Le comité départemental"], ["ligue", "La ligue"]];
+function ouvrirMatchClub_() {
+  const vieux = document.getElementById("rtMatchClub"); if (vieux) vieux.remove();
+  try { const i = document.getElementById("rtInfoOv"); if (i) i.remove(); } catch (e) {}
+  const otmPar = typeof officielUtilisateur_ === "function" && officielUtilisateur_() === "otm";
+  const opt = (l, v) => l.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${escapeHtml(t)}</option>`).join("");
+  const ov = document.createElement("div"); ov.id = "rtMatchClub"; ov.className = "rt-brief-ov";
+  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtMatchClubT"><header class="rt-brief-h"><strong id="rtMatchClubT">Match de club</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header>
+    <div class="rt-brief-c modif-c"><p class="modif-sous">Pour un match sans convocation de la fédération : tournoi, amical, table de marque pour un club.</p>
+      <label class="modif-l"><span>Date</span><input type="date" data-mc="date" required></label>
+      <label class="modif-l"><span>Heure du match</span><input type="time" data-mc="heure"></label>
+      <label class="modif-l"><span>Club qui organise ou reçoit</span><input type="text" maxlength="120" data-mc="club" placeholder="ex. S.I.G" required></label>
+      <label class="modif-l"><span>Compétition <small>(facultatif)</small></span><input type="text" maxlength="80" data-mc="competition" placeholder="ex. Tournoi de Noël"></label>
+      <label class="modif-l"><span>Salle</span><input type="text" maxlength="120" data-mc="salle"></label>
+      <label class="modif-l"><span>Ville</span><input type="text" maxlength="80" data-mc="ville"></label>
+      <label class="modif-l"><span>Mon poste</span><select data-mc="poste">${opt(CLUB_POSTES_, otmPar ? "marqueur" : "arbitre")}</select></label>
+      <label class="modif-l"><span>Montant prévu (€) <small>(vide = bénévole)</small></span><input type="text" inputmode="decimal" data-mc="montant" placeholder="ex. 25"></label>
+      <label class="modif-l"><span>Qui te paie</span><select data-mc="payeur">${opt(CLUB_PAYEURS_, "club")}</select></label>
+      <p class="modif-err" role="alert" hidden></p></div>
+    <footer class="modif-pied"><button type="button" class="rt-btn" id="mcOk">Ajouter le match</button></footer></div>`;
+  document.body.appendChild(ov);
+  const ok = ov.querySelector("#mcOk"), err = ov.querySelector(".modif-err");
+  const fermer = () => { ov.remove(); document.removeEventListener("keydown", echap); };
+  const echap = e => { if (e.key === "Escape") fermer(); };
+  document.addEventListener("keydown", echap);
+  ov.addEventListener("click", e => { if (e.target === ov || e.target.closest(".rt-brief-x")) fermer(); });
+  ok.addEventListener("click", async () => {
+    const v = {}; ov.querySelectorAll("[data-mc]").forEach(i => { v[i.dataset.mc] = i.value.trim(); });
+    if (!v.date || !v.club) { err.textContent = !v.date ? "Indique la date du match." : "Indique le club."; err.hidden = false; return; }
+    ok.disabled = true; ok.textContent = "Enregistrement…"; err.hidden = true;
+    try {
+      const res = await jsonp("match.ajouter", v);
+      if (!res || res.success === false) throw new Error((res && res.error) || "Le serveur a refusé le match");
+      fermer(); setStatus("Match ajouté.", "ok"); loadData();
+    } catch (e) { err.textContent = e.message || "Échec"; err.hidden = false; ok.disabled = false; ok.textContent = "Ajouter le match"; }
+  });
+  setTimeout(() => { try { ov.querySelector('[data-mc="date"]').focus(); } catch (e) {} }, 50);
+}
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-match-club]")) ouvrirMatchClub_(); });
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-copier-adr]"); if (!b) return;
   const v = b.dataset.copierAdr;
@@ -2040,7 +2083,7 @@ function briefHtml_(r) {
     + ligne("Cette salle", h.salle.n ? h.salle.n + " fois · dernière le " + h.salle.der._date.toLocaleDateString("fr-FR") : "première fois"));
   // 3. Équipe arbitrale / table
   const col = cleanText(get(r, "Collègue nom")), tel = normalizePhoneFr(get(r, "Collègue téléphone"));
-  const gens = [["Collègue", col, cleanText(get(r, "Collègue rôle"))], ["Observateur", cleanText(get(r, "Observateur")), ""], ["Chronométreur", cleanText(get(r, "OTM Chronométreur")), ""], ["Chrono des tirs", cleanText(get(r, "OTM Chronométreur tirs")), ""], ["Référent 3x3", cleanText(get(r, "Référent 3x3")), ""]].filter(x => x[1]);
+  const gens = [["Collègue", col, cleanText(get(r, "Collègue rôle"))], ["Observateur", cleanText(get(r, "Observateur")), ""], ["Marqueur", cleanText(get(r, "OTM Marqueur")), ""], ["Aide-marqueur", cleanText(get(r, "OTM Aide-marqueur")), ""], ["Chronométreur", cleanText(get(r, "OTM Chronométreur")), ""], ["Chrono des tirs", cleanText(get(r, "OTM Chronométreur tirs")), ""], ["Référent 3x3", cleanText(get(r, "Référent 3x3")), ""]].filter(x => x[1]);
   const b3 = bloc(3, otm ? "La table et les arbitres" : "L'équipe arbitrale et la table", (gens.length ? gens.map(([lib, nom, rl]) => `<div class="brief-l"><span>${escapeHtml(lib)}${rl ? " · " + escapeHtml(rl) : ""}</span><strong>${escapeHtml(nom)}</strong></div>`).join("") : nd(otm ? "Collègues de table non indiqués sur la convocation." : "Collègue et table non indiqués sur la convocation."))
     + (tel ? `<div class="brief-act"><a class="small-btn secondary" href="tel:${tel}">Appeler</a><a class="small-btn secondary" href="sms:${tel}">SMS</a></div>` : "") + (col ? briefInviter_(col, tel) : ""));
   // 4. Salle + note privée

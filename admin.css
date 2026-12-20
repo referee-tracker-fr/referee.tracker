@@ -1289,3 +1289,5 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 .ach-b span { display: block; font-weight: 700; font-size: 13px; } .ach-b small { color: var(--muted); font-size: 12px; }
 @media (max-width: 760px) { .ach-besoins { grid-template-columns: minmax(0, 1fr); } }
 .card.sans { overflow-x: auto; }
+.ac-sy-h b { flex: 1 1 180px; min-width: 0; }
+@media (max-width: 700px) { .ac-sy-h .btn, .ac-sy-h a.btn { flex: 1 1 100%; justify-content: center; } }

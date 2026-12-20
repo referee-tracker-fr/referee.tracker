@@ -129,6 +129,7 @@
     const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Fournisseur", "N° de pièce", "Catégorie", "Montant", "Compté dans les totaux", "À vérifier", "PDF"]].concat(dep.L.filter((d) => String(d.le).startsWith(String(an))).map((d) => [A.fmtD(d.le), d.quoi, d.fournisseur || "", d.piece || "", d.cat, d.montant == null ? "" : (d.montant / 100).toFixed(2).replace(".", ","), compte(d) ? "oui" : "non", d.statut === "a_verifier" ? "oui" : "", d.pdf_url || ""])), "depenses-" + an + ".csv");
   }
   // ---------- Robot RT Compta (D33/D34) : état écrit par la fonction compta-entree dans config_globale « admin.compta_robot » ----------
+  const urssafFaites = async () => { const c = A.cache.config || (A.cache.config = await A.admin("config.get").catch(() => null)); return (c ? (((c.data || []).find((r) => r.cle === "admin.urssaf") || {}).valeur || {}).declarations : null) || []; };   // b236
   const robotEtat = async () => { const c = A.cache.config || (A.cache.config = await A.admin("config.get").catch(() => null)); return c ? (((c.data || []).find((r) => r.cle === "admin.compta_robot") || {}).valeur || null) : null; };
   const MUET_MS = 2 * 864e5;
   function robotHtml(e) {
@@ -157,10 +158,11 @@
     const [bout, livre, dep] = await Promise.all([bq.charger(force).then((d) => ({ d }), (e) => ({ err: e })), A.cache.livres[voulu] || A.livreRecettes(voulu + "-01-01", voulu + "-12-31").then((csv) => ({ csv }), (e) => ({ err: e })), !force && A.cache.depenses ? { L: A.cache.depenses } : A.admin("compta.depenses.liste").then((j) => ({ L: (A.cache.depenses = j.data || []) }), (e) => ({ err: e }))]);
     for (const x of [bout, livre, dep]) if (x.err && /AUTH_REQUIRED|MFA_REQUIRED/.test(x.err.message)) throw x.err;
     const robot = await robotEtat().catch(() => null);   // b234 : état du robot RT Compta
+    const decl = await urssafFaites().catch(() => []);   // b236 : déclarations URSSAF notées
     if (!livre.err) A.cache.livres[voulu] = livre; if (A.courant() !== "compta" || voulu !== an) return;
     const C = (bout.d || {}).commandes || [], achats = (bout.d || {}).achats || [], stripe = !livre.err;
     const T = parMois(an, stripe ? recettesLivre(livre.csv) : recettesBoutique(C), achats, C, dep.L);
-    const tot = T.reduce((t, x) => ({ m: t.m + x.m, s: t.s + x.s, achats: t.achats + x.achats, port: t.port + x.port, dep: t.dep + x.dep }), { m: 0, s: 0, achats: 0, port: 0, dep: 0 }), ca = tot.m + tot.s, E = echeance(new Date()), R = C0(); T.forEach((x) => { x.cot = cotisations(x, x.cle + "-15"); }); const cot = T.reduce((t, x) => t + x.cot, 0);
+    const tot = T.reduce((t, x) => ({ m: t.m + x.m, s: t.s + x.s, achats: t.achats + x.achats, port: t.port + x.port, dep: t.dep + x.dep }), { m: 0, s: 0, achats: 0, port: 0, dep: 0 }), ca = tot.m + tot.s, E = echeance(new Date()), R = C0(); T.forEach((x) => { x.cot = cotisations(x, x.cle + "-15"); }); const cot = T.reduce((t, x) => t + x.cot, 0); const dE = decl.find((d) => d.periode === E.quoi);
     const eur = bq.eurC, cel = (v) => '<td class="num right">' + (v ? esc(eur(v)) : '<span class="mut">—</span>') + "</td>";
     const A2 = achats.filter((a) => a.statut !== "annule" && moisParis(a.cree_le).startsWith(String(an)));
     const ans = [...new Set([new Date().getFullYear(), new Date().getFullYear() - 1, an].concat(C.map((c) => Number(moisParis(c.cree_le).slice(0, 4)))))].filter(Boolean).sort((x, y) => y - x);
@@ -171,7 +173,9 @@
         { v: eur(tot.achats + tot.port + tot.dep), l: "Dépenses", s: "fournisseurs " + eur(tot.achats) + " · étiquettes " + eur(tot.port) + " · autres " + eur(tot.dep), c: "navy", ic: "▤" },
         { v: eur(cot), l: "Cotisations à prévoir", s: String(Math.round(taux("m") * 10) / 10).replace(".", ",") + " % boutique · " + String(Math.round(taux("s") * 10) / 10).replace(".", ",") + " % abonnements", c: "gold", ic: "⚑" },
         { v: eur(ca - tot.achats - tot.port - tot.dep - cot), l: "Reste estimé", s: "avant frais Stripe" + (R.liberatoire ? "" : " et impôt"), c: "cyan", ic: "=" }]) +
-      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Prochaine déclaration URSSAF</h3>' + badge(E.dans === 0 ? "aujourd'hui" : "dans " + E.dans + " j", E.dans <= 10 ? "red" : E.dans <= 30 ? "orange" : "gray") + "</div><p><b>" + esc(E.quoi) + "</b>, avant le " + esc(E.le.toLocaleDateString("fr-FR")) + '. À faire même à 0 €, dès que l\'entreprise existe.</p><p class="mut tiny">Rythme : ' + (R.rythme === "mois" ? "tous les mois" : "tous les trimestres") + '. <a href="#config/admin.compta">Changer les taux, les plafonds ou le rythme</a></p></div>' +
+      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Prochaine déclaration URSSAF</h3>' + (dE ? badge("déclarée le " + A.fmtD(dE.le), "green") : badge(E.dans === 0 ? "aujourd'hui" : "dans " + E.dans + " j", E.dans <= 10 ? "red" : E.dans <= 30 ? "orange" : "gray")) + "</div><p><b>" + esc(E.quoi) + "</b>, avant le " + esc(E.le.toLocaleDateString("fr-FR")) + '. À faire même à 0 €, dès que l\'entreprise existe.</p>' +
+        (dE ? '<p class="tiny">Déclaré : services ' + esc(eur(dE.ca_s)) + " · ventes " + esc(eur(dE.ca_m)) + " · cotisations " + esc(eur(dE.cotisations)) + "</p>" : '<p><button class="btn sm" id="cpDecl">Marquer comme déclarée</button></p>') +
+        (decl.length ? '<p class="mut tiny">Déjà déclarées : ' + decl.slice(-4).reverse().map((d) => esc(d.periode) + " (" + esc(A.fmtD(d.le)) + ")").join(" · ") + "</p>" : "") + '<p class="mut tiny">Rythme : ' + (R.rythme === "mois" ? "tous les mois" : "tous les trimestres") + '. <a href="#config/admin.compta">Changer les taux, les plafonds ou le rythme</a></p></div>' +
       '<div class="card"><div class="card-head"><h3>Plafonds de l\'année</h3><span class="sub">orange à ' + R.pl_alerte + ' %</span></div><div class="cp-p">' + (R.objectif ? [["Objectif de l'année", R.objectif * 100, (t) => t.m + t.s, true]] : []).concat(plafonds()).map(([nom, max, val, but]) => { const v = Math.max(0, val(tot)), p = Math.round(v / max * 100);
         return '<div><span>' + esc(nom) + "</span><b>" + p + ' %</b><i class="cp-j"><em class="' + (but ? "" : p >= 100 ? "r" : p >= R.pl_alerte ? "o" : "") + '" style="width:' + Math.min(100, p) + '%"></em></i><small class="mut">' + esc(eur(v)) + " sur " + esc(eur(max)) + "</small></div>"; }).join("") + "</div></div></div>" +
       '<div class="card"><div class="card-head"><h3>Mois par mois</h3><button class="btn sm" id="cpCsv">Exporter (CSV)</button></div><div class="tbl"><table><thead><tr><th>Mois</th><th class="right">Boutique</th><th class="right">Abonnements</th><th class="right">À déclarer</th><th class="right">Achats</th><th class="right">Étiquettes</th><th class="right">Autres</th><th class="right">Cotisations</th></tr></thead><tbody>' +
@@ -180,6 +184,19 @@
       '<div class="grid-2"><div class="card"><div class="card-head"><h3>Livre des recettes</h3><span class="sub">obligatoire, à garder 10 ans</span></div><p class="mut tiny">Fichier prêt pour Excel, avec la boutique et les abonnements, d\'après les factures Stripe.</p><p>' + A.periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + esc(p.nom) + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg" class="mut tiny" role="status"></span></p></div>' +
       '<div class="card"><div class="card-head"><h3>Registre des achats ' + an + '</h3><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div></div>' + robotHtml(robot) + depensesHtml(dep, an);
     brancherDepenses(el, dep);
+    const bD = el.querySelector("#cpDecl"); if (bD) bD.onclick = () => {   // b236 : les montants proposés sont ceux de la page ; mets ceux que tu as vraiment déclarés
+      const n = R.rythme === "mois" ? 1 : 3, fin = new Date(E.le.getFullYear(), E.le.getMonth(), 0), cles = [];
+      for (let i = 0; i < n; i++) { const x = new Date(fin.getFullYear(), fin.getMonth() - i, 1); cles.push(x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0")); }
+      const P = T.filter((x) => cles.includes(x.cle)), connu = P.length === n, som = (k) => P.reduce((t, x) => t + x[k], 0), v = (c) => (connu ? String(Math.max(0, c) / 100).replace(".", ",") : "");
+      A.dialogue("Déclaration URSSAF : " + E.quoi, '<form class="dlg-f" id="dcF"><label>Déclarée le <input type="date" name="le" required value="' + A.jourIso() + '"></label>' +
+        '<label>Prestations de services (€) <input name="s" required inputmode="decimal" value="' + v(som("s")) + '"></label><label>Ventes de marchandises (€) <input name="m" required inputmode="decimal" value="' + v(som("m")) + '"></label>' +
+        '<label>Cotisations payées (€) <input name="c" required inputmode="decimal" value="' + v(som("cot")) + '"></label><p class="mut tiny">' + (connu ? "Montants calculés par la page : corrige-les avec ceux que tu as vraiment déclarés sur autoentrepreneur.urssaf.fr." : "Indique les montants que tu as déclarés sur autoentrepreneur.urssaf.fr.") + '</p><div class="row"><button class="btn pri">Noter la déclaration</button></div></form>', (z) => {
+        const fo = z.querySelector("#dcF"), c = (x) => Math.round(Number(String(x).trim().replace(/\s/g, "").replace(",", ".")) * 100);
+        fo.onsubmit = async (e) => { e.preventDefault(); const s = c(fo.s.value), m = c(fo.m.value), co = c(fo.c.value); if ([s, m, co].some((x) => !Number.isInteger(x) || x < 0)) return toast("Montants mal écrits : chiffres seulement, ex. 120,50", "err");
+          try { await A.admin("compta.urssaf.noter", { periode: E.quoi, le: fo.le.value, ca_s: s, ca_m: m, cotisations: co }); A.fermerDlg(); A.cache.config = null; toast("Déclaration notée ✓", "ok"); await A.rendus.compta(false); }
+          catch (x) { toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore noter une déclaration : la fonction « admin » doit être mise à jour." : x.message, "err"); } };
+      });
+    };
     $("cpAn").onchange = (e) => { an = Number(e.target.value); A.rendus.compta(false).catch(A.erreur); };
     const n2 = (v) => (v / 100).toFixed(2).replace(".", ",");
     $("cpCsv").onclick = () => A.csv([["Mois", "Boutique (marchandises)", "Abonnements (services)", "Total à déclarer", "Achats", "Étiquettes", "Autres dépenses", "Cotisations estimées"]].concat(T.map((x) => [x.nom + " " + an, n2(x.m), n2(x.s), n2(x.m + x.s), n2(x.achats), n2(x.port), n2(x.dep), n2(x.cot)])), "comptabilite-" + an + ".csv");
@@ -199,6 +216,7 @@
     return P;
   } });
   A.aFaire.ajouter({ id: "urssaf", nom: "Comptabilité", lire: async () => { const c = C0(); if (!c.creation || c.creation > A.jourIso() || !c.rappel_j) return []; const E = echeance(new Date());
+    if ((await urssafFaites().catch(() => [])).some((d) => d.periode === E.quoi)) return [];   // b236 : déjà déclarée
     return E.dans <= c.rappel_j ? [{ cle: E.quoi, s: E.dans <= 3 ? 1 : 2, t: "Déclaration URSSAF : " + E.quoi, d: "avant le " + E.le.toLocaleDateString("fr-FR") + ", même à 0 €", l: "#compta" }] : []; } });
   // ---------- D20 : aucun article vendu à perte ; packs avec au moins 30 % de marge après Stripe ; stock de sécurité ----------
   // Net d'une pièce = prix − frais Stripe − cotisations − vierge − marquage − emballage. Pack (id « pack-… ») : marge après Stripe (sans cotisations) / prix.

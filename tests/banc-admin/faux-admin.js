@@ -251,6 +251,12 @@
       case "inscription.accepter": return ok();
       case "config.get": return ok({ data: CONFIG, historique: CFG_HIST, cles: CLES_CFG });   // b205 : toutes les lignes, comme le vrai serveur
       case "config.set": return configSet(b);
+      case "compta.pennylane.envoyer": {   // b249 — envoi SIMULÉ : ?pennylane=oui = clé posée ; rien ne part nulle part
+        const cle = P.get("pennylane") === "oui", apple = P.get("apple") === "non" ? [] : [{ mois: String(b.du).slice(0, 7), n: 4, total: 79.96 }], dep = DEPENSES.filter((d) => d.montant && d.pdf_url && d.statut !== "a_verifier").map((d) => ({ id: d.id, le: d.le, quoi: d.quoi, montant: d.montant, fournisseur: d.fournisseur }));
+        const res = { essai: b.essai !== false, apple, depenses: dep, apple_vue: P.get("apple") !== "non", depenses_sans_pdf: DEPENSES.filter((d) => d.montant && !d.pdf_url).length, cle };
+        if (b.essai !== false) return ok(res);
+        if (!cle) return { ok: false, error: "Pennylane n'est pas branché : pose la clé PENNYLANE_API_KEY dans Supabase", _status: 400 };
+        return ok(Object.assign(res, { faits: apple.map((a) => ({ quoi: "Ventes App Store " + a.mois, etat: "cree", id: 501 })).concat(dep.map((d) => ({ quoi: d.quoi, etat: "cree", id: 900 + d.id }))) })); }
       case "compta.pennylane": {   // b231 (D32) — Pennylane SIMULÉ : ?pennylane=oui (actif), ?pennylane=panne (erreur), sinon pas de clé
         const PL = P.get("pennylane"); if (PL === "panne") return { ok: false, error: "PENNYLANE_429", _status: 502 }; if (PL !== "oui") return ok({ actif: false });
         const L = livreBanc(b.du, b.au).csv.split("\r\n").slice(1).filter((l) => /^\d/.test(l)).map((l) => { const c = l.split(";"); return { date: c[0], reference: c[1].replace(/^F-/, "PL-F-").replace(/^AV-/, "PL-AV-"), client: c[2], nature: c[3], montant: Number(c[4].replace(",", ".")), pdf: "https://app.pennylane.com/banc.pdf" }; });

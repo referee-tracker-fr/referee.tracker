@@ -5,11 +5,12 @@
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { $, esc, badge, bq, VZ } = A, eur = (c) => bq.eurC(Math.round(Number(c) || 0));
-  const COLS = [["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["clips", "REF CLIPS"], ["fondateur", "Fondateur"], ["soutien", "Soutien"], ["boutique", "Boutique"], ["retour", "Remboursements et avoirs"], ["autre", "Autre"]];
+  const COLS = [["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["clips", "REF CLIPS"], ["fondateur", "Fondateur"], ["soutien", "Soutien"], ["boutique", "Boutique"], ["apple", "App Store"], ["retour", "Remboursements et avoirs"], ["autre", "Autre"]];
   // Nature d'une ligne du livre → colonne. L'ordre compte : « Élite (REF CLIPS inclus) » est Élite, « Pro + Option REF CLIPS » est Pro.
   function categorie(nature, v) {
     const n = String(nature || "").toLowerCase();
     if (v < 0 || /contestation|litige/.test(n)) return "retour";
+    if (/app store|apple/.test(n)) return "apple";   // b249 : ventes via l'App Store (prix TTC payé par le client)
     if (/marchandise/.test(n)) return "boutique";
     if (/fondateur/.test(n)) return "fondateur";
     if (/élite|elite/.test(n)) return "elite";
@@ -33,7 +34,7 @@
         const j = await A.livreJson(du, au);
         const L = Array.isArray(j.detail) ? j.detail.map((x) => ({ jour: jourFr(x.date), ref: x.reference || "", client: x.client || "", nature: x.nature || "", v: Math.round(Number(x.montant) * 100) || 0 }))
           : A.finance.lignesLivre(j.csv).map((x) => ({ jour: x.le, ref: x.ref, client: x.tiers, nature: x.nature, v: x.v }));
-        return { L, stripe: true };
+        return { L, stripe: true, apple: j.apple === true };   // b249 : la fonction paiement dit si la vue des ventes Apple est branchée
       } catch (e) {
         if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e;
         const P = await A.docs.pieces(false), dans = (p) => { const j = A.docs.jourParis(p.le); return j >= du && j <= au; };   // sans Stripe : la boutique seule
@@ -118,17 +119,17 @@
     el.innerHTML = '<div class="toolbar"><label class="chk">Période <select id="caP">' + CHOIX.map((p) => '<option value="' + p.cle + '"' + (p.cle === choix ? " selected" : "") + ">" + esc(p.nom) + "</option>").join("") + '</select></label><button class="btn pri sm" id="caDep" type="button">+ Noter une dépense</button><span class="sp"></span><span class="mut tiny">Source : '  + esc(A.comptaSource.nom) + ". Lecture seule.</span></div>" +
       // b248 (D39, retours de Clément) — Finance = un récap qu'on lit en 10 secondes : Et maintenant (URSSAF), 4 chiffres avec courbe, d'où vient l'argent, bénéfice.
       // État des branchements dit en une ligne, sans paragraphe. Le détail (mois par mois, charges, livre) reste dessous.
-      '<p class="fi-etat">' + (R.stripe ? '<span class="badge green">Stripe relié</span>' : '<span class="badge red">Stripe pas branché : boutique seule</span>') + (R.panne ? ' <span class="badge red">Pennylane en panne</span>' : R.pennylane ? ' <span class="badge green">Pennylane relié</span>' : ' <span class="badge">Pennylane : pas encore branché</span>') + ' <span class="badge">App Store : pas encore branché</span>' + (U ? "" : ' <span class="badge">abonnés : base de la vente pas installée</span>') + "</p>" +
+      '<p class="fi-etat">' + (R.stripe ? '<span class="badge green">Stripe relié</span>' : '<span class="badge red">Stripe pas branché : boutique seule</span>') + (R.panne ? ' <span class="badge red">Pennylane en panne</span>' : R.pennylane ? ' <span class="badge green">Pennylane relié</span>' : ' <span class="badge">Pennylane : pas encore branché</span>') + (R.apple ? ' <span class="badge green">App Store relié</span>' : ' <span class="badge">App Store : pas encore branché</span>') + (U ? "" : ' <span class="badge">abonnés : base de la vente pas installée</span>') + "</p>" +
       (E.dans <= 30 ? '<div class="ensuite' + (E.dans <= 10 ? " urg" : "") + '"><div><b>Et maintenant : ' + esc(E.quoi) + ".</b><span>Avant le " + esc(E.le.toLocaleDateString("fr-FR")) + " · services " + esc(eur(g.s)) + " · marchandises " + esc(eur(g.m)) + " · cotisations estimées " + esc(eur(coti)) + '</span></div><a class="btn pri" href="#compta">Déclarer ›</a></div>' : "") +
       (() => { const abo = (r) => r.essentiel + r.pro + r.elite + r.fondateur + r.soutien, ben = tot.total - totCh;
         return VZ.kpis([
           { l: "Chiffre d'affaires · " + P.nom, v: eur(tot.total), serie: T.map((r) => r.total / 100), c: "#257de0", pied: "retours " + eur(tot.retour) },
-          { l: "Abonnements", v: eur(abo(tot) + tot.clips), serie: T.map((r) => (abo(r) + r.clips) / 100), c: "#7C3AED", pied: U ? S.payes + " abonnés payants · " + S.essais + " essais" : "abonnés non lus", lien: "#abos" },
+          { l: "Abonnements", v: eur(abo(tot) + tot.clips + tot.apple), serie: T.map((r) => (abo(r) + r.clips + r.apple) / 100), c: "#7C3AED", pied: (U ? S.payes + " abonnés payants · " + S.essais + " essais" : "abonnés non lus") + (tot.apple ? " · App Store " + eur(tot.apple) : ""), lien: "#abos" },
           { l: "Boutique", v: eur(tot.boutique), serie: T.map((r) => r.boutique / 100), c: "#f47230", pied: C.filter((c) => dansP(c.cree_le)).length + " commande(s)", lien: "#boutique" },
           { l: "Bénéfice estimé", v: eur(ben), c: ben >= 0 ? "#16A34A" : "#D92D20", pied: "après " + eur(totCh) + " de charges", lien: "#compta" }]); })() +
       '<div class="grid-2"><div class="card"><div class="card-head"><h3>D\'où vient l\'argent</h3><span class="sub">' + esc(P.nom) + "</span></div>" +
-      VZ.anneau([{ l: "Referee Tracker", v: tot.essentiel + tot.pro + tot.elite + tot.fondateur + tot.soutien, c: "#257de0" }, { l: "REF CLIPS", v: tot.clips, c: "#f2a600" }, { l: "Boutique", v: tot.boutique, c: "#f47230" }, { l: "Autre", v: tot.autre, c: "#94A3B8" }].filter((x) => x.v > 0), eur(Math.max(0, tot.total)), "encaissé") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par mois</h3><span class="sub">abonnements et boutique</span></div>' + VZ.aire([{ nom: "Abonnements", v: T.map((r) => Math.round((r.essentiel + r.pro + r.elite + r.fondateur + r.soutien + r.clips) / 100)), c: "#257de0" }, { nom: "Boutique", v: T.map((r) => Math.round(r.boutique / 100)), c: "#f47230" }], T.map((r) => r.m.slice(5)), { h: 200 }) + "</div></div>" +
+      VZ.anneau([{ l: "Referee Tracker", v: tot.essentiel + tot.pro + tot.elite + tot.fondateur + tot.soutien, c: "#257de0" }, { l: "REF CLIPS", v: tot.clips, c: "#f2a600" }, { l: "App Store", v: tot.apple, c: "#94A3B8" }, { l: "Boutique", v: tot.boutique, c: "#f47230" }, { l: "Autre", v: tot.autre, c: "#94A3B8" }].filter((x) => x.v > 0), eur(Math.max(0, tot.total)), "encaissé") + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Par mois</h3><span class="sub">abonnements et boutique</span></div>' + VZ.aire([{ nom: "Abonnements", v: T.map((r) => Math.round((r.essentiel + r.pro + r.elite + r.fondateur + r.soutien + r.clips + r.apple) / 100)), c: "#257de0" }, { nom: "Boutique", v: T.map((r) => Math.round(r.boutique / 100)), c: "#f47230" }], T.map((r) => r.m.slice(5)), { h: 200 }) + "</div></div>" +
       '<div class="card"><div class="card-head"><h3>Mois par mois</h3><button class="btn sm" id="caCsv">Exporter (CSV)</button></div><div class="tbl"><table><thead><tr><th>Mois</th>' + colsVues.map((c) => '<th class="right">' + esc(c[1]) + "</th>").join("") + '<th class="right">Total</th></tr></thead><tbody>' +
       T.concat([tot]).map((r) => "<tr><td>" + (r === tot ? "<b>Total</b>" : esc(nomMois(r.m))) + "</td>" + colsVues.map((c) => cel(r[c[0]])).join("") + '<td class="num right"><b>' + esc(eur(r.total)) + "</b></td></tr>").join("") + "</tbody></table></div>" +
       (soutienMele ? '<p class="mut tiny">' + soutienMele + " facture(s) mêlent formule et Soutien : le Soutien est compté dans la formule (détail par ligne de facture pas encore fourni par la fonction paiement).</p>" : "") + "</div>" +

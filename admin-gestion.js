@@ -193,6 +193,26 @@
         : '<p class="mut tiny">Aucune archive pour ' + an + ". La fonction paiement fige chaque mois écoulé (livre + factures et avoirs) entre le 1er et le 7 du mois suivant, quand la vente est ouverte.</p>") + "</div>";
     z.querySelectorAll("[data-arch]").forEach((b) => (b.onclick = async () => { try { const r = await A.admin("compta.archive.lien", { chemin: b.dataset.arch }); window.open(r.url, "_blank", "noopener"); } catch (e) { toast(e.message, "err"); } }));
   }
+  // b249 (21/12/2026) — Pennylane : ce que l'admin lui envoie (ventes App Store du mois en brouillon, factures fournisseurs avec PDF) et ce qu'il
+  // lit (factures et avoirs, page Finance). Les factures Stripe ne partent pas d'ici : Pennylane se relie à Stripe tout seul (réglage dans Pennylane).
+  async function pennylaneCarte(z, an) {
+    if (!z) return;
+    const du = an + "-01-01", au = an + "-12-31";
+    let r; try { r = await A.admin("compta.pennylane.envoyer", { du, au, essai: true }); } catch (e) { z.innerHTML = '<div class="card-head"><h3>Pennylane</h3>' + badge("pas installé", "gray") + '</div><p class="mut tiny">' + esc(/Action inconnue/.test(e.message) ? "La fonction serveur doit être mise à jour (lot 4)." : e.message) + "</p>"; return; }
+    if (!z.isConnected) return;
+    const nA = r.apple.reduce((t, x) => t + x.n, 0), tA = r.apple.reduce((t, x) => t + x.total, 0);
+    const dessiner = (faits) => { z.innerHTML = '<div class="card-head"><h3>Pennylane</h3>' + (r.cle ? badge("clé posée", "green") : badge("clé à poser dans Supabase", "orange")) + '<span class="sp"></span>' +
+        (r.cle ? '<button class="btn sm pri" id="plEnv"' + (r.apple.length || r.depenses.length ? "" : " disabled") + ">Envoyer à Pennylane</button>" : "") + "</div>" +
+        '<div class="pl-g"><div><b>' + r.apple.length + '</b><span>mois de ventes App Store à envoyer</span><small>' + (nA ? nA + " vente(s) · " + bq.eurC(Math.round(tA * 100)) + " TTC · factures en brouillon, à finaliser par le comptable" : r.apple_vue ? "aucune vente App Store sur " + an : "vue des ventes Apple pas installée") + "</small></div>" +
+        '<div><b>' + r.depenses.length + '</b><span>facture(s) fournisseur à envoyer</span><small>' + (r.depenses_sans_pdf ? r.depenses_sans_pdf + " sans PDF joignable : à déposer à la main" : "avec leur PDF, lues par le robot") + "</small></div>" +
+        '<div><b>Stripe</b><span>pas envoyé d\'ici</span><small>Pennylane se relie à Stripe directement : à activer dans Pennylane › Connexions</small></div></div>' +
+        (faits ? '<ul class="pl-faits">' + faits.map((f) => "<li>" + badge(f.etat === "cree" ? "envoyé" : f.etat === "deja" ? "déjà là" : f.etat === "sans_pdf" ? "sans PDF" : "erreur", f.etat === "cree" ? "green" : f.etat === "erreur" ? "red" : "gray") + " " + esc(f.quoi) + (f.detail ? ' <span class="mut tiny">' + esc(f.detail) + "</span>" : "") + "</li>").join("") + "</ul>" : "");
+      const b = z.querySelector("#plEnv"); if (b) b.onclick = async () => {
+        if (!(await A.confirmer("Envoyer à Pennylane", "<p>" + r.apple.length + " facture(s) brouillon de ventes App Store et " + r.depenses.length + " facture(s) fournisseur vont être créées dans Pennylane. Rien n'est finalisé : tu relis dans Pennylane.</p>", "Envoyer"))) return;
+        b.disabled = true; try { const j = await A.admin("compta.pennylane.envoyer", { du, au, essai: false }); A.cache.depenses = null; r = await A.admin("compta.pennylane.envoyer", { du, au, essai: true }); dessiner(j.faits || []); A.toast("Envoi à Pennylane terminé", "ok"); } catch (e) { b.disabled = false; A.toast(e.message, "err"); } };
+    };
+    dessiner(null);
+  }
   const urssafFaites = async () => { const c = A.cache.config || (A.cache.config = await A.admin("config.get").catch(() => null)); return (c ? (((c.data || []).find((r) => r.cle === "admin.urssaf") || {}).valeur || {}).declarations : null) || []; };   // b236
   const robotEtat = async () => { const c = A.cache.config || (A.cache.config = await A.admin("config.get").catch(() => null)); return c ? (((c.data || []).find((r) => r.cle === "admin.compta_robot") || {}).valeur || null) : null; };
   const MUET_MS = 2 * 864e5;
@@ -246,8 +266,10 @@
       T.map((x) => "<tr><td>" + x.nom + "</td>" + cel(x.m) + cel(x.s) + '<td class="num right"><b>' + esc(eur(x.m + x.s)) + "</b></td>" + cel(x.achats) + cel(x.port) + cel(x.dep) + cel(x.cot) + "</tr>").join("") +
       "<tr><td><b>Total</b></td>" + cel(tot.m) + cel(tot.s) + '<td class="num right"><b>' + esc(eur(ca)) + "</b></td>" + cel(tot.achats) + cel(tot.port) + cel(tot.dep) + cel(cot) + "</tr></tbody></table></div></div>" +
       '<div class="grid-2"><div class="card"><div class="card-head"><h3>Livre des recettes</h3><span class="sub">obligatoire, à garder 10 ans</span></div><p class="mut tiny">Fichier prêt pour Excel, avec la boutique et les abonnements, d\'après les factures Stripe.</p><p>' + A.periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + esc(p.nom) + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg" class="mut tiny" role="status"></span></p></div>' +
+      '<div class="card" id="cpPl"><div class="card-head"><h3>Pennylane</h3><span class="sub">lecture…</span></div></div>' +
       '<div class="card"><div class="card-head"><h3>Registre des achats ' + an + '</h3><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div></div>' + robotHtml(robot) + depensesHtml(dep, an, bout.d ? achats : null) + '<div id="cpArch"></div>';
     brancherDepenses(el, dep);
+    pennylaneCarte(el.querySelector("#cpPl"), an).catch(() => {});   // b249
     archivesCarte(el.querySelector("#cpArch"), an).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) A.erreur(e); });
     const bD = el.querySelector("#cpDecl"); if (bD) bD.onclick = () => {   // b236 : les montants proposés sont ceux de la page ; mets ceux que tu as vraiment déclarés
       const n = R.rythme === "mois" ? 1 : 3, fin = new Date(E.le.getFullYear(), E.le.getMonth(), 0), cles = [];

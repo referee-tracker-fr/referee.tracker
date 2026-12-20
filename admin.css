@@ -1291,3 +1291,8 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 .card.sans { overflow-x: auto; }
 .ac-sy-h b { flex: 1 1 180px; min-width: 0; }
 @media (max-width: 700px) { .ac-sy-h .btn, .ac-sy-h a.btn { flex: 1 1 100%; justify-content: center; } }
+/* b249 — carte Pennylane (Comptabilité) */
+.pl-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .pl-g > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.pl-g b { display: block; font-size: 24px; line-height: 1.1; } .pl-g span { display: block; font-weight: 700; font-size: 13px; margin-top: 2px; } .pl-g small { color: var(--muted); font-size: 12px; }
+.pl-faits { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; font-size: 13px; }
+@media (max-width: 760px) { .pl-g { grid-template-columns: minmax(0, 1fr); } }

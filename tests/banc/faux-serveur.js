@@ -63,7 +63,7 @@
 
   const T = {
     matchs: M,
-    profils: [{ user_id: UID, prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_ffbb: EMAIL, email_connexion: EMAIL, telephone: "0600000000", niveau: "Région 2 (REG-2)", parcours: null,
+    profils: [{ ia_accord: true, user_id: UID, prenom: "Alex", nom_ffbb: "MARTIN ALEX", email_ffbb: EMAIL, email_connexion: EMAIL, telephone: "0600000000", niveau: "Région 2 (REG-2)", parcours: null,
       zones: ZONES, statut: "actif", onboarding_fait: true, fiche_maj_le: "2026-11-20T10:00:00Z", api_url: MOTEUR, fonctions: {}, communications: { offres: false },
       adresse_reception: "alex@example.com", moteur_etat: {} }],
     ffbb_rencontres: FFBB, ffbb_meta: [{ last_update: "2026-12-04T05:00:00Z" }],
@@ -192,6 +192,8 @@
       if (url.indexOf("/auth/v1/user") !== -1) return Promise.resolve(rep({ id: UID, email: EMAIL, factors: [] }));
       if (url.indexOf("/auth/v1/token") !== -1) return Promise.resolve(rep({ access_token: JETON, refresh_token: "banc", expires_in: 3600, expires_at: exp }));
       if (url.indexOf("/functions/v1/retours") !== -1) return Promise.resolve(rep({ ok: true, repondu: true }));
+      // Agenda : lien d'abonnement factice (vrai format, aucune donnée) pour essayer « Ouvrir dans Calendrier ».
+      if (url.indexOf("/functions/v1/ics") !== -1) return Promise.resolve(rep({ ok: true, url: "https://example.com/banc.ics", webcal: "webcal://example.com/banc.ics" }));
       if (url.indexOf("/functions/v1/") !== -1) return Promise.resolve(rep({ ok: true }));
       return Promise.resolve(rep({}));
     }

@@ -110,7 +110,7 @@
     const bg = badges(A);
     z.innerHTML = `${bg ? `<div class="badges">${bg}</div>` : ""}<p class="rt-abo-etat">${esc(resume())}</p>
       ${store() ? "" : `<p class="rt-help">Choisir ou changer de formule, résilier, voir tes factures et ta carte : sur le site, « Mon compte », avec tes identifiants habituels.</p>`}
-      ${store() ? (achatApple() ? `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule") : ""}<button type="button" class="rt-btn-ghost" data-rt-restaurer="1">Restaurer mes achats</button></div>` : "")
+      ${store() ? (achatApple() ? `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule") : ""}<button type="button" class="rt-btn-ghost" data-rt-restaurer="1">Restaurer mes achats</button></div><p class="rt-help">Formule achetée sur iPhone : remboursement et rétractation auprès d'Apple (reportaproblem.apple.com).</p>` : "")
         : `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule", CHOIX) : lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
   }
 
@@ -127,6 +127,7 @@
     d.innerHTML = `<div class="rt-modal-card rt-modal-lg"><div class="rt-modal-head"><h2>Choisir ma formule</h2><button type="button" class="rt-modal-close" data-rt-achat-fermer aria-label="Fermer">&times;</button></div>
       <div class="rt-profile-body"><p class="rt-help">Accès jusqu'au ${esc(date(finSaison()))}, sans renouvellement automatique. Paiement par ton compte Apple.</p><div id="rtAchatListe"><p class="rt-help">Chargement des formules…</p></div>
       <p class="rt-help" id="rtAchatMsg" role="status"></p>
+      <p class="rt-help">Achat sur iPhone : c'est Apple qui encaisse et qui rembourse. Pour te rétracter ou demander un remboursement : reportaproblem.apple.com.</p>
       <p class="rt-help"><a href="./cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="./confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p></div></div>`;
     document.body.appendChild(d);
     const msg = (t, err) => { const m = d.querySelector("#rtAchatMsg"); if (m) { m.textContent = t; m.style.color = err ? "var(--red, #c62828)" : ""; } };
@@ -138,8 +139,12 @@
     L.innerHTML = ["essentiel", "pro", "elite"].map((k) => { const p = par[RT_NATIF.achats.PRODUITS[k]]; return p ? `<div class="rt-sect"><h3>${esc(NOMS[k])} · ${esc(p.prix)}</h3><p class="rt-help">${esc(CONTENU[k])}</p><button type="button" class="rt-btn" data-rt-acheter="${k}">Choisir ${esc(NOMS[k])}</button></div>` : ""; }).join("")
       || `<p class="rt-help">Les formules ne sont pas disponibles pour le moment. Réessaie plus tard.</p>`;
     L.querySelectorAll("[data-rt-acheter]").forEach((b) => b.addEventListener("click", async () => {
-      L.querySelectorAll("button").forEach((x) => { x.disabled = true; }); msg("Paiement en cours…");
+      L.querySelectorAll("button").forEach((x) => { x.disabled = true; }); msg("Vérification de ton compte…");
       try {
+        // Double paiement : formule déjà payée (sur le site ou ailleurs) depuis l'ouverture de la fenêtre → rien à acheter.
+        await charger();
+        if (!aChoisir(A)) { msg("Tu as déjà une formule active : rien à acheter."); return; }
+        msg("Paiement en cours…");
         const r = await RT_NATIF.achats.acheter(b.dataset.rtAcheter);
         if (r === "achete") { await charger(); profil(); d.remove(); if (typeof toast === "function") toast("Formule " + NOMS[b.dataset.rtAcheter] + " ouverte jusqu'au " + date(finSaison()) + "."); return; }
         msg(r === "en_attente" ? "Paiement en attente de validation : ta formule s'ouvrira dès qu'Apple l'aura confirmé." : "");

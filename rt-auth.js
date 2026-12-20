@@ -915,6 +915,8 @@ function buildLoginOverlay() {
       <div class="rt-login-msg" id="rtLoginMsg" role="status"></div>
       <div class="rt-login-sep"><span>Nouveau sur ${rtMarque_().nom} ?</span></div>
       <button type="button" class="rt-btn-ghost rt-login-first" id="rtFirstBtn">Ma première connexion</button>
+      <a class="rt-btn-ghost rt-login-first" id="rtCreerCompte" href="${RT_INSCRIPTION_URL_}${document.documentElement.classList.contains("rt-store") ? "?app=1" : ""}" target="_blank" rel="noopener">Créer mon compte</a>
+      <p class="rt-help rt-login-aide">Inscription gratuite. Ton code de première connexion arrive ensuite par e-mail.</p>
     </form>
 
     <form class="rt-login-card" id="rtFirstForm" style="display:none" autocomplete="off">
@@ -1246,7 +1248,7 @@ function renderProfile() {
       </details>
     </section>
 
-    <p class="rt-help rt-tel-only rt-sect-note">Frais kilométriques, prix du carburant, entretien et agenda : sur ordinateur, dans Mon profil.</p>
+    <p class="rt-help rt-tel-only rt-sect-note">${document.documentElement.classList.contains("rt-store") ? "Frais kilométriques, prix du carburant et entretien : sur ordinateur, dans Mon profil." : "Frais kilométriques, prix du carburant, entretien et agenda : sur ordinateur, dans Mon profil."}</p>
 
     <section class="rt-sect rt-pc-only">
       <h3>Frais kilométriques</h3>
@@ -1285,7 +1287,7 @@ function renderProfile() {
       </details>
     </section>
 
-    <section class="rt-sect rt-pc-only">
+    <section class="rt-sect rt-pc-only rt-agenda">
       <h3>Agenda</h3>
       <p class="rt-help">Tes matchs dans Calendrier (iPhone), Google Agenda ou Outlook, mis à jour automatiquement. Lien personnel : ne le partage pas.</p>
       <button type="button" class="rt-btn" id="pfIcs">Ajouter mes matchs à mon agenda</button>
@@ -2563,11 +2565,14 @@ const IA_ACCORD = {
       '<ul class="rt-ia-liste"><li>lire une convocation ou une fiche d\'observation difficile ;</li><li>répondre à tes questions de règlement ;</li><li>t\'aider à rédiger un rapport.</li></ul>' +
       '<p class="rt-help">Seul le texte nécessaire est envoyé, sans les numéros de téléphone ni les adresses e-mail. Anthropic s\'engage par contrat à ne pas entraîner son IA avec.</p>' +
       (store
-        ? '<p class="rt-help">Ton accord est demandé avant le premier envoi. Sans l\'IA, tes convocations restent lues (les plus difficiles seront à vérifier), mais le règlement et l\'aide au rapport ne marchent pas. Tu peux changer d\'avis à tout moment dans Mon profil.</p>'
+        // App des stores (Apple 5.1.2(i), 5.1.1(ii) et (iv)) : accord explicite avant tout envoi, recommandé mais pas forcé ;
+        // sans l'IA, l'app reste utilisable (convocations simples lues, matchs ajoutés à la main avec le bouton +).
+        ? '<p class="rt-ia-requis"><strong>* L\'IA lit tes convocations : c\'est elle qui fait marcher l\'app.</strong> Sans elle, beaucoup moins de choses se remplissent toutes seules.</p>' +
+          '<p class="rt-help">Sans l\'IA : les convocations simples restent lues, les plus difficiles sont à vérifier, et tu ajoutes tes autres matchs à la main (bouton +). Le règlement et l\'aide au rapport ne marchent pas. Tu peux changer d\'avis à tout moment dans Mon profil.</p>'
         : '<p class="rt-help"><strong>Tu peux t\'y opposer à tout moment</strong>, sans te justifier : Mon profil › Intelligence artificielle. Tes convocations restent alors lues sans l\'IA (les plus difficiles seront à vérifier) ; le règlement et l\'aide au rapport s\'arrêtent.</p>') +
       '<p class="rt-help"><a href="confidentialite.html#s7" target="_blank" rel="noopener">En savoir plus</a></p>' +
       '<p class="rt-consent-msg" id="rtIaMsg" role="alert"></p>' +
-      '<div class="rt-consent-actions">' + (store ? '<button type="button" class="rt-btn-ghost" id="rtIaNon">Continuer sans l\'IA</button><button type="button" class="rt-btn" id="rtIaOui">J\'accepte</button>' : '<button type="button" class="rt-btn" id="rtIaOui">Compris</button>') + '</div></div>';
+      '<div class="rt-consent-actions">' + (store ? '<button type="button" class="rt-btn rt-ia-oui" id="rtIaOui">J\'accepte</button><button type="button" class="rt-lien-discret" id="rtIaNon">Continuer sans l\'IA</button>' : '<button type="button" class="rt-btn" id="rtIaOui">Compris</button>') + '</div></div>';
     document.body.appendChild(d);
     const choisir = async oui => {
       const m = document.getElementById("rtIaMsg"); d.querySelectorAll("button").forEach(b => { b.disabled = true; }); m.textContent = "Enregistrement…";

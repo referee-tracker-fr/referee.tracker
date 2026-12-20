@@ -6561,3 +6561,14 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-info-txt .brief-act .small-btn { min-height: 44px; display: inline-flex; align-items: center; }
 /* b230 — lien « Terminer mon inscription d'arbitre » sous le message de connexion */
 .rt-login-msg .rt-login-lien { display: inline-block; margin-top: 8px; color: var(--gold, #F5B800); font-weight: 700; text-decoration: underline; }
+
+/* App des stores : accord IA recommandé (astérisque rouge), refus possible mais discret */
+.rt-ia-requis { margin: 12px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--red, #c62828) 9%, transparent); color: var(--red, #c62828); }
+.rt-ia-accord .rt-consent-actions:has(.rt-ia-oui) { flex-direction: column; align-items: stretch; gap: 8px; }
+.rt-ia-oui { width: 100%; }
+.rt-lien-discret { background: none; border: 0; color: var(--muted, #5B6884); font: inherit; font-size: 13.5px; text-decoration: underline; padding: 6px; cursor: pointer; }
+.rt-login-card a.rt-login-first { display: flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; margin-top: 8px; }
+.rt-login-card .rt-login-aide { margin: 8px 0 0; text-align: center; font-size: 12.5px; opacity: .8; }
+/* App des stores : l'agenda s'ajoute aussi depuis le téléphone (souvent le seul appareil de l'arbitre) */
+@media (max-width: 767px) { .rt-store .rt-agenda.rt-pc-only { display: block !important; } }
+#pfIcsZone p:first-child { display: flex; flex-wrap: wrap; gap: 8px; }

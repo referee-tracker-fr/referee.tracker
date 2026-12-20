@@ -42,6 +42,8 @@
   match({ date_match: "2026-11-11", format: "3x3", code_competition: "3X3", libelle_competition: "JUNIOR LEAGUE 3x3", recevant: "", visiteur_evenement: "Junior League 3x3", salle: "Halle", ville: "Strasbourg", km_a_r_stats: 18, indemnite_totale: 67.8, paiement_type: "Paiement départemental / 3x3", regime: "cd67", niveau_administratif: "3x3", type_competition: "3x3", mon_role: "Arbitre 3x3", date_attendue: "2026-12-11" });
   // À venir
   match({ date_match: "2026-12-05", code_competition: "RM2", libelle_competition: "RM2 (Poule C)", recevant: "MORSCHWILLER BC", visiteur_evenement: "VANDOEUVRE BC", recevant_court: "Morschwiller", visiteur_court: "Vandoeuvre", salle: "Salle polyvalente", ville: "Morschwiller", km_a_r_stats: 40, indemnite_totale: 61.8, indemnise_par: "LA LIGUE REGIONALE", paiement_type: "Ligue régionale", date_attendue: "2027-01-11", mon_role: "Crew Chief" });
+  // b211 — un match à la table de marque (OTM Tracker) : badge, filtre Rôle et ligne « dont OTM » visibles sur le banc.
+  match({ date_match: "2026-11-30", code_competition: "DM4", libelle_competition: "DM4 (Poule B)", recevant: "GEISPOLSHEIM BC", visiteur_evenement: "LINGOLSHEIM BC", recevant_court: "Geispolsheim", visiteur_court: "Lingolsheim", salle: "Gymnase municipal", ville: "Geispolsheim", km_a_r_stats: 14, indemnite_totale: 18, indemnise_par: "LE CLUB RECEVANT", paiement_type: "Club recevant", regime: "cd67", niveau_administratif: "Départemental", mon_role: "OTM – Chronométreur", collegue_nom: "WEBER Léa", collegue_role: "Arbitre n°1", date_attendue: "2026-12-30" });
   match({ date_match: "2026-12-06", code_competition: "NF3", libelle_competition: "NF3 (Poule H)", recevant: "DUTTLENHEIM LC - 1", visiteur_evenement: "S.I. GRAFFENSTADEN - 1", recevant_court: "Duttlenheim", visiteur_court: "S.I.G", salle: "Gymnase", ville: "Duttlenheim", km_a_r_stats: 30, indemnite_totale: 106.4, indemnise_par: "LA FEDERATION", paiement_type: "La Fédération (péréquation)", regime: "federation", niveau_administratif: "Championnat de France", heure_rdv: "15:00" });
   match({ date_match: "2026-12-13", format: "3x3", code_competition: "3X3", libelle_competition: "BUSINESS LEAGUE 3x3 - STOP 5", recevant: "", visiteur_evenement: "Business League 3x3", salle: "Halle", ville: "Strasbourg", km_a_r_stats: 18, indemnite_totale: 47.8, paiement_type: "Paiement départemental / 3x3", regime: "cd67", niveau_administratif: "3x3", type_competition: "3x3", mon_role: "Arbitre 3x3", date_attendue: "2027-01-11", heure_rdv: "19:00" });
   match({ date_match: "2026-12-19", code_competition: "NMU15-ELITE", libelle_competition: "NMU15 ELITE", recevant: "REIMS CHAMPAGNE BASKET", visiteur_evenement: "S.I. GRAFFENSTADEN", recevant_court: "Reims", visiteur_court: "S.I.G", salle: "Complexe René Tys", ville: "Reims", km_a_r_stats: 700, indemnite_totale: 310, indemnise_par: "LES ASSOCIATIONS A PARTS EGALES", paiement_type: "Parts égales (2 clubs)", regime: "parts_egales", niveau_administratif: "Championnat de France", heure_rdv: "20:00" });
@@ -50,6 +52,8 @@
   // b205 — deux matchs de coupe (le code « CPE » seul ne dit pas le niveau : l'étiquette doit afficher « CPE U15M » et « CPE SM »)
   match({ date_match: "2026-12-12", code_competition: "CPE", libelle_competition: "CPE U15M T2 1/8ème", recevant: "FURDENHEIM BC", visiteur_evenement: "ILLKIRCH BC", recevant_court: "Furdenheim", visiteur_court: "Illkirch", salle: "Gymnase", ville: "Furdenheim", km_a_r_stats: 36, indemnite_totale: 44.4, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", type_competition: "Coupe", date_attendue: "2027-01-11", heure_rdv: "14:00" });
   match({ date_match: "2026-11-18", code_competition: "CPE", libelle_competition: "CPE CMUT. SM - 1er", recevant: "SCHWEIGHOUSE BC", visiteur_evenement: "MORSCHWILLER BC", recevant_court: "Schweighouse", visiteur_court: "Morschwiller", salle: "Complexe sportif", ville: "Schweighouse-sur-Moder", km_a_r_stats: 70, indemnite_totale: 60, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", type_competition: "Coupe", date_attendue: "2026-12-11", heure_rdv: "20:30" });
+  // b229 — un match OTM à venir (code e-Marque, correspondant du club) : dossier OTM, « Mon sac », « Je ne peux pas venir ».
+  match({ date_match: "2026-12-27", heure_rdv: "20:00", niveau_administratif: "Départemental", code_competition: "DM2", libelle_competition: "DM2 (Poule A)", recevant: "ILLKIRCH BC", visiteur_evenement: "FURDENHEIM BC", recevant_court: "Illkirch", visiteur_court: "Furdenheim", salle: "Gymnase", ville: "Illkirch-Graffenstaden", km_a_r_stats: 16, indemnite_totale: 18, indemnise_par: "LE CLUB RECEVANT", paiement_type: "Club recevant", regime: "cd67", mon_role: "OTM – Marqueur", code_e_marque: "BANC7Q2X", correspondant_recevant_nom_tel: "M. EXEMPLE 03 88 00 00 00", otm_chronometreur: "LAMBERT Noé", collegue_nom: "WEBER Léa", collegue_role: "Arbitre n°1" });
   if (/[?&]sans_hotel\b/.test(location.search)) for (let i = M.length - 1; i >= 0; i--) if (M[i].km_a_r_stats >= 400) M.splice(i, 1);
   // Classement (NF3 poule H, 4 équipes inventées autour du match du 06/12)
   const R = [["2026-09-13", "DUTTLENHEIM LC - 1", "S.I. GRAFFENSTADEN - 1", 62, 64], ["2026-09-13", "US WITTENHEIM", "SCHIRRHEIN C.S.C.SN", 56, 64],
@@ -141,6 +145,18 @@
         application: ["Arrête le jeu et signale la " + nom.toLowerCase() + ".", "2 lancers francs pour le joueur victime de la faute, puis remise en jeu en zone avant, côté opposé à la table."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } }); }
       case "hotels": return ok({ data: [] });
       case "ping": return ok({ pong: true });
+      // b228 — « Modifier le match » : même règle que le vrai moteur (ZB228.gs) pour les valeurs d'origine gardées.
+      case "match.modifier": {
+        let lignes = []; try { lignes = state.allRows; } catch (e) {}   // « state » est une constante de app.js, pas une propriété de window
+        const brut = (lignes || []).map(window.rawOf_).find(r => r && r.UID === b.uid);
+        if (!brut) return rep({ success: false, error: "Match introuvable" });
+        const r = Object.assign({}, brut); let corr = {}; try { corr = JSON.parse(r.Corrections || "{}"); } catch (e) {}
+        if (typeof b.champs === "string") { try { b.champs = JSON.parse(b.champs); } catch (e) { b.champs = {}; } }   // comme le vrai moteur : champs arrive en texte
+        if (b.annuler === "1") { Object.keys(corr).forEach(c => { r[c] = corr[c]; }); corr = {}; }
+        else Object.keys(b.champs || {}).forEach(c => { if (!(c in corr)) corr[c] = r[c] == null ? "" : r[c]; r[c] = b.champs[c]; });
+        r.Corrections = Object.keys(corr).length ? JSON.stringify(corr) : "";
+        return ok({ result: { modifies: Object.keys(b.champs || corr).length }, row: r });
+      }
       default: return ok({ data: [], result: { ok: true } });
     }
   }

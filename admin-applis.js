@@ -13,11 +13,98 @@
   const usd = (v) => (Number(v) || 0).toFixed(2).replace(".", ",") + " $";
   const ligne = (l, v) => "<div><b>" + v + "</b><span>" + esc(l) + "</span></div>";
 
+  // Type d'officiel déduit des matchs (le serveur compte ceux dont le rôle commence par « OTM ») : « arbitre », « otm », « les-deux », ou null si le serveur ne le dit pas encore.
+  A.officielDe = (a) => (a.matchs_otm == null ? null : !a.matchs_otm ? "arbitre" : a.matchs_otm >= (a.matchs || 0) ? "otm" : "les-deux");
+  const officiels = (L) => { const T = L.map(A.officielDe); return { connu: T.some((x) => x !== null), otm: T.filter((x) => x === "otm").length, deux: T.filter((x) => x === "les-deux").length, matchs: L.reduce((s, a) => s + (Number(a.matchs_otm) || 0), 0) }; };
+  // ---------- Site vitrine (b226) : boutique ouverte ou « en préparation » (page floutée), bandeau, pages ----------
+  A.rendus.site = async function (force) {
+    const el = $("sec-site"); if (!el) return;
+    if (force || !A.cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; A.cache.config = await A.admin("config.get"); }
+    // La page boutique en ligne est-elle encore la page d'attente écrite en dur (avant l'installation de la vraie boutique) ?
+    // Lu dans la fiche de référencement du site (seule adresse du site que l'admin a le droit de lire) : description « … ouvre bientôt ».
+    const enDur = await fetch("https://www.referee-tracker.fr/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => ((d.pages || []).find((p) => p.url === "/boutique/") || {}).description || "").then((t) => /ouvre bientôt/i.test(t), () => null);
+    if (A.courant() !== "site") return;
+    const val = (k) => ((A.cache.config.data || []).find((r) => r.cle === k) || {}).valeur || {};
+    const bo = val("pub.boutique"), si = val("pub.site"), ouverte = bo.actif === true, bandeau = si.actif === true && String(si.texte || "").trim();
+    const SITE = "https://www.referee-tracker.fr", lien = (h, t) => '<a class="btn sm" target="_blank" rel="noopener" href="' + SITE + h + '">' + esc(t) + "</a>";
+    el.innerHTML = '<div class="grid-2">' +
+      '<div class="card"><div class="card-head"><h3>Boutique du site</h3>' + (ouverte ? badge("ouverte : la vente est possible", "green") : badge("en préparation : page floutée", "orange")) + "</div>" +
+        '<p class="tiny">' + (ouverte ? "Les visiteurs voient les articles et peuvent acheter." : "Les visiteurs voient la collection floutée avec « La boutique arrive bientôt » ; rien ne s'achète.") + "</p>" +
+        (enDur ? '<p class="mut tiny">Pour l\'instant, la page boutique en ligne est la page d\'attente fixe : ce bouton agira dès que la vraie boutique sera installée sur le site.</p>' : "") +
+        '<div class="row"><button type="button" class="btn sm ' + (ouverte ? "" : "pri") + '" id="siBq">' + (ouverte ? "Remettre en préparation (flou)" : "Ouvrir la vente") + '</button><a class="btn sm" href="#catalogue">Fiches articles</a><a class="btn sm" href="#boutique">Réglages de la boutique</a>' + lien("/boutique/", "Voir la page") + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Bandeau du site</h3>' + (bandeau ? badge("affiché", "green") : badge("aucun", "gray")) + "</div>" +
+        (bandeau ? '<p class="tiny"><b>' + esc(si.texte) + "</b>" + (si.lien ? ' <span class="mut">→ ' + esc(si.lien) + "</span>" : "") + "</p>" : '<p class="mut tiny">Une phrase en haut de toutes les pages du site : nouveauté, maintenance, boutique fermée pour les fêtes…</p>') +
+        '<div class="row"><a class="btn sm pri" href="#config/pub.site">' + (bandeau ? "Modifier" : "Écrire un bandeau") + "</a></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Pages en préparation</h3>' + (A.prep.nombre(si) ? badge(A.prep.nombre(si), "orange") : badge("aucune", "gray")) + "</div>" +
+        '<p class="mut tiny">Flouter une page du site (ou tout le site) avec un message, comme Tarifs et Boutique avant leur ouverture.</p><div class="row"><a class="btn sm pri" href="#config/site_preparation">Choisir les pages</a></div></div>' +
+      '<div class="card"><div class="card-head"><h3>Pages du site</h3><span class="sub">s\'ouvrent dans un nouvel onglet</span></div><div class="row">' +
+        lien("/", "Accueil") + lien("/application/", "Referee Tracker") + lien("/otm/", "OTM Tracker") + lien("/boutique/", "Boutique") + '<a class="btn sm" target="_blank" rel="noopener" href="https://clips.referee-tracker.fr/">REF CLIPS</a>' + lien("/en/", "Version anglaise") +
+        '</div><div class="row"><a class="btn sm" href="#seo">Référencement (Google)</a></div></div>' +
+      "</div>";
+    $("siBq").onclick = async () => {
+      if (!confirm(ouverte ? "Remettre la boutique en préparation ? Les visiteurs verront la page floutée et ne pourront plus acheter." : "Ouvrir la vente sur le site ? Les visiteurs pourront acheter tout de suite.")) return;
+      try { await A.admin("boutique.config.set", { actif: !ouverte }); A.cache.config = null; A.toast(ouverte ? "Boutique remise en préparation" : "Vente ouverte"); A.rendus.site(true); }
+      catch (e) { A.toast(e.message, true); }
+    };
+  };
+  // ---------- Pages en préparation (D30, b231) : pub.site.preparation, lu par le Worker du site ----------
+  // { pages: [préfixes FR et EN] | ["*"], exclues: [préfixes], titre, message, bouton_texte, bouton_lien, titre_en?, message_en?, bouton_texte_en? }
+  // Un chemin qui finit par « / » couvre tout le dossier. Textes EN facultatifs : le site reprend le FR s'ils manquent.
+  // Liste des pages : la fiche /seo-etat.json du site (déjà lue par l'admin), jamais une liste à tenir à jour à la main.
+  const SITE_V = "https://www.referee-tracker.fr", LIEN_OK = /^(\/(?![\/\\])|https:\/\/(www\.)?referee-tracker\.fr\/)/;
+  // Jamais floutables (refusées aussi par la fonction admin et par le site) : même liste partout.
+  const JAMAIS = ["/mon-compte.html", "/en/my-account.html", "/supprimer-mon-compte.html", "/en/delete-account.html", "/aide.html", "/cgv.html", "/en/terms-of-sale.html", "/resiliation.html", "/en/cancel-subscription.html"];
+  const DEPART = ["/tarifs.html", "/boutique/", "/en/pricing.html", "/en/shop/"];   // ce qui est flouté aujourd'hui, si rien n'est encore enregistré
+  const RUBRIQUES = [["/en/", "Version anglaise"], ["/guides/", "Guides"], ["/clips/", "REF CLIPS"], ["/otm/", "OTM Tracker"], ["/boutique/", "Boutique"], ["", "Pages principales"]];
+  const pagesDe = (si) => { const p = si && si.preparation; return p ? p.pages || [] : DEPART; };
+  A.prep = { nombre: (si) => { const L = pagesDe(si); return L.includes("*") ? "tout le site" : L.length ? L.length + " page(s)" : ""; }, JAMAIS, DEPART };
+  if (A.reglages) A.reglages.ajouter({ id: "site_preparation", rub: "general", ic: "◌", coul: "#0F766E", titre: "Pages en préparation", desc: "Flouter une page du site vitrine, ou tout le site, avec un message", mots: "site vitrine flou préparation bientôt maintenance page cacher masquer",
+    rendre: async (box) => {
+      const c = A.cache.config || (A.cache.config = await A.admin("config.get")), cur = ((c.data || []).find((r) => r.cle === "pub.site") || {}).valeur || {}, p = cur.preparation || { pages: DEPART };
+      const tout = (p.pages || []).includes("*"), coches = new Set(tout ? p.exclues || [] : p.pages || []);
+      let L = await fetch(SITE_V + "/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => (d.pages || []).map((x) => ({ url: String(x.url || "").replace(/^https?:\/\/[^/]+/, "") || "/", titre: String(x.titre || x.url).split(/ — | : | \| /)[0] })), () => []);
+      L = L.filter((x) => !JAMAIS.includes(x.url) && !/404/.test(x.url));
+      [...coches].filter((u) => !L.some((x) => x.url === u)).forEach((u) => L.push({ url: u, titre: u }));   // chemin coché absent de la fiche (dossier entier, page retirée) : gardé
+      const grp = RUBRIQUES.map(([deb, nom]) => [nom, L.filter((x) => RUBRIQUES.find((r) => !r[0] || x.url.startsWith(r[0]))[0] === deb)]).filter((g) => g[1].length);
+      const v = (k, d) => esc(p[k] != null ? p[k] : d), champ = (id, l, k, d, max, long) => '<div class="rg-c"><label for="' + id + '">' + l + "</label>" + (long ? '<textarea id="' + id + '" rows="3" maxlength="' + max + '">' + v(k, d) + "</textarea>" : '<input id="' + id + '" maxlength="' + max + '" value="' + v(k, d) + '">') + "</div>";
+      box.innerHTML = '<p class="rg-note">Jamais floutées, quoi qu\'on coche : Mon compte, suppression du compte, Aide, CGV et résiliation (français et anglais).</p>' +
+        '<label class="chk"><input type="checkbox" id="ppTout"' + (tout ? " checked" : "") + '><span><b>Tout le site</b> en préparation</span></label>' +
+        '<p class="mut tiny" id="ppSens"></p>' + (L.length ? grp.map(([nom, P]) => (nom === "Version anglaise" ? "<details" + (P.some((x) => coches.has(x.url)) ? " open" : "") + '><summary class="tiny">Pages en anglais (' + P.length + ")</summary>" : "") + '<fieldset class="rg-c rg-mod"><legend>' + esc(nom) + "</legend>" + P.map((x) => '<label class="chk"><input type="checkbox" data-pp="' + esc(x.url) + '"' + (coches.has(x.url) ? " checked" : "") + '><span>' + esc(x.titre) + ' <span class="mut tiny">' + esc(x.url) + "</span></span></label>").join("") + "</fieldset>" + (nom === "Version anglaise" ? "</details>" : "")).join("") : '<p class="err">Liste des pages illisible (fiche du site injoignable) : seul « Tout le site » est possible.</p>') +
+        '<p class="mut tiny">Un chemin qui finit par « / » couvre tout le dossier (ex. /boutique/). Pense à cocher aussi la page anglaise.</p>' +
+        '<section class="rg-g"><h3>Message affiché sur la page floutée</h3>' + champ("ppT", "Titre", "titre", "Page en préparation", 80) + champ("ppM", "Message", "message", "Cette page arrive très bientôt. Merci de ta patience !", 400, true) + champ("ppB", "Texte du bouton", "bouton_texte", "Retour à l'accueil", 40) +
+        '<div class="rg-c"><label for="ppL">Lien du bouton</label><input id="ppL" maxlength="200" value="' + v("bouton_lien", "/") + '"><small>Une page du site : /, /tarifs.html ou https://www.referee-tracker.fr/…</small></div></section>' +
+        '<section class="rg-g"><h3>En anglais (facultatif)</h3><p class="mut tiny">Vide = le texte français est repris sur les pages anglaises.</p>' + champ("ppTe", "Title", "titre_en", "", 80) + champ("ppMe", "Message", "message_en", "", 400, true) + champ("ppBe", "Button text", "bouton_texte_en", "", 40) + "</section>" +
+        '<h3>Aperçu</h3><div class="pp-ap" aria-hidden="true"><div class="pp-carte"><b id="ppAT"></b><p id="ppAM"></p><span class="btn sm pri" id="ppAB"></span></div></div>' +
+        '<div class="row"><button type="button" class="btn pri" id="ppOk">Enregistrer</button><button type="button" class="btn" id="ppRien">Plus rien en préparation</button></div>';
+      const q = (id) => box.querySelector("#" + id);
+      const maj = () => { q("ppAT").textContent = q("ppT").value; q("ppAM").textContent = q("ppM").value; q("ppAB").textContent = q("ppB").value;
+        q("ppSens").textContent = q("ppTout").checked ? "Tout le site est flouté. Coche ci-dessous les pages à laisser VISIBLES (exceptions)." : "Coche les pages à flouter."; };
+      q("ppTout").addEventListener("change", () => box.querySelectorAll("[data-pp]").forEach((x) => (x.checked = false)));   // le sens des cases change : on repart de zéro
+      box.addEventListener("input", maj); box.addEventListener("change", maj); maj();
+      const enregistrer = async (prep, quoi) => {
+        if (prep.bouton_lien && !LIEN_OK.test(prep.bouton_lien)) return A.toast("Lien du bouton : une page du site seulement", "err");
+        const interdites = (prep.pages || []).filter((u) => JAMAIS.includes(u)); if (interdites.length) return A.toast("Ces pages ne peuvent pas être floutées : " + interdites.join(", "), "err");
+        ["titre_en", "message_en", "bouton_texte_en"].forEach((k) => { if (!prep[k]) delete prep[k]; });   // vide = repli sur le français
+        const frais = (await A.admin("config.get")).data || [], base = (frais.find((r) => r.cle === "pub.site") || {}).valeur || {};   // relu juste avant : le bandeau n'est jamais écrasé
+        try { await A.admin("config.set", { cle: "pub.site", valeur: Object.assign({}, base, { preparation: prep }) }); }
+        catch (e) { return A.toast(/Réglage inconnu : preparation/.test(e.message) ? "Le serveur ne connaît pas encore les pages en préparation : il faut d'abord installer la nouvelle version de la fonction « admin »." : e.message, "err"); }
+        A.cache.config = null; A.toast(quoi, "ok");
+      };
+      const textes = () => ({ titre: q("ppT").value.trim(), message: q("ppM").value.trim(), bouton_texte: q("ppB").value.trim(), bouton_lien: q("ppL").value.trim(), titre_en: q("ppTe").value.trim(), message_en: q("ppMe").value.trim(), bouton_texte_en: q("ppBe").value.trim() });
+      q("ppOk").onclick = () => { const choix = [...box.querySelectorAll("[data-pp]:checked")].map((x) => x.dataset.pp), t = q("ppTout").checked;
+        if (!t && !choix.length) return A.toast("Coche au moins une page, ou « Tout le site »", "err");
+        enregistrer(Object.assign({ pages: t ? ["*"] : choix, exclues: t ? choix : [] }, textes()), t ? "Tout le site est en préparation" + (choix.length ? " (sauf " + choix.length + " page(s))" : "") : choix.length + " page(s) en préparation"); };
+      q("ppRien").onclick = async () => { if (await A.confirmer("Plus rien en préparation", "Toutes les pages du site redeviennent visibles, Tarifs et Boutique compris.", "Tout rendre visible")) enregistrer(Object.assign({ pages: [], exclues: [] }, textes()), "Toutes les pages sont visibles"); };
+    } });
+
   // ---------- Applications ----------
   A.rendus.apps = async function (force) {
     const el = $("sec-apps"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const [L, M, abo, rc] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) }))]);
+    // Version publiée de REF CLIPS : le fichier lu par l'app pour proposer la mise à jour (site clips).
+    const publiee = fetch("https://clips.referee-tracker.fr/version.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
+    const [L, M, abo, rc, pub] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) })), publiee]);
     if (A.courant() !== "apps") return;
+    const O = officiels(L);
     const t = Date.now(), actifs7 = L.filter((a) => vu(a) && t - new Date(vu(a)) < 7 * J).length, vMot = {};
     ((M && M.data) || []).forEach((m) => { const v = (m.etat || {}).version || "inconnue"; vMot[v] = (vMot[v] || 0) + 1; });
     const LA = (abo && abo.liste) || [], payants = LA.filter((a) => a.formule && a.etat !== "essai").length, essais = LA.filter((a) => a.etat === "essai").length;
@@ -31,19 +118,29 @@
         '<a class="btn sm" href="#arbitres">Arbitres</a><a class="btn sm" href="#moteurs">Moteurs</a><a class="btn sm" href="#abos">Abonnements</a><a class="btn sm" href="#config/pub.app">Réglages de l\'app</a>') +
       carte("REF CLIPS", "#E0313C", rc ? badge((T.arbitres || 0) + " utilisateur(s) sur 30 j", "green") : badge("statistiques illisibles", "orange"),
         ligne("licences (abonnements)", abo ? clips : "—") + ligne("utilisateurs connus", T.arbitres_total ?? "—") + ligne("nouveaux 30 j", T.nouveaux ?? "—") + ligne("exports 30 j", T.exports ?? "—") + ligne("échecs d'export", T.echecs_export ?? "—"),
+        (pub && pub.version ? '<p class="tiny">Version publiée : <b>' + esc(pub.version) + "</b>" + (pub.notes ? ' <span class="mut">· ' + esc(String(pub.notes).slice(0, 120)) + "</span>" : "") + "</p>" : '<p class="mut tiny">Version publiée illisible.</p>') +
         vers(vRc) + (vRc.length > 1 ? '<p class="mut tiny">' + (vRc.slice(1).reduce((s, x) => s + x[1], 0)) + " utilisateur(s) pas sur la version " + esc(vRc[0][0]) + ".</p>" : ""),
-        '<a class="btn sm" href="#rcaccueil">Tableau de bord REF CLIPS</a><a class="btn sm" href="#rctech">Versions et erreurs</a><a class="btn sm" href="#rcsignal">Signalements</a>') +
-      carte("OTM Tracker", "#0FB5AE", badge("pas encore lancé", "gray"), ligne("licences", "—") + ligne("activations", "—") + ligne("version", "—"),
-        '<p class="mut tiny">L\'app OTM attend sa base de données. Ses chiffres apparaîtront ici à son ouverture, à côté de ceux de Referee Tracker.</p>', '<a class="btn sm" href="#seo">Pages OTM du site</a>') +
+        '<a class="btn sm" href="#rcaccueil">Tableau de bord REF CLIPS</a><a class="btn sm" href="#rctech">Versions et erreurs</a><a class="btn sm" href="#rcsignal">Signalements</a>' +
+        (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.mac || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.mac) + '">Téléchargement Mac</a>' : "") + (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.win || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.win) + '">Téléchargement Windows</a>' : "") +
+        '<a class="btn sm" target="_blank" rel="noopener" href="https://github.com/referee-tracker-fr/ref-clips-site/releases">Publier une version (GitHub)</a>') +
+      // OTM Tracker : même app, marque turquoise ; un officiel est « OTM » quand ses matchs ont le rôle OTM (règle de l'app, roleFamille_).
+      carte("OTM Tracker", "#0FB5AE", O.connu ? badge("en ligne · " + (O.otm + O.deux) + " officiel(s) de table", "green") : badge("en ligne", "green"),
+        ligne("OTM seuls", O.connu ? O.otm : "—") + ligne("arbitres et OTM", O.connu ? O.deux : "—") + ligne("matchs OTM", O.connu ? O.matchs : "—") + ligne("version", esc(versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""))),
+        O.connu ? '<p class="mut tiny">Un OTM seul voit l\'app aux couleurs d\'OTM Tracker ; un arbitre qui est aussi OTM a la partie OTM incluse dans son abonnement.</p>' : '<p class="mut tiny">Les rôles OTM s\'afficheront ici dès la mise à jour du serveur de l\'admin (comptage des matchs « OTM »).</p>',
+        '<a class="btn sm" href="#arbitres/otm">Voir les OTM</a><a class="btn sm" target="_blank" rel="noopener" href="https://www.referee-tracker.fr/otm/">Page OTM du site</a><a class="btn sm" href="#site">Site</a>') +
       "</div>";
   };
 
+  // Chiffre d'affaires de la boutique sur une période : ventes, moins les remboursements à leur date (sans date : date de la vente).
+  // Même règle que la Comptabilité (admin-gestion.js, recettesBoutique), audit 13/12.
+  const ca = (C, dans) => C.reduce((s, c) => { const R = c.remboursements || [], dit = R.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);
+    return s + (dans(c.cree_le) ? (Number(c.total) || 0) - (reel - dit) : 0) - R.filter((x) => dans(x.le || c.cree_le)).reduce((t, x) => t + (Number(x.montant) || 0), 0); }, 0);
   // ---------- Rapports de la semaine et du mois ----------
   let jours = 7;
   async function chiffres(n, force) {
     const t = Date.now(), dans = (d, a, b) => d && t - new Date(d) < a * J && t - new Date(d) >= b * J, P = (f) => [f(n, 0), f(2 * n, n)];
     const [L, T, B, S, Pa] = await Promise.all([arbitres(force), sur(tickets(force)), sur(bq.charger(force)), sur(services(force)), sur(A.admin("paiements.global"))]);
-    const C = (B && B.commandes) || [], payee = (c) => c.statut !== "annulee" && c.statut !== "remboursee";
+    const C = (B && B.commandes) || [], payee = (c) => c.statut !== "remboursee";
     const R = [
       ["Arbitres", "Nouveaux comptes", P((a, b) => L.filter((x) => dans(x.cree, a, b)).length)],
       ["Arbitres", "Venus dans l'app", [L.filter((x) => dans(vu(x), n, 0)).length, null], "dernière visite dans la période"],
@@ -51,9 +148,9 @@
       ["Échanges", "Tickets reçus", T ? P((a, b) => T.filter((x) => dans(x.created_at, a, b)).length) : null],
       ["Échanges", "Tickets encore ouverts", T ? [T.filter((x) => x.statut !== "Fermé").length, null] : null],
       ["Boutique", "Commandes", B ? P((a, b) => C.filter((c) => payee(c) && dans(c.cree_le, a, b)).length) : null],
-      ["Boutique", "Chiffre d'affaires", B ? P((a, b) => C.filter((c) => payee(c) && dans(c.cree_le, a, b)).reduce((s, c) => s + (Number(c.total) || 0), 0) / 100) : null, "", "€"],
+      ["Boutique", "Chiffre d'affaires", B ? P((a, b) => ca(C, (d) => dans(d, a, b)) / 100) : null, "ventes moins remboursements", "€"],
       ["Argent", "Indemnités en retard (total)", Pa ? [(Pa.total || {}).retard || 0, null] : null, "", "€"],
-      ["Coûts", "IA, mois en cours", S ? [Number(S.ia_cout_mois) || 0, Number(S.ia_cout_mois_prec) || 0] : null, "comparé au mois dernier", "$"],
+      ["Coûts", "IA, mois en cours", S ? [Number(S.ia_cout_mois) || 0, null] : null, S ? "mois dernier entier : " + usd(S.ia_cout_mois_prec) : "", "$"],
     ];
     return R.map(([g, l, v, d, u]) => ({ g, l, v, d, u }));
   }

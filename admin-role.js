@@ -7,10 +7,11 @@
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { esc, bq } = A, $ = (id) => document.getElementById(id);
   // Ouvre une page, puis vise un élément quand la page l'a dessiné (4 s au plus) : « focus » ou « clic ».
+  A.aller = aller;   // b231 : aussi pour les boutons des pages (Noter une dépense)
   function aller(h, sel, mode) {
     if (location.hash !== h) location.hash = h; else if (!sel) A.rendus[A.courant()] && A.rendus[A.courant()](false);
     if (!sel) return;
-    let n = 0; const t = setInterval(() => { const e = document.querySelector(sel); if (e && e.offsetParent !== null) { clearInterval(t); e.scrollIntoView({ block: "center" }); if (mode === "clic") e.click(); else e.focus(); } else if (++n > 26) clearInterval(t); }, 150);
+    let n = 0; const t = setInterval(() => { const e = document.querySelector(sel); if (e && e.offsetParent !== null) { clearInterval(t); e.scrollIntoView({ block: "center" }); if (mode === "clic") e.click(); else e.focus(); } else if (++n > 60) clearInterval(t); }, 150);   // jusqu'à 9 s : Comptabilité et Finance lisent Stripe et la boutique
   }
   // [libellé, adresse, élément visé, "clic" si on appuie sur le bouton existant]
   const NOUVEAU = [["Message aux arbitres", "#messages", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#invEmail"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
@@ -24,7 +25,7 @@
     echanges: [["Nouveau message", "#messages", "#msSujet"], ["Tickets", "#tickets"], ["Exporter les tickets", "#tickets", "#btnCsvTk", "clic"]],
     boutique: [["Atelier", "#atelier"], ["Nouveau produit", "#catalogue/nouveau"], ["Nouveau code promo", "#bqpromos", "#bqPCode"], ["Service client", "#bqsav"], ["Stock", "#bqstock"]],
     abos: [["Comptabilité", "#compta"], ["Réglages de l'abonnement", "#config"]],
-    compta: [["Grand livre", "#finance"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Registre des documents", "#docs"], ["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "#cpCsv", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
+    compta: [["Chiffre d'affaires et livre des recettes", "#ca"], ["Grand livre", "#finance"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Registre des documents", "#docs"], ["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "[data-recettes]", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
     technique: [["Moteurs", "#moteurs"], ["Services et coûts", "#services"], ["Alertes pour toi", "#config/admin.alertes"]],
     refclips: [["Signalements", "#rcsignal"], ["Versions et erreurs", "#rctech"]],
     config: [["Vue d'ensemble", "#config/vue"], ["Alertes pour toi", "#config/admin.alertes"], ["Automatismes", "#auto"]],

@@ -32,12 +32,14 @@ Puis ouvrir :
   ouvre un réglage précis ; `?cfg=ancien` = le serveur d'aujourd'hui (il refuse « Application des arbitres » et « Seuils d'alerte »,
   état des clés inconnu) ; `?seuils=court` = des seuils déjà enregistrés (moteur en retard dès 40 min, 14 jours sans convocation).
   Abonnements et Comptabilité (`#abos`, `#compta`, b212) : `?abos=oui` = la vente et Stripe sont branchés (sinon absents, comme en vrai).
+  Chiffre d'affaires (`#ca`, b231 ; Pennylane simulé : `?pennylane=oui` actif, `?pennylane=panne` erreur, sinon pas de clé) : avec `?abos=oui`, faux livre Stripe sur 12 mois (formules, Fondateur, Soutien, boutique, avoir) ; sans, la boutique seule.
   Boutique (b212, `faux-boutique.js`) : commandes, achats, SAV, stock et produits inventés ; les gestes marchent en mémoire.
   `?boutique=absente` = le serveur d'aujourd'hui (boutique pas installée) ; `?boutique=vide` = installée, sans commande.
   Assistant (`#assistant`, b213) : fausse IA, aucun appel réel. Elle choisit une recherche d'après un mot de la question (ticket, moteur,
   paiement, commande, arbitre) et répond en recopiant ce qu'elle a REÇU : pratique pour vérifier qu'aucun vrai nom ne part. Pour viser un
   outil précis, écrire par exemple `{"outil":"proposer_note","entree":{"arbitre":"ARB-1","texte":"Essai"}}`. `window.__banc.ia` = dernière
   demande envoyée ; `?ia=ancien` = le serveur d'aujourd'hui (pas de conversation), `?ia=panne` = IA indisponible.
+  Robot des factures RT Compta (`#compta`, b234) : dépenses inventées arrivées par mail (validée, à vérifier, justificatif TopTex hors totaux) ; `?robot=muet` (plus de passage depuis 3 jours, archive en échec), `?robot=absent` (pas installé).
   Contrôle d'affichage (b221), À FAIRE avant chaque envoi, à 1280, 800 et 375 px : dans la console, `await rtControle()`.
   Il passe toutes les pages : page vide, texte technique (« undefined »), chargement bloqué, éléments coupés à droite, et vérifie
   qu'avec la fiche latérale ouverte rien ne passe devant elle. `problemes` vide = tout va bien.

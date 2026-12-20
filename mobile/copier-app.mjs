@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 const ici = path.dirname(fileURLToPath(import.meta.url));
 const app = path.join(ici, ".."), www = path.join(ici, "www");
 const FICHIERS = ["index.html", "cgu.html", "confidentialite.html", "mentions-legales.html", "manuel.html",
-  "style.css", "legal.css", "manifest.json", "apple-touch-icon.png", "favicon-32.png",
+  "style.css", "legal.css", "manifest.json", "manifest-otm.json", "apple-touch-icon.png", "favicon-32.png",
   "app.js", "nouveautes.js", "rt-abonnement.js", "rt-auth.js", "rt-equipement.js", "rt-format.js",
-  "rt-formulaires.js", "rt-garde.js", "rt-natif.js", "rt-stats.js",
+  "rt-formulaires.js", "rt-garde.js", "rt-marque.js", "rt-natif.js", "rt-stats.js",
   "data", "fonts", "img", "manuel", "vendor"];
 // Demandés par l'app mais volontairement absents : service worker (inutile dans l'app), questionnaire (ouvert en ligne).
 const ABSENTS = ["sw.js", "avis.html"];

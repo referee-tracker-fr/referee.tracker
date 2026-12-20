@@ -54,7 +54,7 @@
     moteur_etat: etatMoteur(a, i), onboarding_fait: a.statut === "actif", cree_le: iso(now - (40 - i * 5) * J), fournisseur_mail: "gmail", email_connexion: email(a) });
   const ARB = A.map((a, i) => { const m = mDe(a.id).filter((x) => x.format !== "Alerte");
     return { id: a.id, email: email(a), cree: iso(now - (40 - i * 5) * J), derniere_connexion: a.min ? iso(now - (i + 1) * 5 * 36e5) : null, invite: a.statut === "inscrit", banni: false, mfa: a.mfa, admin: false,
-      profil: profil(a, i), cgu: ["v11"], consentement: { version: "v11", accepte_le: iso(now - 20 * J) }, matchs: m.length, derniere_maj: m.length ? m.map((x) => x.updated_at).sort().pop() : null,
+      profil: profil(a, i), cgu: ["v11"], consentement: { version: "v11", accepte_le: iso(now - 20 * J) }, matchs: m.length, matchs_otm: i === 1 ? m.length : i === 2 ? Math.min(2, m.length) : 0, derniere_maj: m.length ? m.map((x) => x.updated_at).sort().pop() : null,
       derniere_synchro: m.length ? m.map((x) => x.updated_at).sort().pop() : null, dernier_match: m.length ? m.map((x) => x.created_at).sort().pop() : null, usage: usage(a),
       convocations: { j7: m.filter((x) => x.created_at >= iso(now - 7 * J)).length, j30: m.filter((x) => x.created_at >= iso(now - 30 * J)).length },
       appareils: a.min ? 1 : 0, push: { n: a.min ? 1 : 0, echecs: i === 3 ? 4 : 0, last_ok: a.min ? iso(now - J) : null }, tickets_ouverts: i === 0 ? 1 : 0,
@@ -67,6 +67,9 @@
     created_at: iso(now - (41 - i * 5) * J), traite_le: a.statut === "inscrit" ? null : iso(now - (40 - i * 5) * J), fichiers: i % 3, fichiers_ok: true, prenom: a.prenom, nom_ffbb: a.nom, zones: { cd: a.cd, ligue: a.ligue, cf: a.cf },
     niveau: a.niveau, profil_statut: a.statut, api_url: a.moteur ? "https://script.google.com/macros/s/BANC_" + i + "/exec" : null, adresse_reception: a.moteur ? a.prenom.toLowerCase() + "@recu.example" : null, fournisseur_mail: "gmail",
     payload: { prenom: a.prenom, nom_ffbb: a.nom, telephone: "0600000000", niveau: a.niveau } }));
+  // b234 — état du robot RT Compta (INVENTÉ) : ?robot=muet (plus de passage depuis 3 jours + archive en échec), ?robot=absent (pas installé)
+  const ROBOT = P.get("robot") === "absent" ? null : P.get("robot") === "muet" ? { passage: iso(now - 3 * J), ia: { mois: iso(now).slice(0, 7), usd: 0.0124 }, archives: ["2026-10"], erreur_archive: { periode: "2026-11", le: iso(now - 4 * J), erreur: "facture-F1.pdf : HTTP 404" } }
+    : { passage: iso(now - 20 * 6e4), ia: { mois: iso(now).slice(0, 7), usd: 0.0124 }, archives: ["2026-10", "2026-11"], sans_pdf: [{ le: iso(now - J), de: "Google Payments", sujet: "Votre facture Google Workspace est disponible" }] };
   const CONFIG = [
     { cle: "pub.baremes", valeur: { cd67: { Loisir: 18, "U11-U13": 20 }, cd68: { Loisir: 17 } }, maj_le: iso(now - 10 * J) },
     { cle: "pub.periodes_paiement", valeur: { ligue: { jour: 25 }, comite: { jour: 10 } }, maj_le: iso(now - 30 * J) },
@@ -82,12 +85,17 @@
     { cle: "admin.audit_boite", valeur: { le: iso(now - J), inbox_total: 42, inbox_sans_libelle: 3, traite_ranges: 120, traite_sans_dossier: 0, verifier_avant: 2, verifier_bascules: 1,
       libelles: { "Referee Tracker/À vérifier": 2, "Referee Tracker/Anomalie": 1, "Referee Tracker/À trier": 4, "Referee Tracker/Support/À traiter": 1, "Convocations 5x5/Alex": 30, "Paiements/Alex": 12 }, problemes: [] }, maj_le: iso(now - J) },
   ];
+  if (ROBOT) CONFIG.push({ cle: "admin.compta_robot", valeur: ROBOT, maj_le: ROBOT.passage });   // b234
   /* ---------- Paramètres (b205) : les réglages s'enregistrent vraiment dans le banc (valeur, historique), comme sur le serveur mis à jour.
      ?cfg=ancien = le serveur d'aujourd'hui : il refuse « pub.app » et « admin.seuils », et ne connaît pas l'état des clés.
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
   const CFG_MODE = P.get("cfg") || "", IA = P.get("ia") || "";   // ia= : b213
-  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc"]);   // b213
-  const DEPENSES = VIDE ? [] : [{ id: 2, le: jour(6), quoi: "Adresse du site", cat: "Hébergement et outils", montant: 1299 }, { id: 1, le: jour(20), quoi: "Étiquettes autocollantes", cat: "Matériel", montant: 890 }];
+  const CLES_CFG = ["pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc", "admin.validations", "pub.site"]);   // b213, b226
+  const DEPENSES = VIDE ? [] : [{ id: 2, le: jour(6), quoi: "Adresse du site", cat: "Hébergement et outils", montant: 1299 }, { id: 1, le: jour(20), quoi: "Étiquettes autocollantes", cat: "Matériel", montant: 890 },
+    // b234 — arrivées par le robot RT Compta (INVENTÉES) : validée, à vérifier (illisible), justificatif D35 hors totaux
+    { id: 3, le: jour(2), quoi: "Supabase Inc · Abonnement Pro", cat: "Hébergement", montant: 2532, fournisseur: "Supabase Inc", piece: "INV-42", pdf_url: "https://drive.google.com/file/d/banc1/view", statut: "ok", source: "mail", justificatif: false },
+    { id: 4, le: jour(1), quoi: "Fournisseur inconnu (expéditeur du mail)", cat: "Autre", montant: null, fournisseur: null, piece: null, pdf_url: "https://drive.google.com/file/d/banc2/view", statut: "a_verifier", source: "mail", justificatif: false, note: "montant illisible ; fournisseur illisible" },
+    { id: 5, le: jour(3), quoi: "TopTex · Polos brodés", cat: "Achats boutique (justificatif)", montant: 8040, fournisseur: "TopTex", piece: "T-991", pdf_url: "https://drive.google.com/file/d/banc3/view", statut: "ok", source: "mail", justificatif: true }];
   const CFG_HIST = { "pub.baremes": [{ id: 1, cle: "pub.baremes", valeur: { cd67: { Loisir: 17 } }, maj_le: iso(now - 40 * J), maj_par: "00000000-0000-4000-8000-0000000000ad" }] };
   if (P.get("seuils") === "court") CONFIG.push({ cle: "admin.seuils", valeur: { moteur_retard_min: 40, moteur_arrete_min: 120, moteur_marche_min: 60, moteur_critique_min: 240, sans_convoc_jours: 14 }, maj_le: iso(now - 2 * J) });
   function configSet(b) {
@@ -223,8 +231,14 @@
       case "inscription.accepter": return ok();
       case "config.get": return ok({ data: CONFIG, historique: CFG_HIST, cles: CLES_CFG });   // b205 : toutes les lignes, comme le vrai serveur
       case "config.set": return configSet(b);
+      case "compta.pennylane": {   // b231 (D32) — Pennylane SIMULÉ : ?pennylane=oui (actif), ?pennylane=panne (erreur), sinon pas de clé
+        const PL = P.get("pennylane"); if (PL === "panne") return { ok: false, error: "PENNYLANE_429", _status: 502 }; if (PL !== "oui") return ok({ actif: false });
+        const L = livreBanc(b.du, b.au).csv.split("\r\n").slice(1).filter((l) => /^\d/.test(l)).map((l) => { const c = l.split(";"); return { date: c[0], reference: c[1].replace(/^F-/, "PL-F-").replace(/^AV-/, "PL-AV-"), client: c[2], nature: c[3], montant: Number(c[4].replace(",", ".")), pdf: "https://app.pennylane.com/banc.pdf" }; });
+        return ok({ actif: true, lignes: L }); }
+      case "boutique.config.set": { let c = CONFIG.find((r) => r.cle === "pub.boutique"); if (!c) CONFIG.push(c = { cle: "pub.boutique", valeur: {}, maj_le: iso(now) }); if (typeof b.actif === "boolean") c.valeur = { ...c.valeur, actif: b.actif }; return ok({ ok: true }); }
       case "compta.depenses.liste": return CFG_MODE === "ancien" ? { ok: false, error: "Action inconnue", _status: 400 } : ok({ data: DEPENSES.slice().sort((x, y) => y.le.localeCompare(x.le)) });   // b213
       case "compta.depenses.ajouter": { const d = { id: Date.now(), le: b.le, quoi: b.quoi, cat: b.cat, montant: b.montant }; if (!/^\d{4}-\d{2}-\d{2}$/.test(b.le) || !b.quoi || !Number.isInteger(b.montant) || b.montant < 1) return { ok: false, error: "Montant invalide", _status: 400 }; DEPENSES.push(d); return ok({ id: d.id }); }
+      case "compta.depenses.corriger": { const d = DEPENSES.find((x) => x.id === Number(b.id)); if (!d) return { ok: false, error: "Dépense introuvable", _status: 404 }; if (!Number.isInteger(b.montant) || !b.montant) return { ok: false, error: "Montant invalide", _status: 400 }; Object.assign(d, { le: b.le, quoi: b.quoi, cat: b.cat, montant: b.montant, fournisseur: b.fournisseur || null, piece: b.piece || null, justificatif: b.justificatif === true, statut: "ok", note: null }); return ok(); }   // b234
       case "compta.depenses.supprimer": { const i = DEPENSES.findIndex((d) => d.id === Number(b.id)); if (i < 0) return { ok: false, error: "Dépense introuvable", _status: 404 }; DEPENSES.splice(i, 1); return ok(); }
       case "secrets.etat": return secretsEtat();
       case "baremes_proposes.liste": return ok({ data: VIDE ? [] : [{ id: 4, user_id: A[2].id, cd: "cd57", ligue: "lrgeb", parts: { Loisir: 19, "U13": 21 }, delai_cd: 30, delai_ligue: 45, commentaire: "Barème voté en juin", statut: "a_valider", maj: iso(now - 3 * J), profil: { user_id: A[2].id, prenom: A[2].prenom, nom_ffbb: A[2].nom } }] });
@@ -378,6 +392,14 @@
     return [];
   }
 
+  // b231 — livre des recettes INVENTÉ, avec les natures écrites par la fonction « paiement » (formules, Fondateur, Soutien, boutique, avoir), sur les 12 derniers mois.
+  function livreBanc(du, au) {
+    const N = [["Referee Tracker Essentiel", 3.99], ["Referee Tracker Pro", 39.99], ["Referee Tracker Élite (REF CLIPS inclus)", 7.99], ["Offre Fondateur Referee Tracker (Élite jusqu'au 31/08/2028)", 34.99], ["Referee Tracker Pro + Soutien Referee Tracker", 42.99], ["REF CLIPS", 2.99], ["Vente de marchandises : Polo arbitre", 61.49], ["Remboursement", -10]];
+    const L = []; for (let k = 0; k < 40; k++) { const d = new Date(now - k * 9 * J), x = N[k % N.length], jr = d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+      if (jr >= du && jr <= au) L.push([jr.split("-").reverse().join("/"), (x[1] < 0 ? "AV-" : "F-") + (1000 + k), A[k % A.length].prenom + " Banc", x[0], x[1].toFixed(2).replace(".", ","), "Carte bancaire (Stripe)"].join(";")); }
+    const total = L.reduce((t, l) => t + Number(l.split(";")[4].replace(",", ".")), 0);
+    return { ok: true, lignes: L.length, total, csv: "\uFEFFDate d'encaissement;Référence de la pièce;Client;Nature de la prestation;Montant (€);Mode de règlement\r\n" + L.join("\r\n") + "\r\n;;;Total;" + total.toFixed(2).replace(".", ",") + ";\r\n" };
+  }
   /* ---------- Interception de fetch ---------- */
   const vrai = window.fetch.bind(window);
   const repondre = (o, st) => new Promise((res) => setTimeout(() => res(new Response(o === null && (st === 204) ? null : JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } })), LENT));
@@ -412,8 +434,7 @@
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) { if (corps.action === "activer") autoReg["pub.bilan_mensuel"] = { actif: corps.actif === true, maj: iso(Date.now()) };   // b203
       return repondre({ ok: true, apercu: "<p>Bilan du banc</p>", envoyes: 0, actif: autoReg["pub.bilan_mensuel"].actif }); }
     if (/\/functions\/v1\/boutique/.test(u)) { const r = window.__banqueBoutique.fonction(corps), st = r._status; delete r._status; return repondre(r, st); }   // b212
-    if (/\/functions\/v1\/paiement/.test(u)) return P.get("abos") !== "oui" ? repondre({ ok: false, error: "PAIEMENT_FERME" }, 503)
-      : repondre({ ok: true, lignes: 3, total: 91.48, csv: "\uFEFFDate d'encaissement;Référence de la pièce;Client;Nature de la prestation;Montant (€);Mode de règlement\r\n" + corps.du.slice(0, 4) + "-03-05;F-1;\"Banc; Un\";Abonnement;39,99;Carte\r\n" + corps.du.slice(0, 4) + "-03-09;F-2;Client;Vente de marchandises;61,49;Carte\r\n" + corps.du.slice(0, 4) + "-04-01;R-1;Client;Vente de marchandises;-10,00;Carte\r\n;;;Total;91,48;\r\n" });
+    if (/\/functions\/v1\/paiement/.test(u)) return P.get("abos") !== "oui" ? repondre({ ok: false, error: "PAIEMENT_FERME" }, 503) : repondre(livreBanc(corps.du, corps.au));   // b231 : natures réelles de la fonction
     const mr = u.match(/\/rest\/v1\/rpc\/([a-z_]+)/); if (mr) { const r = rpc(mr[1], corps); const st = r && r._status; if (st) { delete r._status; return repondre(r, st); } return repondre(r); }
     const mt = u.match(/\/rest\/v1\/(.+)$/); if (mt) { const r = rest(mt[1], m); if (r && r._status) return repondre(null, r._status); return repondre(r); }
     return repondre({ message: "Adresse inconnue du banc : " + u }, 404);

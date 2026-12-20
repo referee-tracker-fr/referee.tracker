@@ -18,4 +18,12 @@ assert.deepStrictEqual(ouvertes("inconnu"), [], "pack inattendu : rien d'ouvert 
 // Toute page de la barre d'onglets doit avoir une règle connue (sinon elle tombe en Élite sans qu'on l'ait décidé).
 const onglets = [...fs.readFileSync(path.join(__dirname, "../index.html"), "utf8").matchAll(/data-tab="([a-z0-9]+)"/g)].map((m) => m[1]);
 onglets.forEach((t) => assert.ok(pages.includes(t), "onglet sans règle de formule : " + t));
+// b230 (D25, D26) — badges et bouton « Choisir ma formule ».
+assert.strictEqual(A._badges({ formule: "pro" }), "", "pas de badge sans Fondateur ni Soutien");
+assert.ok(/Fondateur/.test(A._badges({ formule: "fondateur" })) && !/Soutien/.test(A._badges({ formule: "fondateur" })));
+assert.ok(/Soutien/.test(A._badges({ formule: "elite", soutien: 3 })) && !/Soutien/.test(A._badges({ formule: "elite", soutien: 0 })));
+assert.strictEqual(A._aChoisir({ paiement_actif: false, essai: true }), false, "vente fermée : rien de visible");
+assert.strictEqual(A._aChoisir({ paiement_actif: true, essai: true }), true);
+assert.strictEqual(A._aChoisir({ paiement_actif: true, pack: "lecture_seule" }), true);
+assert.strictEqual(A._aChoisir({ paiement_actif: true, pack: "pro", formule: "pro" }), false, "abonné : « Gérer mon abonnement »");
 console.log("abonnement : OK (" + pages.length + " pages, 5 formules)");

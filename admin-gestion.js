@@ -31,19 +31,21 @@
     (commandes || []).forEach((c) => {
       R.push({ mois: moisParis(c.cree_le), genre: "m", v: Number(c.total) || 0 });
       const L = c.remboursements || [], dit = L.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);
-      L.forEach((x) => R.push({ mois: moisParis(x.le), genre: "m", v: -(Number(x.montant) || 0) }));
+      L.forEach((x) => R.push({ mois: moisParis(x.le || c.cree_le), genre: "m", v: -(Number(x.montant) || 0) }));   // sans date : rangé au mois de la vente (audit 13/12)
       if (reel > dit) R.push({ mois: moisParis(c.cree_le), genre: "m", v: dit - reel });   // remboursement sans date connue : rangé au mois de la vente
     });
     return R;
   }
   // Livre des recettes de la fonction « paiement » : date ; référence ; client ; nature ; montant ; mode (séparateur « ; », guillemets doublés).
+  // « 12,90 », « 12,90 € », « 1 234,56 », « 1.234,56 », « -10,00 » → centimes (audit 13/12 : un symbole donnait 0 sans rien dire).
+  const montantLivre = (x) => { let t = String(x == null ? "" : x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; };
   function recettesLivre(texte) {
     const R = [];
     String(texte || "").replace(/^﻿/, "").split(/\r?\n/).slice(1).forEach((l) => {
       const c = [...l.matchAll(/(?:^|;)(?:"((?:[^"]|"")*)"|([^;]*))/g)].map((m) => (m[1] != null ? m[1].replace(/""/g, '"') : m[2]));
       const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(c[0] || ""), iso = /^(\d{4})-(\d{2})-\d{2}/.exec(c[0] || "");
       if (!fr && !iso) return;   // ligne « Total » ou vide
-      R.push({ mois: fr ? fr[3] + "-" + fr[2] : iso[1] + "-" + iso[2], genre: /marchandise/i.test(c[3] || "") ? "m" : "s", v: Math.round(Number(String(c[4]).replace(/\s/g, "").replace(",", ".")) * 100) || 0 });
+      R.push({ mois: fr ? fr[3] + "-" + fr[2] : iso[1] + "-" + iso[2], genre: /marchandise/i.test(c[3] || "") ? "m" : "s", v: montantLivre(c[4]) });
     });
     return R;
   }
@@ -52,7 +54,7 @@
     recettes.forEach((r) => { const x = de(r.mois); if (x) x[r.genre] += r.v; });
     (achats || []).forEach((a) => { if (a.statut === "annule" || a.cout == null) return; const x = de(moisParis(a.cree_le)); if (x) x.achats += Number(a.cout) || 0; });
     (commandes || []).forEach((c) => { if (c.cout_envoi == null) return; const x = de(moisParis(c.expediee_le || c.cree_le)); if (x) x.port += Number(c.cout_envoi) || 0; });
-    (depenses || []).forEach((d) => { const x = de(String(d.le).slice(0, 7)); if (x) x.dep += Number(d.montant) || 0; });
+    (depenses || []).filter((d) => d && d.montant != null && !d.justificatif).forEach((d) => { const x = de(String(d.le).slice(0, 7)); if (x) x.dep += Number(d.montant) || 0; });   // D35 : justificatifs hors totaux
     return T;
   }
   const cotisations = (t, jour) => Math.round(Math.max(0, t.m) * taux("m", jour) / 100 + Math.max(0, t.s) * taux("s", jour) / 100);
@@ -66,22 +68,60 @@
     const jour = new Date(a, d.getMonth(), d.getDate()), x = L.find((e) => e[0] >= jour);
     return { le: x[0], quoi: x[1], dans: Math.round((x[0] - jour) / 864e5) };
   }
-  A.compta = { taux, recettesBoutique, recettesLivre, parMois, cotisations, echeance };   // pour l'essai automatique du banc
+  A.compta = { taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, echeance };   // pour l'essai automatique du banc
 
   // ---------- Autres dépenses (outils, hébergement, matériel…) : table compta_depenses, par la fonction « admin » ----------
   const CATS = ["Outils et logiciels", "Hébergement", "Intelligence artificielle", "Matériel", "Emballage", "Publicité", "Banque et Stripe", "Assurance", "Autre"];
+  // b234 (D34/D35) : une dépense compte dans les totaux si elle a un montant et n'est pas un justificatif (TopTex, Boxtal, Stripe : déjà comptés ailleurs).
+  const compte = (d) => !!d && d.montant != null && !d.justificatif;
+  A.compta.compte = compte;
+  const PDF_OK = /^https:\/\/drive\.google\.com\//;
   function depensesHtml(dep, an) {
     if (dep.err) return '<div class="card"><div class="card-head"><h3>Autres dépenses</h3></div><p class="mut">' + (/Action inconnue|compta_depenses/.test(dep.err.message) ? "Prêt, mais pas encore installé sur le serveur : tu pourras noter ici tes outils, ton hébergement et ton matériel." : "Lecture impossible : " + esc(dep.err.message)) + "</p></div>";
-    const L = dep.L.filter((d) => String(d.le).startsWith(String(an)));
-    return '<div class="card"><div class="card-head"><h3>Autres dépenses ' + an + '</h3><button class="btn sm" id="dpCsv"' + (L.length ? "" : " disabled") + '>Exporter (CSV)</button></div><form class="row dp-f" id="dpF"><input type="date" name="le" required aria-label="Date" value="' + A.jourIso() + '"><input name="quoi" required maxlength="120" placeholder="Quoi (ex. Supabase)" aria-label="Quoi"><select name="cat" aria-label="Catégorie">' + CATS.map((c) => "<option>" + esc(c) + "</option>").join("") + '</select><input name="montant" required inputmode="decimal" maxlength="10" placeholder="Montant €" aria-label="Montant en euros"><button class="btn pri sm">Ajouter</button></form>' +
-      (L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Quoi</th><th>Catégorie</th><th class="right">Montant</th><th></th></tr></thead><tbody>' + L.map((d) => "<tr><td>" + esc(A.fmtD(d.le)) + "</td><td>" + esc(d.quoi) + "</td><td>" + esc(d.cat) + '</td><td class="num right">' + esc(bq.eurC(d.montant)) + '</td><td><button class="btn sm" data-dp="' + esc(d.id) + '">Supprimer</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune dépense notée.</p>') + "</div>";
+    const L = dep.L.filter((d) => String(d.le).startsWith(String(an))), av = L.filter((d) => d.statut === "a_verifier").length;
+    return '<div class="card"><div class="card-head"><h3>Autres dépenses ' + an + "</h3>" + (av ? badge(av + " à vérifier", "orange") : "") + '<button class="btn sm" id="dpCsv"' + (L.length ? "" : " disabled") + '>Exporter (CSV)</button></div><form class="row dp-f" id="dpF"><input type="date" name="le" required aria-label="Date" value="' + A.jourIso() + '"><input name="quoi" required maxlength="120" placeholder="Quoi (ex. Supabase)" aria-label="Quoi"><select name="cat" aria-label="Catégorie">' + CATS.map((c) => "<option>" + esc(c) + "</option>").join("") + '</select><input name="montant" required inputmode="decimal" maxlength="10" placeholder="Montant €" aria-label="Montant en euros"><button class="btn pri sm">Ajouter</button></form>' +
+      '<p class="mut tiny">Les factures envoyées à l\'adresse « compta » du domaine arrivent ici toutes seules (robot RT Compta). Celles de TopTex, Boxtal et Stripe sont gardées comme justificatifs, hors totaux : elles sont déjà comptées dans la boutique.</p>' +
+      (L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Quoi</th><th>Catégorie</th><th class="right">Montant</th><th></th></tr></thead><tbody>' + L.map((d) => "<tr" + (d.statut === "a_verifier" ? ' class="dp-av"' : "") + "><td>" + esc(A.fmtD(d.le)) + "</td><td>" + esc(d.quoi) + (d.piece ? ' <span class="mut tiny">n° ' + esc(d.piece) + "</span>" : "") + (d.note ? '<br><small class="mut">' + esc(d.note) + "</small>" : "") + "</td><td>" + esc(d.cat) +
+        (d.statut === "a_verifier" ? " " + badge("à vérifier", "orange") : "") + (d.justificatif ? " " + badge("justificatif, hors totaux", "gray") : "") + (d.source === "mail" ? " " + badge("par mail", "blue") : "") + '</td><td class="num right">' + (d.montant == null ? badge("à lire", "orange") : esc(bq.eurC(d.montant))) + '</td><td class="dp-act">' +
+        (PDF_OK.test(d.pdf_url || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(d.pdf_url) + '">PDF</a>' : "") + (d.statut === "a_verifier" && d.montant != null ? '<button class="btn sm pri" data-dpok="' + esc(d.id) + '">Valider</button>' : "") +
+        '<button class="btn sm" data-dpc="' + esc(d.id) + '">Corriger</button><button class="btn sm" data-dp="' + esc(d.id) + '">Supprimer</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune dépense notée.</p>') + "</div>";
+  }
+  const euros = (v) => Math.round(Number(String(v).trim().replace(/\s/g, "").replace(",", ".")) * 100);
+  function corriger(d, relire) {
+    const cats = CATS.includes(d.cat) ? CATS : [d.cat].concat(CATS);
+    A.dialogue("Corriger la dépense", '<form class="dlg-f" id="dpcF"><label>Date <input type="date" name="le" required value="' + esc(d.le) + '"></label><label>Fournisseur <input name="fournisseur" maxlength="80" value="' + esc(d.fournisseur || "") + '"></label>' +
+      '<label>N° de la pièce <input name="piece" maxlength="60" value="' + esc(d.piece || "") + '"></label><label>Quoi <input name="quoi" required maxlength="120" value="' + esc(d.quoi) + '"></label>' +
+      '<label>Catégorie <select name="cat">' + cats.map((c) => "<option" + (c === d.cat ? " selected" : "") + ">" + esc(c) + "</option>").join("") + '</select></label>' +
+      '<label>Montant TTC en € (négatif pour un avoir) <input name="montant" required inputmode="decimal" maxlength="12" value="' + (d.montant == null ? "" : String(d.montant / 100).replace(".", ",")) + '"></label>' +
+      '<label class="chk"><input type="checkbox" name="justificatif"' + (d.justificatif ? " checked" : "") + '><span>Justificatif seulement (déjà compté ailleurs : TopTex, Boxtal, Stripe), hors totaux</span></label>' +
+      (PDF_OK.test(d.pdf_url || "") ? '<p><a target="_blank" rel="noopener" href="' + esc(d.pdf_url) + '">Ouvrir le PDF</a></p>' : "") + '<div class="row"><button class="btn pri">Enregistrer et valider</button></div></form>', (z) => {
+      const f = z.querySelector("#dpcF");
+      f.onsubmit = async (e) => { e.preventDefault(); const m = euros(f.montant.value); if (!Number.isInteger(m) || !m) return toast("Montant mal écrit : chiffres seulement, ex. 12,90 ou -4,00", "err");
+        try { await A.admin("compta.depenses.corriger", { id: d.id, le: f.le.value, quoi: f.quoi.value.trim(), cat: f.cat.value, montant: m, fournisseur: f.fournisseur.value.trim(), piece: f.piece.value.trim(), justificatif: f.justificatif.checked }); A.fermerDlg(); toast("Dépense validée ✓", "ok"); await relire(); }
+        catch (x) { toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore corriger une dépense : la fonction « admin » doit être mise à jour." : x.message, "err"); } };
+    });
   }
   function brancherDepenses(el, dep) {
     const f = el.querySelector("#dpF"); if (!f) return; const relire = () => { A.cache.depenses = null; return A.rendus.compta(false); };
-    f.onsubmit = async (e) => { e.preventDefault(); const m = Math.round(Number(f.montant.value.trim().replace(/\s/g, "").replace(",", ".")) * 100); if (!(m > 0)) return toast("Montant mal écrit : chiffres seulement, ex. 12,90", "err");
+    f.onsubmit = async (e) => { e.preventDefault(); const m = euros(f.montant.value); if (!(m > 0)) return toast("Montant mal écrit : chiffres seulement, ex. 12,90", "err");
       const b = f.querySelector("button"); if (b.disabled) return; b.disabled = true; try { await A.admin("compta.depenses.ajouter", { le: f.le.value, quoi: f.quoi.value.trim(), cat: f.cat.value, montant: m }); toast("Dépense notée ✓", "ok"); await relire(); } catch (x) { toast(x.message, "err"); b.disabled = false; } };
-    el.querySelectorAll("[data-dp]").forEach((b) => (b.onclick = async () => { const d = dep.L.find((x) => String(x.id) === b.dataset.dp); if (!(await A.confirmer("Supprimer la dépense", esc(d.quoi) + " · " + esc(bq.eurC(d.montant)) + ". Elle disparaît des totaux.", "Supprimer", true))) return; try { await A.admin("compta.depenses.supprimer", { id: d.id }); await relire(); } catch (x) { toast(x.message, "err"); } }));
-    const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Catégorie", "Montant"]].concat(dep.L.filter((d) => String(d.le).startsWith(String(an))).map((d) => [A.fmtD(d.le), d.quoi, d.cat, (d.montant / 100).toFixed(2).replace(".", ",")])), "depenses-" + an + ".csv");
+    const trouve = (id) => dep.L.find((x) => String(x.id) === String(id));
+    el.querySelectorAll("[data-dp]").forEach((b) => (b.onclick = async () => { const d = trouve(b.dataset.dp); if (!(await A.confirmer("Supprimer la dépense", esc(d.quoi) + (d.montant == null ? "" : " · " + esc(bq.eurC(d.montant))) + ". Elle disparaît des totaux (le PDF reste dans Drive).", "Supprimer", true))) return; try { await A.admin("compta.depenses.supprimer", { id: d.id }); await relire(); } catch (x) { toast(x.message, "err"); } }));
+    el.querySelectorAll("[data-dpc]").forEach((b) => (b.onclick = () => corriger(trouve(b.dataset.dpc), relire)));
+    el.querySelectorAll("[data-dpok]").forEach((b) => (b.onclick = async () => { const d = trouve(b.dataset.dpok); b.disabled = true;
+      try { await A.admin("compta.depenses.corriger", { id: d.id, le: d.le, quoi: d.quoi, cat: d.cat, montant: d.montant, fournisseur: d.fournisseur || "", piece: d.piece || "", justificatif: !!d.justificatif }); toast("Validée ✓", "ok"); await relire(); }
+      catch (x) { b.disabled = false; toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore valider : la fonction « admin » doit être mise à jour." : x.message, "err"); } }));
+    const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Fournisseur", "N° de pièce", "Catégorie", "Montant", "Compté dans les totaux", "À vérifier", "PDF"]].concat(dep.L.filter((d) => String(d.le).startsWith(String(an))).map((d) => [A.fmtD(d.le), d.quoi, d.fournisseur || "", d.piece || "", d.cat, d.montant == null ? "" : (d.montant / 100).toFixed(2).replace(".", ","), compte(d) ? "oui" : "non", d.statut === "a_verifier" ? "oui" : "", d.pdf_url || ""])), "depenses-" + an + ".csv");
+  }
+  // ---------- Robot RT Compta (D33/D34) : état écrit par la fonction compta-entree dans config_globale « admin.compta_robot » ----------
+  const robotEtat = async () => { const c = A.cache.config || (A.cache.config = await A.admin("config.get").catch(() => null)); return c ? (((c.data || []).find((r) => r.cle === "admin.compta_robot") || {}).valeur || null) : null; };
+  const MUET_MS = 2 * 864e5;
+  function robotHtml(e) {
+    if (!e || !e.passage) return '<div class="card"><div class="card-head"><h3>Robot des factures</h3>' + badge("pas encore installé", "gray") + '</div><p class="mut tiny">Une fois installé (commande rt-compta.sh), il lit les factures reçues à compta@, les range dans Drive et les inscrit ci-dessous ; chaque mois il copie aussi les archives comptables dans Drive et les envoie à compta@.</p></div>';
+    const muet = Date.now() - Date.parse(e.passage) > MUET_MS, mois = new Date().toISOString().slice(0, 7), ia = e.ia && e.ia.mois === mois ? Number(e.ia.usd) || 0 : 0;
+    return '<div class="card"><div class="card-head"><h3>Robot des factures</h3>' + badge(muet ? "muet depuis " + A.depuis(e.passage) : "actif", muet ? "red" : "green") + '</div><dl class="kv"><dt>Dernier passage</dt><dd>' + esc(A.depuis(e.passage)) + "</dd><dt>Lecture automatique ce mois-ci</dt><dd>" + esc(ia.toFixed(2).replace(".", ",")) + " $ sur 2 $" + (ia >= 2 ? " " + badge("plafond atteint : pièces à vérifier", "orange") : "") + "</dd>" +
+      "<dt>Archives copiées dans Drive</dt><dd>" + esc((e.archives || []).slice(-3).join(", ") || "aucune encore") + (e.erreur_archive ? " " + badge("échec " + e.erreur_archive.periode + " : " + e.erreur_archive.erreur, "red") : "") + "</dd></dl>" +
+      ((e.sans_pdf || []).length ? '<p class="tiny"><b>Mails sans PDF joint</b> (pièce à télécharger, libellé « À vérifier » dans Gmail) :</p><ul class="an-l">' + e.sans_pdf.slice(0, 5).map((x) => "<li>" + esc(A.fmtD(x.le)) + " · " + esc(x.de) + " · " + esc(x.sujet) + "</li>").join("") + "</ul>" : "") + "</div>";
   }
 
   // Les mêmes chiffres que la page, pour l'assistant (euros, rien de nominatif).
@@ -101,7 +141,8 @@
     const voulu = an; A.cache.livres = (!force && A.cache.livres) || {};
     const [bout, livre, dep] = await Promise.all([bq.charger(force).then((d) => ({ d }), (e) => ({ err: e })), A.cache.livres[voulu] || A.livreRecettes(voulu + "-01-01", voulu + "-12-31").then((csv) => ({ csv }), (e) => ({ err: e })), !force && A.cache.depenses ? { L: A.cache.depenses } : A.admin("compta.depenses.liste").then((j) => ({ L: (A.cache.depenses = j.data || []) }), (e) => ({ err: e }))]);
     for (const x of [bout, livre, dep]) if (x.err && /AUTH_REQUIRED|MFA_REQUIRED/.test(x.err.message)) throw x.err;
-    A.cache.livres[voulu] = livre; if (A.courant() !== "compta" || voulu !== an) return;
+    const robot = await robotEtat().catch(() => null);   // b234 : état du robot RT Compta
+    if (!livre.err) A.cache.livres[voulu] = livre; if (A.courant() !== "compta" || voulu !== an) return;
     const C = (bout.d || {}).commandes || [], achats = (bout.d || {}).achats || [], stripe = !livre.err;
     const T = parMois(an, stripe ? recettesLivre(livre.csv) : recettesBoutique(C), achats, C, dep.L);
     const tot = T.reduce((t, x) => ({ m: t.m + x.m, s: t.s + x.s, achats: t.achats + x.achats, port: t.port + x.port, dep: t.dep + x.dep }), { m: 0, s: 0, achats: 0, port: 0, dep: 0 }), ca = tot.m + tot.s, E = echeance(new Date()), R = C0(); T.forEach((x) => { x.cot = cotisations(x, x.cle + "-15"); }); const cot = T.reduce((t, x) => t + x.cot, 0);
@@ -122,7 +163,7 @@
       T.map((x) => "<tr><td>" + x.nom + "</td>" + cel(x.m) + cel(x.s) + '<td class="num right"><b>' + esc(eur(x.m + x.s)) + "</b></td>" + cel(x.achats) + cel(x.port) + cel(x.dep) + cel(x.cot) + "</tr>").join("") +
       "<tr><td><b>Total</b></td>" + cel(tot.m) + cel(tot.s) + '<td class="num right"><b>' + esc(eur(ca)) + "</b></td>" + cel(tot.achats) + cel(tot.port) + cel(tot.dep) + cel(cot) + "</tr></tbody></table></div></div>" +
       '<div class="grid-2"><div class="card"><div class="card-head"><h3>Livre des recettes</h3><span class="sub">obligatoire, à garder 10 ans</span></div><p class="mut tiny">Fichier prêt pour Excel, avec la boutique et les abonnements, d\'après les factures Stripe.</p><p>' + A.periodesRecettes().map((p) => '<button class="btn sm" type="button" data-recettes="' + esc(p.nom) + '" data-du="' + p.du + '" data-au="' + p.au + '">' + esc(p.libelle) + "</button>").join(" ") + ' <span id="recMsg" class="mut tiny" role="status"></span></p></div>' +
-      '<div class="card"><div class="card-head"><h3>Registre des achats ' + an + '</h3><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div></div>' + depensesHtml(dep, an);
+      '<div class="card"><div class="card-head"><h3>Registre des achats ' + an + '</h3><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div></div>' + robotHtml(robot) + depensesHtml(dep, an);
     brancherDepenses(el, dep);
     $("cpAn").onchange = (e) => { an = Number(e.target.value); A.rendus.compta(false).catch(A.erreur); };
     const n2 = (v) => (v / 100).toFixed(2).replace(".", ",");
@@ -131,6 +172,17 @@
   };
 
   // ---------- Liste « À faire » ----------
+  // b234 (D34) : pièces à vérifier, robot muet, archive en échec, mails sans PDF.
+  A.aFaire.ajouter({ id: "comptarobot", nom: "Comptabilité : factures", lire: async (force) => {
+    if (force || !A.cache.depenses) { try { A.cache.depenses = (await A.admin("compta.depenses.liste")).data || []; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return []; } }
+    if (force) A.cache.config = null;
+    const P = [], av = A.cache.depenses.filter((d) => d.statut === "a_verifier"), e = await robotEtat().catch(() => null);
+    if (av.length) P.push({ cle: "dpav|" + av.map((d) => d.id).join(), s: 2, t: av.length + " facture(s) fournisseur à vérifier", d: av.slice(0, 3).map((d) => d.quoi + (d.note ? " (" + d.note + ")" : "")).join(" · "), l: "#compta" });
+    if (e && e.passage && Date.now() - Date.parse(e.passage) > MUET_MS) P.push({ cle: "robotmuet|" + e.passage, s: 1, t: "Le robot des factures ne passe plus", d: "dernier passage " + A.depuis(e.passage) + " : vérifier le script RT Compta sur referee.tracker@", l: "#compta" });
+    if (e && e.erreur_archive) P.push({ cle: "archive|" + e.erreur_archive.periode + e.erreur_archive.le, s: 2, t: "Copie des archives " + e.erreur_archive.periode + " en échec", d: e.erreur_archive.erreur + " (retentée demain)", l: "#compta" });
+    if (e && (e.sans_pdf || []).length) P.push({ cle: "sanspdf|" + e.sans_pdf.map((x) => x.le).join(), s: 3, t: e.sans_pdf.length + " mail(s) de facture sans PDF joint", d: "pièce à télécharger à la main : " + e.sans_pdf.slice(0, 2).map((x) => x.de).join(" · "), l: "#compta" });
+    return P;
+  } });
   A.aFaire.ajouter({ id: "urssaf", nom: "Comptabilité", lire: async () => { const c = C0(); if (!c.creation || c.creation > A.jourIso() || !c.rappel_j) return []; const E = echeance(new Date());
     return E.dans <= c.rappel_j ? [{ cle: E.quoi, s: E.dans <= 3 ? 1 : 2, t: "Déclaration URSSAF : " + E.quoi, d: "avant le " + E.le.toLocaleDateString("fr-FR") + ", même à 0 €", l: "#compta" }] : []; } });
   // ---------- D20 : aucun article vendu à perte ; packs avec au moins 30 % de marge après Stripe ; stock de sécurité ----------
@@ -146,7 +198,7 @@
   // Les 5 meilleures ventes parmi les articles achetés tout faits (stocke(id) ; les vêtements sont fabriqués à la commande, jamais stockés) ; stock à tenir = stock de sécurité pour elles, rien pour les autres.
   A.stockD20 = (commandes, stock, stocke) => {
     const v = {}, depuis = Date.now() - 90 * 864e5;
-    (commandes || []).filter((c) => !/rembours|annul/.test(c.statut) && new Date(c.cree_le) >= depuis).forEach((c) => (c.lignes || []).filter((l) => !stocke || stocke(l.id)).forEach((l) => { const k = l.id + "|" + (l.couleur || ""); v[k] = (v[k] || 0) + (Number(l.qte) || 1); }));
+    (commandes || []).filter((c) => c.statut !== "remboursee" && c.statut !== "annulee" && new Date(c.cree_le) >= depuis).forEach((c) => (c.lignes || []).filter((l) => !stocke || stocke(l.id)).forEach((l) => { const k = l.id + "|" + (l.couleur || ""); v[k] = (v[k] || 0) + (Number(l.qte) || 1); }));
     const top = Object.entries(v).sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x[0]), S = A.regle("admin.atelier").stock_bas, q = (k) => Number(((stock || []).find((s) => s.article + "|" + (s.couleur || "") === k) || {}).qte) || 0;
     return { top, manque: top.filter((k) => q(k) < S).map((k) => ({ k, qte: q(k), voulu: S })), enTrop: (stock || []).filter((s) => Number(s.qte) > 0 && !top.includes(s.article + "|" + (s.couleur || ""))) };
   };

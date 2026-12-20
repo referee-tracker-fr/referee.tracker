@@ -1,0 +1,17 @@
+{
+  "name": "OTM Tracker",
+  "short_name": "OTM",
+  "description": "Suivi des matchs, indemnités et statistiques des officiels de table de marque.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1F3B",
+  "theme_color": "#0B1F3B",
+  "icons": [
+    { "src": "img/otm/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/otm/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/otm/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

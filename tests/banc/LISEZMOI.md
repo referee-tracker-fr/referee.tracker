@@ -7,6 +7,10 @@ Lancer (PowerShell, depuis la racine du dépôt) :
 
     powershell -ExecutionPolicy Bypass -File tests/banc/serveur.ps1 -Racine . -Banc tests/banc -Port 8792
 
+Sur Mac (b228) :
+
+    node tests/banc/serveur.mjs 8792
+
 Puis ouvrir :
 - http://localhost:8792/banc.html : l'app avec le faux serveur (ajouter `?sans_hotel=1` pour une saison sans nuit d'hôtel) ;
 - http://localhost:8792/__test/banc.html puis, dans la console, `await lancerTest("virement.test.js")` : les tests Node

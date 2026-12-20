@@ -48,6 +48,9 @@
         ["Dans le résumé du soir", [niv("inscription", "Inscriptions du jour (et celles en erreur)", "soir"), niv("chiffre", "Chiffre du jour (boutique et abonnements)", "soir")]]] },
     { cle: "pub.rappel_convoc", rub: "echanges", ic: "▦", coul: "#2563EB", titre: "Rappel « aucune convocation »", desc: "Délai et pause d'été du mail envoyé le lundi aux arbitres sans convocation", mots: "rappel transfert mail lundi trêve été", serveur: "rappel-convocs", garder: ["actif", "maj"],
       groupes: [["Envoi (s'allume dans Automatismes)", [n("jours", "Écrire après", 21, 14, 90, "jours sans convocation", "C'est aussi le délai entre deux rappels au même arbitre."), n("treve_de", "Pause du mois", 6, 1, 12, "(1 = janvier)"), n("treve_a", "au mois", 8, 1, 12, "(compris)")]]] },
+    // b226 : lu par le site vitrine (fonction publique rt_site_public) ; le lien ne peut viser que le site lui-même.
+    { cle: "pub.site", garder: ["preparation"], rub: "general", ic: "◎", coul: "#0F766E", titre: "Bandeau du site", desc: "Une annonce en haut de toutes les pages du site vitrine : nouveauté, fermeture de la boutique, maintenance", mots: "site vitrine bandeau annonce message haut page information",
+      groupes: [["Bandeau", [b("actif", "Afficher le bandeau", false), tx("texte", "Texte", "", 160, "Une phrase courte. Vide = pas de bandeau."), tx("lien", "Lien (facultatif)", "", 200, "Une page du site, par exemple /boutique/ ou https://www.referee-tracker.fr/otm/.", "/boutique/"), ch("ton", "Couleur", "info", [["info", "Information (bleu)"], ["alerte", "Important (orange)"]])]]] },
   ];
   const PAR = Object.fromEntries(S.map((s) => [s.cle, s])), champs = (s) => s.groupes.flatMap((g) => g[1]), CLE_LOCAL = "rt_admin_regles";
   const lireLocal = () => { try { return JSON.parse(localStorage.getItem(CLE_LOCAL) || "{}") || {}; } catch (e) { return {}; } };
@@ -127,11 +130,12 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: "application/json" })); a.download = "reglages-" + o.le.slice(0, 10) + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
     box.querySelector("#rgImp").onchange = async (e) => { const z = box.querySelector("#rgDiff"), f = e.target.files[0]; e.target.value = ""; if (!f) return;
       let o; try { if (f.size > 1e6) throw 0; o = JSON.parse(await f.text()); if (o.quoi !== "reglages-referee-tracker" || !o.reglages || typeof o.reglages !== "object") throw 0; } catch (x) { z.innerHTML = '<p class="err">Ce fichier n\'est pas une sauvegarde de réglages.</p>'; return; }
-      const D = Object.keys(o.reglages).filter((k) => (c.cles || []).includes(k) && JSON.stringify(o.reglages[k]) !== JSON.stringify(val(k)));
+      // Les réglages gardés sur l'appareil (clés « local » que le serveur ne connaît pas encore) sont repris aussi (audit 13/12).
+      const D = Object.keys(o.reglages).filter((k) => ((c.cles || []).includes(k) || (PAR[k] || {}).local) && JSON.stringify(o.reglages[k]) !== JSON.stringify(PAR[k] && PAR[k].local && !(c.cles || []).includes(k) ? A.REGLES[k] : val(k)));
       z.innerHTML = D.length ? "<h3>" + D.length + " réglage(s) différent(s) dans ce fichier</h3><p class=\"mut tiny\">Coche ce que tu veux reprendre. La valeur actuelle reste dans l'historique.</p>" + D.map((k) => '<label class="chk rg-d"><input type="checkbox" value="' + esc(k) + '"><span>' + esc(nom(k)) + "</span></label>").join("") + '<button class="btn pri" id="rgOk">Reprendre les réglages cochés</button>' : '<p class="ok-l">✓ Rien à reprendre : tout est déjà identique.</p>';
       const bt = z.querySelector("#rgOk"); if (bt) bt.onclick = async () => { const K = [...z.querySelectorAll("input:checked")].map((x) => x.value); if (!K.length) return toast("Coche au moins un réglage", "err");
         if (!(await confirmer("Reprendre " + K.length + " réglage(s)", "Ils remplacent les valeurs actuelles : <strong>" + esc(K.map(nom).join(", ")) + "</strong>. Ceux de l'app s'appliquent tout de suite aux arbitres.", "Reprendre", true))) return;
-        bt.disabled = true; const rates = []; for (const k of K) { try { await A.admin("config.set", { cle: k, valeur: o.reglages[k] }); appliquer(k, o.reglages[k]); } catch (x) { rates.push(nom(k) + " : " + x.message); } }
+        bt.disabled = true; const rates = []; for (const k of K) { try { await A.admin("config.set", { cle: k, valeur: o.reglages[k] }); A.reglages.oublierIci(k); appliquer(k, o.reglages[k]); } catch (x) { if (/Clé de configuration inconnue/.test(x.message) && A.reglages.garderIci(k, o.reglages[k])) continue; rates.push(nom(k) + " : " + x.message); } }
         toast(rates.length ? "Non repris : " + rates.join(" · ") : "Réglages repris ✓", rates.length ? "err" : "ok"); A.cache.config = null; A.cache.journal = null; A.rendus.config(true).catch(A.erreur); }; };
   };
 });

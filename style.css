@@ -179,6 +179,7 @@ button, input, select, textarea { font-family: inherit; }
   text-transform: uppercase;
 }
 .brand-text h1 span { color: var(--gold); margin-left: 6px; }
+:root[data-marque="otm"] .brand-text h1 span { color: #22D3EE; }   /* b211 — OTM Tracker : « Tracker » turquoise, comme le logo */
 .brand-text p {
   margin: 7px 0 0;
   color: rgba(255,255,255,0.82);
@@ -4150,6 +4151,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
 .rt-search-grid--1 { grid-template-columns: 1fr; }
 .rt-search-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rt-search-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rt-search-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* b190 — + filtre Rôle (OTM) */
 .rt-search-sec select { height: 46px; border-radius: 12px; font-size: 14.5px; font-weight: 600; width: 100%; min-width: 0; }
 .rt-search-foot { gap: 12px; padding-top: 14px; }
 .rt-search-foot > div { display: flex; gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
@@ -4165,7 +4167,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
   .rt-search { padding: 14px 16px calc(14px + var(--safe-b, 0px)); gap: 14px; max-height: 90vh; }
   .rt-search-head h3 { font-size: 21px; }
   .rt-search-field { height: 52px; }
-  .rt-search-grid--2, .rt-search-grid--3 { grid-template-columns: 1fr 1fr; }
+  .rt-search-grid--2, .rt-search-grid--3, .rt-search-grid--4 { grid-template-columns: 1fr 1fr; }
   .rt-search-grid--3 > :first-child { grid-column: 1 / -1; }
   .rt-search-foot { flex-direction: column; align-items: stretch; }
   .rt-search-foot > div { width: 100%; }
@@ -6208,6 +6210,13 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
   .trajet-opt b { font-size: 12px; white-space: normal; -webkit-hyphens: auto; hyphens: auto; }
 }
 
+/* b190 — OTM Tracker : matchs à la table de marque (n'apparaît que si un match OTM existe). */
+.badge-otm { background: #CCFBF1; color: #115E59; border: 1px solid #5EEAD4; font-weight: 800; }
+:root[data-theme="dark"] .badge-otm { background: rgba(45, 212, 191, 0.16); color: #5EEAD4; border-color: rgba(94, 234, 212, 0.45); }
+.otm-dont { margin: -4px 0 12px; font-weight: 600; color: #0F766E; }
+:root[data-theme="dark"] .otm-dont { color: #5EEAD4; }
+.otm-note { margin: 8px 0 0; }
+
 /* b199 — Matchs téléphone : filtre Tous / 5×5 / 3×3 en interrupteur à 3 cases */
 .tel-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 4px 0 16px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
 .tel-seg-b { height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
@@ -6528,3 +6537,26 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .dos-note input, .dos-note textarea { font: inherit; font-size: 15px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-height: 44px; }
 .dos-note .small-btn { margin-top: 10px; }
 .dos-note > summary, .brief-bloc .clt-poule > summary { min-height: 44px; display: flex; align-items: center; }
+
+/* b228 — « Modifier le match » */
+.corr-pt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; vertical-align: middle; margin-left: 4px; }
+.modif-c { display: grid; gap: 12px; }
+.modif-sous { margin: 0; color: var(--muted); font-size: 13.5px; font-weight: 700; }
+.modif-l { display: grid; gap: 5px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.modif-l small { display: block; font-weight: 600; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.modif-l input { font: inherit; font-size: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 46px; width: 100%; box-sizing: border-box; }
+.modif-l input:disabled { opacity: .55; }
+.modif-note { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.modif-err { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--red-soft, #FFE5EA); color: var(--danger, #B42318); font-weight: 700; font-size: 13.5px; }
+.modif-pied { display: grid; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+.modif-pied .rt-btn { width: 100%; margin: 0; }
+.modif-pied .rt-btn:disabled { opacity: .45; filter: grayscale(1); cursor: default; }
+
+/* b229 — OTM selon le sondage : code e-Marque et « Mon sac » dans le dossier, « Je ne peux pas venir » */
+.dos-emq { user-select: all; letter-spacing: .04em; word-break: break-all; }
+.dos-bloc h4 .sac-n { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.brief-pied { flex-wrap: wrap; gap: 8px; }
+.rt-info-txt .brief-act { flex-wrap: wrap; }
+.rt-info-txt .brief-act .small-btn { min-height: 44px; display: inline-flex; align-items: center; }
+/* b230 — lien « Terminer mon inscription d'arbitre » sous le message de connexion */
+.rt-login-msg .rt-login-lien { display: inline-block; margin-top: 8px; color: var(--gold, #F5B800); font-weight: 700; text-decoration: underline; }

@@ -28,6 +28,8 @@
     const Av = plat(avant), Ap = plat(apres), K = [...new Set(Object.keys(Av).concat(Object.keys(Ap)))].filter((k) => JSON.stringify(Av[k]) !== JSON.stringify(Ap[k]));
     return K.length ? K.slice(0, 8).map((k) => "<b>" + esc(nom(k)) + "</b> : " + esc(court(Av[k])) + " → " + esc(court(Ap[k]))).join("<br>") + (K.length > 8 ? "<br>et " + (K.length - 8) + " autre(s)" : "") : '<span class="mut">aucun changement</span>';
   }
+  // Adresse e-mail plausible (sans ?, &, espace…) avant d'en faire un lien mailto : une adresse piégée ne peut pas ajouter un destinataire caché.
+  const mailSur = (m) => /^[^\s@?&#=<>"',;]+@[^\s@?&#=<>"',;]+\.[a-z]{2,}$/i.test(String(m || ""));
   // Nom lisible d'un appareil d'après son navigateur (« iPhone · Safari ») au lieu de la chaîne technique complète.
   function appareilCourt(ua) {
     const u = String(ua || ""), os = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Macintosh|Mac OS X/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : /Linux/.test(u) ? "Linux" : "";
@@ -230,9 +232,9 @@
 
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
-  const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
+  const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
     arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", bord: "Tableau de bord comparé", finance: "Finance : grand livre, trésorerie, objectif", apps: "Applications", rapports: "Rapports de la semaine et du mois",
-    boutique: "Commandes de la boutique", atelier: "Atelier", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
+    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
@@ -246,12 +248,12 @@
     { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
     { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
     { g: "Boutique & gestion" },
-    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["boutique", "atelier", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
+    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["atelier", "boutique", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
     { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
-    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
+    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["ca", "compta", "finance", "docs"] },
     { g: "Technique" },
     { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
-    { id: "seo", ic: "◎", nom: "Référencement", pages: ["seo"] },
+    { id: "seo", ic: "◎", nom: "Site", pages: ["site", "seo"] },
     { id: "refclips", ic: "▶", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { g: "Réglages" },
     { id: "auto", ic: "↻", nom: "Automatismes", pages: ["auto"] },
@@ -259,7 +261,7 @@
     { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Toutes les commandes", atelier: "À faire", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -345,21 +347,27 @@
   // =====================================================================
   // 2. ARBITRES
   // =====================================================================
-  let filtreStatut = "";
+  let filtreStatut = "", filtreOfficiel = "";   // b226 : filtre arbitre / OTM
   rendus.arbitres = async function (force, params) {
     const el = $("sec-arbitres");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
+    if (params && params[0] === "otm") filtreOfficiel = "otm-tous";   // lien « Voir les OTM » de la page Applications
     const l = cache.arbitres; compter("arbitres", l.length);
+    const off = (u) => (OUTILS.officielDe ? OUTILS.officielDe(u) : null), offConnu = l.some((u) => off(u) !== null);
+    const OFF = { arbitre: ["Arbitre", "blue"], otm: ["OTM", "teal"], "les-deux": ["Arbitre + OTM", "teal"] };
     const statut = (u) => (u.banni ? "suspendu" : (u.profil || {}).statut || (u.invite ? "inscrit" : "actif"));   // b200 : même règle pour les compteurs et le filtre
     el.innerHTML = '<div class="toolbar"><span class="pill' + (filtreStatut === "" ? " on" : "") + '" data-f="">Tous</span>' +
       ["actif", "moteur_pret", "inscrit", "suspendu"].map((s) => '<span class="pill' + (filtreStatut === s ? " on" : "") + '" data-f="' + s + '">' + esc(s.replace("_", " ")) + " (" + l.filter((u) => statut(u) === s).length + ")</span>").join("") +
+      (offConnu ? '<select id="fOff" aria-label="Type d\'officiel"><option value="">Tous les officiels</option><option value="arbitre"' + (filtreOfficiel === "arbitre" ? " selected" : "") + '>Arbitres seuls</option><option value="otm-tous"' + (filtreOfficiel === "otm-tous" ? " selected" : "") + '>Tous les OTM</option><option value="otm"' + (filtreOfficiel === "otm" ? " selected" : "") + '>OTM seuls</option><option value="les-deux"' + (filtreOfficiel === "les-deux" ? " selected" : "") + ">Arbitres et OTM</option></select>" : "") +
       '<span class="sp"></span><input id="invEmail" type="email" placeholder="E-mail d\'un nouvel arbitre" style="width:240px"><button class="btn sm" id="btnCreate">Créer sans mail</button><button class="btn sm" id="btnInvite">Inviter</button><button class="btn sm" id="btnCsvArb">CSV</button></div><p class="mut tiny" style="margin:0 0 6px">Clique sur une ligne pour ouvrir la fiche (profil, matchs, alertes, tickets, compte).</p><div id="tblArb"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreStatut = p.dataset.f; rendus.arbitres(false); }));
+    if ($("fOff")) $("fOff").onchange = (e) => { filtreOfficiel = e.target.value; rendus.arbitres(false); };
     tableau($("tblArb"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil || {}, ""), cl: "nw", r: (u) => "<strong>" + esc((u.profil || {}).prenom || "—") + "</strong> " + esc(nomFamille(u.profil || {})) + (u.admin ? " " + badge("admin", "navy") : "") + (u.mfa ? " " + badge("2FA") : "") },
       { t: "E-mail", k: "email", cl: "nw", r: (u) => '<span class="ellip" title="' + esc(u.email) + '">' + esc(u.email) + "</span>" },
       { t: "Réception", k: (u) => (u.profil || {}).adresse_reception || "", cl: "nw", r: (u) => { const a = (u.profil || {}).adresse_reception; return a ? '<span class="mono" title="' + esc(a) + '">' + esc(a.split("@")[0]) + '<span class="mut">@…</span></span>' : "—"; } },
       { t: "Statut", k: statut, r: (u) => badgeStatut(statut(u)) },
+      ...(offConnu ? [{ t: "Officiel", k: (u) => off(u) || "", r: (u) => (off(u) ? badge(OFF[off(u)][0], OFF[off(u)][1]) : "—") }] : []),
       { t: "Niveau", k: (u) => (u.profil || {}).niveau || "", r: (u) => esc((u.profil || {}).niveau || "—") },
       { t: "Zones", k: (u) => zonesTxt((u.profil || {}).zones), cl: "nw", r: (u) => esc(zonesTxt((u.profil || {}).zones)) },
       { t: "Moteur", k: (u) => ((u.profil || {}).api_url ? 1 : 0), r: (u) => ouiNon((u.profil || {}).api_url) },
@@ -371,7 +379,7 @@
       { t: "Push", k: (u) => (u.push || {}).n || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " app." + (u.push.echecs ? " · " + u.push.echecs + " éch." : ""), u.push.echecs ? "orange" : "green") : badge("—", "gray")) },
       { t: "CGU", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("✓ " + String(u.consentement.version || "").slice(2), "green") : badge("non", "red")) },
       { t: "Offres", k: (u) => (comm(u).offres ? 1 : 0) + (comm(u).whatsapp ? 1 : 0), r: (u) => (comm(u).offres ? badge("e-mail", "green") : badge("non", "gray")) + (comm(u).whatsapp ? " " + badge("WhatsApp", "green") : "") },
-    ], l, { recherche: rechercheCourante, tri: "Arbitre", filtre: (u) => !filtreStatut || statut(u) === filtreStatut, clic: (u) => ouvrirFiche(u.id),
+    ], l, { recherche: rechercheCourante, tri: "Arbitre", filtre: (u) => (!filtreStatut || statut(u) === filtreStatut) && (!filtreOfficiel || (filtreOfficiel === "otm-tous" ? ["otm", "les-deux"].includes(off(u)) : off(u) === filtreOfficiel)), clic: (u) => ouvrirFiche(u.id),
       texte: (u) => [u.email, (u.profil || {}).prenom, (u.profil || {}).nom_ffbb, (u.profil || {}).adresse_reception, (u.profil || {}).niveau, zonesTxt((u.profil || {}).zones), statut(u)].join(" ").toLowerCase() });
     $("btnCsvArb").addEventListener("click", () => csv([["prenom", "nom_ffbb", "email", "adresse_reception", "statut", "niveau", "zones", "moteur", "derniere_connexion", "matchs", "derniere_synchro", "push", "cgu"]].concat(l.map((u) => { const p = u.profil || {}; return [p.prenom, p.nom_ffbb, u.email, p.adresse_reception, statut(u), p.niveau, zonesTxt(p.zones), p.api_url ? "oui" : "non", u.derniere_connexion, u.matchs, u.derniere_synchro, (u.push || {}).n || 0, (u.consentement || {}).version]; })), "arbitres.csv"));
     $("btnInvite").addEventListener("click", async () => {
@@ -425,7 +433,9 @@
           ["Domicile (départ des trajets)", MA.renseignee ? esc([MA.code_postal, MA.ville].filter(Boolean).join(" ")) + (MA.localisee ? "" : " · non localisé") : "—"],
           ["Véhicule", v.nom ? esc(v.nom + (v.conso ? " · " + v.conso + " L/100" : "") + (v.carburant ? " · " + v.carburant : "")) : "—"],
           ["Niveau", esc(p.niveau || "—")], ["Zones", esc([z.cd, z.ligue, z.cf ? "Championnat de France" : ""].filter(Boolean).join(" · ") || "—")],
-          ["Reçoit ses convocations sur", esc(p.adresse_reception || "—")], ["Matchs dans l'app", String((f.matchs || []).length) + ((f.matchs || []).length >= 50 ? "+" : "")]];
+          ["Reçoit ses convocations sur", esc(p.adresse_reception || "—")], ["Matchs dans l'app", String((f.matchs || []).length) + ((f.matchs || []).length >= 50 ? "+" : "")]]
+          .concat((() => { const li = (cache.arbitres || []).find((x) => x.id === userId), o = li && OUTILS.officielDe ? OUTILS.officielDe(li) : null;   // b226 : arbitre, OTM ou les deux (d'après les matchs)
+            return o ? [["Officiel", { arbitre: "Arbitre", otm: "OTM seul (app OTM Tracker)", "les-deux": "Arbitre et OTM (" + li.matchs_otm + " match(s) de table)" }[o]]] : []; })());
         return '<div class="card fiche-id"><div class="card-head"><h3>Identité</h3></div><dl class="kv">' + lig.map(([k, x]) => "<dt>" + k + "</dt><dd>" + (k === "Nom" || k === "E-mail de connexion" || k === "E-mail fédération" ? esc(x) : x) + "</dd>").join("") + "</dl></div>";
       })() +
       '<details class="card"><summary><b>Modifier le profil</b></summary><div class="form-grid">' +
@@ -1824,7 +1834,7 @@
           '</select> → <span id="svTw"></span> <input id="svQ" type="number" min="1" value="1" style="width:60px" title="quantité"> <button class="btn" id="svEch">Lancer l\'échange</button>' +
           '<p class="mut tiny">Crée une commande à 0 € pour la nouvelle taille (elle passe par l\'Atelier comme les autres) et prévient le client par mail. À lancer quand l\'article est revenu, ou tout de suite si tu le décides.</p></fieldset>' : "") +
         '<p id="svErr" class="err tiny"></p><div class="dlg-actions">' +
-        '<a class="btn" href="mailto:' + esc(s.email || "") + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' +
+        (mailSur(s.email) ? '<a class="btn" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' : "") +
         (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
         (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
         '<button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
@@ -2097,11 +2107,13 @@
     const risque = C.filter((c) => alerteCmd(c)).sort((a, b) => (joursAvant(a) ?? 99) - (joursAvant(b) ?? 99));
     const pieces = (l) => l.reduce((t, x) => t + (Number(x.l.qte) || 1), 0);
     compter("atelier", aFloquer.length + aExpedier.length);   // « à commander » est déjà compté dans l'onglet Commandes
-    el.innerHTML = '<p class="mut tiny">De la commande payée au colis : <b>1. À commander</b> (bon par fournisseur) → <b>2. Chez le fournisseur</b> (réception) → <b>3. À floquer</b> (fiche atelier) → <b>4. À expédier</b> (bon de livraison, n° de suivi). Le statut vu par le client avance tout seul. Expédition promise sous 21 jours : la date limite de chaque commande est affichée.</p>' +
+    const savOuverts = (d.sav || []).filter((s) => s.statut !== "resolu").length, rien = !aCommander.length && !enCours.length && !aFloquer.length && !aExpedier.length && !savOuverts;   // b231 : page d'arrivée de la Boutique
+    el.innerHTML = (rien ? '<div class="card au-note"><b>Rien à faire pour l\'instant.</b> Les nouvelles commandes payées apparaîtront ici, étape par étape.</div>' : "") +
+      '<p class="mut tiny">Chaque commande passe par 4 étapes : <b>1. commander</b> chez le fournisseur, <b>2. recevoir</b>, <b>3. floquer</b>, <b>4. expédier</b>. Le client est prévenu tout seul.</p>' +
       '<form class="row at-scan" id="atScan"><label for="atCode"><b>Douchette</b></label><input id="atCode" placeholder="Scanne, ou tape le code : TT-XXXXXX-1" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"><button class="btn sm">Ouvrir</button><span class="mut tiny">Tu peux scanner depuis n\'importe quelle page.</span></form>' +
       (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+" + regle("admin.atelier").commander_j + ", reçue à J+" + regle("admin.atelier").recevoir_j + ", expédiée à J+" + regle("admin.atelier").expedier_j + ") :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
       '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
-      tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + "</div>" +
+      tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + '<a class="tile ' + (savOuverts ? "red" : "gray") + '" href="#bqsav"><b>' + savOuverts + "</b><span>Clients qui attendent une réponse</span></a>" + "</div>" +
       '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
       '<div class="card"><div class="card-head"><h3>1. À commander</h3><span class="sub">regroupé par fournisseur · un bon CSV par fournisseur</span></div><div id="at1"></div></div>' +
       '<div class="card"><div class="card-head"><h3>2. Chez le fournisseur</h3><span class="sub">achats passés, en attente de livraison chez toi</span></div><div id="at2"></div></div>' +
@@ -2489,14 +2501,14 @@
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
       '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
       (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
-        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);
+        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(regle("admin.atelier").emballage_cout * 100) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);   // audit 13/12 : même calcul que la règle D20
         return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
           champ("atelier.cout", "Prix d'achat du vierge TTC (€)", eu(at.cout), { attr: ' inputmode="decimal"', max: 10 }) +
           champ("atelier.cout_marquage", "Coût du marquage (transferts, €)", eu(at.cout_marquage), { attr: ' inputmode="decimal"', max: 10 }) +
           champ("atelier.poids", "Poids emballé (g)", at.poids == null ? "" : at.poids, { type: "number", attr: ' step="10" min="1" max="10000"', max: 6, aide: "Pour choisir la bonne étiquette (tranche de poids)." }) + "</div>" +
           champ("atelier.presse", "Réglages de presse (fiche atelier)", at.presse, { max: 200, aide: "ex. DTF coton : 160 °C · 12 s · pression moyenne · pelage à froid" }) +
           champ("atelier.note", "Consignes de pose", at.note, { zone: true, rows: 2, max: 400, aide: "ex. logo cœur à 8 cm sous l'épaule gauche ; dos centré à 7 cm sous le col." }) +
-          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, Stripe et URSSAF ; hors port et emballage).</p>") +
+          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, emballage, Stripe et URSSAF ; hors port).</p>") +
           (() => { const v = OUTILS.prixD20(f); return '<p class="tiny">Règle de prix (D20) : ' + badge(v.etat === "ok" ? "respectée" : v.etat === "inconnu" ? "à vérifier" : "NON respectée", v.etat === "ok" ? "green" : v.etat === "inconnu" ? "gray" : "red") + " " + esc(v.texte) + "</p>"; })() + "</div>"; })() +
       (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
         duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
@@ -3072,7 +3084,7 @@
       const bt = $("msEnv"), btT = $("msTest"); if (bt.disabled) return;
       bt.disabled = true; btT.disabled = true;   // b200 — un double clic n'envoie plus deux fois
       try {
-        const corps = { cible, sujet, texte, canal, type, filtres: filtres() };
+        const corps = { cible, sujet, texte, canal, type, filtres: filtres(), cle: $("msEnv").dataset.cle || ($("msEnv").dataset.cle = crypto.randomUUID()) };   // audit 13/12 : un même envoi ne part qu'une fois
         // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus, 200 au plus)
         const n = await admin("message.envoyer", Object.assign({ compter: true }, corps));
         if (type === "promo") { const et = await nvMail("etat").catch(() => null); if (et && window.majCompteurEnvois) window.majCompteurEnvois(et);
@@ -3085,7 +3097,7 @@
         } else if (!(await confirmer("Envoyer le message", "Envoyer « " + esc(sujet) + " » " + canalLib + " à <strong>" + esc(lib) + "</strong> : <strong>" + n.destinataires + " destinataire(s)</strong>" + (type === "promo" ? " (ceux qui ont accepté les offres)" : "") + (n.destinataires >= 200 ? " — 200 au plus par envoi" : "") + ". Chaque arbitre reçoit son propre message (aucune adresse visible des autres). L'envoi peut prendre une minute : ne ferme pas la page.", "Envoyer"))) return;
         bt.textContent = "Envoi en cours…";
         const j = await admin("message.envoyer", corps); try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) {} toast(j.destinataires + " destinataire(s) · " + j.mails + " e-mail(s) · " + j.pushs + " notification(s)", "ok");
-        $("msTxt").value = ""; $("msSujet").value = ""; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */
+        $("msTxt").value = ""; $("msSujet").value = ""; delete $("msEnv").dataset.cle; $("msModele").value = "0"; if (iaMs) iaMs.vider(); apercu(); /* b157 — formulaire entièrement vidé après l'envoi */
         cache.journal = null; if (type === "promo") nvMail("etat").then((et) => window.majCompteurEnvois && window.majCompteurEnvois(et), () => {});
       } catch (e) { toast(e.message, "err"); }
       finally { bt.disabled = false; btT.disabled = false; bt.textContent = "Envoyer"; }
@@ -3433,7 +3445,8 @@
           if (!cibles.length) throw new Error("Arbitre introuvable : vérifie dans la page Arbitres");
           if (a.type === "annonce") {
             const txt = P(a.texte);
-            if (!(await confirmer("Publier la bannière", "Afficher ce message à <strong>" + cibles.length + "</strong> arbitre(s) ?<br><br><em>" + esc(txt) + "</em>", "Publier"))) { btn.disabled = false; return; }
+            const okB = OUTILS.seuils && OUTILS.seuils.envoi(cibles.length) ? await OUTILS.valider({ titre: "Publier la bannière proposée par l'IA", lignes: ["Pour : <b>" + cibles.length + " arbitre(s)</b>", "<em>" + esc(txt) + "</em>"] }) : await confirmer("Publier la bannière", "Afficher ce message à <strong>" + cibles.length + "</strong> arbitre(s) ?<br><br><em>" + esc(txt) + "</em>", "Publier");   // audit 13/12
+            if (!okB) { btn.disabled = false; return; }
             await sbRest("annonces", "POST", cibles.map((c) => ({ user_id: c.id, texte: txt.replace(/\{prenom\}/g, c.profil.prenom || ""), action: IA_BOUTONS[a.bouton] ? a.bouton : null, lib_action: IA_BOUTONS[a.bouton] || null, style: "info" })));
             fin("Bannière publiée pour " + cibles.length + " arbitre(s)", "ok");
           } else {
@@ -4266,7 +4279,7 @@
     const ctx = (c) => Object.entries(c || {}).map(([k, v]) => esc(k.replace(/_/g, " ")) + " : " + esc(v)).join(" · ");
     tableau($("rcSigT"), [
       { t: "Reçu", k: "cree_le", r: (s) => fmt(s.cree_le) },
-      { t: "Arbitre", k: "nom", r: (s) => "<b>" + esc(nomSansDoublon(s.nom) || "—") + "</b>" + (s.email ? '<br><a class="tiny" href="mailto:' + esc(s.email) + "?subject=" + encodeURIComponent("REF CLIPS — ton message") + '">' + esc(s.email) + "</a>" : "") },
+      { t: "Arbitre", k: "nom", r: (s) => "<b>" + esc(nomSansDoublon(s.nom) || "—") + "</b>" + (mailSur(s.email) ? '<br><a class="tiny" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent("REF CLIPS — ton message") + '">' + esc(s.email) + "</a>" : "") },
       { t: "Type", k: "type", r: (s) => badge(...(RC_TYPE[s.type] || [s.type])) },
       { t: "Message", k: "message", r: (s) => '<div style="white-space:pre-wrap;max-width:520px">' + esc(s.message) + '</div><details><summary class="mut tiny">Infos techniques</summary><p class="mut tiny">' + (ctx(s.contexte) || "aucune") + "</p></details>" },
       { t: "Statut", k: "statut", r: (s) => badge(...(RC_STATUT[s.statut] || [s.statut])) },
@@ -4294,9 +4307,11 @@
     bonLivraison, imprimer, expedier: bqExpedierDlg, charger: chargerBoutique, catalogue: () => chargerCatalogue(false), oublier: () => { cache.boutique = null; }, absente: bqAbsente, ouvrir: (session) => { bqAOuvrir = session; if (courant === "boutique") rendus.boutique(false).catch(erreur); },
     nomStock: (x) => (BQ_STOCK.find(([a, c]) => a === x.article && c === (x.couleur || "")) || [])[2] || x.article + (x.couleur ? " · " + x.couleur : "") };
   // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.
-  const livreRecettes = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j.csv; };
-  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  // b231 : la réponse entière (csv, et « detail » par ligne de facture quand la fonction le donnera) pour la page Chiffre d'affaires.
+  const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
+  const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
+  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

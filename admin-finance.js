@@ -17,21 +17,21 @@
     String(texte || "").replace(/^﻿/, "").split(/\r?\n/).slice(1).forEach((l) => {
       const c = [...l.matchAll(/(?:^|;)(?:"((?:[^"]|"")*)"|([^;]*))/g)].map((m) => (m[1] != null ? m[1].replace(/""/g, '"') : m[2]));
       const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(c[0] || ""), iso = /^(\d{4}-\d{2}-\d{2})/.exec(c[0] || ""); if (!fr && !iso) return;
-      R.push({ le: fr ? fr[3] + "-" + fr[2] + "-" + fr[1] : iso[1], ref: c[1] || "", tiers: c[2] || "", compte: /marchandise/i.test(c[3] || "") ? 707 : 706, v: Math.round(Number(String(c[4]).replace(/\s/g, "").replace(",", ".")) * 100) || 0 });
+      R.push({ le: fr ? fr[3] + "-" + fr[2] + "-" + fr[1] : iso[1], ref: c[1] || "", tiers: c[2] || "", compte: /marchandise/i.test(c[3] || "") ? 707 : 706, nature: c[3] || "", v: A.compta.montantLivre(c[4]) });
     });
     return R;
   }
   // Écritures de l'année : { le, compte, lib, piece, v } (v > 0 = recette, v < 0 = charge), triées par date.
   async function ecritures(an, force) {
-    const P = await A.docs.pieces(force), livre = await sur(A.livreRecettes(an + "-01-01", an + "-12-31")), E = [], dans = (d) => String(d).slice(0, 4) === String(an);
+    const P = await A.docs.pieces(force), livre = await sur(A.livreRecettes(an + "-01-01", an + "-12-31")), E = [], dans = (d) => A.docs.jourParis(d).slice(0, 4) === String(an);   // jour de Paris (audit 13/12)
     const L = typeof livre === "string" ? lignesLivre(livre) : null;
     if (L) L.forEach((x) => { E.push({ le: x.le, compte: x.compte, lib: (x.v < 0 ? "Remboursement " : "Paiement ") + (x.tiers || ""), piece: x.ref, v: x.v }); if (x.v > 0) E.push({ le: x.le, compte: 627, lib: "Frais Stripe sur " + (x.ref || "paiement"), piece: x.ref, v: -frais(x.v) }); });
+    P.L.filter((p) => p.t === "CMD" && p.o.cout_envoi != null && dans(p.o.expediee_le || p.le)).forEach((p) => E.push({ le: p.o.expediee_le || p.le, compte: 624, lib: "Étiquette " + p.n, piece: p.n, v: -Number(p.o.cout_envoi) }));   // rangée à sa propre date
     P.L.filter((p) => dans(p.le)).forEach((p) => {
-      if (p.t === "CMD") { if (!L) E.push({ le: p.le, compte: 707, lib: "Vente " + p.tiers, piece: p.n, v: p.montant }); if (!L) E.push({ le: p.le, compte: 627, lib: "Frais Stripe " + p.n, piece: p.n, v: -frais(p.montant) });
-        if (p.o.cout_envoi != null) E.push({ le: p.o.expediee_le || p.le, compte: 624, lib: "Étiquette " + p.n, piece: p.n, v: -Number(p.o.cout_envoi) }); }
+      if (p.t === "CMD") { if (!L) E.push({ le: p.le, compte: 707, lib: "Vente " + p.tiers, piece: p.n, v: p.montant }); if (!L) E.push({ le: p.le, compte: 627, lib: "Frais Stripe " + p.n, piece: p.n, v: -frais(p.montant) }); }
       if (p.t === "AV" && !L) E.push({ le: p.le, compte: 707, lib: "Avoir " + p.tiers, piece: p.n, v: p.montant });
       if (p.t === "ACH" && p.montant != null && p.o.statut !== "annule") E.push({ le: p.le, compte: 607, lib: "Achat " + p.tiers + (p.ref ? " " + p.ref : ""), piece: p.n, v: p.montant });
-      if (p.t === "DEP") E.push({ le: p.le, compte: 628, lib: p.tiers + " (" + p.statut + ")", piece: p.n, v: p.montant });
+      if (p.t === "DEP" && (!A.compta.compte || A.compta.compte(p.o))) E.push({ le: p.le, compte: 628, lib: p.tiers + " (" + p.statut + ")", piece: p.n, v: p.montant });
     });
     E.forEach((e) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(e.le)) e.le = moisParis(e.le); });   // date et heure de la base → jour à Paris
     E.sort((x, y) => String(x.le).localeCompare(String(y.le)) || x.compte - y.compte);
@@ -43,12 +43,14 @@
   function prevision(E, maintenant) {
     const d = new Date(maintenant), cle = (y, m) => y + "-" + String(m + 1).padStart(2, "0"), passes = [1, 2, 3].map((k) => { const x = new Date(d.getFullYear(), d.getMonth() - k, 1); return cle(x.getFullYear(), x.getMonth()); });
     const net = (m) => E.filter((e) => e.le.slice(0, 7) === m).reduce((t, e) => t + e.v, 0), moy = Math.round(passes.reduce((t, m) => t + net(m), 0) / 3);
-    const rec = (m, c) => E.filter((e) => e.le.slice(0, 7) === m && e.compte === c && e.v > 0).reduce((t, e) => t + e.v, 0);
+    const rec = (m, c) => E.filter((e) => e.le.slice(0, 7) === m && e.compte === c).reduce((t, e) => t + e.v, 0);   // remboursements compris (audit 13/12)
     return [0, 1, 2].map((k) => {   // le mois en cours et les deux suivants
       const x = new Date(d.getFullYear(), d.getMonth() + k, 1), m = cle(x.getFullYear(), x.getMonth()), ech = A.compta.echeance(new Date(x.getFullYear(), x.getMonth(), 1));
       let coti = 0;   // cotisations dont l'échéance tombe dans ce mois : calculées sur les recettes de la période déclarée
       if (moisParis(ech.le).slice(0, 7) === m) { const fin = new Date(ech.le), n = A.regle("admin.compta").rythme === "mois" ? 1 : 3;
-        for (let i = 1; i <= n; i++) { const p = new Date(fin.getFullYear(), fin.getMonth() - i, 1), mm = cle(p.getFullYear(), p.getMonth()); coti += A.compta.cotisations({ m: rec(mm, 707), s: rec(mm, 706) }, mm + "-15"); } }
+        const t = { m: 0, s: 0 }; let mm = "";
+        for (let i = 1; i <= n; i++) { const p = new Date(fin.getFullYear(), fin.getMonth() - i, 1); mm = cle(p.getFullYear(), p.getMonth()); t.m += rec(mm, 707); t.s += rec(mm, 706); }
+        coti = A.compta.cotisations(t, mm + "-15"); }   // une seule fois sur toute la période déclarée (plancher à 0 sur la période)
       return { mois: x.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), flux: moy, coti, reste: moy - coti };
     });
   }
@@ -57,12 +59,14 @@
   let an = String(new Date().getFullYear()), compte = "";
   A.rendus.finance = async function (force) {
     const el = $("sec-finance"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const { E, source } = await ecritures(an, force); if (A.courant() !== "finance") return;
+    const voulu = an, { E, source } = await ecritures(voulu, force), cette = String(new Date().getFullYear()) === voulu;
+    const Eprec = cette ? (await ecritures(String(Number(voulu) - 1), false)).E : [];   // la trésorerie de janvier à mars regarde aussi l'année d'avant (audit 13/12)
+    if (A.courant() !== "finance" || voulu !== an) return;
     const L = E.filter((e) => !compte || String(e.compte) === compte); let solde = 0;
     const bal = Object.keys(COMPTES).map((c) => [c, E.filter((e) => String(e.compte) === c).reduce((t, e) => t + e.v, 0)]), res = bal.reduce((t, x) => t + x[1], 0);
     const obj = Number(A.regle("admin.compta").objectif) || 0, ca = E.filter((e) => e.compte === 706 || e.compte === 707).reduce((t, e) => t + e.v, 0), d = new Date();
     const fait = String(d.getFullYear()) === an ? (d.getMonth() + d.getDate() / 31) / 12 : 1, projete = fait > 0 ? Math.round(ca / fait) : 0;
-    const P = String(d.getFullYear()) === an ? prevision(E, Date.now()) : null;
+    const P = cette ? prevision(Eprec.concat(E), Date.now()) : null;
     el.innerHTML = '<div class="toolbar fi-t"><select id="fiAn" aria-label="Année">' + [String(d.getFullYear()), String(d.getFullYear() - 1)].map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + "</option>").join("") + '</select><span class="mut tiny">Source des recettes : ' + esc(source) + '</span><span class="sp"></span><button class="btn sm" id="fiXlsx">Dossier Excel pour l\'expert-comptable</button><button class="btn sm" id="fiCsv">Grand livre (CSV)</button></div>' +
       '<div class="grid-2"><div class="card"><div class="card-head"><h3>Balance ' + esc(an) + '</h3><span class="sub">par compte</span></div><table class="fi-bal"><tbody>' + bal.map(([c, v]) => '<tr><td><button type="button" class="af-lien" data-c="' + c + '">' + c + "</button> " + esc(COMPTES[c]) + '</td><td class="num right">' + esc(eur(v)) + "</td></tr>").join("") +
       '<tr class="fi-res"><td>Résultat avant cotisations et impôt</td><td class="num right"><b>' + esc(eur(res)) + "</b></td></tr></tbody></table></div>" +

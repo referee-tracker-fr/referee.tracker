@@ -11,6 +11,7 @@
 (function () {
   "use strict";
   const COMPTE = "https://www.referee-tracker.fr/mon-compte.html";
+  const CHOIX = COMPTE + "#choisir";   // b230 (D26) — page de choix de formule du site (refaite par la session SITE)
   const RANG = { essentiel: 1, pro: 2, elite: 3 };
   // Formule minimale de chaque page. Page absente = Élite (« toute l'app »).
   const PAGES = {
@@ -29,7 +30,11 @@
 
   const date = (s) => (s ? new Date(s).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }) : "");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const lienCompte = (texte) => store() ? "" : `<a class="rt-btn rt-web-only" href="${COMPTE}" target="_blank" rel="noopener">${texte}</a>`;
+  const lienCompte = (texte, url) => store() ? "" : `<a class="rt-btn rt-web-only" href="${url || COMPTE}" target="_blank" rel="noopener">${texte}</a>`;
+  // b230 (D25) — badges du profil : Fondateur (offre Fondateur) et Soutien (supplément choisi, champ « soutien » de rt_mon_acces).
+  const badges = (x) => (x.formule === "fondateur" || x.fondateur ? `<span class="badge gold">Fondateur</span>` : "") + (Number(x.soutien) > 0 ? `<span class="badge green">Soutien</span>` : "");
+  // b230 (D26) — « Choisir ma formule » pendant l'essai (payer avant la fin est permis) et en lecture seule.
+  const aChoisir = (x) => !!(x.paiement_actif && (x.essai || x.pack === "lecture_seule"));
 
   function permis(page) {
     if (A.pack === "complet") return true;
@@ -68,11 +73,11 @@
   function bandeau() {
     let b = document.getElementById("rtAboBandeau");
     const jours = A.essai && A.essai_fin ? Math.ceil((Date.parse(A.essai_fin) - Date.now()) / 86400000) : 99;
-    const texte = lectureSeule() ? "Ton compte est en lecture seule : tes données restent visibles, mais les nouvelles convocations ne sont plus lues."
+    const texte = !A.paiement_actif ? "" : lectureSeule() ? "Ton compte est en lecture seule : tes données restent visibles, mais les nouvelles convocations ne sont plus lues."
       : jours <= 5 ? "Ton essai gratuit se termine " + (jours <= 1 ? "demain" : "dans " + jours + " jours") + "." : "";
     if (!texte) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement("div"); b.id = "rtAboBandeau"; b.className = "rt-abo-bandeau"; b.setAttribute("role", "status"); const m = document.querySelector("main.content") || document.body; m.prepend(b); }
-    b.innerHTML = `<span>${esc(texte)}</span>${lienCompte("Choisir une formule")}`;
+    b.innerHTML = `<span>${esc(texte)}</span>${lienCompte("Choisir ma formule", CHOIX)}`;
   }
 
   async function charger() {
@@ -100,10 +105,11 @@
     if (!d || !z) return;
     d.hidden = !A.paiement_actif;
     if (!A.paiement_actif) return;
-    z.innerHTML = `<p class="rt-abo-etat">${esc(resume())}</p>
+    const bg = badges(A);
+    z.innerHTML = `${bg ? `<div class="badges">${bg}</div>` : ""}<p class="rt-abo-etat">${esc(resume())}</p>
       ${store() ? "" : `<p class="rt-help">Choisir ou changer de formule, résilier, voir tes factures et ta carte : sur le site, « Mon compte », avec tes identifiants habituels.</p>`}
-      ${store() ? "" : `<div class="rt-abo-actions">${lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
+      ${store() ? "" : `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule", CHOIX) : lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
   }
 
-  window.rtAbonnement = { charger, permis, verrou, lectureSeule, profil, permisFonction, verrouFonction, get MSG_LECTURE() { return msgLecture(); }, _poser: (x) => { A = x; appliquer(); } };
+  window.rtAbonnement = { charger, permis, verrou, lectureSeule, profil, permisFonction, verrouFonction, get MSG_LECTURE() { return msgLecture(); }, _poser: (x) => { A = x; appliquer(); }, _badges: badges, _aChoisir: aChoisir };
 })();

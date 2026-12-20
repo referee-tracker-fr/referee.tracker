@@ -1,3 +1,8 @@
+// Java 21 demandé par certaines extensions : téléchargé par Gradle dans ~/.gradle s'il manque
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 include ':app'
 
 apply from: 'capacitor.settings.gradle'

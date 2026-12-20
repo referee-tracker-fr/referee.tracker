@@ -3,5 +3,12 @@
   "appName": "Referee Tracker",
   "webDir": "www",
   "backgroundColor": "#0B1F3B",
-  "server": { "hostname": "app.referee-tracker.fr" }
+  "server": {
+    "hostname": "app.referee-tracker.fr"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
 }

@@ -88,6 +88,8 @@
     if (table.indexOf("rpc/") === 0) {
       { let corps = null; try { corps = JSON.parse((opts && opts.body) || "null"); } catch (e) {} window.__banc.rpc.push({ nom: table.slice(4), corps }); }   // b205 : appels de fonctions de la base, pour les tests
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
+      // Essai gratuit en cours (vente ouverte) : ?acces=essai, ou copie d'essai de l'app des stores avec RT_BANC_ESSAI=1.
+      if (table === "rpc/rt_mon_acces" && (window.__bancAcces === "essai" || /[?&]acces=essai\b/.test(location.search))) return rep({ pack: "elite", paiement_actif: true, essai: true, essai_fin: new Date(Date.now() + 4 * 864e5).toISOString(), etat: "essai" });
       // b200 — parrainage et points : données inventées (le vrai calcul est dans la base, SUPABASE/parrainage-points)
       if (table === "rpc/rt_mes_parrainages") return rep(window.__banc.parrainage);
       if (table === "rpc/rt_mes_points") return rep(window.__banc.points);

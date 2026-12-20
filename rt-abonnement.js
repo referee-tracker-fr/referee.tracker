@@ -30,7 +30,9 @@
 
   const date = (s) => (s ? new Date(s).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }) : "");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const lienCompte = (texte, url) => store() ? "" : `<a class="rt-btn rt-web-only" href="${url || COMPTE}" target="_blank" rel="noopener">${texte}</a>`;
+  // App iPhone : l'achat Apple remplace le lien vers le site (règle Apple 3.1.3(b)) ; Android : rien (Google : app sans vente).
+  const achatApple = () => !!(window.RT_NATIF && RT_NATIF.achats);
+  const lienCompte = (texte, url) => store() ? (achatApple() && !/^Gérer/.test(texte) ? `<button type="button" class="rt-btn" data-rt-achat="1">Choisir ma formule</button>` : "") : `<a class="rt-btn rt-web-only" href="${url || COMPTE}" target="_blank" rel="noopener">${texte}</a>`;
   // b230 (D25) — badges du profil : Fondateur (offre Fondateur) et Soutien (supplément choisi, champ « soutien » de rt_mon_acces).
   const badges = (x) => (x.formule === "fondateur" || x.fondateur ? `<span class="badge gold">Fondateur</span>` : "") + (Number(x.soutien) > 0 ? `<span class="badge green">Soutien</span>` : "");
   // b230 (D26) — « Choisir ma formule » pendant l'essai (payer avant la fin est permis) et en lecture seule.
@@ -108,8 +110,52 @@
     const bg = badges(A);
     z.innerHTML = `${bg ? `<div class="badges">${bg}</div>` : ""}<p class="rt-abo-etat">${esc(resume())}</p>
       ${store() ? "" : `<p class="rt-help">Choisir ou changer de formule, résilier, voir tes factures et ta carte : sur le site, « Mon compte », avec tes identifiants habituels.</p>`}
-      ${store() ? "" : `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule", CHOIX) : lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
+      ${store() ? (achatApple() ? `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule") : ""}<button type="button" class="rt-btn-ghost" data-rt-restaurer="1">Restaurer mes achats</button></div>` : "")
+        : `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule", CHOIX) : lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
   }
+
+  /* ---------- App iPhone : achat Apple d'une saison (abonnement non renouvelable, jusqu'au 31 août) ---------- */
+  const CONTENU = {
+    essentiel: "Tes matchs et convocations lues, trajets, paiements et alertes.",
+    pro: "Essentiel, plus exports, statistiques, estimation, hôtel, QCM, règlement, rapports et équipement.",
+    elite: "Toute l'app, dont la progression, le coach et le dossier complet de chaque match."
+  };
+  const finSaison = () => { const d = new Date(); return new Date(d.getFullYear() + (d.getMonth() >= 6 ? 1 : 0), 7, 31); };
+  async function fenetreAchat() {
+    if (document.getElementById("rtAchat")) return;
+    const d = document.createElement("div"); d.id = "rtAchat"; d.className = "rt-modal is-visible"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
+    d.innerHTML = `<div class="rt-modal-card rt-modal-lg"><div class="rt-modal-head"><h2>Choisir ma formule</h2><button type="button" class="rt-modal-close" data-rt-achat-fermer aria-label="Fermer">&times;</button></div>
+      <div class="rt-profile-body"><p class="rt-help">Accès jusqu'au ${esc(date(finSaison()))}, sans renouvellement automatique. Paiement par ton compte Apple.</p><div id="rtAchatListe"><p class="rt-help">Chargement des formules…</p></div>
+      <p class="rt-help" id="rtAchatMsg" role="status"></p>
+      <p class="rt-help"><a href="./cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="./confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p></div></div>`;
+    document.body.appendChild(d);
+    const msg = (t, err) => { const m = d.querySelector("#rtAchatMsg"); if (m) { m.textContent = t; m.style.color = err ? "var(--red, #c62828)" : ""; } };
+    d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-rt-achat-fermer]")) d.remove(); });
+    let produits = [];
+    try { produits = await RT_NATIF.achats.produits(); } catch (e) { msg(String((e && e.message) || e), true); }
+    const par = Object.fromEntries(produits.map((p) => [p.id, p]));
+    const L = d.querySelector("#rtAchatListe");
+    L.innerHTML = ["essentiel", "pro", "elite"].map((k) => { const p = par[RT_NATIF.achats.PRODUITS[k]]; return p ? `<div class="rt-sect"><h3>${esc(NOMS[k])} · ${esc(p.prix)}</h3><p class="rt-help">${esc(CONTENU[k])}</p><button type="button" class="rt-btn" data-rt-acheter="${k}">Choisir ${esc(NOMS[k])}</button></div>` : ""; }).join("")
+      || `<p class="rt-help">Les formules ne sont pas disponibles pour le moment. Réessaie plus tard.</p>`;
+    L.querySelectorAll("[data-rt-acheter]").forEach((b) => b.addEventListener("click", async () => {
+      L.querySelectorAll("button").forEach((x) => { x.disabled = true; }); msg("Paiement en cours…");
+      try {
+        const r = await RT_NATIF.achats.acheter(b.dataset.rtAcheter);
+        if (r === "achete") { await charger(); profil(); d.remove(); if (typeof toast === "function") toast("Formule " + NOMS[b.dataset.rtAcheter] + " ouverte jusqu'au " + date(finSaison()) + "."); return; }
+        msg(r === "en_attente" ? "Paiement en attente de validation : ta formule s'ouvrira dès qu'Apple l'aura confirmé." : "");
+      } catch (e) { msg(String((e && e.message) || e), true); }
+      L.querySelectorAll("button").forEach((x) => { x.disabled = false; });
+    }));
+  }
+  document.addEventListener("click", async (e) => {
+    if (!achatApple()) return;
+    if (e.target.closest && e.target.closest("[data-rt-achat]")) { fenetreAchat(); return; }
+    const rb = e.target.closest && e.target.closest("[data-rt-restaurer]"); if (!rb) return;
+    rb.disabled = true;
+    try { const n = await RT_NATIF.achats.restaurer(); await charger(); profil(); if (typeof toast === "function") toast(n ? "Achats restaurés." : "Aucun achat à restaurer sur ce compte Apple."); }
+    catch (err) { if (typeof toast === "function") toast(String((err && err.message) || err), true); }
+    rb.disabled = false;
+  });
 
   window.rtAbonnement = { charger, permis, verrou, lectureSeule, profil, permisFonction, verrouFonction, get MSG_LECTURE() { return msgLecture(); }, _poser: (x) => { A = x; appliquer(); }, _badges: badges, _aChoisir: aChoisir };
 })();

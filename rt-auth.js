@@ -2008,7 +2008,7 @@ async function pushBandeau_() {
     const el = document.createElement("div"); el.id = "rtPushBandeau"; el.className = "rt-push-bandeau";
     el.innerHTML = (PUSH.standaloneIos()
       ? `<span>Pour recevoir les notifications sur iPhone, ajoute l'app à l'écran d'accueil (Partager → Sur l'écran d'accueil).</span>`
-      : `<span>Active les notifications pour être prévenu d'une convocation, d'une annulation ou d'un paiement.</span><button type="button" class="rt-btn" id="rtPushBandeauBtn">Activer</button>`) +
+      : `<span>${window.RT_NATIF && RT_NATIF.actif && !RT_NATIF.pushServeur ? "Active les notifications pour un rappel la veille de chaque match et 2 h avant le rendez-vous." : "Active les notifications pour être prévenu d'une convocation, d'une annulation ou d'un paiement."}</span><button type="button" class="rt-btn" id="rtPushBandeauBtn">Activer</button>`) +
       `<button type="button" class="rt-btn-ghost" id="rtPushBandeauPlusTard">Plus tard</button>`;
     const main = document.querySelector("main.content") || document.body; main.insertBefore(el, main.firstChild);
     document.getElementById("rtPushBandeauPlusTard").addEventListener("click", () => { try { localStorage.setItem("rt_push_plus_tard", String(Date.now())); } catch (e2) {} el.remove(); });

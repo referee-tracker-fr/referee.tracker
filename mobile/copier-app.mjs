@@ -30,6 +30,7 @@ if (interdit.length) { console.error("Fichiers interdits : " + interdit.join(", 
 // Essai seulement (npm run banc) : saison inventée du banc, aucun appel au vrai serveur. JAMAIS pour un envoi aux stores.
 if (process.env.RT_BANC === "1") {
   fs.cpSync(path.join(app, "tests/banc/faux-serveur.js"), path.join(www, "__test/faux-serveur.js"), { recursive: true });
+  if (process.env.RT_BANC_ESSAI === "1") fs.appendFileSync(path.join(www, "__test/faux-serveur.js"), "\n;window.__bancAcces = \"essai\";\n");
   const i = path.join(www, "index.html");
   fs.writeFileSync(i, fs.readFileSync(i, "utf8").replace('<script src="./rt-garde.js', '<script src="./__test/faux-serveur.js"></script>\n  <script src="./rt-garde.js'));
   console.log("ATTENTION : www/ contient le banc d'essai (faux serveur). Refaire « npm run sync » avant tout envoi aux stores.");

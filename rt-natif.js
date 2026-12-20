@@ -313,6 +313,36 @@
     })().catch(() => {});
   }
 
+  /* ---------- 7. Achat Apple (iPhone seulement) ---------- */
+  // Module natif RTAchats (CapacitorView.swift). Le reçu signé par Apple est vérifié par notre serveur (fonction achat-apple),
+  // qui ouvre la formule ; la transaction n'est « terminée » chez Apple qu'après cet enregistrement (sinon Apple la représente).
+  const RA = plateforme === "ios" ? ext("RTAchats") : null;
+  const PRODUITS_APPLE = { essentiel: "fr.refereetracker.app.saison.essentiel", pro: "fr.refereetracker.app.saison.pro", elite: "fr.refereetracker.app.saison.elite" };
+  async function serveurAchat(jws) {
+    const t = await SB.token(); if (!t) throw new Error("Reconnecte-toi, puis réessaie.");
+    const r = await fetch(SB_URL + "/functions/v1/achat-apple", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ jws }) });
+    const o = await r.json().catch(() => ({}));
+    if (!r.ok || !o.ok) throw new Error("Achat reçu, mais pas encore enregistré (" + (o.error || r.status) + "). Il sera repris automatiquement : ne paie pas une deuxième fois.");
+    return o;
+  }
+  const achats = RA ? {
+    PRODUITS: PRODUITS_APPLE,
+    async produits() { const r = await RA.produits({ ids: Object.values(PRODUITS_APPLE) }); return (r && r.produits) || []; },
+    async acheter(formule) {
+      const compte = typeof rtSubDuJeton_ === "function" ? rtSubDuJeton_() : "";
+      if (!compte) throw new Error("Reconnecte-toi, puis réessaie.");
+      const r = await RA.acheter({ id: PRODUITS_APPLE[formule], compte });
+      if (!r || r.etat !== "achete") return (r && r.etat) || "annule";
+      await serveurAchat(r.jws);
+      try { await RA.terminer({ transaction: r.transaction }); } catch (e) {}
+      return "achete";
+    },
+    async restaurer() { const r = await RA.recus(); const l = (r && r.jws) || []; if (l.length) await serveurAchat(l); return l.length; }
+  } : null;
+  if (RA) {
+    try { RA.addListener("recu", async d => { try { const o = await serveurAchat(d && d.jws); if (o.transactions && o.transactions[0]) RA.terminer({ transaction: o.transactions[0] }).catch(() => {}); if (window.rtAbonnement) window.rtAbonnement.charger(); } catch (e) {} }); } catch (e) {}
+  }
+
   /* ---------- 6. Version trop ancienne ---------- */
   // Les anciennes versions restent sur les téléphones. Réglage « pub.stores » de config_globale :
   // { "min_build": 215, "lien_android": "https://play.google.com/…", "lien_ios": "https://apps.apple.com/…" }. Absent = rien.
@@ -331,5 +361,5 @@
   // Le moteur refuse cette version (SITE_OBSOLETE) : recharger ne servirait à rien, les fichiers sont dans l'app.
   const versionRefusee = () => reglageStores().then(majObligatoire);
 
-  window.RT_NATIF = { actif: true, plateforme, SITE, texte, rappels, tropVieille, verifierVersion, versionRefusee, fichier, apercu, pdf, ouvrirLien, push, _retour: retour };
+  window.RT_NATIF = { actif: true, plateforme, SITE, texte, rappels, achats, pushServeur: !!PN, tropVieille, verifierVersion, versionRefusee, fichier, apercu, pdf, ouvrirLien, push, _retour: retour };
 })();

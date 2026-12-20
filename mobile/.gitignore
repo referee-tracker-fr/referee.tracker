@@ -10,3 +10,5 @@ keystore.properties
 *.mobileprovision
 # Raccourci recréé par « npm run sync »
 ios/App/CapApp-SPM/symlinks/
+# Recréé par Xcode à chaque compilation
+ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/

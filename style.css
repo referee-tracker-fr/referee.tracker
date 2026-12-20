@@ -6183,9 +6183,10 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 /* b177 — téléphone (320 à 430 px) : rien ne dépasse, rien ne se chevauche, les fenêtres prennent la largeur de l'écran. */
 @media (max-width: 480px) {
   /* Fenêtres (Mon profil…) : une seule marge au lieu de trois empilées */
-  .rt-modal { padding: 10px; }
+  /* encoche et barre du bas : la fenêtre ne passe plus sous l'heure (app des stores, app installée sur iPhone) */
+  .rt-modal { padding: calc(10px + var(--safe-t, 0px)) 10px calc(10px + var(--safe-b, 0px)); }
   .rt-modal-card { padding: 18px 14px 16px; }
-  .rt-modal-lg { max-height: calc(100dvh - 20px); }
+  .rt-modal-lg { max-height: calc(100dvh - 20px - var(--safe-t, 0px) - var(--safe-b, 0px)); }
   .rt-profile-body .rt-sect { padding: 14px 12px 12px; }
   .rt-sect > .rt-btn + .rt-btn-danger { margin-top: 10px; }
   .rt-veh > div { flex: 1 1 auto; min-width: 0; }

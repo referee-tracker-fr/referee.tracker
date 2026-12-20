@@ -11,7 +11,8 @@
     "capacitor:copy:after": "node regler-ios.mjs",
     "sync": "cap sync",
     "android": "cap sync android && cap open android",
-    "ios": "cap sync ios && cap open ios"
+    "ios": "cap sync ios && cap open ios",
+    "banc": "RT_BANC=1 cap sync"
   },
   "dependencies": {
     "@capacitor-community/file-opener": "^8.0.1",

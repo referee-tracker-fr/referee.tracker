@@ -239,7 +239,7 @@
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
     // b240 (D38) — admin façon ERP : 10 modules validés par Clément (maquettes ETUDES-2026-12-20/admin-erp). b241 : Achats (bons, fournisseurs) ;
-    // Expédition reçoit la procédure sans Boxtal en attendant b244. L'Atelier (4 étapes) reste dans Production. Les id « accueil » et « config » sont gardés (réglages).
+    // b244 : Expédition (colis à la douchette, étiquette, remise ; procédure sans Boxtal). L'Atelier (4 étapes) reste dans Production. Les id « accueil » et « config » sont gardés (réglages).
     { g: "Pilotage" },
     { id: "accueil", ic: "⌂", nom: "Pilotage", pages: ["accueil", "cockpit", "bord", "analyses", "assistant", "synthese", "rapports"] },
     { g: "Logistique" },
@@ -247,7 +247,7 @@
     { id: "achats", ic: "⇣", nom: "Achats", pages: ["bons", "bqfourn"] },
     { id: "stock", ic: "▥", nom: "Stock", pages: ["articles", "mouvements", "station", "catalogue", "bqstock"] },
     { id: "production", ic: "◐", nom: "Production", pages: ["of", "atelier"] },
-    { id: "expedition", ic: "➚", nom: "Expédition", pages: ["bqexped"] },
+    { id: "expedition", ic: "➚", nom: "Expédition", pages: ["colis", "bqexped"] },
     { g: "Abonnements et applis" },
     { id: "abonnes", ic: "◉", nom: "Abonnés", pages: ["arbitres", "abos", "inscriptions", "suivi", "userstats", "qualite", "tickets", "messages", "communication", "agenda", "paiements", "alertes"] },
     { id: "apps", ic: "▦", nom: "Applications", pages: ["apps", "appstats", "usage", "moteurs", "site", "seo", "sante", "tech", "rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
@@ -256,7 +256,7 @@
     { id: "config", ic: "☷", nom: "Paramètres", pages: ["config", "auto", "bqreglages", "journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { colis: "Colis", of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);

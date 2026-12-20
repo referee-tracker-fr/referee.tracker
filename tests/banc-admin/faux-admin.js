@@ -99,6 +99,7 @@
     { id: 200, code: "ART-00200", article_id: "fox40-classic", couleur: "noir", taille: "", qte: 2, cmp: 450, erp_articles: aFox }];   // b242 : sifflets sous le seuil
   const MVTS = VIDE ? [] : [{ id: 1, le: "2026-12-01T10:00:00Z", qte: 6, type: "reprise", doc: "boutique_stock", note: "Reprise du stock avant D38", erp_variantes: VARS[3] }, { id: 2, le: "2026-12-10T10:00:00Z", qte: -4, type: "expedition", doc: "TT-A1B2C3", erp_variantes: VARS[3] }];
   const OFS = [];   // b243
+  const COLIS = [];   // b244
   const BONS = VIDE ? [] : [   // b241
     { id: 7, numero: "ACH-2026-0007", fournisseur_id: 1, statut: "a_commander", date_limite: "2026-12-22", factures: [], erp_bon_lignes: [
       { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_test_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
@@ -294,6 +295,13 @@
         o.statut = b.statut; o.note = b.note; let nouveau = null;
         if (b.statut === "rebut") { nouveau = Object.assign({}, o, { id: OFS.length + 1, numero: "OF-2026-" + String(OFS.length + 1).padStart(4, "0"), statut: "a_floquer", remplace_of: o.id, note: null }); OFS.push(nouveau); }
         return ok({ nouveau }); }
+      // b244 — colis (INVENTÉS au banc)
+      case "erp.colis.liste": return ok({ data: COLIS.slice().reverse() });
+      case "erp.colis.creer": { const d = COLIS.find((k) => k.session === b.session && k.statut !== "retour"); if (d) return ok({ id: d.id, numero: d.numero, existait: true });
+        const k = { id: COLIS.length + 1, numero: "COL-2026-" + String(COLIS.length + 1).padStart(4, "0"), session: b.session, statut: "a_preparer", erp_colis_pieces: [] }; COLIS.push(k); return ok({ id: k.id, numero: k.numero }); }
+      case "erp.colis.maj": { const k = COLIS.find((x) => x.id === b.id); if (!k) return { ok: false, error: "Colis introuvable", _status: 404 };
+        const S2 = { a_preparer: ["prepare"], prepare: ["etiquete", "a_preparer"], etiquete: ["remis"] }; if (!(S2[k.statut] || []).includes(b.statut)) return { ok: false, error: "Étape impossible : " + k.statut + " → " + b.statut, _status: 400 };
+        Object.assign(k, { statut: b.statut }, b.poids_g != null ? { poids_g: b.poids_g } : {}, b.transporteur ? { transporteur: b.transporteur, suivi: b.suivi } : {}); return ok(); }
       case "fournisseurs.liste": return ok({ data: FOURN.slice().sort((x, y) => x.nom.localeCompare(y.nom)) });
       case "fournisseurs.set": { if (!String(b.nom || "").trim()) return { ok: false, error: "Nom obligatoire", _status: 400 }; if (FOURN.some((f) => f.nom === b.nom && f.id !== b.id)) return { ok: false, error: "Ce fournisseur existe déjà", _status: 400 };
         if (b.id) Object.assign(FOURN.find((f) => f.id === b.id), b); else FOURN.push(Object.assign({}, b, { id: FOURN.length + 100 })); return ok({ id: b.id || FOURN.length + 99 }); }

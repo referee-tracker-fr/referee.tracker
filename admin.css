@@ -1179,3 +1179,6 @@ body.st-on #sec-station{position:fixed;inset:0;z-index:24;overflow:auto;backgrou
 #sec-station .st-aide{color:#93A0BE}#sec-station .btn{font-size:15px}
 @media (max-width:760px){#sec-station .st{padding:12px;gap:10px}#sec-station h1{font-size:20px}#sec-station .st-res b{font-size:19px}#sec-station .st-res span{font-size:14px}#sec-station .st-res .gros{width:50px;height:50px;font-size:26px}
 #sec-station .st-liste .l{grid-template-columns:1fr auto}#sec-station .st-liste .l .barre,#sec-station .st-liste .l>span:last-child{grid-column:span 2}#sec-station .st-bas{grid-template-columns:1fr 1fr}#sec-station .st-bas button{font-size:15px;padding:14px 8px}}
+/* b244 (D38) : station, poids du colis */
+#sec-station .st-poids{display:flex;flex-direction:column;justify-content:center;gap:4px;background:#1B2740;border-radius:14px;padding:10px 14px;font-size:14px;color:#93A0BE}
+#sec-station .st-poids input{background:#08162B;border:1px solid #2A3653;border-radius:8px;color:#fff;font:inherit;font-size:20px;padding:6px 8px;width:100%;box-sizing:border-box}

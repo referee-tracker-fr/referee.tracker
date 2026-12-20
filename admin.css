@@ -1129,3 +1129,15 @@ a.tile{text-decoration:none;color:inherit}a.tile b,a.tile span{color:inherit}
 .dp-av td{background:rgba(245,158,11,.07)}.dp-act{white-space:nowrap}.dp-act .btn{margin-left:4px}
 /* b236 : vue « Son app » de la fiche */
 .vue-a h3{margin:0 0 6px;font-size:14px}
+/* b240 (D38) : Pilotage — « Et maintenant » et parcours des commandes */
+.pi-ensuite{display:flex;align-items:center;gap:12px;background:#EAF2FF;border:1px solid #C8DAF6;border-radius:var(--r-md);padding:12px 14px;margin:0 0 14px}
+:root[data-theme="dark"] .pi-ensuite{background:rgba(55,112,184,.16);border-color:#2A3653}
+.pi-ensuite.pi-urg{background:var(--red-soft);border-color:#F5B8C4}.pi-ensuite.pi-ok{background:var(--green-soft);border-color:transparent}
+.pi-i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--navy-700);color:#fff;display:grid;place-items:center;font-weight:800}
+.pi-urg .pi-i{background:var(--danger)}.pi-ok .pi-i{background:var(--green)}
+.pi-t{flex:1;min-width:0}.pi-t small{display:block;color:var(--muted)}
+.pi-etapes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.pi-e{text-decoration:none;color:var(--text);background:var(--surface-2);border-radius:9px;padding:9px 6px;text-align:center}
+.pi-e b{display:block;font-size:20px}.pi-e span{font-size:11.5px;color:var(--muted);font-weight:600}
+.pi-e.pi-a{background:var(--gold-soft)}.pi-e.pi-r{background:var(--red-soft)}
+@media (max-width:760px){.pi-etapes{grid-template-columns:repeat(3,minmax(0,1fr))}.pi-ensuite{flex-wrap:wrap}.pi-ensuite .btn{flex:1;justify-content:center}}

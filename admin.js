@@ -238,32 +238,25 @@
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
+    // b240 (D38) — admin façon ERP : 10 modules validés par Clément (maquettes ETUDES-2026-12-20/admin-erp). Achats et Expédition
+    // arrivent avec leurs PR ; d'ici là l'Atelier (4 étapes) est dans Production. Les id « accueil » et « config » sont gardés (réglages).
     { g: "Pilotage" },
-    { id: "accueil", ic: "⌂", nom: "Accueil", pages: ["accueil", "bord", "cockpit", "analyses"] },
-    { id: "apps", ic: "▦", nom: "Applications", pages: ["apps"] },
-    { id: "assistant", ic: "✦", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
-    { g: "Arbitres" },
-    { id: "arbitres", ic: "◉", nom: "Arbitres", pages: ["arbitres", "suivi", "inscriptions", "userstats", "qualite"] },
-    { id: "utilisation", ic: "◷", nom: "Utilisation", pages: ["appstats", "usage"] },
-    { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
-    { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
-    { g: "Boutique & gestion" },
-    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["atelier", "boutique", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
-    { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
-    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["ca", "compta", "finance", "docs"] },
-    { g: "Technique" },
-    { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
-    { id: "seo", ic: "◎", nom: "Site", pages: ["site", "seo"] },
-    { id: "refclips", ic: "▶", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
-    { g: "Réglages" },
-    { id: "auto", ic: "↻", nom: "Automatismes", pages: ["auto"] },
-    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config"] },
-    { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
+    { id: "accueil", ic: "⌂", nom: "Pilotage", pages: ["accueil", "cockpit", "bord", "analyses", "assistant", "synthese", "rapports"] },
+    { g: "Logistique" },
+    { id: "ventes", ic: "⬢", nom: "Ventes", pages: ["boutique", "bqsav", "bqpromos"] },
+    { id: "stock", ic: "▥", nom: "Stock", pages: ["catalogue", "bqstock"] },
+    { id: "production", ic: "◐", nom: "Production", pages: ["atelier"] },
+    { g: "Abonnements et applis" },
+    { id: "abonnes", ic: "◉", nom: "Abonnés", pages: ["arbitres", "abos", "inscriptions", "suivi", "userstats", "qualite", "tickets", "messages", "communication", "agenda", "paiements", "alertes"] },
+    { id: "apps", ic: "▦", nom: "Applications", pages: ["apps", "appstats", "usage", "moteurs", "site", "seo", "sante", "tech", "rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
+    { g: "Gestion" },
+    { id: "finance", ic: "€", nom: "Finance", pages: ["ca", "compta", "finance", "docs", "services"] },
+    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config", "auto", "bqreglages", "journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Toutes les commandes", atelier: "À faire", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
+  const ONGLETS = { abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
-    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
+    rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
   const moduleDe = (sec) => MODULES.find((m) => m.pages && m.pages.includes(sec)) || MODULES.find((m) => m.pages);
   // Pastilles du menu : ce qui attend une action, page par page. Le module affiche le total de ses pages.
@@ -3806,10 +3799,11 @@
       : "";   // b157 — plus de 2e bloc « Synthèse IA » : le bouton est dans le bandeau « Bonjour Clément »
     const tot = U.length || 0, acc = U.filter((u) => u.accueil_termine).length, avecM = U.filter((u) => u.matchs_saison > 0).length, act30 = U.filter((u) => u.jours_actifs_30j > 0).length;
     const entonnoir = VZ.carte("Activation des comptes", "du compte créé à l'arbitre actif", VZ.barresH([{ l: "Comptes créés", v: tot, c: "#0B1F4D" }, { l: "Accueil terminé", v: acc, c: "#2563EB" }, { l: "Au moins 1 match importé", v: avecM, c: "#7C3AED" }, { l: "Actifs sur 30 jours", v: act30, c: "#16A34A" }, { l: "Actifs sur 7 jours", v: Math.min(K.actifs_7j || 0, tot), c: "#F2B705" }], (v) => v + " · " + pct(v, tot)));
-    el.querySelector(".ac-hero").insertAdjacentHTML("afterend", carteSy);
+    el.querySelector(".ac-hero").insertAdjacentHTML("afterend", '<div id="acPilote"></div>' + carteSy);   // b240 : « Et maintenant » + parcours (admin-ensuite.js)
     el.insertAdjacentHTML("beforeend", '<div class="vz-g2">' + entonnoir + VZ.carte("Inscriptions", "30 derniers jours", VZ.aire([{ nom: "Nouveaux comptes", v: J.map((d) => d.nouveaux || 0), c: "#F2B705" }], J.map((d) => jj(d.jour)), { h: 200 })) + "</div>");
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
     if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
+    if (OUTILS.pilotage) OUTILS.pilotage.monter($("acPilote")).catch(() => {});
   };
 
   // =====================================================================

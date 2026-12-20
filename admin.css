@@ -1253,3 +1253,24 @@ body.st-on #sec-station{position:fixed;inset:0;z-index:24;overflow:auto;backgrou
 @media (max-width: 700px) { .top { height: auto; flex-wrap: wrap; padding: 8px 14px 10px; margin: 0 -14px 12px; row-gap: 8px; } .top h1 { flex: 1 1 auto; } .search { order: 3; flex: 1 1 100%; width: auto; } }
 .top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 90px; } .top .search { margin-right: auto; }
 .top .rt-tout { color: var(--text); }
+/* ===== b247 (D39 lot 2) — ventes : bandeau de couleurs, pastilles de filtre, actions groupées, barre d'étapes en flèches, « Et maintenant » dans la fiche ===== */
+.bande { display: flex; gap: 3px; margin: 0 0 14px; border-radius: 10px; overflow: hidden; }
+.bande button, .bande div { flex: 1; min-width: 0; color: #fff; padding: 10px 14px; border: 0; text-align: left; font: inherit; cursor: pointer; }
+.bande div { cursor: default; } .bande button:hover { filter: brightness(1.08); }
+.bande span { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; font-weight: 700; opacity: .95; } .bande b { display: block; font-size: 22px; line-height: 1.2; }
+.filtres { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.filtres button { font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
+.filtres button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.actions-groupe { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--navy-900); color: #fff; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+.actions-groupe .btn { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.2); color: #fff; }
+.tbl td.sel, .tbl th.sel { width: 28px; padding-right: 0; } .bq-sel { width: 16px; height: 16px; min-height: 0; accent-color: var(--navy-700); }
+.fleches { display: flex; margin: 0 0 12px; list-style: none; padding: 0; }
+.fleches li { flex: 1; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 700; padding: 8px 6px 8px 20px; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%, 11px 50%); margin-right: -5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.fleches li:first-child { clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%); border-radius: 8px 0 0 8px; padding-left: 10px; }
+.fleches li.fait { background: #16A34A; color: #fff; } .fleches li.ici { background: var(--navy-700); color: #fff; }
+.ensuite { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--navy-600); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; }
+.ensuite > div { flex: 1; min-width: 0; } .ensuite b { display: block; font-size: 14px; } .ensuite span { color: var(--muted); font-size: 12.5px; }
+.ensuite.urg { border-left-color: var(--danger); } .ensuite.ok { border-left-color: var(--green); }
+.bq-hc { margin: 0 0 10px; }
+.rt-ret .fleches { margin-bottom: 10px; }
+@media (max-width: 760px) { .bande { flex-wrap: wrap; } .bande button, .bande div { flex: 1 1 45%; } .fleches li { font-size: 0; padding: 8px 2px 8px 12px; } .fleches li.ici { font-size: 11px; flex: 3; } .ensuite { flex-wrap: wrap; } }

@@ -252,9 +252,9 @@
     { g: "Catalogue et stock" },
     { id: "catalogue", ic: "catalogue", nom: "Catalogue", pages: ["catalogue"] },
     { id: "stock", ic: "inventaire", nom: "Inventaire", pages: ["articles", "mouvements", "bqstock"] },
-    { id: "codes", ic: "codes", nom: "Codes-barres et scan", pages: ["station", "materiel"] },
+    { id: "codes", ic: "codes", nom: "Scanner et étiquettes", pages: ["station", "materiel"] },
     { g: "Production et achats" },
-    { id: "production", ic: "production", nom: "File de flocage", pages: ["of", "atelier"] },
+    { id: "production", ic: "production", nom: "Flocage", pages: ["of", "atelier"] },
     { id: "achats", ic: "achats", nom: "Achats fournisseurs", pages: ["bons", "bqfourn"] },
     { g: "Logiciels" },
     { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "abos", "inscriptions", "suivi", "appstats", "usage", "userstats", "cockpit", "bord", "analyses", "qualite", "moteurs", "agenda", "paiements", "alertes", "messages", "communication"] },
@@ -284,7 +284,7 @@
     : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
 
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { retours: "Retours et échanges", clients: "Clients", materiel: "Matériel", colis: "Colis", of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { retours: "Retours et échanges", clients: "Clients", materiel: "Matériel et étiquettes", colis: "Colis", of: "Pièces à floquer", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);

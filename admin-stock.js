@@ -61,10 +61,13 @@
     const parA = new Map(); L.forEach((v) => { const a = v.erp_articles || { id: v.article_id }; const g = parA.get(a.id) || { a, v: [] }; g.v.push(v); parA.set(a.id, g); });
     const cible = (location.hash.split("/")[1] || "").toUpperCase(), filtre = { q: "", t: "" };
     const bas = [...parA.values()].filter((g) => g.a.seuil != null && g.v.reduce((t, v) => t + v.qte, 0) < g.a.seuil);
-    el.innerHTML = (bas.length ? '<div class="pi-ensuite pi-urg"><span class="pi-i">!</span><div class="pi-t"><b>Stock bas : ' + esc(bas.map((g) => g.a.nom).join(", ")) + "</b><small>Sous le seuil de stock tampon : à ajouter au prochain bon du fournisseur.</small></div></div>"
-        : '<div class="pi-ensuite"><span class="pi-i">→</span><div class="pi-t"><b>Le textile est acheté à la commande (pas de stock) ; seuls sifflets, cordons et consommables ont un stock tampon.</b><small>Clique un article pour voir ses tailles et couleurs, imprimer leurs étiquettes ou corriger un stock.</small></div><a class="btn" href="#station">Station douchette</a></div>') +
-      '<div class="toolbar"><input id="stQ" type="search" placeholder="Chercher un article ou un code ART-…" aria-label="Chercher" style="min-width:220px"><select id="stT" aria-label="Type"><option value="">Tous les types</option>' + Object.entries(TYPES).map(([k, t]) => '<option value="' + k + '">' + esc(t) + "</option>").join("") +
-      '</select><span class="sp"></span><button class="btn" id="stEt" disabled>Étiquettes A4 (0)</button></div><div class="tbl"><table><thead><tr><th><input type="checkbox" id="stTout" aria-label="Tout cocher"></th><th>Article</th><th>Type</th><th>Fournisseur</th><th class="num right">Stock</th><th class="num right">Seuil</th><th></th></tr></thead><tbody id="stB"></tbody></table></div>';
+    // b250 (D39, retours de Clément) — Inventaire lisible d'un coup : 4 tuiles, pastilles de filtre, un tableau. Textes courts.
+    const G = [...parA.values()], stockTot = G.reduce((t, g) => t + g.v.reduce((u, v) => u + v.qte, 0), 0), valeur = G.reduce((t, g) => t + g.v.reduce((u, v) => u + v.qte * (Number(v.cmp) || 0), 0), 0);
+    el.innerHTML = (bas.length ? '<div class="ensuite urg"><div><b>Et maintenant : ' + bas.length + " article(s) sous le seuil.</b><span>" + esc(bas.map((g) => g.a.nom).join(", ")) + '</span></div><a class="btn pri" href="#bons">Commander ›</a></div>'
+        : '<div class="ensuite ok"><div><b>Tout le stock est au-dessus des seuils.</b><span>Le textile est acheté à la commande ; seuls sifflets, cordons et consommables ont un stock.</span></div></div>') +
+      '<div class="tiles"><div class="tile navy"><b>' + G.length + '</b><span>Articles suivis</span><small>' + L.length + ' variante(s)</small></div><div class="tile ' + (bas.length ? "red" : "green") + '"><b>' + bas.length + '</b><span>Sous le seuil</span></div><div class="tile gold"><b>' + stockTot + '</b><span>Pièces en stock</span></div><div class="tile"><b>' + esc(e(valeur)) + '</b><span>Valeur du stock</span><small>au coût moyen</small></div></div>' +
+      '<div class="barre-liste"><div class="filtres"><button type="button" class="on" data-t="">Tout</button>' + Object.entries(TYPES).map(([k, t]) => '<button type="button" data-t="' + k + '">' + esc(t) + "</button>").join("") + '</div><input id="stQ" type="search" class="filtre-txt" placeholder="Chercher un article ou un code ART-…" aria-label="Chercher"><button class="btn" id="stEt" disabled>Étiquettes (0)</button><a class="btn" href="#station">Scanner</a></div>' +
+      '<div class="card sans"><table class="dense"><thead><tr><th><input type="checkbox" id="stTout" aria-label="Tout cocher"></th><th>Article</th><th>Type</th><th>Fournisseur</th><th class="num right">Stock</th><th class="num right">Seuil</th><th></th></tr></thead><tbody id="stB"></tbody></table></div>';
     const tb = el.querySelector("#stB"), coches = new Set();
     const dessiner = () => {
       const q = filtre.q.toLowerCase();
@@ -75,16 +78,16 @@
           (ouvert ? g.v.map((v) => '<tr class="st-v' + (v.code === cible ? " st-cible" : "") + '"><td><input type="checkbox" data-c="' + v.id + '"' + (coches.has(v.id) ? " checked" : "") + ' aria-label="Choisir ' + esc(v.code) + '"></td><td>' + esc([v.couleur_fournisseur || v.couleur, v.taille].filter(Boolean).join(" · ") || "taille unique") +
             ' <span class="code">' + esc(v.code || "") + '</span></td><td colspan="2" class="mut tiny">coût moyen ' + esc(e(v.cmp)) + '</td><td class="num right">' + v.qte + '</td><td></td><td><button class="btn sm" data-aj="' + v.id + '">Corriger</button></td></tr>').join("") : "");
       }).join("") || '<tr><td colspan="7" class="mut">Aucun article.</td></tr>';
-      el.querySelector("#stEt").textContent = "Étiquettes A4 (" + coches.size + ")"; el.querySelector("#stEt").disabled = !coches.size;
+      el.querySelector("#stEt").textContent = "Étiquettes (" + coches.size + ")"; el.querySelector("#stEt").disabled = !coches.size;
     };
     dessiner();
+    el.querySelectorAll(".filtres [data-t]").forEach((b) => (b.onclick = () => { filtre.t = b.dataset.t; el.querySelectorAll(".filtres [data-t]").forEach((x) => x.classList.toggle("on", x === b)); dessiner(); }));
     const cibleTr = tb.querySelector(".st-cible"); if (cibleTr) cibleTr.scrollIntoView({ block: "center" });
     el.querySelector("#stQ").oninput = (ev) => { filtre.q = ev.target.value.trim(); dessiner(); };
-    el.querySelector("#stT").onchange = (ev) => { filtre.t = ev.target.value; dessiner(); };
     el.querySelector("#stTout").onchange = (ev) => { [...parA.values()].forEach((g) => { g.ouvert = ev.target.checked || g.ouvert; g.v.forEach((v) => (ev.target.checked ? coches.add(v.id) : coches.delete(v.id))); }); dessiner(); };
     tb.onclick = (ev) => {
       const t = ev.target;
-      if (t.dataset.c) { t.checked ? coches.add(Number(t.dataset.c)) : coches.delete(Number(t.dataset.c)); el.querySelector("#stEt").textContent = "Étiquettes A4 (" + coches.size + ")"; el.querySelector("#stEt").disabled = !coches.size; return; }
+      if (t.dataset.c) { t.checked ? coches.add(Number(t.dataset.c)) : coches.delete(Number(t.dataset.c)); el.querySelector("#stEt").textContent = "Étiquettes (" + coches.size + ")"; el.querySelector("#stEt").disabled = !coches.size; return; }
       if (t.dataset.aj) return corriger(L.find((v) => v.id === Number(t.dataset.aj)));
       if (t.dataset.reg) return reglages(parA.get(t.dataset.reg).a);
       const tr = t.closest("tr.st-a"); if (tr) { const g = parA.get(tr.dataset.a); g.ouvert = !g.ouvert; dessiner(); }
@@ -134,7 +137,7 @@
   // =====================================================================
   // STATION douchette (plein écran, sombre, gros boutons, clavier seul). Mode Réception ici ; Flocage et Colis : b243, b244.
   // =====================================================================
-  A.SECTIONS.station = "Station douchette";
+  A.SECTIONS.station = "Scanner";
   const S = { modes: {}, mode: null, actif: false };
   A.station = S;
   let audio = null;
@@ -145,19 +148,28 @@
   // Un code lu par la douchette pendant la station : c'est elle qui le traite.
   A.scanIntercept = (code) => (A.courant() === "materiel" && A.testScan ? (A.testScan(code), true) : S.actif && S.mode && S.modes[S.mode] ? (S.modes[S.mode].scan(code), true) : false);   // b245 : essai dans Paramètres > Matériel
   A.rendus.station = async function () {
-    const el = $("sec-station"); document.body.classList.add("st-on"); S.actif = true;
+    const el = $("sec-station");
     const m = (location.hash.split("/")[1] || "").toLowerCase();
     S.mode = S.modes[m] ? m : null;
     if (!S.mode) {
-      el.innerHTML = '<div class="st"><div class="st-top"><div><div class="mode">Station douchette</div><h1>Que fais-tu ?</h1></div><span class="sp"></span><a class="btn" href="#articles">Quitter (Échap)</a></div>' +
-        '<div class="st-choix">' + Object.entries(S.modes).filter(([, x]) => !x.cache).map(([k, x]) => '<a class="st-gros" href="#station/' + k + '"><b>' + esc(x.nom) + "</b><span>" + esc(x.aide) + "</span></a>").join("") + "</div>" +
-        '<p class="st-aide">Ou scanne directement un bon ACH-, un ordre OF- ou un colis COL- : la station choisit le bon travail.</p></div>';
-      S.mode = "accueil";
+      // b250 (D39, retours de Clément) — un seul écran court : un champ de scan qui comprend n'importe quelle étiquette, 4 choix, et c'est tout.
+      // Le plein écran sombre (station) ne s'ouvre qu'une fois un travail choisi, pour l'atelier.
+      quitter(); S.actif = true; S.mode = "accueil";
+      const ICO = { reception: "📦", flocage: "🔥", colis: "📮" };
+      el.innerHTML = '<div class="ensuite"><div><b>Scanne n\'importe quelle étiquette : l\'admin ouvre la bonne page.</b><span>Bon ACH- → réception · pièce TT-…-n ou OF- → flocage · commande TT- ou COL- → colis · ART- → article · EMP- → emplacement.</span></div></div>' +
+        '<div class="scan grand"><span aria-hidden="true">▮▮▯▮</span><input id="scTout" aria-label="Code à scanner" autocomplete="off" placeholder="Scanne ici (douchette), ou tape le code puis Entrée"></div>' +
+        '<div class="choix">' + Object.entries(S.modes).filter(([, x]) => !x.cache).map(([k, x]) => '<a href="#station/' + k + '"><span class="choix-i" aria-hidden="true">' + (ICO[k] || "▶") + "</span><b>" + esc(x.nom) + "</b><span>" + esc(x.aide) + "</span></a>").join("") +
+        '<a href="#articles"><span class="choix-i" aria-hidden="true">🏷️</span><b>Étiquettes</b><span>imprimer des codes-barres sur planche A4 : articles, pièces, ordres, colis</span></a></div>' +
+        '<p class="mut tiny">Douchette USB ou Bluetooth : elle tape le code comme un clavier, rien à installer. Réglage et planche d\'essai : <a href="#materiel">Matériel</a>.</p>';
+      const i = el.querySelector("#scTout"); i.focus({ preventScroll: true });
+      i.onkeydown = (ev) => { if (ev.key !== "Enter") return; ev.preventDefault(); const c = i.value.trim().toUpperCase(); i.value = ""; if (c) S.modes.accueil.scan(c); };
       return;
     }
+    document.body.classList.add("st-on"); S.actif = true;
     await S.modes[S.mode].ouvrir(el);
   };
-  S.modes.accueil = { nom: "", aide: "", cache: true, scan: (code) => { const p = code.split("-")[0]; const k = { ACH: "reception", OF: "flocage", COL: "colis" }[p] || (/^TT-[A-Z0-9]{6}-\d{1,2}$/.test(code) ? "flocage" : /^TT-[A-Z0-9]{6}$/.test(code) ? "colis" : null); if (k && S.modes[k]) { S.attente = code; location.hash = "#station/" + k; } else { son(false); toast("Scanne d'abord un bon ACH-, une pièce TT-…-n, un OF- ou un COL-", "err"); } }, ouvrir() {} };
+  S.modes.accueil = { nom: "", aide: "", cache: true, scan: (code) => { const p = code.split("-")[0]; const k = { ACH: "reception", OF: "flocage", COL: "colis" }[p] || (/^TT-[A-Z0-9]{6}-\d{1,2}$/.test(code) ? "flocage" : /^TT-[A-Z0-9]{6}$/.test(code) ? "colis" : null);
+    if (k && S.modes[k]) { S.attente = code; location.hash = "#station/" + k; } else if (p === "ART" || p === "EMP") location.hash = "#articles/" + code; else { son(false); toast(code + " : étiquette inconnue (ACH-, OF-, COL-, TT-, ART-, EMP-)", "err"); } }, ouvrir() {} };
   // Touches de commande (A, Z, Entrée…) : une douchette tape un code en rafale (moins de 90 ms entre deux touches), lettres et Entrée
   // comprises ; une touche n'est donc une commande que si rien ne la suit ni ne la précède de près (120 ms).
   let derniereTouche = 0, enAttente = null;
@@ -166,7 +178,7 @@
     if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName) && ev.key !== "Escape") return;
     if (rafale || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const cle = ev.key, x = S.modes[S.mode];
-    if (cle === "Escape") { ev.preventDefault(); location.hash = S.mode && S.mode !== "accueil" ? "#station" : "#articles"; return; }
+    if (cle === "Escape") { ev.preventDefault(); if (S.mode && S.mode !== "accueil") location.hash = "#station"; return; }
     if (!x || !x.touche || !(cle.length === 1 || cle === "Enter")) return;
     ev.preventDefault(); enAttente = setTimeout(() => { enAttente = null; if (S.actif) x.touche({ key: cle }); }, 120); });
   /** Champ de saisie à la main (sans douchette) : un code + Entrée = un scan. */

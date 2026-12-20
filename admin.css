@@ -1296,3 +1296,18 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 .pl-g b { display: block; font-size: 24px; line-height: 1.1; } .pl-g span { display: block; font-weight: 700; font-size: 13px; margin-top: 2px; } .pl-g small { color: var(--muted); font-size: 12px; }
 .pl-faits { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; font-size: 13px; }
 @media (max-width: 760px) { .pl-g { grid-template-columns: minmax(0, 1fr); } }
+/* ===== b250 (D39 lot 5) — scanner court, flocage en colonnes, inventaire ===== */
+.scan { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 2px dashed #9DB8E6; border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; }
+.scan > span { color: var(--muted); letter-spacing: 1px; } .scan input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 17px; outline: none; min-height: 0; padding: 4px 0; }
+.scan.grand { padding: 22px 22px; } .scan.grand input { font-size: 22px; }
+.choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.choix a { display: block; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: 16px; color: var(--text); text-decoration: none; }
+.choix a:hover { border-color: var(--navy-600); } .choix-i { font-size: 22px; } .choix a b { display: block; font-size: 15px; margin: 6px 0 2px; } .choix a > span:last-child { color: var(--muted); font-size: 12.5px; }
+.kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.kanban .col { background: var(--surface-2); border-radius: 12px; padding: 10px; min-height: 120px; }
+.kanban h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; margin: 2px 4px 10px; color: var(--muted); } .kanban h3 span { background: var(--surface); border-radius: 99px; padding: 1px 8px; margin-left: 4px; }
+.of { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 8px; display: grid; gap: 6px; } .of b { font-size: 13.5px; } .of .petit { font-size: 12.5px; }
+.checks { display: grid; gap: 4px; font-size: 13px; }
+.petit { font-size: 12.5px; }
+@media (max-width: 1100px) { .kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .kanban { grid-template-columns: minmax(0, 1fr); } .scan.grand { padding: 14px; } .scan.grand input { font-size: 17px; } }

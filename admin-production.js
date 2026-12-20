@@ -16,27 +16,44 @@
   const ofDe = (session, piece) => (O || []).find((o) => o.session === session && o.piece === piece && o.statut !== "rebut");
 
   // ---------- Production > File de flocage ----------
-  A.SECTIONS.of = "File de flocage";
+  A.SECTIONS.of = "Flocage";
+  // b250 (D39, retours de Clément) — « File de flocage, je ne sais pas ce que c'est » : la page s'appelle Flocage et montre des colonnes,
+  // une carte par pièce (à floquer → sous la presse → contrôle → faites), avec les boutons pour avancer sans la station.
   A.rendus.of = async function (force) {
     const el = $("sec-of"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     let d; try { [d] = await Promise.all([bq.charger(force), chargerOF(force)]); }
-    catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; el.innerHTML = '<div class="card"><p class="mut">' + esc(/Action inconnue|pas encore installé/.test(x.message) ? "Les ordres de fabrication ne sont pas encore installés sur le serveur (erp-modele.sql et fonction « admin »)." : x.message) + "</p></div>"; return; }
+    catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; el.innerHTML = '<div class="card"><p class="mut">' + esc(/Action inconnue|pas encore installé/.test(x.message) ? "Le flocage n'est pas encore installé sur le serveur (erp-modele.sql et fonction « admin »)." : x.message) + "</p></div>"; return; }
     if (A.courant() !== "of") return;
     const cmds = d.commandes || [], P = aFloquer(cmds), sans = P.filter((p) => !ofDe(p.c.session, p.piece));
-    const cmdDe = (s) => cmds.find((c) => c.session === s);
-    const ouverts = O.filter((o) => ["a_floquer", "en_cours", "controle"].includes(o.statut)).sort((a, b) => String((cmdDe(a.session) || {}).expedition || "9").localeCompare(String((cmdDe(b.session) || {}).expedition || "9")));
-    const finis = O.filter((o) => ["fini", "rebut"].includes(o.statut)).slice(0, 30);
-    const premier = ouverts[0];
-    el.innerHTML = (sans.length ? '<div class="pi-ensuite pi-urg"><span class="pi-i">!</span><div class="pi-t"><b>' + sans.length + " pièce(s) reçue(s) sans ordre de fabrication</b><small>Crée leurs ordres : ils entrent dans la file, classés par délai.</small></div><button class=\"btn pri\" id=\"ofCreer\">Créer les ordres</button></div>"
-        : premier ? '<div class="pi-ensuite"><span class="pi-i">→</span><div class="pi-t"><b>Floque d\'abord ' + esc(codePiece(premier)) + " : " + esc(nomV(premier.erp_variantes)) + "</b><small>" + esc(premier.design || "") + " · ouvre la station, scanne l'étiquette de la pièce, la presse affiche ses réglages.</small></div><a class=\"btn pri\" href=\"#station/flocage\">Station flocage</a></div>"
-        : '<div class="pi-ensuite pi-ok"><span class="pi-i">✓</span><div class="pi-t"><b>Rien à floquer.</b><small>Les pièces arrivent ici quand elles sont reçues (Achats > réception).</small></div></div>') +
-      '<div class="card"><div class="card-head"><h3>À floquer</h3><span class="sub">' + ouverts.length + ' ordre(s) · les plus pressés d\'abord</span><span class="sp"></span><button class="btn sm" id="ofEt"' + (ouverts.length ? "" : " disabled") + '>Étiquettes A4 des ordres</button></div><div class="tbl"><table><thead><tr><th>Ordre</th><th>Pièce</th><th>Article</th><th>Marquage</th><th>Étape</th><th>Délai</th></tr></thead><tbody>' +
-      (ouverts.length ? ouverts.map((o) => { const c = cmdDe(o.session), s = ST[o.statut] || [o.statut, "gray"]; return "<tr><td><b>" + esc(o.numero) + "</b>" + (o.remplace_of ? " " + badge("refaite", "orange") : "") + '</td><td><span class="code">' + esc(codePiece(o)) + "</span></td><td>" + esc(nomV(o.erp_variantes)) + '</td><td class="tiny">' + esc(o.design || "") + "</td><td>" + badge(s[0], s[1]) + "</td><td>" + (c ? bq.delai(c) : "") + "</td></tr>"; }).join("")
-        : '<tr><td colspan="6" class="mut">Aucun ordre en cours.</td></tr>') + "</tbody></table></div></div>" +
-      (finis.length ? '<div class="card"><div class="card-head"><h3>Derniers terminés</h3><span class="sub">floquées et ratées</span></div><div class="tbl"><table><tbody>' + finis.map((o) => "<tr><td>" + esc(o.numero) + '</td><td><span class="code">' + esc(codePiece(o)) + "</span></td><td>" + esc(nomV(o.erp_variantes)) + "</td><td>" + badge((ST[o.statut] || [o.statut])[0], (ST[o.statut] || [0, "gray"])[1]) + '</td><td class="tiny mut">' + esc(o.note || "") + "</td></tr>").join("") + "</tbody></table></div></div>" : "");
+    const cmdDe = (s) => cmds.find((c) => c.session === s), tri = (a, b) => String((cmdDe(a.session) || {}).expedition || "9").localeCompare(String((cmdDe(b.session) || {}).expedition || "9"));
+    const col = (st) => O.filter((o) => o.statut === st).sort(tri), finis = O.filter((o) => ["fini", "rebut"].includes(o.statut)).slice(0, 12);
+    const premier = col("a_floquer")[0], presse = col("en_cours")[0];
+    const ensuite = sans.length ? '<div class="ensuite urg"><div><b>Et maintenant : ' + sans.length + " pièce(s) reçue(s) sans ordre.</b><span>Crée leurs ordres : elles entrent dans la colonne « à floquer », les plus pressées d'abord.</span></div><button class=\"btn pri\" id=\"ofCreer\">Créer les ordres</button></div>"
+      : presse ? '<div class="ensuite"><div><b>Et maintenant : finis ' + esc(codePiece(presse)) + " (" + esc(nomV(presse.erp_variantes)) + ").</b><span>" + esc(presse.design || "") + ' · puis « Floquée » ou « Ratée ».</span></div><a class="btn" href="#station/flocage">Station</a></div>'
+      : premier ? '<div class="ensuite"><div><b>Et maintenant : floque ' + esc(codePiece(premier)) + " (" + esc(nomV(premier.erp_variantes)) + ").</b><span>" + esc(premier.design || "") + ' · clique « Démarrer », ou scanne la pièce dans la station.</span></div><a class="btn" href="#station/flocage">Station</a></div>'
+      : '<div class="ensuite ok"><div><b>Rien à floquer.</b><span>Les pièces arrivent ici dès qu\'elles sont reçues (Achats › réception).</span></div></div>';
+    const carte = (o) => { const c = cmdDe(o.session), fiche = (c && (bq.fiche((c.lignes[o.piece - 1] || {}).id) || {}).atelier) || {};
+      return '<div class="of"><b>' + esc(nomV(o.erp_variantes)) + '</b><span class="petit mut">' + esc(codePiece(o)) + " · " + esc(o.numero) + (o.remplace_of ? " · " + badge("refaite", "orange") : "") + '</span><span class="petit">' + esc(o.design || "marquage : voir la fiche") + "</span>" + (c ? '<span class="petit">' + bq.delai(c) + "</span>" : "") +
+        (o.statut === "a_floquer" ? '<button class="btn sm" data-of="' + o.id + '" data-s="en_cours">Démarrer</button>' : o.statut === "en_cours" ? '<details class="plus"><summary>Réglages de la presse</summary><p class="petit">' + esc(fiche.presse || "à noter dans le Catalogue") + '</p></details><div class="row"><button class="btn sm" data-of="' + o.id + '" data-s="controle">Sortie de presse</button><button class="btn sm danger" data-of="' + o.id + '" data-s="rebut">Ratée</button></div>'
+          : o.statut === "controle" ? '<div class="checks">' + [["Bien centré"], ["Bien collé (bords)"], ["Bonne taille, bon coloris"]].map((x, k) => '<label class="chk"><input type="checkbox" data-ctrl="' + o.id + '"> ' + x[0] + "</label>").join("") + '</div><div class="row"><button class="btn sm pri" data-of="' + o.id + '" data-s="fini" disabled>Floquée ✓</button><button class="btn sm danger" data-of="' + o.id + '" data-s="rebut">Ratée</button></div>' : "") + "</div>"; };
+    el.innerHTML = ensuite +
+      '<div class="tiles"><div class="tile gold"><b>' + col("a_floquer").length + '</b><span>À floquer</span></div><div class="tile navy"><b>' + col("en_cours").length + '</b><span>Sous la presse</span></div><div class="tile"><b>' + col("controle").length + '</b><span>À contrôler</span></div><div class="tile ' + (O.filter((o) => o.statut === "rebut").length ? "red" : "green") + '"><b>' + O.filter((o) => o.statut === "fini").length + '</b><span>Floquées</span><small>' + O.filter((o) => o.statut === "rebut").length + " ratée(s)</small></div></div>" +
+      '<div class="row" style="margin-bottom:10px"><a class="btn pri" href="#station/flocage">Station flocage (douchette)</a><button class="btn" id="ofEt"' + (O.some((o) => ["a_floquer", "en_cours", "controle"].includes(o.statut)) ? "" : " disabled") + ">Étiquettes des ordres</button></div>" +
+      '<div class="kanban">' + [["a_floquer", "À floquer"], ["en_cours", "Sous la presse"], ["controle", "Contrôle"]].map(([k, t]) => '<div class="col"><h3>' + t + " <span>" + col(k).length + "</span></h3>" + (col(k).map(carte).join("") || '<p class="mut tiny">—</p>') + "</div>").join("") +
+      '<div class="col"><h3>Faites <span>' + finis.length + "</span></h3>" + (finis.map((o) => '<div class="of"><b>' + esc(nomV(o.erp_variantes)) + '</b><span class="petit mut">' + esc(codePiece(o)) + "</span>" + badge((ST[o.statut] || [o.statut])[0], (ST[o.statut] || [0, "gray"])[1]) + (o.note ? '<span class="petit mut">' + esc(o.note) + "</span>" : "") + "</div>").join("") || '<p class="mut tiny">—</p>') + "</div></div>";
     const cr = el.querySelector("#ofCreer");
     if (cr) cr.onclick = async () => { cr.disabled = true; try { const r = await A.admin("erp.of.creer", { pieces: pourCreer(sans) }); toast((r.crees || []).length + " ordre(s) créé(s) ✓", "ok"); await chargerOF(true); A.rendus.of(false); } catch (x) { cr.disabled = false; toast(x.message, "err"); } };
-    el.querySelector("#ofEt").onclick = () => choisirEt(ouverts);
+    el.querySelector("#ofEt").onclick = () => choisirEt(O.filter((o) => ["a_floquer", "en_cours", "controle"].includes(o.statut)));
+    el.querySelectorAll("[data-ctrl]").forEach((cb) => (cb.onchange = () => { const id = cb.dataset.ctrl, tous = [...el.querySelectorAll('[data-ctrl="' + id + '"]')].every((x) => x.checked); el.querySelector('[data-of="' + id + '"][data-s="fini"]').disabled = !tous; }));
+    el.querySelectorAll("[data-of]").forEach((b) => (b.onclick = async () => { const o = O.find((x) => x.id === Number(b.dataset.of)), s = b.dataset.s; if (!o) return;
+      if (s === "rebut" && !(await A.confirmer("Pièce ratée", "La pièce " + esc(codePiece(o)) + " part en perte et un nouvel ordre est créé pour la refaire.", "Ratée"))) return;
+      b.disabled = true;
+      try {
+        const r = await A.admin("erp.of.etape", { id: o.id, statut: s, note: s === "rebut" ? "Ratée au flocage" : undefined });
+        if (s === "fini") { await A.admin("boutique.ligne", { session: o.session, i: o.piece - 1, op: "marque", v: true }); if (bq.oublier) bq.oublier(); }
+        toast(s === "fini" ? "Floquée ✓" : s === "rebut" ? "Ratée : nouvel ordre " + ((r.nouveau || {}).numero || "") : s === "controle" ? "Sortie de presse : contrôle" : "Pièce lancée", s === "rebut" ? "err" : "ok");
+        await chargerOF(true); A.rendus.of(false);
+      } catch (x) { b.disabled = false; toast(x.message, "err"); } }));
   };
   const choisirEt = (L) => A.etiquettesA4(L.map((o) => ({ code: o.numero, l1: nomV(o.erp_variantes), l2: codePiece(o) })), "3x8", 1);
 

@@ -91,6 +91,14 @@
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
   const CFG_MODE = P.get("cfg") || "", IA = P.get("ia") || "";   // ia= : b213
   const CLES_CFG = ["pub.tarifs", "pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.alertes", "pub.rappel_convoc", "admin.validations", "pub.site"]);   // b213, b226
+  const BONS = VIDE ? [] : [   // b241
+    { id: 7, numero: "ACH-2026-0007", fournisseur_id: 1, statut: "a_commander", date_limite: "2026-12-22", factures: [], erp_bon_lignes: [
+      { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_test_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
+      { id: 2, qte: 2, prix_unitaire: 2420, items: [{ session: "cs_test_D4E5F6", i: 1 }], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
+    { id: 4, numero: "ACH-2026-0004", fournisseur_id: 1, statut: "recu", total: 5240, ancien_achat_id: 1, ref_fournisseur: "T-991", factures: [{ id: 9, montant: 8040, quoi: "Facture TopTex T-991" }], erp_bon_lignes: [
+      { id: 3, qte: 4, prix_unitaire: 1310, items: [], erp_variantes: { code: "ART-00043", couleur: "navy", taille: "M", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } }] }];
+  const FOURN = VIDE ? [] : [{ id: 1, nom: "TopTex", site: "https://www.toptex.fr", compte_client: "C-12345", contact: "Service client", mail_commande: "commandes@example.com", franco: 15000, delai_j: 3, mode_commande: "site", actif: true },
+    { id: 2, nom: "Wordans", site: "https://www.wordans.fr", franco: 9900, delai_j: 4, mode_commande: "site", actif: true, note: "Décision A2 : TopTex ou Wordans" }, { id: 3, nom: "VK Gravure", mode_commande: "mail", actif: true }];   // b237
   const DEPENSES = VIDE ? [] : [{ id: 2, le: jour(6), quoi: "Adresse du site", cat: "Hébergement et outils", montant: 1299 }, { id: 1, le: jour(20), quoi: "Étiquettes autocollantes", cat: "Matériel", montant: 890 },
     // b234 — arrivées par le robot RT Compta (INVENTÉES) : validée, à vérifier (illisible), justificatif D35 hors totaux
     { id: 3, le: jour(2), quoi: "Supabase Inc · Abonnement Pro", cat: "Hébergement", montant: 2532, fournisseur: "Supabase Inc", piece: "INV-42", pdf_url: "https://drive.google.com/file/d/banc1/view", statut: "ok", source: "mail", justificatif: false },
@@ -245,6 +253,23 @@
       case "tickets.liste": return ok({ data: TICKETS.filter((t) => !uid || t.user_id === uid) });
       case "ticket.repondre": return ok({ prevenu: true });
       // b236 — lot A : adresse de connexion, export RGPD, renvoi de facture (rien ne part vraiment)
+      // b237 — fournisseurs, facture ↔ achat, pilotage OTM (INVENTÉS)
+      // b241 — bons fournisseurs (INVENTÉS) : un bon à commander, un bon reçu avec facture d'un autre montant.
+      case "erp.bons.liste": return ok({ data: BONS.map((x) => Object.assign({}, x, { fournisseurs: FOURN.find((f) => f.id === x.fournisseur_id) || null })) });
+      case "erp.bon.preparer": { const f = FOURN.find((x) => x.nom.toLowerCase() === String(b.fournisseur || "").replace(/\s*\(.*\)\s*$/, "").toLowerCase());
+        if (!f) return { ok: false, error: "Fournisseur « " + b.fournisseur + " » absent de la liste : crée-le dans Achats > Fournisseurs.", _status: 400 };
+        const id = BONS.length + 10, numero = "ACH-2026-" + String(id).padStart(4, "0");
+        BONS.unshift({ id, numero, fournisseur_id: f.id, statut: "a_commander", date_limite: b.date_limite, factures: [], erp_bon_lignes: (b.lignes || []).map((l, i) => ({ id: id * 100 + i, qte: l.qte, prix_unitaire: l.prix, items: l.items,
+          erp_variantes: { code: "ART-" + String(i + 1).padStart(5, "0"), couleur: l.couleur, taille: l.taille, article_id: l.article, erp_articles: { nom: l.article, ref_fournisseur: "K239" } } })) });
+        return ok({ id, numero }); }
+      case "erp.bon.maj": { const x = BONS.find((y) => y.id === b.id); if (!x) return { ok: false, error: "Bon introuvable", _status: 404 };
+        Object.assign(x, { statut: b.statut }, b.statut === "commande" ? { ref_fournisseur: b.ref_fournisseur, total: b.total, ancien_achat_id: b.ancien_achat_id } : {}); return ok(); }
+      case "fournisseurs.liste": return ok({ data: FOURN.slice().sort((x, y) => x.nom.localeCompare(y.nom)) });
+      case "fournisseurs.set": { if (!String(b.nom || "").trim()) return { ok: false, error: "Nom obligatoire", _status: 400 }; if (FOURN.some((f) => f.nom === b.nom && f.id !== b.id)) return { ok: false, error: "Ce fournisseur existe déjà", _status: 400 };
+        if (b.id) Object.assign(FOURN.find((f) => f.id === b.id), b); else FOURN.push(Object.assign({}, b, { id: FOURN.length + 100 })); return ok({ id: b.id || FOURN.length + 99 }); }
+      case "fournisseurs.supprimer": FOURN.splice(FOURN.findIndex((f) => f.id === b.id), 1); return ok();
+      case "compta.depenses.lier": { const d = DEPENSES.find((x) => x.id === b.id); if (!d) return { ok: false, error: "Dépense introuvable", _status: 404 }; d.achat_id = b.achat_id; return ok(); }
+      case "otm.stats": return ok({ officiels: { arbitre: 3, otm: 1, "les-deux": 1, sans_role: 1 }, niveaux_otm: { "Départemental": 1, "Régional": 1 }, matchs_otm: 21, matchs_otm_30j: 4, comptes: A.length });
       case "comptes.fusionner": { const d = A.find((x) => x.id === b.doublon), g = A.find((x) => x.id === b.garder); if (!d || !g || d === g) return { ok: false, error: "Comptes invalides", _status: 400 };   // b236
         const attendu = "FUSIONNER " + d.prenom, rap = { essai: b.essai !== false, tables: { matchs: { deplaces: 12, conflits: 1 }, commandes_moteur: { deplaces: 3, conflits: 0 }, consentements: { deplaces: 0, conflits: 1 } } };
         if (b.essai !== false) return ok({ essai: true, rapport: rap, attendu, fichiers: 2, moteur_doublon: true, garder: g.email, doublon: d.email });

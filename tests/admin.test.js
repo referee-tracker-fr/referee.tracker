@@ -24,8 +24,7 @@
   for (const bloc of [...coeur.matchAll(/const SECTIONS = \{([\s\S]*?)\};/g), ...coeur.matchAll(/Object\.assign\(SECTIONS, \{([\s\S]*?)\}\)/g)])
     for (const m of bloc[1].matchAll(/([a-z]+): "/g)) titres.add(m[1]);
   const onglets = new Set(); for (const m of ((coeur.match(/const ONGLETS = \{([\s\S]*?)\};/) || [])[1] || "").matchAll(/([a-z]+): "/g)) onglets.add(m[1]);
-  // b240 (D38) : 8 modules tant qu'Achats et Expédition n'ont pas leur PR (b241, b244) ; repasser à 10 avec b244.
-  ok(modules.length >= 8 && liens.length >= 20, "menu introuvable ou presque vide (" + modules.length + " modules, " + liens.length + " pages)");
+  ok(modules.length >= 10 && liens.length >= 20, "menu introuvable ou presque vide (" + modules.length + " modules, " + liens.length + " pages)");
   for (const m of modules) {
     ok(m.pages.length > 0, "module « " + m.nom + " » sans page");
     for (const l of m.pages) {

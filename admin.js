@@ -238,14 +238,16 @@
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
-    // b240 (D38) — admin façon ERP : 10 modules validés par Clément (maquettes ETUDES-2026-12-20/admin-erp). Achats et Expédition
-    // arrivent avec leurs PR ; d'ici là l'Atelier (4 étapes) est dans Production. Les id « accueil » et « config » sont gardés (réglages).
+    // b240 (D38) — admin façon ERP : 10 modules validés par Clément (maquettes ETUDES-2026-12-20/admin-erp). b241 : Achats (bons, fournisseurs) ;
+    // Expédition reçoit la procédure sans Boxtal en attendant b244. L'Atelier (4 étapes) reste dans Production. Les id « accueil » et « config » sont gardés (réglages).
     { g: "Pilotage" },
     { id: "accueil", ic: "⌂", nom: "Pilotage", pages: ["accueil", "cockpit", "bord", "analyses", "assistant", "synthese", "rapports"] },
     { g: "Logistique" },
     { id: "ventes", ic: "⬢", nom: "Ventes", pages: ["boutique", "bqsav", "bqpromos"] },
+    { id: "achats", ic: "⇣", nom: "Achats", pages: ["bons", "bqfourn"] },
     { id: "stock", ic: "▥", nom: "Stock", pages: ["catalogue", "bqstock"] },
     { id: "production", ic: "◐", nom: "Production", pages: ["atelier"] },
+    { id: "expedition", ic: "➚", nom: "Expédition", pages: ["bqexped"] },
     { g: "Abonnements et applis" },
     { id: "abonnes", ic: "◉", nom: "Abonnés", pages: ["arbitres", "abos", "inscriptions", "suivi", "userstats", "qualite", "tickets", "messages", "communication", "agenda", "paiements", "alertes"] },
     { id: "apps", ic: "▦", nom: "Applications", pages: ["apps", "appstats", "usage", "moteurs", "site", "seo", "sante", "tech", "rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
@@ -254,7 +256,7 @@
     { id: "config", ic: "☷", nom: "Paramètres", pages: ["config", "auto", "bqreglages", "journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -1770,6 +1772,7 @@
     if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
       try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
     try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites ici */ }
+    if (OUTILS.fournisseurs) await OUTILS.fournisseurs.charger(force).catch(() => null);   // b237 : liste des fournisseurs (fiche produit)
     if (courant !== page) return;
     BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
@@ -2203,13 +2206,14 @@
     w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
   }
   // Bon de commande d'un fournisseur : une ligne par pièce vierge (référence, coloris chez lui, taille), quantités cumulées.
-  const csvAchat = (fournisseur, resume, nom) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
-    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
+  const csvAchat = (fournisseur, resume, nom, pied) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
+    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design]), (pied || []).map((t) => [t])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
   rendus.atelier = async function (force) {
     const el = $("sec-atelier");
     if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
       try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
     try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites dans l'admin */ }
+    if (OUTILS.fournisseurs) await OUTILS.fournisseurs.charger(force).catch(() => null);   // b237 : franco des bons
     if (courant !== "atelier") return;
     const d = cache.boutique, C = (d.commandes || []).filter((c) => BQ_ENCOURS.includes(c.statut)), achats = d.achats || [];
     const transporteurOn = ((d.config || {}).auto || {}).transporteur === true;   // Boxtal branché : étiquette en un clic
@@ -2255,6 +2259,11 @@
       { t: "Statut", k: "statut", r: (c) => bqBadge(c.statut) },
     ], C, { recherche: rechercheCourante, tri: "Date limite", sens: 1, vide: "Aucune commande en cours" });
 
+    // b237 — franco : coût d'achat des pièces (fiche › atelier › coût) comparé au franco de la fiche fournisseur.
+    const francoDe = (nom, rangs) => { if (!OUTILS.fournisseurs || !OUTILS.fournisseurs.liste().length) return null; let total = 0, inconnus = 0;
+      rangs.forEach((x) => { const c = ((ficheBq(x.id) || {}).atelier || {}).cout; if (c == null) inconnus += x.qte; else total += c * x.qte; }); return OUTILS.fournisseurs.franco(nom, total, inconnus); };
+    const piedBon = (nom, rangs) => { const F = OUTILS.fournisseurs && OUTILS.fournisseurs.parNom(nom), fr = francoDe(nom, rangs);
+      return [fr ? fr.csv : "", F && F.compte_client ? "Compte client : " + F.compte_client : "", F && F.mail_commande ? "Commande à : " + F.mail_commande : "", F && F.site ? "Site : " + F.site : ""].filter(Boolean); };
     // --- 1. à commander : par fournisseur, lignes regroupées par pièce vierge
     const parF = new Map();
     // Un bon par fournisseur : « TopTex (Kariban) » et « TopTex (Proact) » partent dans la même commande TopTex.
@@ -2272,8 +2281,9 @@
     const avantLe = (j) => (j - MARGE <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - MARGE) * JOUR_MS).toISOString().slice(0, 10))) + " (" + MARGE + " jours pour la livraison, le flocage et l'envoi)</span>");
     if (parF.size) z1.innerHTML = fournisseurs.map((g, gi) => {
       const rangs = [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr"));
-      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") +
-        '<span class="at-esp"></span><button class="btn sm" data-bon="' + gi + '">Bon CSV</button><button class="btn sm pri" data-passe="' + gi + '">J\'ai passé la commande</button></div>' +
+      const fr = francoDe(g.f, rangs);   // b237
+      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") + (fr ? " " + badge(fr.texte, fr.couleur) : "") +
+        '<span class="at-esp"></span><button class="btn sm" data-bon="' + gi + '">Bon CSV</button><button class="btn sm pri" data-prep="' + gi + '">Préparer le bon</button><button class="btn sm" data-passe="' + gi + '">J\'ai passé la commande</button></div>' +
         '<div class="tbl"><table><thead><tr><th>Référence</th><th>Coloris chez lui</th><th>Taille</th><th class="num right">Qté</th><th>Article · design · coupe</th><th>Commandes</th><th></th></tr></thead><tbody>' +
         rangs.map((x, ri) => { const st = stock.get(x.id + "|" + x.couleur);
           return "<tr><td><b>" + esc(x.ref) + "</b></td><td>" + esc(x.coloris) + "</td><td>" + esc(x.taille || "—") + '</td><td class="num right"><b>' + esc(x.qte) + "</b></td><td>" + esc([x.article, x.design, x.coupe].filter(Boolean).join(" · ")) +
@@ -2282,7 +2292,16 @@
     }).join("");
     const groupes = fournisseurs.map((g) => ({ f: g.f, rangs: [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr")) }));
     const resumeDe = (g) => g.rangs.map((x) => ({ ref: x.ref, coloris: x.coloris, taille: x.taille, qte: x.qte, article: x.article, design: x.design, coupe: x.coupe }));
-    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g)); }));
+    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g), null, piedBon(g.f, g.rangs)); }));
+    // b241 (D38) — « Préparer le bon » : crée le bon fournisseur ACH-… (Achats > Commandes fournisseurs), avec la date limite du client le plus pressé.
+    // shortcut: la coupe (femme/homme) n'entre pas dans la variante (couleur + taille) ; à ajouter si une même référence existe en deux coupes.
+    z1.querySelectorAll("[data-prep]").forEach((b) => b.addEventListener("click", async () => {
+      const gi = Number(b.dataset.prep), g = groupes[gi], urg = fournisseurs[gi].urgence;
+      const dl = urg == null ? null : new Date(Date.now() + Math.max(0, urg - MARGE) * JOUR_MS).toISOString().slice(0, 10);
+      const lignes = g.rangs.map((x) => { const s = [...new Set(x.items.map((it) => it.session))]; return { article: x.id, couleur: x.couleur || "", taille: x.taille || "", qte: x.qte, prix: ((ficheBq(x.id) || {}).atelier || {}).cout ?? null, session: s.length === 1 ? s[0] : null, items: x.items }; });
+      b.disabled = true; const r = await appel("erp.bon.preparer", { fournisseur: g.f, date_limite: dl, lignes }, null); b.disabled = false;
+      if (r) { toast("Bon " + r.numero + " préparé ✓", "ok"); location.hash = "#bons/" + r.id; }
+    }));
     z1.querySelectorAll("[data-stock]").forEach((b) => b.addEventListener("click", async () => {
       const [gi, ri] = b.dataset.stock.split("-").map(Number), x = groupes[gi].rangs[ri];
       if (!(await confirmer("Pris dans ton stock", x.qte + " × " + esc(x.article) + " " + esc([x.coloris, x.taille].filter(Boolean).join(" ")) + " : la pièce est déjà chez toi ? Elle passe à « reçue » (le compteur de stock baisse s'il existe).", "Oui"))) return;
@@ -2563,6 +2582,11 @@
     const f = CAT.f, nouveau = CAT.nouveau;
     f.points = f.points || [[], []]; f.couleurs = f.couleurs || []; f.designs = f.designs || []; f.images = f.images || {}; f.surDemande = f.surDemande || []; f.fournisseur = f.fournisseur || { nom: "", ref: "" };
     const v = (x) => esc(x == null ? "" : x);
+    // b237 — fournisseur choisi dans la liste (page Fournisseurs) ; un texte libre ancien reste visible « à rattacher ». Sans liste : champ texte.
+    const choixFournisseur = (nom) => { const L = (OUTILS.fournisseurs && OUTILS.fournisseurs.liste()) || []; if (!L.length) return champ("fournisseur.nom", "Fournisseur", nom, { max: 60 });
+      const connu = OUTILS.fournisseurs.parNom(nom);
+      return '<label class="cat-l">Fournisseur<select data-c="fournisseur.nom"><option value="">— à choisir —</option>' + L.filter((x) => x.actif || (connu && x.id === connu.id)).map((x) => '<option value="' + v(x.nom) + '"' + (connu && x.id === connu.id ? " selected" : "") + ">" + esc(x.nom) + "</option>").join("") +
+        (nom && !connu ? '<option value="' + v(nom) + '" selected>' + esc(nom) + " (texte libre : à rattacher)</option>" : "") + '</select><span class="mut tiny"><a href="#bqfourn">Gérer les fournisseurs</a></span></label>'; };
     const champ = (c, lib, val, o) => { o = o || {};
       return '<label class="cat-l">' + esc(lib) + (o.zone ? '<textarea data-c="' + c + '" rows="' + (o.rows || 3) + '" maxlength="' + (o.max || 300) + '">' + v(val) + "</textarea>"
         : '<input data-c="' + c + '"' + (o.type ? ' type="' + o.type + '"' : "") + (o.attr || "") + ' maxlength="' + (o.max || 60) + '" value="' + v(val) + '">') + (o.aide ? '<span class="mut tiny">' + esc(o.aide) + "</span>" : "") + "</label>"; };
@@ -2617,7 +2641,7 @@
       '<div class="card"><div class="card-head"><h3>Photos</h3><span class="sub">la 1re photo s\'affiche sur la carte ; nomme « Dos » la vue de dos pour l\'effet au survol</span></div>' +
         (nouveau && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? '<p class="mut">Remplis d\'abord l\'identifiant du produit, puis ajoute les photos.</p>' : "") + photos +
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
-      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + choixFournisseur(f.fournisseur.nom) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
       (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
         const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(regle("admin.atelier").emballage_cout * 100) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);   // audit 13/12 : même calcul que la règle D20
         return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
@@ -4452,7 +4476,7 @@
   const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
   const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
-  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

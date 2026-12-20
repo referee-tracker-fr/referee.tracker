@@ -98,6 +98,7 @@
     { id: 107, code: "ART-00107", article_id: "hoodie-arch", couleur: "noir", taille: "XL", qte: 0, cmp: 2420, erp_articles: aHood },
     { id: 200, code: "ART-00200", article_id: "fox40-classic", couleur: "noir", taille: "", qte: 2, cmp: 450, erp_articles: aFox }];   // b242 : sifflets sous le seuil
   const MVTS = VIDE ? [] : [{ id: 1, le: "2026-12-01T10:00:00Z", qte: 6, type: "reprise", doc: "boutique_stock", note: "Reprise du stock avant D38", erp_variantes: VARS[3] }, { id: 2, le: "2026-12-10T10:00:00Z", qte: -4, type: "expedition", doc: "TT-A1B2C3", erp_variantes: VARS[3] }];
+  const OFS = [];   // b243
   const BONS = VIDE ? [] : [   // b241
     { id: 7, numero: "ACH-2026-0007", fournisseur_id: 1, statut: "a_commander", date_limite: "2026-12-22", factures: [], erp_bon_lignes: [
       { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_test_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
@@ -284,6 +285,15 @@
         let ec = 0; (b.lignes || []).forEach((r) => { const l = x.erp_bon_lignes.find((y) => y.id === r.ligne_id); l.recu = (l.recu || 0) + r.ok; ec += r.manquant + r.abime + r.erreur;
           const v = VARS.find((y) => y.code === l.erp_variantes.code); if (v && r.ok) { v.qte += r.ok; MVTS.push({ id: MVTS.length + 1, le: new Date().toISOString(), qte: r.ok, type: "reception", doc: x.numero, erp_variantes: v }); } });
         const complet = x.erp_bon_lignes.every((l) => (l.recu || 0) >= l.qte); x.statut = complet ? "recu" : "recu_partiel"; return ok({ numero: "REC-2026-0001", complet, ecarts: ec }); }
+      // b243 — ordres de fabrication (INVENTÉS, créés au banc depuis les pièces reçues)
+      case "erp.of.liste": return ok({ data: OFS });
+      case "erp.of.creer": { const crees = []; (b.pieces || []).forEach((x) => { if (OFS.some((o) => o.session === x.session && o.piece === x.piece && o.statut !== "rebut")) return;
+          const o = { id: OFS.length + 1, numero: "OF-2026-" + String(OFS.length + 1).padStart(4, "0"), session: x.session, piece: x.piece, design: x.design, statut: "a_floquer", erp_variantes: { code: "ART-00042", couleur: x.couleur, taille: x.taille, qte: 0, article_id: x.article, erp_articles: { nom: x.article } } };
+          OFS.push(o); crees.push(o); }); return ok({ crees }); }
+      case "erp.of.etape": { const o = OFS.find((x) => x.id === b.id); if (!o) return { ok: false, error: "Ordre introuvable", _status: 404 }; if (["fini", "rebut"].includes(o.statut)) return { ok: false, error: "Ordre déjà terminé", _status: 400 };
+        o.statut = b.statut; o.note = b.note; let nouveau = null;
+        if (b.statut === "rebut") { nouveau = Object.assign({}, o, { id: OFS.length + 1, numero: "OF-2026-" + String(OFS.length + 1).padStart(4, "0"), statut: "a_floquer", remplace_of: o.id, note: null }); OFS.push(nouveau); }
+        return ok({ nouveau }); }
       case "fournisseurs.liste": return ok({ data: FOURN.slice().sort((x, y) => x.nom.localeCompare(y.nom)) });
       case "fournisseurs.set": { if (!String(b.nom || "").trim()) return { ok: false, error: "Nom obligatoire", _status: 400 }; if (FOURN.some((f) => f.nom === b.nom && f.id !== b.id)) return { ok: false, error: "Ce fournisseur existe déjà", _status: 400 };
         if (b.id) Object.assign(FOURN.find((f) => f.id === b.id), b); else FOURN.push(Object.assign({}, b, { id: FOURN.length + 100 })); return ok({ id: b.id || FOURN.length + 99 }); }

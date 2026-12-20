@@ -246,7 +246,7 @@
     { id: "ventes", ic: "⬢", nom: "Ventes", pages: ["boutique", "bqsav", "bqpromos"] },
     { id: "achats", ic: "⇣", nom: "Achats", pages: ["bons", "bqfourn"] },
     { id: "stock", ic: "▥", nom: "Stock", pages: ["articles", "mouvements", "station", "catalogue", "bqstock"] },
-    { id: "production", ic: "◐", nom: "Production", pages: ["atelier"] },
+    { id: "production", ic: "◐", nom: "Production", pages: ["of", "atelier"] },
     { id: "expedition", ic: "➚", nom: "Expédition", pages: ["bqexped"] },
     { g: "Abonnements et applis" },
     { id: "abonnes", ic: "◉", nom: "Abonnés", pages: ["arbitres", "abos", "inscriptions", "suivi", "userstats", "qualite", "tickets", "messages", "communication", "agenda", "paiements", "alertes"] },
@@ -256,7 +256,7 @@
     { id: "config", ic: "☷", nom: "Paramètres", pages: ["config", "auto", "bqreglages", "journal"] }
   ];
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { of: "File de flocage", articles: "Articles et variantes", mouvements: "Mouvements", station: "Station douchette", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);

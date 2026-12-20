@@ -38,7 +38,7 @@ jobs:
       - name: Syntaxe JavaScript
         run: |
           set -e
-          for f in app.js rt-marque.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-ensuite.js admin-fournisseurs.js admin-achats.js admin-stock.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-ca.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js; do   # b157 : admin et modules vérifiés aussi
+          for f in app.js rt-marque.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-ensuite.js admin-fournisseurs.js admin-achats.js admin-stock.js admin-production.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-ca.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js; do   # b157 : admin et modules vérifiés aussi
             [ -f "$f" ] && node --check "$f" && echo "OK $f"
           done
 
@@ -88,7 +88,7 @@ jobs:
           set -e
           grep -q 'http-equiv="Content-Security-Policy"' index.html || { echo "::error::CSP absente de index.html"; exit 1; }
           if grep -nP '<script(?![^>]*\bsrc=)' index.html; then echo "::error::script inline dans index.html (interdit par la CSP)"; exit 1; fi
-          if grep -nE '\son[a-z]+="' index.html app.js rt-auth.js admin.html admin.js admin-afaire.js admin-ensuite.js admin-fournisseurs.js admin-achats.js admin-stock.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-ca.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js; then echo "::error::gestionnaire d'événement inline (onclick=…)"; exit 1; fi
+          if grep -nE '\son[a-z]+="' index.html app.js rt-auth.js admin.html admin.js admin-afaire.js admin-ensuite.js admin-fournisseurs.js admin-achats.js admin-stock.js admin-production.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-ca.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js; then echo "::error::gestionnaire d'événement inline (onclick=…)"; exit 1; fi
           grep -q 'http-equiv="Content-Security-Policy"' admin.html || { echo "::error::CSP absente de admin.html"; exit 1; }
           if grep -nP '<script(?![^>]*\bsrc=)' admin.html; then echo "::error::script inline dans admin.html (interdit par la CSP)"; exit 1; fi
           echo "OK page"

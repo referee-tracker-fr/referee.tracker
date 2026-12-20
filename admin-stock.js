@@ -157,7 +157,7 @@
     }
     await S.modes[S.mode].ouvrir(el);
   };
-  S.modes.accueil = { nom: "", aide: "", cache: true, scan: (code) => { const p = code.split("-")[0]; const k = { ACH: "reception", OF: "flocage", COL: "colis" }[p]; if (k && S.modes[k]) { S.attente = code; location.hash = "#station/" + k; } else { son(false); toast("Scanne d'abord un bon ACH-, un OF- ou un COL-", "err"); } }, ouvrir() {} };
+  S.modes.accueil = { nom: "", aide: "", cache: true, scan: (code) => { const p = code.split("-")[0]; const k = { ACH: "reception", OF: "flocage", COL: "colis" }[p] || (/^TT-[A-Z0-9]{6}-\d{1,2}$/.test(code) ? "flocage" : /^TT-[A-Z0-9]{6}$/.test(code) ? "colis" : null); if (k && S.modes[k]) { S.attente = code; location.hash = "#station/" + k; } else { son(false); toast("Scanne d'abord un bon ACH-, une pièce TT-…-n, un OF- ou un COL-", "err"); } }, ouvrir() {} };
   // Touches de commande (A, Z, Entrée…) : une douchette tape un code en rafale (moins de 90 ms entre deux touches), lettres et Entrée
   // comprises ; une touche n'est donc une commande que si rien ne la suit ni ne la précède de près (120 ms).
   let derniereTouche = 0, enAttente = null;

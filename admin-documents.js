@@ -24,7 +24,7 @@
     av.sort((x, y) => String(x.r.le).localeCompare(String(y.r.le))).forEach((x, i) => L.push({ t: "AV", n: "AV-" + pad(i + 1), cle: x.c.session + "#" + x.i, le: x.r.le, tiers: x.c.nom || x.c.email || "—", montant: -(Number(x.r.montant) || 0), statut: "remboursé", ref: nCmd.get(x.c.session) + " · " + bq.refCmd(x.c.session), o: x.c }));
     ((b && b.achats) || []).forEach((a) => L.push({ t: "ACH", n: "ACH-" + pad(a.id), cle: String(a.id), le: a.cree_le, tiers: a.fournisseur || "—", montant: a.cout == null || a.statut === "annule" ? null : -a.cout, statut: a.statut === "recu" ? "reçu" : a.statut === "annule" ? "annulé" : "commandé", ref: a.ref || "", o: a }));
     ((b && b.sav) || []).forEach((s) => L.push({ t: "SAV", n: "SAV-" + s.id, cle: String(s.id), le: s.cree_le, tiers: s.nom || s.email || "—", montant: null, statut: s.statut === "resolu" ? "résolu" : s.statut === "en_cours" ? "en cours" : "ouvert", ref: s.session ? nCmd.get(s.session) || bq.refCmd(s.session) : "", o: s }));
-    (dep || []).forEach((d) => L.push({ t: "DEP", n: "DEP-" + pad(d.id), cle: String(d.id), le: d.le, tiers: d.quoi, montant: -(Number(d.montant) || 0), statut: d.cat, ref: "", o: d }));
+    (dep || []).forEach((d) => L.push({ t: "DEP", n: "DEP-" + pad(d.id), cle: String(d.id), le: d.le, tiers: d.quoi, montant: d.montant == null ? null : -Number(d.montant), statut: d.cat + (d.justificatif ? " (justificatif)" : "") + (d.statut === "a_verifier" ? " · à vérifier" : ""), ref: d.piece || "", o: d }));   // b234 : lues par le robot RT Compta
     const arb = (id) => { const a = (A.cache.arbitres || []).find((x) => x.id === id); return a ? A.nomDe(a.profil, a.email) : "arbitre"; };
     (tk || []).forEach((t) => L.push({ t: "TK", n: "TK-" + t.id, cle: String(t.id), le: t.created_at, tiers: arb(t.user_id), montant: null, statut: t.statut || "Ouvert", ref: t.categorie || "", o: t }));
     L.sort((x, y) => String(y.le).localeCompare(String(x.le)));
@@ -68,6 +68,7 @@
       const achats = (bq.lignesAt(o) || []).map((x) => x.a).filter(Boolean); [...new Set(achats)].forEach((a) => lies.push(['<span class="badge">ACH-' + esc(pad(a)) + "</span>"])); }
     if (p.t === "ACH") { corps += '<div class="card"><h3>Lignes</h3><ul class="an-l">' + (o.lignes || []).map((l) => "<li>" + esc([l.qte + " ×", l.article, l.design, l.coloris, l.coupe, l.taille, l.ref].filter(Boolean).join(" · ")) + "</li>").join("") + "</ul></div>";
       (o.commandes || []).forEach((s) => lies.push(['<span class="badge">' + esc(bq.refCmd(s)) + "</span>"])); }
+    if (p.t === "DEP" && /^https:\/\/drive\.google\.com\//.test(o.pdf_url || "")) lies.push(['<a class="btn sm" target="_blank" rel="noopener" href="' + esc(o.pdf_url) + '">PDF de la facture</a>']);   // b234
     if (p.t === "SAV" || p.t === "TK") corps += '<div class="card"><h3>Message</h3><p class="doc-msg">' + esc(String(o.message || o.description || "").slice(0, 2000)) + "</p></div>";
     if (lies.length) corps += '<div class="card"><h3>Pièces et fiches liées</h3><div class="row">' + lies.map((x) => x[0]).join(" ") + "</div></div>";
     corps += '<div class="card"><h3>Historique</h3><ol class="doc-h" id="docH"><li class="mut">Lecture du journal…</li></ol></div>';

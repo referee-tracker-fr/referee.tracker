@@ -39,6 +39,7 @@ Puis ouvrir :
   paiement, commande, arbitre) et répond en recopiant ce qu'elle a REÇU : pratique pour vérifier qu'aucun vrai nom ne part. Pour viser un
   outil précis, écrire par exemple `{"outil":"proposer_note","entree":{"arbitre":"ARB-1","texte":"Essai"}}`. `window.__banc.ia` = dernière
   demande envoyée ; `?ia=ancien` = le serveur d'aujourd'hui (pas de conversation), `?ia=panne` = IA indisponible.
+  Robot des factures RT Compta (`#compta`, b234) : dépenses inventées arrivées par mail (validée, à vérifier, justificatif TopTex hors totaux) ; `?robot=muet` (plus de passage depuis 3 jours, archive en échec), `?robot=absent` (pas installé).
   Contrôle d'affichage (b221), À FAIRE avant chaque envoi, à 1280, 800 et 375 px : dans la console, `await rtControle()`.
   Il passe toutes les pages : page vide, texte technique (« undefined »), chargement bloqué, éléments coupés à droite, et vérifie
   qu'avec la fiche latérale ouverte rien ne passe devant elle. `problemes` vide = tout va bien.

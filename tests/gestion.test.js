@@ -43,5 +43,8 @@ assert.strictEqual(d20("pack-match", 1890, 1100).etat, "ok", "(1890 − 53 Strip
 assert.strictEqual(d20("pack-match", 1890, 1250).etat, "pack", "(1890 − 53 − 1290) / 1890 = 28,9 % < 30 %");
 const S = A.stockD20([1, 2, 3, 4, 5, 6].map((n) => ({ cree_le: new Date().toISOString(), statut: "livree", lignes: [{ id: "a" + n, couleur: "noir", qte: 10 - n }] })), [{ article: "a1", couleur: "noir", qte: 1 }, { article: "a6", couleur: "noir", qte: 3 }]);
 assert.deepStrictEqual(S.manque.map((m) => m.k), ["a1|noir", "a2|noir", "a3|noir", "a4|noir", "a5|noir"]); assert.deepStrictEqual(S.enTrop.map((x) => x.article), ["a6"], "6e vente : rien en stock");
+// b234 (D35) : justificatifs (TopTex, Boxtal, Stripe) et pièces sans montant hors totaux ; un avoir fournisseur (négatif) réduit les dépenses.
+{ const D = [{ le: "2027-03-02", montant: 2532 }, { le: "2027-03-03", montant: 8000, justificatif: true }, { le: "2027-03-04", montant: null, statut: "a_verifier" }, { le: "2027-03-05", montant: -400 }];
+  assert.strictEqual(de(parMois(2027, [], [], [], D), 3).dep, 2132); assert.deepStrictEqual(D.map(A.compta.compte), [true, false, false, true]); }
 console.log("gestion : OK (règle de prix D20 et stock de sécurité)");
 

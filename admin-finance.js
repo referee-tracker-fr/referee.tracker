@@ -31,7 +31,7 @@
       if (p.t === "CMD") { if (!L) E.push({ le: p.le, compte: 707, lib: "Vente " + p.tiers, piece: p.n, v: p.montant }); if (!L) E.push({ le: p.le, compte: 627, lib: "Frais Stripe " + p.n, piece: p.n, v: -frais(p.montant) }); }
       if (p.t === "AV" && !L) E.push({ le: p.le, compte: 707, lib: "Avoir " + p.tiers, piece: p.n, v: p.montant });
       if (p.t === "ACH" && p.montant != null && p.o.statut !== "annule") E.push({ le: p.le, compte: 607, lib: "Achat " + p.tiers + (p.ref ? " " + p.ref : ""), piece: p.n, v: p.montant });
-      if (p.t === "DEP") E.push({ le: p.le, compte: 628, lib: p.tiers + " (" + p.statut + ")", piece: p.n, v: p.montant });
+      if (p.t === "DEP" && (!A.compta.compte || A.compta.compte(p.o))) E.push({ le: p.le, compte: 628, lib: p.tiers + " (" + p.statut + ")", piece: p.n, v: p.montant });
     });
     E.forEach((e) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(e.le)) e.le = moisParis(e.le); });   // date et heure de la base → jour à Paris
     E.sort((x, y) => String(x.le).localeCompare(String(y.le)) || x.compte - y.compte);

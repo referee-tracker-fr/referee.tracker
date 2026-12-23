@@ -3337,7 +3337,8 @@
     el.innerHTML = '<div class="env-cpt" id="envCpt">Communications du mois (nouveautés et offres) : <b>…</b></div>' +
       // b268 (retour du 23/12 : « un gros pâté ») — quatre vues au lieu de dix blocs empilés ; on ouvre sur l'écriture d'un message.
       '<div class="filtres ms-vues">' + [["ecrire", "Écrire un message"], ["auto", "Envois programmés"], ["liste", "Liste de diffusion"], ["hist", "Historique"]].map((v) => '<button type="button" data-mvb="' + v[0] + '">' + v[1] + "</button>").join("") + "</div>" +
-      '<div data-mv="ecrire"><div class="grid-2 msg-grid"><div class="card"><div class="card-head"><h2>Nouveau message</h2><span class="sub">e-mail et/ou notification</span></div>' +
+      // b270 (retour du 24/12 : « j'écris ce que je veux, il le met en place ; choisir chaque menu déroulant me fait perdre du temps »)
+      '<div data-mv="ecrire"><div class="card ms-chat"><label class="f" for="msDemande"><b>✦ Dis ce que tu veux envoyer</b></label><div class="ms-chat-l"><textarea id="msDemande" rows="2" maxlength="1500" placeholder="Ex. : préviens les arbitres du CD67 par notification que la nouvelle version sort lundi"></textarea><button class="btn pri" id="msDemGo" type="button">Préparer</button></div><p class="mut tiny" id="msDemEtat">L\'IA choisit les destinataires et le canal, puis écrit le message juste en dessous. Rien ne part tant que tu n\'as pas cliqué sur « Envoyer ».</p></div><div class="grid-2 msg-grid"><div class="card"><div class="card-head"><h2>Nouveau message</h2><span class="sub">e-mail et/ou notification</span></div>' +
       '<label class="f">Destinataires<select id="msCible" aria-label="Destinataires"><option value="actifs">Arbitres actifs (' + actifs + ')</option><option value="tous">Tous les comptes non suspendus (' + l.length + ")</option>" + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + "</select></label>" +
       '<details class="promo-opt"><summary>Cibler un comité, une ligue ou un niveau</summary><div class="form-grid seg-grid"><label class="f">Comité<select id="msCd"><option value="">Tous</option>' + segOpts("cd") + '</select></label><label class="f">Ligue<select id="msLg"><option value="">Toutes</option>' + segOpts("ligue") + '</select></label><label class="f">Niveau<select id="msNiv" aria-label="Niveau"><option value="">Tous</option>' + segOpts("niveau") + "</select></label></div></details>" +
       '<p class="mut tiny" id="msCompte"></p>' +
@@ -3457,6 +3458,24 @@
     // b136 — assistant IA : mail ou notification selon le canal choisi
     const iaMs = assistantIA($("msIa"), { format: () => ($("msCanal").value === "push" ? "notification" : "mail"), max: 5,
       appliquer: (r) => { if (r.sujet) $("msSujet").value = r.sujet; if (r.texte) $("msTxt").value = r.texte; $("msTxt").dispatchEvent(new Event("input")); } });
+    // b270 — la demande en une phrase : on lit dans la phrase à qui et par où, l'IA écrit le sujet et le texte, tout reste modifiable avant l'envoi.
+    // shortcut: destinataires et canal reconnus par mots-clés (noms complets, comités, ligues, niveaux connus) ; pour une vraie compréhension par l'IA, ajouter un format « envoi » à la fonction admin-ia.
+    $("msDemGo").addEventListener("click", async (ev) => {
+      const t = $("msDemande").value.trim(), s = " " + sansAcc_(t).toLowerCase() + " ", a = (re) => re.test(s);
+      if (t.length < 8) return toast("Écris ce que tu veux envoyer, en une phrase", "err");
+      const canal = a(/whatsapp/) ? "wa" : a(/notif|push/) && !a(/mail/) ? "push" : a(/mail/) && !a(/notif|push/) ? "mail" : "les2";
+      const un = l.find((x) => { const n = sansAcc_(nomDe(x.profil || {}, "")).toLowerCase().trim(); return n.length > 4 && s.includes(" " + n + " "); });
+      $("msCible").value = un ? un.id : a(/tous les comptes|tout le monde| tous /) ? "tous" : "actifs";
+      let filtres = 0; ["msCd", "msLg", "msNiv"].forEach((id) => { const sel = $(id), o = [...sel.options].find((x) => x.value && s.includes(" " + sansAcc_(x.value).toLowerCase() + " ")); sel.value = o && !un ? o.value : ""; if (sel.value) filtres++; });
+      if (filtres) $("msCd").closest("details").open = true;
+      $("msType").value = a(/promo|offre|reduction|remise|solde/) ? "promo" : "service"; $("msCanal").value = canal;
+      ["msCible", "msCd", "msCanal"].forEach((id) => $(id).dispatchEvent(new Event("change")));
+      ev.target.disabled = true; $("msDemEtat").textContent = "L'IA écrit le message… (10 à 30 s)";
+      try { const r = await iaRediger(canal === "push" ? "notification" : "mail", t, ""); if (r.sujet) $("msSujet").value = r.sujet; if (r.texte) $("msTxt").value = r.texte; $("msTxt").dispatchEvent(new Event("input"));
+        $("msDemEtat").innerHTML = "<b>Prêt.</b> " + esc($("msCompte").textContent.split(" : ")[0]) + " · " + esc($("msCanal").selectedOptions[0].textContent) + " · " + ($("msType").value === "promo" ? "promotion (sauf ceux qui s'y opposent)" : "information de service") + ". Relis, change ce que tu veux, puis clique sur « Envoyer »."; }
+      catch (e) { $("msDemEtat").textContent = "Les destinataires et le canal sont choisis, mais l'IA n'a pas écrit le texte : écris-le toi-même ci-dessous."; if (/AUTH_REQUIRED/.test(e.message)) erreur(e); else toast(e.message, "err"); }
+      finally { ev.target.disabled = false; }
+    });
     // b80 — test à soi-même, brouillon (gardé dans ce navigateur)
     $("msTest").addEventListener("click", async () => { const sujet = $("msSujet").value.trim(), texte = $("msTxt").value.trim();
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");

@@ -1470,3 +1470,7 @@ details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 .bd-mt { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); } .bd-mt b { color: var(--text); }
 .bd-mt i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #2563EB; margin-right: 6px; } .bd-mt i.prec { background: #94A3B8; } .bd-mt i.best { background: #F2A600; }
 @media (min-width: 701px) { .bd-k { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); } }   /* b269 : 5 chiffres sur une rangée, plus de case seule en dessous */
+
+/* b270 — Envois : la demande en une phrase */
+.ms-chat { border-left: 4px solid #7C3AED; } .ms-chat-l { display: flex; gap: 10px; align-items: flex-end; margin-top: 6px; } .ms-chat-l textarea { flex: 1; min-width: 0; font-family: inherit; }
+@media (max-width: 700px) { .ms-chat-l { flex-direction: column; align-items: stretch; } }

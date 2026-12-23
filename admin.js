@@ -301,7 +301,10 @@
   function majCompteurs() {
     MODULES.forEach((m) => { if (!m.pages) return; const b = document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (!b) return;
       b.textContent = m.pages.reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : Number(compteurs[p]) || 0), 0) || ""; });
-    document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { a.querySelector(".nav-count").textContent = compteurs[a.dataset.page] || ""; });
+    // b255 — un sujet replié porte aussi les compteurs de ses sous-pages (ex. Abonnements : les abonnés à relancer)
+    document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { const p = a.dataset.page; let n = Number(compteurs[p]) || 0;
+      if (SOUS_PAGES[p] && !a.parentElement.querySelector("a.sous2")) n += SOUS_PAGES[p].reduce((t, q) => t + (COMPTE_INFO[q] ? 0 : Number(compteurs[q]) || 0), 0);
+      a.querySelector(".nav-count").textContent = n || ""; });
     document.dispatchEvent(new Event("rt-compteurs"));   // b216 : tuiles « Mes activités » de l'accueil
   }
   function dessinerMenu() {
@@ -1824,9 +1827,13 @@
       '<div class="bande" data-bq="boutique"><button type="button" data-bqf="payee" style="background:#2563EB"><span>À commander</span><b>' + recues.length + '</b></button><button type="button" data-bqf="encours" style="background:#EA580C"><span>En préparation</span><b>' + prep.length + '</b></button>' +
       '<button type="button" data-bqf="probleme" style="background:#D92D20"><span>Rétractations, litiges</span><b>' + C.filter((x) => retractationATraiter(x) || (x.contestation && x.contestation.etat === "ouverte")).length + '</b></button><button type="button" data-bqf="expediee" style="background:#7A8594"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
       '<button type="button" data-bqf="livree" style="background:#16A34A"><span>Livrées</span><b>' + C.filter((x) => ["livree", "remise"].includes(x.statut)).length + '</b></button><div style="background:#0B1F3B"><span>Encaissé</span><b>' + esc(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0))) + "</b></div></div>" +
-      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><span class="sub">' + C.length + ' au total · coche des lignes pour les actions groupées</span></div><select id="bqF" hidden><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select></div><div id="bqT"></div></div>' +
-      '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Service client</h3><select id="bqSavF"><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select></div>' +
-      '<p class="mut tiny">Les demandes du formulaire « Service client » du site arrivent ici et dans ta boîte boutique@ (réponds depuis la demande, ou directement au mail : ta réponse part au client). Le client a reçu un accusé avec la marche à suivre et la promesse d\'une réponse sous 2 jours ouvrés.</p><div id="bqSav"></div></div>' +
+      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><span class="sub">' + C.length + ' au total · coche des lignes pour les actions groupées</span></div><select id="bqF" hidden><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select><div id="bqT"></div></div>' +   // b255 : le tableau reste DANS la carte Commandes (un </div> de trop depuis b247 le faisait sortir, donc apparaître sur les 5 pages boutique)
+      // b255 (D39, « SAV : développer un max ») — 4 chiffres, pastilles de filtre, une ligne d'explication.
+      '<div class="tiles" data-bq="bqsav"><div class="tile ' + (savATraiter.length ? "red" : "green") + '"><b>' + savATraiter.length + '</b><span>À traiter</span><small>réponse promise sous 2 jours ouvrés</small></div><div class="tile gold"><b>' + (savOuverts.length - savATraiter.length) + '</b><span>En cours</span><small>répondu, pas encore résolu</small></div>' +
+      '<div class="tile"><b>' + (SAV.length - savOuverts.length) + '</b><span>Résolues</span><small>depuis le début</small></div><div class="tile navy"><b>' + C.filter((x) => retractationATraiter(x)).length + '</b><span>Rétractations</span><small><a href="#retours">Retours et échanges ›</a></small></div></div>' +
+      '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Demandes</h3><select id="bqSavF" hidden><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select>' +
+      '<div class="filtres"><button type="button" data-bqsf="ouvertes">Non résolues (' + savOuverts.length + ')</button><button type="button" data-bqsf="tout">Toutes (' + SAV.length + ')</button></div></div>' +
+      '<p class="mut tiny">Formulaire « Service client » du site et boîte boutique@ : répondre d\'ici envoie le mail au client.</p><div id="bqSav"></div></div>' +
       '<div class="card" data-bq="boutique"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
       '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
       '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
@@ -1974,6 +1981,7 @@
     // --- service client : demandes du formulaire du site, avec les gestes du SAV (étiquette retour, échange, remboursement)
     const commandeDe = new Map(C.map((x) => [x.session, x]));
     el.querySelector("#bqSavF").value = bqSavFiltre; el.querySelector("#bqSavF").onchange = (e) => { bqSavFiltre = e.target.value; relire(false); };
+    el.querySelectorAll("[data-bqsf]").forEach((b) => { b.classList.toggle("on", b.dataset.bqsf === bqSavFiltre); b.onclick = () => { bqSavFiltre = b.dataset.bqsf; relire(false); }; });
     tableau(el.querySelector("#bqSav"), [
       { t: "Reçue", k: "cree_le", r: (s) => esc(fmt(s.cree_le)) + "<br>" + savAge(s) },
       { t: "Demande", k: "motif", r: (s) => "<strong>SAV-" + esc(s.id) + "</strong> · " + esc(SAV_MOTIFS[s.motif] || s.motif) + '<br><span class="mut tiny">' + esc(String(s.message || "").slice(0, 140)) + (String(s.message || "").length > 140 ? "…" : "") + "</span>" },

@@ -49,5 +49,11 @@ const tel = (plateforme, Plugins = {}) => ({ isNativePlatform: () => true, getPl
   assert.strictEqual(await rp.N.push.etat().then(e => e.refuse), true);
   const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   assert.ok(!/"pointerdown"[^\n]*addEventListener\(ev, geste/.test(app), "rt-geste posé avant le clic : WebKit annule le clic (boutons muets sur iPhone)");
+  // Inscription ouverte depuis l'app des stores : toujours la page sans prix, jamais l'adresse nue.
+  const auth = fs.readFileSync(path.join(__dirname, "..", "rt-auth.js"), "utf8");
+  const url = new Function("document", auth.match(/const rtInscriptionUrl_ = .*/)[0] + " return rtInscriptionUrl_();");
+  const page = store => ({ documentElement: { classList: { contains: () => store } } });
+  assert.ok(url(page(true)).endsWith("/inscription.html?app=1")); assert.ok(url(page(false)).endsWith("/inscription.html"));
+  assert.strictEqual(auth.split("referee-tracker.fr/inscription.html\"").length, 2, "un bouton d'inscription contourne rtInscriptionUrl_");
   console.log("natif : OK (navigateur inchangé, versions trop anciennes, partage, rappels du téléphone)");
 })().catch(e => { console.error(e); process.exit(1); });

@@ -43,7 +43,8 @@ const RT_SANS_FICHE_ = "Ce compte n'a pas d'espace arbitre. S'il s'agit du compt
 /* b230 (audit compte unique, trou 1) — compte sans fiche qui n'est PAS un admin (créé à la boutique, par exemple) :
    on l'envoie finir son inscription d'arbitre au lieu de parler d'administration. rt_est_admin exige la 2FA :
    un admin connecté sans 2FA voit le message « inscription », qui rappelle aussi la page d'administration. */
-const RT_INSCRIPTION_URL_ = "https://www.referee-tracker.fr/inscription.html";
+// App des stores : ?app=1 ouvre l'inscription sans prix ni lien de vente (règles Apple et Google).
+const rtInscriptionUrl_ = () => "https://www.referee-tracker.fr/inscription.html" + (document.documentElement.classList.contains("rt-store") ? "?app=1" : "");
 const RT_SANS_FICHE_INSCRIPTION_ = "Ton compte existe, mais ton espace arbitre n'est pas encore créé. Termine ton inscription d'arbitre avec la même adresse e-mail. (Compte d'administration : ouvre la page d'administration.)";
 let _rtSansFicheEnCours = false;
 function rtCompteSansFiche_() {
@@ -53,7 +54,7 @@ function rtCompteSansFiche_() {
   .then(() => SB.signOut("local")).catch(() => {}).then(() => {
     try { Session.clear(); } catch (e) {}
     _apiUrlP = null; _apiUrlSub = "";
-    try { if (admin) showLogin(RT_SANS_FICHE_); else showLogin(RT_SANS_FICHE_INSCRIPTION_, { texte: "Terminer mon inscription d'arbitre", url: RT_INSCRIPTION_URL_ }); } catch (e) {}
+    try { if (admin) showLogin(RT_SANS_FICHE_); else showLogin(RT_SANS_FICHE_INSCRIPTION_, { texte: "Terminer mon inscription d'arbitre", url: rtInscriptionUrl_() }); } catch (e) {}
     _rtSansFicheEnCours = false;
   });
 }
@@ -915,7 +916,7 @@ function buildLoginOverlay() {
       <div class="rt-login-msg" id="rtLoginMsg" role="status"></div>
       <div class="rt-login-sep"><span>Nouveau sur ${rtMarque_().nom} ?</span></div>
       <button type="button" class="rt-btn-ghost rt-login-first" id="rtFirstBtn">Ma première connexion</button>
-      <a class="rt-btn-ghost rt-login-first" id="rtCreerCompte" href="${RT_INSCRIPTION_URL_}${document.documentElement.classList.contains("rt-store") ? "?app=1" : ""}" target="_blank" rel="noopener">Créer mon compte</a>
+      <a class="rt-btn-ghost rt-login-first" id="rtCreerCompte" href="${rtInscriptionUrl_()}" target="_blank" rel="noopener">Créer mon compte</a>
       <p class="rt-help rt-login-aide">Inscription gratuite. Ton code de première connexion arrive ensuite par e-mail.</p>
     </form>
 

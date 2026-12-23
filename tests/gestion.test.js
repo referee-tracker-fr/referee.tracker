@@ -53,5 +53,14 @@ assert.deepStrictEqual(A.promoEssai({ actif: true, type: "pourcent", valeur: 20,
 assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 500, fin: "2027-06-14" }, 6000, "2027-06-15"), { erreur: "PROMO" });
 assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 500, max_usages: 1, usages: 1 }, 6000, "2027-06-15"), { erreur: "PROMO" });
 assert.deepStrictEqual(A.promoEssai(null, 6000, "2027-06-15"), { erreur: "PROMO" });
-console.log("gestion : OK (règle de prix D20 et stock de sécurité)");
+// b271 — plafonds : prorata de l'année de création (exemple de l'URSSAF : début le 1er mars 2026, services 83 600 × 306 ÷ 365 = 70 087 €), projection au 31/12.
+C0.creation = "2026-03-01";
+assert.strictEqual(Math.round(83600 * A.compta.partAnnee(2026)), 70087, "prorata de l'année de création");
+assert.strictEqual(A.compta.partAnnee(2027), 1, "année pleine : pas de prorata");
+assert.strictEqual(A.compta.plafonds(2026).find((x) => x[0] === "Plafond micro, services")[1], 7008658, "plafond des services au prorata, en centimes");
+C0.creation = "";
+assert.deepStrictEqual(A.compta.projection(2027, 1000000, 3750000, "2027-06-30"), { fin: Math.round(1000000 / 181 * 365), le: null }, "10 000 € au 30 juin : environ 20 166 € au 31/12, seuil non atteint");
+assert.strictEqual(A.compta.projection(2027, 2000000, 3750000, "2027-06-30").le, "2027-12-06", "20 000 € au 30 juin : 37 500 € atteints début décembre");
+assert.strictEqual(A.compta.projection(2027, 0, 3750000, "2027-06-30"), null, "rien encaissé : pas de projection");
+console.log("gestion : OK (règle de prix D20, stock de sécurité, plafonds au prorata et projection)");
 

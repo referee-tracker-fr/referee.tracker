@@ -62,6 +62,11 @@
     if (A.courant() !== "articles") return;
     const bouge = new Set(MV.filter((m) => Date.now() - Date.parse(m.le) < 90 * 864e5).flatMap((m) => [m.variante_id, (m.erp_variantes || {}).code])), dormant = L.filter((v) => (Number(v.qte) || 0) > 0 && !bouge.has(v.id) && !bouge.has(v.code));
     const parA = new Map(); L.forEach((v) => { const a = v.erp_articles || { id: v.article_id }; const g = parA.get(a.id) || { a, v: [] }; g.v.push(v); parA.set(a.id, g); });
+    // b271 — « tient encore N jours » (jours de stock restants, comme Shopify et Business Central) : stock ÷ sorties par jour des 90 derniers jours.
+    // Les corrections d'inventaire ne comptent pas comme des sorties. shortcut: lu sur les 300 derniers mouvements, comme le stock dormant ci-dessus.
+    const recents = MV.filter((m) => Date.now() - Date.parse(m.le) < 90 * 864e5), fenetre = Math.max(7, Math.min(90, Math.ceil((Date.now() - Math.min(Date.now(), ...MV.map((m) => Date.parse(m.le)))) / 864e5)));
+    const sortiesDe = (g) => recents.filter((m) => m.qte < 0 && !/inventaire|correction/.test(m.type || "") && g.v.some((v) => v.id === m.variante_id || v.code === (m.erp_variantes || {}).code)).reduce((t, m) => t - m.qte, 0);
+    const tient = (g) => { const so = sortiesDe(g), tot = g.v.reduce((t, v) => t + (Number(v.qte) || 0), 0); return so > 0 ? Math.round(tot / (so / fenetre)) : null; };
     const cible = (location.hash.split("/")[1] || "").toUpperCase(), filtre = { q: "", t: "" };
     const bas = [...parA.values()].filter((g) => g.a.seuil != null && g.v.reduce((t, v) => t + (Number(v.qte) || 0), 0) < g.a.seuil);
     // b250 (D39, retours de Clément) — Inventaire lisible d'un coup : 4 tuiles, pastilles de filtre, un tableau. Textes courts.
@@ -70,17 +75,17 @@
         : '<div class="ensuite ok"><div><b>Tout le stock est au-dessus des seuils.</b><span>Le textile est acheté à la commande ; seuls sifflets, cordons et consommables ont un stock.</span></div></div>') +
       '<div class="tiles"><div class="tile navy"><b>' + G.length + '</b><span>Articles suivis</span><small>' + L.length + ' variante(s)</small></div><div class="tile ' + (bas.length ? "red" : "green") + '"><b>' + bas.length + '</b><span>Sous le seuil</span></div><div class="tile gold"><b>' + stockTot + '</b><span>Pièces en stock</span></div><div class="tile"><b>' + esc(e(valeur)) + '</b><span>Valeur du stock</span><small>au coût moyen</small></div><div class="tile ' + (dormant.length ? "orange" : "green") + '"><b>' + dormant.length + '</b><span>Sans mouvement depuis 90 j</span><small>' + esc(e(dormant.reduce((t, v) => t + (Number(v.qte) || 0) * (Number(v.cmp) || 0), 0))) + ' immobilisés</small></div></div>' +
       '<div class="barre-liste"><div class="filtres"><button type="button" class="on" data-t="">Tout</button>' + Object.entries(TYPES).map(([k, t]) => '<button type="button" data-t="' + k + '">' + esc(t) + "</button>").join("") + '</div><input id="stQ" type="search" class="filtre-txt" placeholder="Chercher un article ou un code ART-…" aria-label="Chercher"><button class="btn" id="stEt" disabled>Étiquettes (0)</button><a class="btn" href="#station">Scanner</a></div>' +
-      '<div class="card sans"><table class="dense"><thead><tr><th><input type="checkbox" id="stTout" aria-label="Tout cocher"></th><th>Article</th><th>Type</th><th>Fournisseur</th><th class="num right">Stock</th><th class="num right">Seuil</th><th></th></tr></thead><tbody id="stB"></tbody></table></div>';
+      '<div class="card sans"><table class="dense"><thead><tr><th><input type="checkbox" id="stTout" aria-label="Tout cocher"></th><th>Article</th><th>Type</th><th>Fournisseur</th><th class="num right">Stock</th><th class="num right">Tient encore</th><th class="num right">Seuil</th><th></th></tr></thead><tbody id="stB"></tbody></table></div>';
     const tb = el.querySelector("#stB"), coches = new Set();
     const dessiner = () => {
       const q = filtre.q.toLowerCase();
       tb.innerHTML = [...parA.values()].filter((g) => (!filtre.t || g.a.type === filtre.t) && (!q || (g.a.nom || "").toLowerCase().includes(q) || g.v.some((v) => (v.code || "").toLowerCase().includes(q)))).map((g) => {
         const tot = g.v.reduce((t, v) => t + (Number(v.qte) || 0), 0), ouvert = g.ouvert || g.v.some((v) => v.code === cible);
         return '<tr class="clic st-a" data-a="' + esc(g.a.id) + '"><td></td><td><b>' + esc(g.a.nom || g.a.id) + '</b> <span class="mut tiny">' + g.v.length + " variante(s)</span></td><td>" + esc(TYPES[g.a.type] || "—") + (g.a.a_la_commande ? ' <span class="mut tiny">à la commande</span>' : "") + "</td><td>" + esc(((g.a.fournisseurs || {}).nom) || "à rattacher") +
-          '</td><td class="num right">' + tot + '</td><td class="num right">' + (g.a.seuil == null ? "—" : g.a.seuil + (tot < g.a.seuil ? " " + badge("bas", "red") : "")) + '</td><td><button class="btn sm" data-reg="' + esc(g.a.id) + '">Réglages</button></td></tr>' +
+          '</td><td class="num right">' + tot + '</td><td class="num right">' + (() => { const j = tient(g); return j == null ? '<span class="mut" title="Aucune sortie sur ' + fenetre + ' jours">—</span>' : j < 14 ? badge(j + " j", "red") : j < 30 ? badge(j + " j", "orange") : (j > 365 ? "plus d'un an" : j + " j"); })() + '</td><td class="num right">' + (g.a.seuil == null ? "—" : g.a.seuil + (tot < g.a.seuil ? " " + badge("bas", "red") : "")) + '</td><td><button class="btn sm" data-reg="' + esc(g.a.id) + '">Réglages</button></td></tr>' +
           (ouvert ? g.v.map((v) => '<tr class="st-v' + (v.code === cible ? " st-cible" : "") + '"><td><input type="checkbox" data-c="' + v.id + '"' + (coches.has(v.id) ? " checked" : "") + ' aria-label="Choisir ' + esc(v.code) + '"></td><td>' + esc([v.couleur_fournisseur || v.couleur, v.taille].filter(Boolean).join(" · ") || "taille unique") +
-            ' <span class="code">' + esc(v.code || "") + '</span></td><td colspan="2" class="mut tiny">coût moyen ' + esc(e(v.cmp)) + '</td><td class="num right">' + v.qte + '</td><td></td><td><button class="btn sm" data-aj="' + v.id + '">Corriger</button></td></tr>').join("") : "");
-      }).join("") || '<tr><td colspan="7" class="mut">Aucun article.</td></tr>';
+            ' <span class="code">' + esc(v.code || "") + '</span></td><td colspan="2" class="mut tiny">coût moyen ' + esc(e(v.cmp)) + '</td><td class="num right">' + v.qte + '</td><td></td><td></td><td><button class="btn sm" data-aj="' + v.id + '">Corriger</button></td></tr>').join("") : "");
+      }).join("") || '<tr><td colspan="8" class="mut">Aucun article.</td></tr>';
       el.querySelector("#stEt").textContent = "Étiquettes (" + coches.size + ")"; el.querySelector("#stEt").disabled = !coches.size;
     };
     dessiner();

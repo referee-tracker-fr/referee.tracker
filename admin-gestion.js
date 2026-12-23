@@ -9,7 +9,16 @@
   // Taux, plafonds et rythme : Paramètres › Comptabilité (valeurs 2026 par défaut).
   const C0 = () => A.regle("admin.compta"), acreLe = (jour) => { const c = C0(); return c.acre && (!c.acre_fin || jour <= c.acre_fin); };
   const taux = (genre, jour) => { const c = C0(), base = genre === "m" ? c.taux_m : c.taux_s; return (acreLe(jour || A.jourIso()) ? base * (1 - c.acre_pct / 100) : base) + (c.liberatoire ? (genre === "m" ? 1 : 1.7) : 0); };
-  const plafonds = () => { const c = C0(); return [["Plafond micro, total", c.pl_micro, (t) => t.m + t.s], ["Plafond micro, services", c.pl_services, (t) => t.s], ["Franchise de TVA, total", c.pl_tva, (t) => t.m + t.s], ["Franchise de TVA, services", c.pl_tva_s, (t) => t.s]].filter((x) => x[1] > 0).map((x) => [x[0], x[1] * 100, x[2]]); };
+  // b271 — l'année de création, les seuils sont réduits au prorata des jours d'activité (URSSAF, impots.gouv.fr : sources dans ETUDES-2026-12-24/admin-v3, § 10).
+  // debutAnnee(an) : premier jour compté (1er janvier, ou la date de création si elle tombe dans l'année) ; part = jours d'activité ÷ jours de l'année.
+  const debutAnnee = (an) => { const cr = String(C0().creation || ""); return cr.slice(0, 4) === String(an) ? cr : an + "-01-01"; };
+  const joursEntre = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+  const partAnnee = (an) => (joursEntre(debutAnnee(an), an + "-12-31") + 1) / (joursEntre(an + "-01-01", an + "-12-31") + 1);
+  // [nom, plafond en centimes (au prorata si « an » est l'année de création), valeur, seuil majoré de TVA en centimes ou 0]
+  const plafonds = (an) => { const c = C0(), k = an ? partAnnee(an) : 1; return [["Plafond micro, total", c.pl_micro, (t) => t.m + t.s, 0], ["Plafond micro, services", c.pl_services, (t) => t.s, 0], ["Franchise de TVA, total", c.pl_tva, (t) => t.m + t.s, c.pl_tva_maj], ["Franchise de TVA, services", c.pl_tva_s, (t) => t.s, c.pl_tva_maj_s]].filter((x) => x[1] > 0).map((x) => [x[0], Math.round(x[1] * 100 * k), x[2], Math.round((Number(x[3]) || 0) * 100 * k)]); };
+  // Où en sera-t-on le 31/12 au rythme actuel, et quel jour le plafond serait atteint (null si pas cette année).
+  const projection = (an, v, max, auj) => { const d0 = debutAnnee(an), ecoules = joursEntre(d0, auj) + 1, total = joursEntre(d0, an + "-12-31") + 1; if (ecoules < 1 || ecoules > total || v <= 0) return null;
+    const fin = Math.round((v / ecoules) * total), j = Math.ceil((max / v) * ecoules); return { fin, le: v < max && fin >= max ? new Date(Date.parse(d0 + "T12:00:00Z") + (j - 1) * 864e5).toISOString().slice(0, 10) : null }; };
   const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
   const moisParis = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 7);
 
@@ -104,6 +113,7 @@
     return { le: x[0], quoi: x[1], dans: Math.round((x[0] - jour) / 864e5) };
   }
   A.compta = { taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, echeance };
+  A.compta.plafonds = plafonds; A.compta.projection = projection; A.compta.partAnnee = partAnnee;   // b271 : testés dans tests/gestion.test.js
   // b236 — essai d'un code promo dans l'admin : MÊME règle que le serveur (validerPromo, SUPABASE/boutique/boutique/logique.ts), sans consommer d'usage.
   // Garder les deux identiques : SUPABASE/boutique/boutique/promo-parite.test.ts les compare.
   A.promoEssai = function (p, sousTotal, jour) {
@@ -233,7 +243,7 @@
     const [b, l, d] = await Promise.all([bq.charger(false).catch(() => null), A.livreRecettes(a + "-01-01", a + "-12-31").catch(() => null), A.admin("compta.depenses.liste").then((j) => j.data || [], () => null)]);
     const T = parMois(a, l ? recettesLivre(l) : recettesBoutique((b || {}).commandes), (b || {}).achats, (b || {}).commandes, d), e = (v) => Math.round(v) / 100, E = echeance(new Date()), c = C0();
     return { annee: a, source: l ? "Stripe (boutique et abonnements)" : b ? "commandes de la boutique seulement, Stripe pas branché" : "aucune : ni boutique ni Stripe installés", mois: T.map((x) => ({ mois: x.nom, boutique: e(x.m), abonnements: e(x.s), achats_fournisseurs: e(x.achats), etiquettes: e(x.port), autres_depenses: d ? e(x.dep) : "pas installé", cotisations_estimees: e(cotisations(x, x.cle + "-15")) })),
-      taux_cotisations: { marchandises: taux("m"), services: taux("s"), a_confirmer: true }, plafonds: plafonds().map((p) => ({ nom: p[0], euros: e(p[1]) })), prochaine_declaration: { periode: E.quoi, avant_le: A.jourIso(E.le) }, entreprise_creee_le: c.creation || "pas encore", objectif: c.objectif || "aucun" };
+      taux_cotisations: { marchandises: taux("m"), services: taux("s"), a_confirmer: true }, plafonds: plafonds(a).map((p) => ({ nom: p[0], euros: e(p[1]) })), prochaine_declaration: { periode: E.quoi, avant_le: A.jourIso(E.le) }, entreprise_creee_le: c.creation || "pas encore", objectif: c.objectif || "aucun" };
   };
 
   // ---------- Comptabilité : page ----------
@@ -263,8 +273,9 @@
       '<div class="grid-2"><div class="card"><div class="card-head"><h3>Prochaine déclaration URSSAF</h3>' + (dE ? badge("déclarée le " + A.fmtD(dE.le), "green") : badge(E.dans === 0 ? "aujourd'hui" : "dans " + E.dans + " j", E.dans <= 10 ? "red" : E.dans <= 30 ? "orange" : "gray")) + "</div><p><b>" + esc(E.quoi) + "</b>, avant le " + esc(E.le.toLocaleDateString("fr-FR")) + '. À faire même à 0 €, dès que l\'entreprise existe.</p>' +
         (dE ? '<p class="tiny">Déclaré : services ' + esc(eur(dE.ca_s)) + " · ventes " + esc(eur(dE.ca_m)) + " · cotisations " + esc(eur(dE.cotisations)) + "</p>" : '<p><button class="btn sm" id="cpDecl">Marquer comme déclarée</button></p>') +
         (decl.length ? '<p class="mut tiny">Déjà déclarées : ' + decl.slice(-4).reverse().map((d) => esc(d.periode) + " (" + esc(A.fmtD(d.le)) + ")").join(" · ") + "</p>" : "") + '<p class="mut tiny">Rythme : ' + (R.rythme === "mois" ? "tous les mois" : "tous les trimestres") + '. <a href="#config/admin.compta">Changer les taux, les plafonds ou le rythme</a></p></div>' +
-      '<div class="card"><div class="card-head"><h3>Plafonds de l\'année</h3><span class="sub">orange à ' + R.pl_alerte + ' %</span></div><div class="cp-p">' + (R.objectif ? [["Objectif de l'année", R.objectif * 100, (t) => t.m + t.s, true]] : []).concat(plafonds()).map(([nom, max, val, but]) => { const v = Math.max(0, val(tot)), p = Math.round(v / max * 100);
-        return '<div><span>' + esc(nom) + "</span><b>" + p + ' %</b><i class="cp-j"><em class="' + (but ? "" : p >= 100 ? "r" : p >= R.pl_alerte ? "o" : "") + '" style="width:' + Math.min(100, p) + '%"></em></i><small class="mut">' + esc(eur(v)) + " sur " + esc(eur(max)) + "</small></div>"; }).join("") + "</div></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Plafonds de l\'année</h3><span class="sub">orange à ' + R.pl_alerte + " %" + (partAnnee(an) < 1 ? " · année de création : seuils au prorata depuis le " + esc(A.fmtD(debutAnnee(an))) : "") + '</span></div><div class="cp-p">' + (R.objectif ? [["Objectif de l'année", R.objectif * 100, (t) => t.m + t.s, 0, true]] : []).concat(plafonds(an)).map(([nom, max, val, maj, but]) => { const v = Math.max(0, val(tot)), p = Math.round(v / max * 100), pr = an === new Date().getFullYear() ? projection(an, v, max, A.jourIso()) : null;
+        return '<div><span>' + esc(nom) + "</span><b>" + p + ' %</b><i class="cp-j"><em class="' + (but ? "" : p >= 100 ? "r" : p >= R.pl_alerte ? "o" : "") + '" style="width:' + Math.min(100, p) + '%"></em></i><small class="mut">' + esc(eur(v)) + " sur " + esc(eur(max)) + (pr ? " · à ce rythme " + esc(eur(pr.fin)) + " au 31/12" : "") + "</small>" +
+          (pr && pr.le && !but ? '<small class="cp-al">' + badge("atteint vers le " + A.fmtD(pr.le), "orange") + "</small>" : "") + (maj ? '<small class="mut">au-delà de ' + esc(eur(maj)) + " : TVA due dès le jour du dépassement</small>" : "") + "</div>"; }).join("") + "</div></div></div>" +
       '<div class="card"><div class="card-head"><h3>Mois par mois</h3><button class="btn sm" id="cpCsv">Exporter (CSV)</button></div><div class="tbl"><table><thead><tr><th>Mois</th><th class="right">Boutique</th><th class="right">Abonnements</th><th class="right">À déclarer</th><th class="right">Achats</th><th class="right">Étiquettes</th><th class="right">Autres</th><th class="right">Cotisations</th></tr></thead><tbody>' +
       T.map((x) => "<tr><td>" + x.nom + "</td>" + cel(x.m) + cel(x.s) + '<td class="num right"><b>' + esc(eur(x.m + x.s)) + "</b></td>" + cel(x.achats) + cel(x.port) + cel(x.dep) + cel(x.cot) + "</tr>").join("") +
       "<tr><td><b>Total</b></td>" + cel(tot.m) + cel(tot.s) + '<td class="num right"><b>' + esc(eur(ca)) + "</b></td>" + cel(tot.achats) + cel(tot.port) + cel(tot.dep) + cel(cot) + "</tr></tbody></table></div></div>" +

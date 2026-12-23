@@ -29,8 +29,14 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
+          # Variable du dépôt (Settings › Variables), à poser le jour de l'ouverture : « oui » = un secret manquant fait ÉCHOUER la tâche.
+          OBLIGATOIRE: ${{ vars.SAUVEGARDE_OBLIGATOIRE }}
         run: |
-          if [ -z "$SUPABASE_DB_URL" ]; then echo "Secrets pas encore posés : sauvegarde sautée."; exit 0; fi
+          manque=""; for v in SUPABASE_DB_URL R2_ENDPOINT R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do [ -n "${!v}" ] || manque="$manque $v"; done
+          if [ -n "$manque" ]; then
+            if [ "$OBLIGATOIRE" = "oui" ]; then echo "::error::AUCUNE SAUVEGARDE : secret(s) manquant(s) :$manque"; exit 1; fi
+            echo "Secrets pas encore posés ($manque ) : sauvegarde sautée (SAUVEGARDE_OBLIGATOIRE n'est pas à « oui »)."; exit 0
+          fi
           bash scripts/sauvegarde.sh
 
   # Essai de restauration de bout en bout, sans la vraie clé : copie de la BASE D'ESSAI → chiffrée avec une clé jetable →

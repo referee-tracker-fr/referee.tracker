@@ -257,14 +257,15 @@
     { id: "production", ic: "production", nom: "Flocage", pages: ["of", "atelier"] },
     { id: "achats", ic: "achats", nom: "Achats fournisseurs", pages: ["bons", "bqfourn"] },
     { g: "Logiciels" },
-    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "analyses", "appstats", "usage", "userstats", "cockpit", "bord", "messages", "communication", "tickets"] },
+    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "analyses", "appstats", "usage", "userstats", "cockpit", "bord", "messages", "tickets"] },
     { id: "otm", ic: "#0FB5AE", nom: "OTM Tracker", pages: ["otm"] },
     { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { g: "Argent" },
     { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "services"] },
     { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
-    { g: "Site" },
+    { g: "Site et communication" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
+    { id: "comm", ic: "communication", nom: "Communication", pages: ["comm", "communication"] },
     { g: "Contrôle" },
     { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages", "mails"] },
     { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
@@ -272,7 +273,7 @@
   ];
   // b246 — icônes du menu (traits simples, même style que le prototype) ; une clé inconnue affiche la clé telle quelle.
   const ICONES = {
-    accueil: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", analyses: "M4 20V11M10 20V5M16 20v-6M22 20H2",
+    accueil: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", communication: "M4 5h16v10H9l-5 4zM8 9h8M8 12h5", analyses: "M4 20V11M10 20V5M16 20v-6M22 20H2",
     commandes: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", expedition: "M2 6h11v10H2zM13 10h4l4 3v3h-8M5 19a1.6 1.6 0 1 0 .1 0M17 19a1.6 1.6 0 1 0 .1 0",
     achats: "M3 4h2l2.5 11h11L21 7H6.5M9 20h.1M18 20h.1", inventaire: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10",
     codes: "M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14", finance: "M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9",
@@ -285,11 +286,11 @@
     : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
 
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Matériel et étiquettes", colis: "Colis", of: "Pièces à floquer", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Matériel et étiquettes", colis: "Colis", of: "Pièces à floquer", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
-  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], analyses: ["appstats", "usage", "userstats", "cockpit", "bord"], messages: ["communication", "tickets"] };
+  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], analyses: ["appstats", "usage", "userstats", "cockpit", "bord"], messages: ["tickets"] };
   const parentDe = (p) => Object.keys(SOUS_PAGES).find((k) => SOUS_PAGES[k].includes(p));
   const liensPages = (mod, sec, span) => { const ouvert = parentDe(sec) || sec, lien = (p, cls) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '" class="' + cls + (p === sec ? " active" : "") + (p === ouvert && p !== sec ? " ouvert" : "") + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + (span ? "<span>" : "") + esc(ONGLETS[p] || SECTIONS[p]) + (span ? "</span>" : "") + '<b class="nav-count"></b></a>';
     return mod.pages.filter((p) => !parentDe(p)).map((p) => lien(p, "") + (p === ouvert ? (SOUS_PAGES[p] || []).map((q) => lien(q, "sous2")).join("") : "")).join(""); };
@@ -2903,6 +2904,7 @@
     const entrees = Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""], r = rows.find((x) => x.cle === k);
         return { id: k, rub: CFG_RUB[k] || "autres", ic: ic[0], coul: ic[1], titre: CFG[k].titre, desc: court(CFG[k].desc), mots: CFG[k].desc + " " + (CFG_MOTS[k] || ""), pied: r ? "modifié " + fmt(r.maj_le) : "valeurs par défaut", defaut: !r }; })
       .concat(CFG_SPECIAUX.map((s) => ({ id: s.id, rub: CFG_RUBRIQUES.some((r) => r[0] === s.rub) ? s.rub : "autres", ic: s.ic || "⚙", coul: s.coul || "#64748B", titre: s.titre, desc: s.desc || "", mots: (s.desc || "") + " " + (s.mots || ""), pied: s.lien ? "ouvre « " + (ONGLETS[s.lien] || SECTIONS[s.lien] || s.lien) + " »" : "", lien: s.lien })));
+    OUTILS.cfgEntrees = entrees; OUTILS.cfgRubriques = CFG_RUBRIQUES;   // b259 : la vue d'ensemble dessine les catégories et la check-list
     const nav = '<div class="cfg3-nav"><input type="search" id="cfgQ" class="cfg3-q" placeholder="Chercher un réglage (km, maintenance, plafond…)" aria-label="Chercher un réglage" value="' + esc(cfgQ) + '">' +
       CFG_RUBRIQUES.map(([rid, rnom]) => { const L = entrees.filter((e) => e.rub === rid);
         return L.length ? '<section class="cfg3-r"><h3>' + esc(rnom) + "</h3>" + L.map((e) => '<button type="button" data-k="' + esc(e.id) + '" data-mots="' + esc(sansAcc_(e.titre + " " + e.mots + " " + rnom)) + '" class="cfg2-t' + (e.id === cfgCle ? " on" : "") + '"' + (e.id === cfgCle ? ' aria-current="true"' : "") + ' style="--c:' + esc(e.coul) + '"><span class="cfg2-ic">' + esc(e.ic) + '</span><span class="cfg2-tx"><b>' + esc(e.titre) + (e.lien ? ' <span aria-hidden="true">›</span>' : "") + "</b><small>" + esc(e.desc) + "</small>" + (e.pied ? '<small class="cfg2-maj' + (e.defaut ? " warn" : "") + '">' + esc(e.pied) + "</small>" : "") + "</span></button>").join("") + "</section>" : ""; }).join("") +

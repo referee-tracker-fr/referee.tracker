@@ -131,11 +131,29 @@
     const lien = (k) => '<a href="#config/' + encodeURIComponent(k) + '">';
     // b254 (D39, retour « centre de contrôle : trop de texte ») — les états importants se lisent comme des interrupteurs : vert allumé, gris éteint, rouge à regarder.
     const inter = (v) => (/badge red/.test(v) ? "alerte" : /badge green/.test(v) ? "on" : "off");
-    box.innerHTML = '<h3 class="rg-h">Interrupteurs <span class="mut tiny">clique pour changer</span></h3><div class="rg-e">' + etat.map(([l, v, k]) => '<div class="inter ' + inter(v) + '">' + lien(k) + esc(l) + "</a><span>" + v + "</span><i aria-hidden=\"true\"></i></div>").join("") + "</div>" +
+    // b259 (D39, retours de Clément : « centre de contrôle trop faible ») — comme la « mise en route assistée » de Business Central :
+    // une check-list d'ouverture avec sa progression, puis les réglages par catégorie (une carte par thème, comme la page Paramètres de Shopify).
+    const R = A.REGLES || {}, al = R["admin.alertes"] || {}, md = R["admin.modeles"] || {}, sauv = String(localStorage.getItem("rt_admin_sauvegarde") || "");
+    const CHK = [
+      ["Boutique ouverte à la vente", bo.actif === true, "boutique_page"],
+      ["Inscriptions des arbitres ouvertes", be.ouvert === true, "pub.beta"],
+      ["Alertes pour toi (mail ou téléphone)", !!((al.mail && al.destinataire) || (al.push && al.push_user)), "admin.alertes"],
+      ["Modèles de réponse au service client", ((md.liste) || []).length > 0, "admin.modeles"],
+      ["Bilan mensuel des arbitres allumé", bm.actif === true, "automatismes"],
+      ["Rappel « aucune convocation » allumé", rc.actif === true, "automatismes"],
+      ["Sauvegarde des réglages ce mois-ci", sauv.slice(0, 7) === new Date().toISOString().slice(0, 7), "vue"],
+    ], faits = CHK.filter((x) => x[1]).length;
+    const E = A.cfgEntrees || [], RUBS = (A.cfgRubriques || []).filter(([r]) => r !== "vue" && E.some((e) => e.rub === r));
+    const cats = RUBS.map(([rid, nom]) => { const L = E.filter((e) => e.rub === rid), mod = L.filter((e) => /^modifié/.test(e.pied || "")).length;
+      return '<a class="cfg-cat" href="#config/' + encodeURIComponent(L[0].id) + '"><b>' + esc(nom) + "</b><span>" + L.length + " réglage(s)" + (mod ? " · " + mod + " modifié(s)" : "") + "</span><small>" + L.slice(0, 3).map((e) => esc(e.titre)).join(" · ") + (L.length > 3 ? "…" : "") + "</small></a>"; }).join("");
+    box.innerHTML = '<div class="card ouv"><div class="card-head"><h3>Check-list d\'ouverture</h3><span class="sub">' + faits + " / " + CHK.length + (faits === CHK.length ? " · tout est en place" : " · clique un point pour le régler") + '</span></div><div class="ouv-barre"><i style="width:' + Math.round((faits * 100) / CHK.length) + '%"></i></div>' +
+      '<ul class="ouv">' + CHK.map(([l, ok, k]) => '<li class="' + (ok ? "ok" : "") + '">' + lien(k) + esc(l) + "</a><span>" + (ok ? "fait" : "à faire") + "</span></li>").join("") + "</ul></div>" +
+      (cats ? '<h3 class="rg-h">Réglages par thème</h3><div class="cfg-cats">' + cats + "</div>" : "") +
+      '<h3 class="rg-h">Interrupteurs <span class="mut tiny">clique pour changer</span></h3><div class="rg-e">' + etat.map(([l, v, k]) => '<div class="inter ' + inter(v) + '">' + lien(k) + esc(l) + "</a><span>" + v + "</span><i aria-hidden=\"true\"></i></div>").join("") + "</div>" +
       '<div class="grid-2"><div><h3>Derniers changements</h3>' + (recents.length ? '<ul class="an-l">' + recents.map((r) => "<li>" + lien(r.cle) + esc(nom(r.cle)) + '</a><br><span class="mut tiny">' + esc(fmt(r.maj_le)) + "</span></li>").join("") + "</ul>" : '<p class="vide">Aucun</p>') + "</div>" +
       "<div><h3>Différents des valeurs d'origine</h3>" + (changes.length ? '<ul class="an-l">' + changes.map((s) => "<li>" + lien(s.cle) + esc(s.titre) + "</a>" + (L[s.cle] !== undefined ? " " + badge("sur cet appareil", "orange") : "") + "</li>").join("") + "</ul>" : '<p class="vide">Tout est d\'origine</p>') + "</div></div>" +
       '<h3>Sauvegarde</h3><p class="mut tiny">Le fichier contient les réglages, aucune clé et aucun mot de passe. Garde-le pour toi : il peut contenir l\'adresse du vendeur.</p><div class="row"><button class="btn" id="rgExp">Télécharger tous les réglages</button><label class="btn" for="rgImp">Reprendre un fichier…</label><input type="file" id="rgImp" accept="application/json,.json" hidden></div><div id="rgDiff"></div>';
-    box.querySelector("#rgExp").onclick = () => { const o = { quoi: "reglages-referee-tracker", le: new Date().toISOString(), reglages: Object.fromEntries(rows.filter((r) => c.cles ? c.cles.includes(r.cle) : true).map((r) => [r.cle, r.valeur]).concat(Object.entries(L))) };
+    box.querySelector("#rgExp").onclick = () => { localStorage.setItem("rt_admin_sauvegarde", new Date().toISOString()); const o = { quoi: "reglages-referee-tracker", le: new Date().toISOString(), reglages: Object.fromEntries(rows.filter((r) => c.cles ? c.cles.includes(r.cle) : true).map((r) => [r.cle, r.valeur]).concat(Object.entries(L))) };
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: "application/json" })); a.download = "reglages-" + o.le.slice(0, 10) + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
     box.querySelector("#rgImp").onchange = async (e) => { const z = box.querySelector("#rgDiff"), f = e.target.files[0]; e.target.value = ""; if (!f) return;
       let o; try { if (f.size > 1e6) throw 0; o = JSON.parse(await f.text()); if (o.quoi !== "reglages-referee-tracker" || !o.reglages || typeof o.reglages !== "object") throw 0; } catch (x) { z.innerHTML = '<p class="err">Ce fichier n\'est pas une sauvegarde de réglages.</p>'; return; }

@@ -22,7 +22,9 @@
     if (force || !A.cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; A.cache.config = await A.admin("config.get"); }
     // La page boutique en ligne est-elle encore la page d'attente écrite en dur (avant l'installation de la vraie boutique) ?
     // Lu dans la fiche de référencement du site (seule adresse du site que l'admin a le droit de lire) : description « … ouvre bientôt ».
-    const enDur = await fetch("https://www.referee-tracker.fr/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).then((d) => ((d.pages || []).find((p) => p.url === "/boutique/") || {}).description || "").then((t) => /ouvre bientôt/i.test(t), () => null);
+    // b259 — la fiche /seo-etat.json (publiée par le contrôle automatique du site) donne la liste des pages : titres, descriptions, boutique en dur ou non.
+    const fiche = await fetch("https://www.referee-tracker.fr/seo-etat.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null), PAGES = fiche && Array.isArray(fiche.pages) ? fiche.pages : [];
+    const enDur = /ouvre bient[oô]t/i.test(((PAGES.find((p) => p.url === "/boutique/") || {}).description || ""));
     if (A.courant() !== "site") return;
     const val = (k) => ((A.cache.config.data || []).find((r) => r.cle === k) || {}).valeur || {};
     const bo = val("pub.boutique"), si = val("pub.site"), ouverte = bo.actif === true, bandeau = si.actif === true && String(si.texte || "").trim();
@@ -31,9 +33,20 @@
     if (!A.cache.seo) { try { A.cache.seo = { g: await A.admin("seo.google", {}), f: null }; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; A.cache.seo = { g: { erreurAppel: e.message }, f: null }; } }
     const G = (A.cache.seo.g || {}).donnees || null, T = (G && G.total) || {}, P = (G && G.total_prec) || {}, ev = (a, b) => (b ? (a >= b ? "↑ " : "↓ ") + Math.abs(Math.round(((a - b) * 100) / b)) + " %" : "");
     if (A.courant() !== "site") return;
+    // b259 (retour de Clément : « comme un mode admin du site ») — la liste des pages du site avec leur état, façon « Boutique en ligne › Pages » de Shopify.
+    const chemin = (u) => String(u || "").replace(/^https?:\/\/[^/]+/i, "") || "/", prep = si.preparation || { pages: DEPART, exclues: [] };
+    const voilee = (u) => !JAMAIS.includes(u) && ((prep.pages || []).includes("*") ? !(prep.exclues || []).some((p) => (p.endsWith("/") ? u.startsWith(p) : u === p)) : (prep.pages || []).some((p) => (p.endsWith("/") ? u.startsWith(p) : u === p)));
+    const PL = PAGES.map((p) => ({ u: chemin(p.url), t: String(p.titre || p.url).split(/ — | : | \| /)[0], d: String(p.description || ""), pb: Array.isArray(p.problemes) ? p.problemes.length : 0 })).filter((p) => !/404/.test(p.u));
+    const ligneP = (p) => "<tr><td><b>" + esc(p.t) + '</b><br><span class="mut tiny">' + esc(p.u) + "</span></td><td>" + (voilee(p.u) ? badge("voilée", "orange") : JAMAIS.includes(p.u) ? badge("toujours visible", "gray") : badge("visible", "green")) + "</td><td>" + (p.d ? (p.d.length < 70 || p.d.length > 160 ? badge("description " + p.d.length + " car.", "orange") : badge("ok", "green")) : badge("sans description", "red")) + (p.pb ? " " + badge(p.pb + " point(s)", "orange") : "") + '</td><td class="right"><a class="btn sm" target="_blank" rel="noopener" href="' + esc(SITE + p.u) + '">Ouvrir</a></td></tr>';
+    const FR = PL.filter((p) => !p.u.startsWith("/en/")), EN = PL.filter((p) => p.u.startsWith("/en/"));
+    const cartePages = PL.length ? '<div class="card sans"><div class="card-head"><h3>Pages du site</h3><span class="sub">' + PL.length + " page(s) · " + PL.filter((p) => voilee(p.u)).length + ' voilée(s)</span><span class="sp"></span><a class="btn sm" href="#config/site_preparation">Voiler ou dévoiler</a><a class="btn sm" href="#seo">Référencement</a></div>' +
+        '<table class="dense"><thead><tr><th>Page</th><th>État</th><th>Référencement</th><th></th></tr></thead><tbody>' + FR.map(ligneP).join("") + "</tbody></table>" +
+        (EN.length ? '<details><summary class="tiny">Pages en anglais (' + EN.length + ')</summary><table class="dense"><tbody>' + EN.map(ligneP).join("") + "</tbody></table></details>" : "") + "</div>"
+      : '<div class="card"><p class="mut tiny">La liste des pages n\'est pas lisible pour l\'instant (fiche du site injoignable).</p></div>';
     el.innerHTML = (G ? '<div class="tiles"><div class="tile navy"><b>' + (T.clics || 0).toLocaleString("fr-FR") + '</b><span>Clics Google (28 j)</span><small>' + ev(T.clics || 0, P.clics) + '</small></div><div class="tile"><b>' + (T.impressions || 0).toLocaleString("fr-FR") + '</b><span>Affichages</span><small>' + ev(T.impressions || 0, P.impressions) + '</small></div>' +
         '<div class="tile ' + ((T.position || 99) <= 10 ? "green" : "gold") + '"><b>' + (T.position ? T.position.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—") + '</b><span>Position moyenne</span><small>objectif : moins de 10</small></div><div class="tile"><b>' + (G.pages || []).length + '</b><span>Pages vues dans Google</span><small><a href="#seo">Détail ›</a></small></div></div>'
       : '<p class="mut tiny">Chiffres Google : <a href="#seo">Référencement</a>' + ((A.cache.seo.g || {}).configure === false ? " (pas encore relié à Google)" : "") + "</p>") +
+      cartePages +
       '<div class="grid-2">' +
       '<div class="card"><div class="card-head"><h3>Boutique du site</h3>' + (ouverte ? badge("ouverte : la vente est possible", "green") : badge("en préparation : page floutée", "orange")) + "</div>" +
         '<p class="tiny">' + (ouverte ? "Les visiteurs voient les articles et peuvent acheter." : "Les visiteurs voient la collection floutée avec « La boutique arrive bientôt » ; rien ne s'achète.") + "</p>" +

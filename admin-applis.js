@@ -139,19 +139,23 @@
     const clips = LA.filter((a) => a.formule === "clips" || a.option_clips).length, T = (rc && rc.totaux) || {}, vRc = compte((rc && (rc.environnements || {}).version) || {});
     const carte = (nom, coul, etat, chiffres, details, liens) => '<div class="card ap-c"><div class="card-head"><h3><span class="ap-pt" style="background:' + coul + '"></span>' + esc(nom) + "</h3>" + etat + '</div><div class="an-stock">' + chiffres + "</div>" + details + '<div class="row">' + liens + "</div></div>";
     const vers = (V) => (V.length ? '<p class="mut tiny">Versions en service : ' + V.map(([v, n]) => esc(v) + " (" + n + ")").join(" · ") + "</p>" : "");
-    el.innerHTML = '<div class="ap">' +
+    // b267 (retour de Clément : « la vue d'ensemble, c'est le menu le plus important ») — tout le logiciel en huit chiffres cliquables.
+    const C = A.compteurs || {}, nM = ((M && M.data) || []).length, aLheure = ((M && M.data) || []).filter((m) => (m.etat || {}).sante === "ok" || m.sante === "ok").length;
+    const cue = (n, l, lien, coul, on) => '<a class="cue' + (on ? " on" : "") + '" href="' + lien + '" style="--c:' + coul + '"><b>' + n + "</b><span>" + esc(l) + "</span></a>";
+    el.innerHTML = '<div class="ac-act"><section><h3>Referee Tracker en un coup d\'œil</h3><div class="cues">' +
+        cue(L.length, "Comptes", "#arbitres", "#257de0", true) + cue(L.length ? Math.round((actifs7 * 100) / L.length) + " %" : "—", "Actifs sur 7 jours", "#appstats", "#16A34A", true) +
+        cue(abo ? payants : "—", "Abonnés payants", "#abos", "#16A34A", !!(abo && payants)) + cue(abo ? essais : "—", "En essai", "#abos", "#F2B705", !!(abo && essais)) +
+        cue(Number(C.inscriptions) || 0, "Inscriptions à traiter", "#inscriptions", "#EA580C", !!Number(C.inscriptions)) + cue(Number(C.suivi) || 0, "À relancer", "#suivi", "#EA580C", !!Number(C.suivi)) +
+        cue(Number(C.moteurs) || 0, "Moteurs en retard", "#moteurs", "#D92D20", !!Number(C.moteurs)) + cue(Number(C.tickets) || 0, "Tickets ouverts", "#tickets", "#7C3AED", !!Number(C.tickets)) + "</div></section></div>" +
+      '<div class="ap">' +
       carte("Referee Tracker", "#2563EB", badge("version " + versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""), "blue"),
         ligne("comptes", L.length) + ligne("actifs 7 j", actifs7) + ligne("moteurs", (M && M.data || []).length) + ligne("abonnés payants", abo ? payants : "—") + ligne("en essai", abo ? essais : "—"),
         vers(compte(vMot)) + (abo ? "" : '<p class="mut tiny">Abonnements : base pas encore installée, tout le monde garde l\'accès complet.</p>'),
         '<a class="btn sm" href="#arbitres">Arbitres</a><a class="btn sm" href="#moteurs">Moteurs</a><a class="btn sm" href="#abos">Abonnements</a><a class="btn sm" href="#config/pub.app">Réglages de l\'app</a>') +
       // b253 — REF CLIPS a son propre menu : ici, un simple renvoi (avant : une carte complète qui doublonnait son tableau de bord)
       '<a class="card ap-c ap-lien" href="#rcaccueil"><div class="card-head"><h3><span class="ap-pt" style="background:#E0313C"></span>REF CLIPS</h3>' + (rc ? badge((T.arbitres || 0) + " utilisateur(s) sur 30 j", "green") : badge("statistiques illisibles", "orange")) + '</div><p class="mut tiny">Licences : ' + (abo ? clips : "—") + ' · tableau de bord, versions, signalements et téléchargements dans le menu <b>REF CLIPS</b>.</p><span class="btn sm">Ouvrir ›</span></a>' +
-      // OTM Tracker : même app, marque turquoise ; un officiel est « OTM » quand ses matchs ont le rôle OTM (règle de l'app, roleFamille_).
-      carte("OTM Tracker", "#0FB5AE", O.connu ? badge("en ligne · " + (O.otm + O.deux) + " officiel(s) de table", "green") : badge("en ligne", "green"),
-        ligne("OTM seuls", O.connu ? O.otm : "—") + ligne("arbitres et OTM", O.connu ? O.deux : "—") + ligne("matchs OTM", O.connu ? O.matchs : "—") + ligne("version", esc(versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""))),
-        O.connu ? '<p class="mut tiny">Un OTM seul voit l\'app aux couleurs d\'OTM Tracker ; un arbitre qui est aussi OTM a la partie OTM incluse dans son abonnement.</p>' : '<p class="mut tiny">Les rôles OTM s\'afficheront ici dès la mise à jour du serveur de l\'admin (comptage des matchs « OTM »).</p>',
-        otmPilotage(OS, L) +
-        '<a class="btn sm" href="#arbitres/otm">Voir les OTM</a><a class="btn sm" target="_blank" rel="noopener" href="https://www.referee-tracker.fr/otm/">Page OTM du site</a><a class="btn sm" href="#site">Site</a>') +
+      // b267 — OTM Tracker a son propre menu : ici, un simple renvoi (comme REF CLIPS).
+      '<a class="card ap-c ap-lien" href="#otm"><div class="card-head"><h3><span class="ap-pt" style="background:#0FB5AE"></span>OTM Tracker</h3>' + (O.connu ? badge((O.otm + O.deux) + " officiel(s) de table", "green") : badge("en ligne", "green")) + '</div><p class="mut tiny">Officiels de table, matchs OTM, rôles à déclarer : dans le menu <b>OTM Tracker</b>.</p><span class="btn sm">Ouvrir ›</span></a>' +
       "</div>";
   };
 

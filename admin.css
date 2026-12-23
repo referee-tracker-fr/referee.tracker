@@ -1397,3 +1397,10 @@ details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 /* b263 : forces et faiblesses de la page KPI */
 .kpi-ff { list-style: none; margin: 0; padding: 0; } .kpi-ff li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-weight: 600; } .kpi-ff li:last-child { border-bottom: 0; }
 .kpi-ff small { font-weight: 500; margin-left: 6px; } .kpi-f { border-top: 3px solid #16A34A; } .kpi-w { border-top: 3px solid #E0313C; }
+
+/* b265 : codes promo en trois champs, options repliées */
+.promo-opt { flex-basis: 100%; margin-top: 6px; } .promo-opt summary, .promo-aide summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); } .promo-opt .row { margin-top: 8px; }
+.promo-aide { margin: 10px 0 0; }
+.exp-et .exp-l { padding: 10px 14px; margin-bottom: 8px; } .exp-et .exp-l .card-head { margin-bottom: 2px; } .exp-et .exp-l summary { cursor: pointer; color: var(--muted); }
+.bq-promo-form > input, .bq-promo-form > select { width: auto; flex: 0 1 220px; min-width: 0; } .bq-promo-form > #bqPVal { flex: 0 0 100px; }
+@media (max-width: 700px) { .bq-promo-form > input, .bq-promo-form > select { flex: 1 1 100%; } }

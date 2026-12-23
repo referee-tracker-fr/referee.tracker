@@ -53,7 +53,9 @@
     if (force || A.cache.abos === undefined) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>'; A.cache.abos = await A.lireAbos(); }
     if (A.courant() !== "abos") return;
     const D = A.cache.abos, f = A.recherche().toLowerCase().trim();
-    el.innerHTML = A.aboCarteHtml(D) + (D ? "" : '<div class="card"><div class="card-head"><h3>Ce que tu pourras faire ici</h3></div><ul class="an-l"><li>Voir la formule, l\'essai et la date de fin de chaque arbitre.</li><li>Offrir une formule, prolonger un essai, remettre l\'accès complet.</li><li>Suivre les places Fondateur.</li></ul><p class="mut tiny">Tout est prêt. Cette page se remplit quand la base de la vente est installée.</p></div>');
+    const LA = (D && D.liste) || [], nb = (f) => LA.filter(f).length, payants = nb((a) => a.etat === "actif" && a.pack && a.pack !== "complet"), essais = nb((a) => a.etat === "essai");
+    el.innerHTML = (D ? '<div class="tiles"><div class="tile green"><b>' + payants + '</b><span>Abonnés payants</span><small>' + (LA.length ? Math.round((payants * 100) / LA.length) + " % des comptes" : "") + '</small></div><div class="tile gold"><b>' + essais + '</b><span>En essai</span><small>à convertir avant la fin</small></div><div class="tile ' + (nb((a) => a.etat === "a_decider") ? "orange" : "") + '"><b>' + nb((a) => a.etat === "a_decider") + '</b><span>À décider</span><small>essai terminé, pas de formule</small></div><div class="tile"><b>' + nb((a) => a.etat === "resilie") + '</b><span>Résiliés</span><small>garder le contact</small></div></div>' : "") +
+      A.aboCarteHtml(D) + (D ? "" : '<div class="card"><div class="card-head"><h3>Ce que tu pourras faire ici</h3></div><ul class="an-l"><li>Voir la formule, l\'essai et la date de fin de chaque arbitre.</li><li>Offrir une formule, prolonger un essai, remettre l\'accès complet.</li><li>Suivre les places Fondateur.</li></ul><p class="mut tiny">Tout est prêt. Cette page se remplit quand la base de la vente est installée.</p></div>');
     if (f) el.querySelectorAll("tbody tr:not(.abo-form)").forEach((tr) => { tr.hidden = !tr.textContent.toLowerCase().includes(f); });
   };
 

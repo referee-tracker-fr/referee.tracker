@@ -52,8 +52,9 @@
     const el = $("sec-bqexped");
     // Ouvre l'Atelier puis attend (5 s max) que le bouton visé soit affiché : le clique, ou fait défiler jusqu'à lui.
     const aller = (h, sel, mode) => { location.hash = h; let n = 0; const t = setInterval(() => { const b = document.querySelector(sel); if (b || ++n > 25) { clearInterval(t); if (!b) return; if (mode === "clic" && !b.disabled) b.click(); else b.scrollIntoView({ block: "center" }); } }, 200); };
-    const etape = (n, titre, texte, bouton) => '<li class="card"><div class="card-head"><h3>' + n + ". " + esc(titre) + "</h3>" + (bouton || "") + '</div><p class="tiny">' + texte + "</p></li>";
-    el.innerHTML = '<div class="card au-note"><b>Quand s\'en servir :</b> Boxtal n\'est pas branché, est en panne, ou tu préfères déposer un colis toi-même. Le client est prévenu exactement comme avec Boxtal dès que tu donnes le numéro de suivi.</div><ol class="exp-et">' +
+    // b265 (retour de Clément : « que du texte ») — une check-list : six lignes, un bouton quand il y en a un, le détail replié.
+    const etape = (n, titre, texte, bouton) => '<li class="card exp-l"><div class="card-head"><h3>' + n + ". " + esc(titre) + "</h3>" + (bouton || "") + '</div><details><summary class="tiny">Comment faire</summary><p class="tiny">' + texte + "</p></details></li>";
+    el.innerHTML = '<ol class="exp-et">' +
       etape(1, "Préparer le colis à la douchette", "Expédition > Colis : les commandes dont tout est floqué. Station Colis : scanne le bon de livraison, puis chaque pièce en la mettant dans le carton (une mauvaise pièce est refusée), pèse, ferme le colis.", '<a class="btn sm" href="#colis">Ouvrir Colis</a>') +
       etape(2, "Imprimer les bons de livraison", "Un bon par colis, à glisser dedans : il liste les pièces et rappelle le service client.", '<button class="btn sm" data-e="bl">Imprimer les bons</button>') +
       etape(3, "Récupérer les adresses", "Le fichier CSV donne nom, adresse ou point relais choisi par le client, poids estimé : de quoi remplir le site du transporteur sans rien retaper.", '<button class="btn sm" data-e="csv">Adresses (CSV)</button>') +

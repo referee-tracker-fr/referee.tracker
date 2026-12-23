@@ -172,6 +172,23 @@
       '<div class="row"><a class="btn sm" href="#arbitres/otm">Voir les OTM</a><a class="btn sm" href="#abos">Abonnements</a><a class="btn sm" href="#config/pub.tarifs">Tarifs et formules</a><a class="btn sm" target="_blank" rel="noopener" href="https://www.referee-tracker.fr/otm/">Page OTM du site</a></div></div>';
   };
 
+  // b265 — la liste des officiels de table, comme « Arbitres et OTM » mais pour eux seuls (un clic ouvre la fiche).
+  A.SECTIONS.otmoff = "Officiels de table";
+  A.rendus.otmoff = async function (force) {
+    const el = $("sec-otmoff"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
+    const L = await arbitres(force); if (A.courant() !== "otmoff") return;
+    const O = L.filter((a) => ["otm", "les-deux"].includes(A.officielDe(a)) || /otm|deux/i.test(String((a.profil || {}).officiel || ""))), seuls = O.filter((a) => A.officielDe(a) === "otm").length;
+    const actifs = O.filter((a) => vu(a) && Date.now() - new Date(vu(a)) < 30 * J).length, pct = (n) => (O.length ? Math.round((n * 100) / O.length) + " %" : "—");
+    el.innerHTML = '<div class="tiles"><div class="tile" style="--c:#0FB5AE"><b>' + O.length + '</b><span>Officiels de table</span><small>' + seuls + " OTM seuls · " + (O.length - seuls) + ' aussi arbitres</small></div><div class="tile ' + (actifs < O.length ? "gold" : "green") + '"><b>' + pct(actifs) + '</b><span>Actifs sur 30 jours</span><small>' + actifs + " sur " + O.length + '</small></div><div class="tile"><b>' + O.reduce((s, a) => s + (Number(a.matchs_otm) || 0), 0) + '</b><span>Matchs OTM</span><small>cette saison</small></div><div class="tile"><b>' + O.filter((a) => !(a.profil || {}).officiel).length + '</b><span>Rôle à déclarer</span><small>dans leur fiche</small></div></div>' +
+      '<div class="card sans"><div id="otmT"></div></div>';
+    A.tableau(el.querySelector("#otmT"), [
+      { t: "Officiel", k: (a) => A.nomDe(a.profil, a.email), r: (a) => "<strong>" + esc(A.nomDe(a.profil, a.email)) + '</strong><br><span class="mut tiny">' + esc(a.email || "") + "</span>" },
+      { t: "Rôle", k: (a) => A.officielDe(a) || "", r: (a) => badge(A.officielDe(a) === "otm" ? "OTM seul" : "arbitre et OTM", A.officielDe(a) === "otm" ? "blue" : "gray") + ((a.profil || {}).officiel ? "" : " " + badge("à déclarer", "orange")) },
+      { t: "Matchs OTM", k: (a) => Number(a.matchs_otm) || 0, r: (a) => String(Number(a.matchs_otm) || 0), num: true },
+      { t: "Dernière activité", k: (a) => vu(a) || "", r: (a) => (vu(a) ? esc(A.fmt(vu(a))) : '<span class="mut">jamais</span>') },
+    ], O, { tri: "Matchs OTM", sens: -1, vide: "Aucun officiel de table pour l'instant : ils apparaissent dès leur premier match OTM.", clic: (a) => (A.ouvrirFiche ? A.ouvrirFiche(a.id) : (location.hash = "#arbitres/otm")) });
+  };
+
   // Chiffre d'affaires de la boutique sur une période : ventes, moins les remboursements à leur date (sans date : date de la vente).
   // Même règle que la Comptabilité (admin-gestion.js, recettesBoutique), audit 13/12.
   const ca = (C, dans) => C.reduce((s, c) => { const R = c.remboursements || [], dit = R.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);

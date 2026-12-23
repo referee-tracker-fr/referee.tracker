@@ -527,3 +527,33 @@
     return repondre({ message: "Adresse inconnue du banc : " + u }, 404);
   };
 })();
+
+/* ---------- Automatismes refaits (24/12/2026), EN AJOUT : le banc répond comme la vraie base pour la page #auto et #mails.
+   Déclencheurs réels des moteurs, minuteurs de la surveillance, du paiement et du moteur central, interrupteurs de la boutique.
+   ?auto=moteur = un déclencheur manque sur deux moteurs (ligne en panne) ; ?auto=matin = la tâche du matin de la boutique est posée. ---------- */
+(function () {
+  "use strict";
+  const P = new URLSearchParams(location.search), AUTO = P.get("auto") || "", now = Date.now(), iso = (min) => new Date(now - min * 6e4).toISOString();
+  const DECL = ["testMailInstant", "SB_SYNC_TOUT", "majPrixCarburant", "majClassementsFFBB", "relanceContactCollegue", "RECALCULER_PAIEMENTS", "NOTIF_PAYE_SUR_PLACE", "NOTIF_ECHEANCE_DEPASSEE",
+    "NOTIF_RAPPEL_MATCH", "NOTIF_RAPPEL_MATCH", "PURGER_ALERTES_OBSOLETES", "SAUVEGARDE_DONNEES", "AUDIT_HEBDO", "envoiRecapMensuelRT_", "PURGE_RGPD"];
+  const bqAuto = {}, suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    const u = String(url && url.url ? url.url : url); let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    const r = await suivant(url, init), rendre = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (!r.ok) return r;
+    if (/\/functions\/v1\/admin$/.test(u) && corps.action === "boutique.auto.set") { Object.assign(bqAuto, corps.auto || {}); return r; }
+    if (/\/functions\/v1\/admin$/.test(u) && corps.action === "moteurs.liste") { const j = await r.json();
+      (j.data || []).forEach((m, i) => { if (m.etat && m.etat.publie) m.etat.declencheurs = DECL.filter((d) => !(AUTO === "moteur" && i < 2 && d === "NOTIF_RAPPEL_MATCH")); });
+      return rendre(j); }
+    if (/\/rest\/v1\/rpc\/rt_automatismes$/.test(u)) { const j = await r.json(), veut = (L, x) => (L || []).includes(x);
+      const t = (nom, horaire, min) => ({ nom, horaire, actif: true, dernier: iso(min), statut: "succeeded", message: "1 row" });
+      j.taches = (j.taches || []).concat([t("rt-surveillance", "*/5 * * * *", 3), t("rt-paiement-quotidien", "0 6,7 * * *", 300), t("rt-essais-licences-menage", "0 4 * * 1", 4000), t("mc-commandes", "*/5 * * * *", 2), t("mc-taches", "2 * * * *", 40)],
+        AUTO === "matin" ? [t("boutique-matin", "0 6 * * *", 400)] : []);
+      const journal = { "surveillance.soir": { at: iso(200), details: { n: 0 } }, "surveillance.alerte": { at: iso(900), details: { texte: "Moteur muet : Lou, dernier passage <b>hier</b>", niveau: "immediat" } }, "paiement.alerte": { at: iso(2000), details: { objet: "Remboursement complet de 7,48 €" } } };
+      Object.keys(journal).forEach((a) => { if (veut(corps.actions, a)) j.journal[a] = journal[a]; });
+      if (veut(corps.cles, "pub.boutique")) j.reglages["pub.boutique"] = { actif: false, auto: Object.assign({}, bqAuto) };
+      if (veut(corps.cles, "pub.paiement")) j.reglages["pub.paiement"] = { actif: P.get("abos") === "oui" };
+      return rendre(j); }
+    return r;
+  };
+})();

@@ -46,4 +46,5 @@
   boite.addEventListener("mousedown", (e) => e.preventDefault());   // le champ garde la main : sinon la liste se ferme avant le clic
   boite.addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) aller(vus[Number(b.dataset.i)]); });
   champ.addEventListener("blur", () => setTimeout(fermer, 120));
+  addEventListener("hashchange", fermer);   // b256 : changer de page ferme le panneau de résultats
 });

@@ -2825,6 +2825,12 @@
     const erreurs = (l) => { const z = el.querySelector("#catErr"); z.innerHTML = "<b>À corriger avant d'enregistrer :</b><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; z.hidden = false; z.scrollIntoView({ block: "center" }); };
     el.querySelectorAll("[data-sauver]").forEach((b) => b.addEventListener("click", async () => {
       lire();
+      // b256 — vérification avant l'envoi : avec la fiche par étapes, le champ fautif peut être dans une étape repliée ; on l'ouvre.
+      const pb = [];
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "")) pb.push("Identifiant : lettres minuscules, chiffres et tirets (ex. tee-arbitre)");
+      if (!String((f.nom || [])[0] || "").trim()) pb.push("Nom (français) : obligatoire");
+      if (!(Number(f.prix) > 0)) pb.push("Prix TTC : un nombre supérieur à 0");
+      if (pb.length) { erreurs(pb); if (el.ouvrirEtapeDe) el.ouvrirEtapeDe(!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? "id" : !String((f.nom || [])[0] || "").trim() ? "nom.0" : "prix"); return; }
       try {
         if (!nouveau && OUTILS.seuils && OUTILS.seuils.prix(CAT.prix0, f.prix)) { const v = await OUTILS.valider({ titre: "Baisser le prix", lignes: [esc(f.nom[0]) + " : <s>" + esc(eurC(CAT.prix0)) + "</s> → <b>" + esc(eurC(f.prix)) + "</b>", "Baisse de " + Math.round((CAT.prix0 - f.prix) / CAT.prix0 * 100) + " %, en ligne dans la minute", "Vérifie la règle « aucune vente à perte »"] }); if (!v) return; }   // b219
         const r = await boutiqueFn("catalogue.set", { fiche: f, nouveau });

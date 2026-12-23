@@ -95,6 +95,7 @@
   let choix = CHOIX[0].cle, cherche = "", type = "";
   const lire = async (du, au, force) => { A.cache.ca = (!force && A.cache.ca) || {}; const k = du + "|" + au; return A.cache.ca[k] || (A.cache.ca[k] = await A.comptaSource.recettes(du, au)); };
   const nomMois = (m) => new Date(m + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  const moisCourt = (m) => m.slice(5, 7) + "/" + m.slice(0, 4);   // b269 : « 12/2026 » dans les bulles (retour du 24/12)
 
   A.SECTIONS.ca = "Chiffre d'affaires";
   // b262 (retours de Clément : « la partie argent, comme s'il y avait un DAF ») — une lecture, trois pages :
@@ -141,15 +142,18 @@
           { l: "Boutique", v: eur(tot.boutique), serie: T.map((r) => r.boutique / 100), c: "#f47230", pied: C.filter((c) => dansP(c.cree_le)).length + " commande(s)", lien: "#boutique" },
           { l: "Charges", v: eur(totCh), serie: chMois.map((v) => v / 100), c: "#D92D20", pied: tot.total > 0 ? Math.round((totCh * 100) / tot.total) + " % du chiffre d'affaires" : "", lien: "#charges" },
           { l: "Bénéfice estimé", v: eur(ben), c: ben >= 0 ? "#16A34A" : "#D92D20", pied: tot.total > 0 ? "marge " + Math.round((ben * 100) / tot.total) + " %" : "avant cotisations URSSAF", lien: "#charges" }]); })() +
-      '<div class="grid-2"><div class="card"><div class="card-head"><h3>D\'où vient l\'argent</h3><span class="sub">' + esc(P.nom) + "</span></div>" +
+      '<div class="fi-3"><div class="card"><div class="card-head"><h3>D\'où vient l\'argent</h3><span class="sub">' + esc(P.nom) + "</span></div>" +
       VZ.anneau([["Referee Tracker", tot.essentiel + tot.pro + tot.elite + tot.fondateur + tot.soutien, "#257de0"], ["OTM Tracker", tot.otm, "#0FB5AE"], ["REF CLIPS", tot.clips, "#f2a600"], ["App Store", tot.apple, "#64748B"], ["Boutique", tot.boutique, "#f47230"], ["Autre", tot.autre, "#94A3B8"]].filter((x) => x[1] > 0).map(([l, v, c]) => ({ l: l + " · " + eur(v), v, c })), eur(Math.max(0, tot.total)), "encaissé") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Recettes et charges par mois</h3><span class="sub">ce qui rentre, ce qui sort</span></div>' + VZ.aire([{ nom: "Recettes", v: T.map((r) => Math.round(r.total / 100)), c: "#16A34A" }, { nom: "Charges", v: chMois.map((v) => Math.round(v / 100)), c: "#D92D20" }], T.map((r) => r.m.slice(5)), { h: 200 }) + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Recettes et charges par mois</h3><span class="sub">ce qui rentre, ce qui sort</span></div>' + VZ.aire([{ nom: "Recettes", v: T.map((r) => Math.round(r.total / 100)), c: "#16A34A" }, { nom: "Charges", v: chMois.map((v) => Math.round(v / 100)), c: "#D92D20" }], T.map((r) => r.m.slice(5)), { h: 150 }) + "</div>" +
+      (() => { const mc = new Date().toISOString().slice(0, 7), i = T.findIndex((r) => r.m === mc), a = i >= 0 ? T[i] : null, b = i > 0 ? T[i - 1] : null, ca0 = a ? a.total : 0, ca1 = b ? b.total : null, ch0 = i >= 0 ? chMois[i] || 0 : 0, ch1 = i > 0 ? chMois[i - 1] || 0 : null;
+        const l = (nom, v, av, bas) => { const d = av == null ? null : v - av; return '<div class="rp-l"><span class="rp-n">' + nom + "</span><b>" + esc(eur(v)) + '</b><span class="rp-a">' + (av == null ? "" : "mois d'avant " + esc(eur(av))) + '</span><span class="rp-e">' + (d ? A.badge((d > 0 ? "↑ " : "↓ ") + eur(Math.abs(d)), (d > 0) === !bas ? "green" : "orange") : "") + "</span></div>"; };
+        return '<div class="card"><div class="card-head"><h3>Ce mois-ci</h3><span class="sub">' + esc(moisCourt(mc)) + ", face au mois d'avant</span></div>" + (a ? l("Recettes", ca0, ca1) + l("Charges", ch0, ch1, true) + l("Résultat", ca0 - ch0, ca1 == null ? null : ca1 - ch1) : '<p class="vide">Ce mois n\'est pas dans la période choisie.</p>') + "</div>"; })() + "</div>" +
       // Santé : activité, rentabilité, obligations (les trois familles d'un tableau de bord de direction financière), en chiffres seulement.
       (() => { const faits = T.filter((r) => r.m <= new Date().toISOString().slice(0, 7)), fort = faits.slice().sort((x, y) => y.total - x.total)[0], faible = faits.filter((r) => r.total > 0).sort((x, y) => x.total - y.total)[0], nbC = C.filter((c) => dansP(c.cree_le) && !["remboursee", "contestee"].includes(c.statut)).length;
         const pl = K.pl_micro ? Math.round((Math.max(0, tot.total) / 100 / K.pl_micro) * 100) : null, moy = faits.length ? tot.total / faits.length : 0;
         const st = (v, l, d, cl) => '<div class="tile ' + (cl || "") + '"><b>' + esc(v) + "</b><span>" + esc(l) + "</span>" + (d ? "<small>" + esc(d) + "</small>" : "") + "</div>";
         return '<div class="card"><div class="card-head"><h3>Santé financière</h3><span class="sub">' + esc(P.nom) + '</span></div><div class="tiles">' +
-          st(fort && fort.total > 0 ? nomMois(fort.m) : "—", "Meilleur mois", fort && fort.total > 0 ? eur(fort.total) : "", "green") + st(faible ? nomMois(faible.m) : "—", "Mois le plus faible", faible ? eur(faible.total) : "", "gold") +
+          st(fort && fort.total > 0 ? moisCourt(fort.m) : "—", "Meilleur mois", fort && fort.total > 0 ? eur(fort.total) : "", "green") + st(faible ? moisCourt(faible.m) : "—", "Mois le plus faible", faible ? eur(faible.total) : "", "gold") +
           st(eur(moy), "Recettes par mois", "moyenne sur " + faits.length + " mois") + st(nbC ? eur(tot.boutique / nbC) : "—", "Panier moyen", nbC + " commande(s)") +
           st(U ? String(S.payes) : "—", "Abonnés payants", U ? S.essais + " essai(s) en cours" : "base des abonnements pas installée") +
           st(pl == null ? "—" : pl + " %", "Plafond micro utilisé", pl == null ? "à régler dans Comptabilité" : "sur " + Number(K.pl_micro).toLocaleString("fr-FR") + " €", pl != null && pl >= (K.pl_alerte || 80) ? "red" : "") +

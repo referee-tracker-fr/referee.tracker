@@ -197,39 +197,49 @@
   // Même règle que la Comptabilité (admin-gestion.js, recettesBoutique), audit 13/12.
   const ca = (C, dans) => C.reduce((s, c) => { const R = c.remboursements || [], dit = R.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);
     return s + (dans(c.cree_le) ? (Number(c.total) || 0) - (reel - dit) : 0) - R.filter((x) => dans(x.le || c.cree_le)).reduce((t, x) => t + (Number(x.montant) || 0), 0); }, 0);
-  // ---------- Rapports de la semaine et du mois ----------
+  // ---------- Rapports : le jour, la semaine, le mois (b269) ----------
+  // Retour du 24/12 : « un menu Rapport dans KPI : les chiffres de tous les sous-menus, et un rapport à la fin en Excel et en PowerPoint ».
+  // Le coût de l'IA n'y est plus : il est sur l'abonnement personnel de Clément, ce n'est pas une charge de la marque.
   let jours = 7;
+  const PERIODES = { 1: ["Jour", "du jour", "les 24 heures d'avant"], 7: ["Semaine", "de la semaine", "la semaine d'avant"], 30: ["Mois", "du mois", "le mois d'avant"] };
   async function chiffres(n, force) {
     const t = Date.now(), dans = (d, a, b) => d && t - new Date(d) < a * J && t - new Date(d) >= b * J, P = (f) => [f(n, 0), f(2 * n, n)];
-    const [L, T, B, S, Pa] = await Promise.all([arbitres(force), sur(tickets(force)), sur(bq.charger(force)), sur(services(force)), sur(A.admin("paiements.global"))]);
-    const C = (B && B.commandes) || [], payee = (c) => c.statut !== "remboursee";
+    const [L, T, B, Pa, U] = await Promise.all([arbitres(force), sur(tickets(force)), sur(bq.charger(force)), sur(A.admin("paiements.global")), sur(A.admin("usage.detail", { jours: Math.max(2 * n, 2) }))]);
+    const C = (B && B.commandes) || [], SAV = (B && B.sav) || [], payee = (c) => c.statut !== "remboursee", UJ = (U && U.jours) || [];
     const R = [
-      ["Arbitres", "Nouveaux comptes", P((a, b) => L.filter((x) => dans(x.cree, a, b)).length)],
-      ["Arbitres", "Venus dans l'app", [L.filter((x) => dans(vu(x), n, 0)).length, null], "dernière visite dans la période"],
-      ["Arbitres", "Convocations reçues", [L.reduce((s, x) => s + ((x.convocations || {})[n === 7 ? "j7" : "j30"] || 0), 0), null]],
-      ["Échanges", "Tickets reçus", T ? P((a, b) => T.filter((x) => dans(x.created_at, a, b)).length) : null],
-      ["Échanges", "Tickets encore ouverts", T ? [T.filter((x) => x.statut !== "Fermé").length, null] : null],
+      ["Arbitres et officiels", "Nouveaux comptes", P((a, b) => L.filter((x) => dans(x.cree, a, b)).length)],
+      ["Arbitres et officiels", "Venus dans l'app", [L.filter((x) => dans(vu(x), n, 0)).length, null]],
+      n > 1 ? ["Arbitres et officiels", "Convocations reçues", [L.reduce((s, x) => s + ((x.convocations || {})[n === 7 ? "j7" : "j30"] || 0), 0), null]] : null,
+      ["Application", "Temps passé dans l'app", U ? P((a, b) => UJ.filter((x) => dans(x.jour + "T12:00:00", a, b)).reduce((s, x) => s + (Number(x.minutes) || 0), 0)) : null, "", "min"],
       ["Boutique", "Commandes", B ? P((a, b) => C.filter((c) => payee(c) && dans(c.cree_le, a, b)).length) : null],
       ["Boutique", "Chiffre d'affaires", B ? P((a, b) => ca(C, (d) => dans(d, a, b)) / 100) : null, "ventes moins remboursements", "€"],
-      ["Argent", "Indemnités en retard (total)", Pa ? [(Pa.total || {}).retard || 0, null] : null, "", "€"],
-      ["Coûts", "IA, mois en cours", S ? [Number(S.ia_cout_mois) || 0, null] : null, S ? "mois dernier entier : " + usd(S.ia_cout_mois_prec) : "", "$"],
-    ];
-    return R.map(([g, l, v, d, u]) => ({ g, l, v, d, u }));
+      ["Boutique", "Demandes au service client", B ? P((a, b) => SAV.filter((x) => dans(x.cree_le, a, b)).length) : null, "", "", true],
+      ["Boutique", "Demandes encore ouvertes", B ? [SAV.filter((x) => x.statut !== "resolu").length, null] : null],
+      ["Échanges", "Tickets reçus", T ? P((a, b) => T.filter((x) => dans(x.created_at, a, b)).length) : null, "", "", true],
+      ["Échanges", "Tickets encore ouverts", T ? [T.filter((x) => x.statut !== "Fermé").length, null] : null],
+      ["Paiements des arbitres", "Indemnités en retard (total)", Pa ? [(Pa.total || {}).retard || 0, null] : null, "", "€"],
+    ].filter(Boolean);
+    return R.map(([g, l, v, d, u, bas]) => ({ g, l, v, d, u, bas }));   // bas : une hausse est une mauvaise nouvelle
   }
-  const nombre = (v, u) => (u === "€" ? (Math.round(v * 100) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" }) : u === "$" ? usd(v) : String(v));
-  const ecart = (x) => { if (!x.v || x.v[1] == null) return ""; const d = x.v[0] - x.v[1]; return d === 0 ? '<span class="mut">=</span>' : badge((d > 0 ? "+" : "−") + nombre(Math.abs(d), x.u), x.l === "Tickets reçus" || x.g === "Coûts" ? (d > 0 ? "orange" : "green") : d > 0 ? "green" : "orange"); };
+  const nombre = (v, u) => (u === "€" ? (Math.round(v * 100) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" }) : u === "min" ? Math.floor(v / 60) + " h " + String(Math.round(v % 60)).padStart(2, "0") : String(v));
+  const ecartTxt = (x) => { if (!x.v || x.v[1] == null) return ""; const d = x.v[0] - x.v[1]; return d === 0 ? "=" : (d > 0 ? "+" : "−") + nombre(Math.abs(d), x.u); };
+  const ecart = (x) => { const t = ecartTxt(x); if (!t) return ""; if (t === "=") return '<span class="mut">=</span>'; const hausse = x.v[0] > x.v[1]; return badge((hausse ? "↑ " : "↓ ") + t.slice(1), hausse === !x.bas ? "green" : "orange"); };
   A.rendus.rapports = async function (force) {
     const el = $("sec-rapports"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     const R = await chiffres(jours, force); if (A.courant() !== "rapports") return;
-    const avant = jours === 7 ? "la semaine d'avant" : "le mois d'avant", fin = new Date(), debut = new Date(Date.now() - (jours - 1) * J), f = (d) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
-    el.innerHTML = '<div class="toolbar rp-t"><div class="seg" role="group" aria-label="Période">' + [[7, "Semaine"], [30, "Mois"]].map(([n, l]) => '<button class="btn sm' + (n === jours ? " pri" : "") + '" data-j="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">Du ' + f(debut) + " au " + f(fin) + ", comparé à " + avant + '</span><span class="sp"></span><button class="btn sm" id="rpCsv">Exporter (CSV)</button><button class="btn sm" id="rpImp">Imprimer</button><button class="btn sm" id="rpIa">✦ Commenter avec l\'IA</button></div>' +
-      '<div class="card"><div class="tbl"><table class="rp"><thead><tr><th>Domaine</th><th>Indicateur</th><th class="right">Période</th><th class="right">Avant</th><th>Écart</th></tr></thead><tbody>' +
-      R.map((x) => "<tr><td>" + esc(x.g) + "</td><td>" + esc(x.l) + (x.d ? '<br><span class="mut tiny">' + esc(x.d) + "</span>" : "") + '</td><td class="right"><b>' + (x.v ? esc(nombre(x.v[0], x.u)) : '<span class="mut">illisible</span>') + '</b></td><td class="right">' + (x.v && x.v[1] != null ? esc(nombre(x.v[1], x.u)) : '<span class="mut">—</span>') + "</td><td>" + ecart(x) + "</td></tr>").join("") +
-      '</tbody></table></div><p class="mut tiny">« illisible » = la donnée n\'a pas pu être lue (service pas installé ou en panne). Le rapport du soir et le bilan mensuel des arbitres se règlent dans Synthèse et Automatismes.</p></div>';
+    const per = PERIODES[jours], fin = new Date(), debut = new Date(Date.now() - (jours - 1) * J), f = (d) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+    const quand = jours === 1 ? "Les dernières 24 heures" : "Du " + f(debut) + " au " + f(fin), G = [...new Set(R.map((x) => x.g))], val = (x, k) => (x.v && x.v[k] != null ? nombre(x.v[k], x.u) : "—");
+    const tete = ["Nouveaux comptes", "Venus dans l'app", "Commandes", "Chiffre d'affaires"].map((l, k) => { const x = R.find((y) => y.l === l) || {}, p = x.v && x.v[1] > 0 ? Math.round(((x.v[0] - x.v[1]) / x.v[1]) * 100) : null;   // pas de pourcentage face à zéro ou à un montant négatif
+      return { v: val(x, 0), l, s: x.v && x.v[1] != null ? "avant : " + val(x, 1) : per[0] === "Jour" ? "sur 24 heures" : "sur la période", c: ["navy", "blue", "violet", "green"][k], ic: ["＋", "◉", "▤", "€"][k], tr: p == null || !p ? "" : (p > 0 ? "+" : "") + p + " %" }; });
+    el.innerHTML = '<div class="toolbar rp-t"><div class="seg" role="group" aria-label="Période">' + [1, 7, 30].map((n) => '<button class="btn sm' + (n === jours ? " pri" : "") + '" data-j="' + n + '">' + PERIODES[n][0] + "</button>").join("") + '</div><span class="mut tiny">' + quand + ", comparé à " + per[2] + '</span><span class="sp"></span><button class="btn sm pri" id="rpXlsx">⬇ Excel</button><button class="btn sm pri" id="rpPptx">⬇ PowerPoint</button><button class="btn sm" id="rpImp">Imprimer</button><button class="btn sm" id="rpIa">✦ Commenter avec l\'IA</button></div>' +
+      A.VZ.hero(tete) +
+      '<div class="rp-g">' + G.map((g) => '<div class="card"><div class="card-head"><h3>' + esc(g) + "</h3></div>" + R.filter((x) => x.g === g).map((x) => '<div class="rp-l"><span class="rp-n">' + esc(x.l) + (x.d ? "<small>" + esc(x.d) + "</small>" : "") + '</span><b>' + (x.v ? esc(val(x, 0)) : '<span class="mut">illisible</span>') + '</b><span class="rp-a">' + (x.v && x.v[1] != null ? "avant " + esc(val(x, 1)) : "") + "</span><span class=\"rp-e\">" + ecart(x) + "</span></div>").join("") + "</div>").join("") + "</div>";
+    const nom = "rapport-" + per[0].toLowerCase() + "-" + A.jourIso(Date.now());
     el.querySelectorAll("[data-j]").forEach((b) => (b.onclick = () => { jours = Number(b.dataset.j); A.rendus.rapports(false).catch(A.erreur); }));
-    $("rpCsv").onclick = () => A.csv([["Domaine", "Indicateur", "Période", "Avant"]].concat(R.map((x) => [x.g, x.l, x.v ? x.v[0] : "", x.v && x.v[1] != null ? x.v[1] : ""])), "rapport-" + (jours === 7 ? "semaine" : "mois") + "-" + A.jourIso(Date.now()) + ".csv");
+    $("rpXlsx").onclick = () => { window.rtXlsx(nom, [{ nom: "Rapport " + per[1], lignes: [["Domaine", "Indicateur", "Période", "Avant", "Écart"]].concat(R.map((x) => [x.g, x.l, x.v ? x.v[0] : "", x.v && x.v[1] != null ? x.v[1] : "", x.v && x.v[1] != null ? Math.round((x.v[0] - x.v[1]) * 100) / 100 : ""])) }]); A.toast("Rapport Excel téléchargé", "ok"); };
+    $("rpPptx").onclick = () => { window.rtPptx(nom, [{ titre: "Rapport " + per[1], sous: quand + " · Referee Tracker, OTM Tracker, REF CLIPS" }].concat(G.map((g) => ({ titre: g, sous: quand + ", comparé à " + per[2], entetes: ["Indicateur", "Période", "Avant", "Écart"], lignes: R.filter((x) => x.g === g).map((x) => [x.l, val(x, 0), x.v && x.v[1] != null ? val(x, 1) : "", ecartTxt(x)]) })))); A.toast("Rapport PowerPoint téléchargé", "ok"); };
     $("rpImp").onclick = () => window.print();
-    $("rpIa").onclick = () => A.ia.demander("Voici le rapport " + (jours === 7 ? "de la semaine" : "du mois") + " (période / " + avant.replace(/^(la|le) /, "") + ") : " + R.map((x) => x.l + " " + (x.v ? x.v[0] + (x.v[1] != null ? " / " + x.v[1] : "") : "illisible")).join(" ; ") + ". Dis-moi en 5 lignes ce qui va bien, ce qui se dégrade et quoi faire en premier.");
+    $("rpIa").onclick = () => A.ia.demander("Voici le rapport " + per[1] + " (période / " + per[2] + ") : " + R.map((x) => x.l + " " + (x.v ? x.v[0] + (x.v[1] != null ? " / " + x.v[1] : "") : "illisible")).join(" ; ") + ". Dis-moi en 5 lignes ce qui va bien, ce qui se dégrade et quoi faire en premier.");
   };
 
   // ---------- Alerte sur le coût de l'IA (même seuil que les alertes par mail, Paramètres › Alertes pour toi) ----------

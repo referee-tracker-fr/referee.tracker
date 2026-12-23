@@ -409,7 +409,7 @@
      ?rapport=panne (elle répond une erreur), ?rapport=incomplet (installée mais il manque la base, la clé de l'IA, le mail, le minuteur),
      ?rapport=sansia (l'IA ne répond pas : chiffres seuls), ?rapport=echec (le mail ne part pas). Rien n'est jamais envoyé. ---------- */
   const RAPPORT = P.get("rapport") || "";
-  const raEtat = { reglages: { actif: false, heure: 23, destinataire: "contact@example.com" },
+  const raEtat = { reglages: { actif: false, heure: 23, destinataire: "contact@example.com", mail: false },
     derniers: VIDE ? [] : [
       { at: iso(now - 14 * 36e5), action: "rapport_ia.envoye", details: { jour: jour(1), declencheur: "minuteur", niveau: "attention", titre: "Un moteur lent, <b>deux</b> retards", envoye_a: "contact@example.com", mail: true } },
       { at: iso(now - 38 * 36e5), action: "rapport_ia.sans_ia", details: { jour: jour(2), declencheur: "minuteur", envoye_a: "contact@example.com", mail: true, erreur_ia: "l'IA n'a pas répondu à temps" } },
@@ -423,6 +423,7 @@
       const n = Object.assign({}, raEtat.reglages);
       if ("actif" in b) n.actif = b.actif === true;
       if ("heure" in b) { if (!Number.isInteger(b.heure) || b.heure < 0 || b.heure > 23) return { ok: false, error: "Heure invalide (0 à 23)", _status: 400 }; n.heure = b.heure; }
+      if ("mail" in b) n.mail = b.mail === true;
       if ("destinataire" in b) { if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i.test(b.destinataire)) return { ok: false, error: "Adresse e-mail invalide", _status: 400 }; n.destinataire = b.destinataire.toLowerCase(); }
       raEtat.reglages = n; return ok({ reglages: n });
     }

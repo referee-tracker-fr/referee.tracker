@@ -93,6 +93,7 @@
   } });
 
   A.SECTIONS.auto = "Automatismes";
+  let filtreA = "";
   A.rendus.auto = async function (force) {
     const el = $("sec-auto");
     if (force || !A.cache.auto) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Lecture des automatismes…</p>'; A.cache.auto = await lire(); }
@@ -105,7 +106,12 @@
         { v: VZ.n(n("eteint")), l: "Éteints", s: "installés, à allumer quand tu veux", c: "navy", ic: "◼" },
         { v: VZ.n(n("absent") + n("inconnu")), l: E.complet ? "Pas installés" : "État inconnu", s: E.complet ? "prêts, à installer avec ton accord" : "en attente de la mise à jour de la base", c: "gold", ic: "⏳" },
         { v: VZ.n(n("echec")), l: "En échec", s: n("echec") ? "dernier passage raté : voir la carte" : "aucun passage raté", c: n("echec") ? "red" : "cyan", ic: n("echec") ? "!" : "♥" }]) +
-      '<div class="au-g">' + AUTOS.map((a) => carteAuto(a, E)).join("") + "</div>";
+      // b264 — filtres par produit ; la boutique a son bloc ici (plus dans ses réglages) ; les mails toujours actifs sont listés dans Mails automatiques.
+      '<div class="filtres">' + [["", "Tous"], ["rt", "Referee Tracker et OTM Tracker"], ["bq", "Boutique"], ["toi", "Pour toi"]].map(([k, l]) => '<button type="button" data-fa="' + k + '" class="' + (filtreA === k ? "on" : "") + '">' + l + "</button>").join("") + '<span class="sp"></span><a class="btn sm" href="#mails">Mails automatiques ›</a></div>' +
+      '<div class="au-g">' + AUTOS.filter((a) => !filtreA || filtreA === (a.arbitres ? "rt" : "toi")).map((a) => carteAuto(a, E)).join("") + "</div>" +
+      (!filtreA || filtreA === "bq" ? '<div class="card"><div class="card-head"><h3>Boutique</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois, étiquettes</span></div><div id="auBq"><p class="mut tiny">Lecture…</p></div></div>' : "");
+    el.querySelectorAll("[data-fa]").forEach((b) => (b.onclick = () => { filtreA = b.dataset.fa; A.rendus.auto(false).catch(erreur); }));
+    const zb = el.querySelector("#auBq"); if (zb && A.bq && A.bq.autos) A.bq.autos(zb, () => A.rendus.auto(false).catch(erreur)).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) return erreur(e); zb.innerHTML = '<p class="mut tiny">' + esc(A.bq.absente && A.bq.absente(e) ? "La boutique n\'est pas encore installée sur le serveur." : e.message) + "</p>"; });
     $("auRelire").onclick = () => A.rendus.auto(true).catch(erreur);
     let occupe = false;
     el.querySelectorAll(".au [data-act]").forEach((b) => (b.onclick = async () => {

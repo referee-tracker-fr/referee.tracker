@@ -1842,6 +1842,43 @@
   rendus.bqstock = (force) => dessinerBoutique("bqstock", force);
   rendus.bqpromos = (force) => dessinerBoutique("bqpromos", force);
   rendus.bqreglages = (force) => dessinerBoutique("bqreglages", force);
+  // b264 (retour de Clément : « les automatisations de la boutique doivent être dans Automatismes ») — le bloc est dessiné dans la boîte donnée.
+  async function bqAutosMonter(box, apres) {
+    const d = cache.boutique || (await chargerBoutique(false)), cfg = d.config || {};
+    const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
+      ["nouvelles", "« Des nouvelles de ta commande »", "au client, 7 jours après sa commande si elle n'est pas encore partie : où elle en est et la date d'envoi prévue"],
+      ["fabrication", "« Ta commande est à l'atelier »", "au client, quand toutes ses pièces sont reçues"],
+      ["relais", "« Ton colis t'attend en point relais »", "au client, quand le transporteur le signale (suivi automatique)"],
+      ["livraison", "« Ta commande est livrée »", "au client, à la livraison (transporteur, ou ton clic « → Livrée »), avec entretien et rétractation"],
+      ["avis", "« Alors, ça te plaît ? »", "au client, 5 jours après la livraison"],
+      ["retard", "« Ta commande prend un peu de retard »", "au client, une fois, si la date d'expédition promise est en danger"],
+      ["remboursement", "« Ton remboursement est en route »", "au client, à chaque remboursement fait dans Stripe ou ici"],
+      ["annulation", "Annulation en ligne", "le client peut annuler sur sa page de commande tant que rien n'est commandé : remboursement intégral immédiat"],
+      ["recap", "Récap du matin", "pour toi, vers 7 h, s'il y a quelque chose à faire : commandes, retards, bon fournisseur joint"],
+      ["compta", "Bilan du mois", "pour toi, le 1er du mois : chiffre d'affaires à déclarer, livre des recettes, registre des achats"],
+      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"],
+      ["etiquette_auto", "Étiquette achetée toute seule", "dès que la dernière pièce d'une commande est floquée (Atelier), l'étiquette Boxtal est créée sans clic ; sinon tu es prévenu"]];
+    const auto = cfg.auto || {};
+    box.innerHTML = '<div class="bq-auto">' + AUTOS.map(([k, t, d]) => '<label class="chk bq-auto-l"><input type="checkbox" data-auto="' + k + '"' + (auto[k] === true ? " checked" : "") + "> <span><b>" + esc(t) + '</b><br><span class="mut tiny">' + esc(d) + "</span></span></label>").join("") + "</div>" +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqAutoOk">Enregistrer</button><button class="btn" id="bqAutoVoir">Relire les mails</button><button class="btn" id="bqAutoGo">Lancer la tâche du matin maintenant</button></div>' +
+      '<p class="mut tiny">Chaque mail part une seule fois par commande. La tâche du matin tourne toute seule chaque jour (fichier boutique_automatisations.sql) ; le bouton la lance tout de suite.</p>';
+    box.querySelector("#bqAutoOk").onclick = async () => {
+      const a = {}; box.querySelectorAll("[data-auto]").forEach((x) => { a[x.dataset.auto] = x.checked; });
+      try { await admin("boutique.auto.set", { auto: a }); toast("Automatisations enregistrées ✓", "ok"); await chargerBoutique(true); if (apres) apres(); } catch (e) { toast(e.message, "err"); }
+    };
+    box.querySelector("#bqAutoVoir").onclick = async () => {
+      try { const r = await boutiqueFn("admin.apercu");
+        dialogue("Mails automatiques au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") +
+          '<p class="mut tiny">Textes modifiables dans la fonction « boutique » (mails.ts). Dis-moi ce que tu veux changer.</p>');
+      } catch (e) { toast(e.message, "err"); }
+    };
+    box.querySelector("#bqAutoGo").onclick = async () => {
+      if (!(await confirmer("Lancer la tâche du matin", "Retards, nouvelles à J+7, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
+      try { const r = await boutiqueFn("admin.tache"), x = r.resultat || {};
+        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · nouvelles J+7 : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
+      } catch (e) { toast(e.message, "err"); }
+    };
+  }
   async function dessinerBoutique(page, force) {
     const el = $("sec-" + page), relire = (f) => rendus[page](f).catch(erreur);
     if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -1873,7 +1910,7 @@
       '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
       '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">ouverture, frais de port, vendeur affiché, dons · lus par le site au chargement</span></div><div id="bqCfg"></div></div>' +
-      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Automatisations</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois · tout est éteint tant que tu ne l\'allumes pas</span></div><div id="bqAuto"></div></div>' +
+      '<div class="ensuite" data-bq="bqreglages"><div><b>Les automatisations de la boutique ont déménagé.</b><span>Mails au client à chaque étape, récap du matin, bilan du mois : tout est dans Automatismes.</span></div><a class="btn pri" href="#auto">Ouvrir ›</a></div>' +
       '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
       '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
       '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType" aria-label="Type de code promo"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
@@ -2126,39 +2163,6 @@
       };
     }
     // --- automatisations (interrupteurs pub.boutique.auto, aperçu des textes, tâche du matin)
-    const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
-      ["nouvelles", "« Des nouvelles de ta commande »", "au client, 7 jours après sa commande si elle n'est pas encore partie : où elle en est et la date d'envoi prévue"],
-      ["fabrication", "« Ta commande est à l'atelier »", "au client, quand toutes ses pièces sont reçues"],
-      ["relais", "« Ton colis t'attend en point relais »", "au client, quand le transporteur le signale (suivi automatique)"],
-      ["livraison", "« Ta commande est livrée »", "au client, à la livraison (transporteur, ou ton clic « → Livrée »), avec entretien et rétractation"],
-      ["avis", "« Alors, ça te plaît ? »", "au client, 5 jours après la livraison"],
-      ["retard", "« Ta commande prend un peu de retard »", "au client, une fois, si la date d'expédition promise est en danger"],
-      ["remboursement", "« Ton remboursement est en route »", "au client, à chaque remboursement fait dans Stripe ou ici"],
-      ["annulation", "Annulation en ligne", "le client peut annuler sur sa page de commande tant que rien n'est commandé : remboursement intégral immédiat"],
-      ["recap", "Récap du matin", "pour toi, vers 7 h, s'il y a quelque chose à faire : commandes, retards, bon fournisseur joint"],
-      ["compta", "Bilan du mois", "pour toi, le 1er du mois : chiffre d'affaires à déclarer, livre des recettes, registre des achats"],
-      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"],
-      ["etiquette_auto", "Étiquette achetée toute seule", "dès que la dernière pièce d'une commande est floquée (Atelier), l'étiquette Boxtal est créée sans clic ; sinon tu es prévenu"]];
-    const auto = cfg.auto || {};
-    el.querySelector("#bqAuto").innerHTML = '<div class="bq-auto">' + AUTOS.map(([k, t, d]) => '<label class="chk bq-auto-l"><input type="checkbox" data-auto="' + k + '"' + (auto[k] === true ? " checked" : "") + "> <span><b>" + esc(t) + '</b><br><span class="mut tiny">' + esc(d) + "</span></span></label>").join("") + "</div>" +
-      '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqAutoOk">Enregistrer</button><button class="btn" id="bqAutoVoir">Relire les mails</button><button class="btn" id="bqAutoGo">Lancer la tâche du matin maintenant</button></div>' +
-      '<p class="mut tiny">Chaque mail part une seule fois par commande. La tâche du matin tourne toute seule chaque jour (fichier boutique_automatisations.sql) ; le bouton la lance tout de suite.</p>';
-    el.querySelector("#bqAutoOk").onclick = async () => {
-      const a = {}; el.querySelectorAll("[data-auto]").forEach((x) => { a[x.dataset.auto] = x.checked; });
-      try { await admin("boutique.auto.set", { auto: a }); toast("Automatisations enregistrées ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
-    };
-    el.querySelector("#bqAutoVoir").onclick = async () => {
-      try { const r = await boutiqueFn("admin.apercu");
-        dialogue("Mails automatiques au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") +
-          '<p class="mut tiny">Textes modifiables dans la fonction « boutique » (mails.ts). Dis-moi ce que tu veux changer.</p>');
-      } catch (e) { toast(e.message, "err"); }
-    };
-    el.querySelector("#bqAutoGo").onclick = async () => {
-      if (!(await confirmer("Lancer la tâche du matin", "Retards, nouvelles à J+7, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
-      try { const r = await boutiqueFn("admin.tache"), x = r.resultat || {};
-        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · nouvelles J+7 : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
-      } catch (e) { toast(e.message, "err"); }
-    };
     // --- stock
     const stockDe = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), s]));
     const lignesStock = BQ_STOCK.map(([a, c, lib]) => ({ article: a, couleur: c, lib, qte: (stockDe.get(a + "|" + c) || {}).qte ?? "", maj: (stockDe.get(a + "|" + c) || {}).maj_le }));
@@ -4646,7 +4650,7 @@
   // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
   // au chargement n'empêche pas les autres de marcher.
   // b205 — reglages.ajouter(…) : un module range ses propres réglages dans la page Paramètres (voir CFG_SPECIAUX).
-  const bqOutils = { eurC, refCmd, retractationATraiter, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
+  const bqOutils = { eurC, refCmd, retractationATraiter, autos: bqAutosMonter, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
     bonLivraison, imprimer, expedier: bqExpedierDlg, charger: chargerBoutique, catalogue: () => chargerCatalogue(false), oublier: () => { cache.boutique = null; }, absente: bqAbsente, ouvrir: (session) => { bqAOuvrir = session; if (courant === "boutique") rendus.boutique(false).catch(erreur); },
     nomStock: (x) => (BQ_STOCK.find(([a, c]) => a === x.article && c === (x.couleur || "")) || [])[2] || x.article + (x.couleur ? " · " + x.couleur : "") };
   // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.

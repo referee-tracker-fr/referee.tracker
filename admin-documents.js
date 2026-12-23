@@ -98,7 +98,12 @@
     const ans = [...new Set(R.L.map((x) => jourParis(x.le).slice(0, 4)).filter((x) => /^\d{4}$/.test(x)))].sort().reverse(); if (!ans.includes(an)) ans.unshift(an);
     const L = R.L.filter((x) => (!filtre || x.t === filtre) && jourParis(x.le).startsWith(an)), tot = (t) => L.filter((x) => x.t === t).reduce((s, x) => s + (x.montant || 0), 0);
     const manque = Object.entries(R.absent).filter((x) => x[1]).map((x) => ({ boutique: "boutique", depenses: "dépenses", tickets: "tickets" }[x[0]]));
-    el.innerHTML = '<div class="toolbar doc-t"><select id="docType" aria-label="Type de pièce"><option value="">Toutes les pièces</option>' + Object.keys(TYPES).map((k) => '<option value="' + k + '"' + (k === filtre ? " selected" : "") + ">" + esc(PLURIEL[k]) + "</option>").join("") +
+    // b262 — « une rubrique Documents » : tout ce que demande un expert-comptable, à un clic.
+    const aller = (h, sel, clic) => (A.aller ? A.aller(h, sel, clic) : (location.hash = h));
+    el.innerHTML = '<div class="card"><div class="card-head"><h3>Pour l\'expert-comptable</h3><span class="sub">chaque document s\'ouvre ou se télécharge</span></div><div class="choix">' +
+        [["recettes", "Livre des recettes", "chaque facture et avoir, export CSV ou PDF"], ["finance", "Grand livre", "toutes les écritures, par compte"], ["xlsx", "Dossier Excel complet", "le classeur de l'année, prêt à envoyer"], ["achats", "Registre des achats", "ce que tu as acheté, avec les pièces"], ["plafonds", "Plafonds de l'année", "micro-entreprise et franchise de TVA"], ["pieces", "Registre des pièces", "la liste ci-dessous : ventes, avoirs, achats, dépenses"]]
+          .map(([k, t, d]) => '<a href="#' + ({ recettes: "recettes", finance: "finance", xlsx: "finance", achats: "compta", plafonds: "compta", pieces: "docs" })[k] + '" data-xc="' + k + '"><span class="choix-i" aria-hidden="true">▤</span><b>' + esc(t) + "</b><span>" + esc(d) + "</span></a>").join("") + "</div></div>" +
+      '<div class="toolbar doc-t"><select id="docType" aria-label="Type de pièce"><option value="">Toutes les pièces</option>' + Object.keys(TYPES).map((k) => '<option value="' + k + '"' + (k === filtre ? " selected" : "") + ">" + esc(PLURIEL[k]) + "</option>").join("") +
       '</select><select id="docAn" aria-label="Année">' + ans.map((a) => '<option' + (a === an ? " selected" : "") + ">" + esc(a) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="docCsv">Exporter (CSV)</button></div>' +
       (manque.length ? '<p class="mut tiny">Pas encore installé sur le serveur : ' + esc(manque.join(", ")) + ".</p>" : "") +
       '<div class="an-stock">' + [["CMD", "ventes"], ["AV", "avoirs"], ["ACH", "achats"], ["DEP", "dépenses"]].map(([t, l]) => "<div><b>" + esc(eur(Math.abs(tot(t)))) + "</b><span>" + esc(l) + " " + esc(an) + "</span></div>").join("") + "</div>" +
@@ -107,6 +112,8 @@
       "</tbody></table></div></div>";
     $("docType").onchange = (e) => { filtre = e.target.value; A.rendus.docs(false).catch(A.erreur); };
     $("docAn").onchange = (e) => { an = e.target.value; A.rendus.docs(false).catch(A.erreur); };
+    // les autres cartes sont de vrais liens ; ces deux-là déclenchent un téléchargement sur leur page ; « Registre des pièces » descend à la liste
+    el.querySelectorAll("[data-xc]").forEach((a) => (a.onclick = (ev) => { const k = a.dataset.xc; if (k === "xlsx") { ev.preventDefault(); aller("#finance", "#fiXlsx", "clic"); } else if (k === "achats") { ev.preventDefault(); aller("#compta", "#cpAch", "clic"); } else if (k === "pieces") { ev.preventDefault(); el.querySelector(".doc-t").scrollIntoView({ block: "start" }); } }));
     $("docCsv").onclick = () => A.csv([["N°", "Date", "Type", "Tiers", "Montant (€)", "État", "Référence"]].concat(L.map((x) => [x.n, jour(x.le), TYPES[x.t], x.tiers, x.montant == null ? "" : (x.montant / 100).toFixed(2).replace(".", ","), x.statut, x.ref])), "registre-documents-" + an + ".csv");
     el.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => ouvrir(L[Number(b.dataset.doc)]).catch(A.erreur)));
   };

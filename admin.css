@@ -1387,3 +1387,9 @@ ul.ouv li.ok { background: color-mix(in srgb, #16A34A 10%, var(--surface)); } ul
 .choix a { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 10px; padding: 10px 12px; border-width: 1px; align-items: start; }
 .choix-i { grid-row: span 2; font-size: 17px; line-height: 1.2; } .choix a b { margin: 0; font-size: 13.5px; } .choix a > span:last-child { font-size: 12px; }
 details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+
+/* b262 : Finance en 5 chiffres, jauge d'utilisation des services */
+#sec-ca .vz-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; } #sec-ca .vz-kpi .vz-v { font-size: 22px; }
+@media (max-width: 1250px) { #sec-ca .vz-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { #sec-ca .vz-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sv-j { display: inline-block; vertical-align: middle; width: 120px; height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-right: 6px; } .sv-j i { display: block; height: 100%; border-radius: 99px; }

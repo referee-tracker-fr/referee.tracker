@@ -265,7 +265,7 @@
     { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Argent" },
-    { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "services"] },
+    { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "recettes", "charges", "services"] },
     { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
     { g: "Site et communication" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
@@ -306,6 +306,10 @@
     suivi: "Les arbitres qui n'ont pas ouvert l'app ou dont l'essai se termine : à relancer.",
     paiements: "Les indemnités que les arbitres attendent de leurs comités (leurs données, pas tes recettes).",
     alertes: "Les anomalies relevées chez les arbitres : lecture de PDF, mails, paiements en retard.",
+    ca: "Tout ce qui rentre (boutique, abonnements, App Store) et tout ce qui sort, sur la période choisie.",
+    recettes: "Le chiffre d'affaires mois par mois et le livre des recettes (chaque facture, chaque avoir).",
+    charges: "Ce que tu paies : cotisations URSSAF à prévoir, frais par poste, dépenses notées.",
+    docs: "Les pièces et les exports pour l'expert-comptable.",
     bord: "Les chiffres de l'entreprise, période contre période : chiffre d'affaires, abonnements, boutique, charges, résultat.",
     tickets: "Les problèmes et idées envoyés par les arbitres depuis l'app.",
     sante: "Un moteur par arbitre lit ses convocations : ici, lesquels tournent et lesquels sont en retard.",
@@ -314,8 +318,8 @@
     rapports: "Les chiffres de la semaine et du mois, comparés à la période d'avant.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Étiquettes et matériel", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fiches fournisseurs", bqexped: "Sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Service client", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
-    agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
+  const ONGLETS = { recettes: "Recettes", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Étiquettes et matériel", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fiches fournisseurs", bqexped: "Sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "URSSAF, plafonds, dépenses", finance: "Trésorerie et grand livre", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Service client", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+    agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services et coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
   const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"] };
@@ -4259,9 +4263,9 @@
         { l: "IA ce mois-ci", v: usd(ia), serie: IJ.map((d) => Number(d.cout) || 0), c: "#D97757", tr: iaP ? Math.round(((ia - iaP) * 100) / iaP) : null, pied: "mois dernier " + usd(iaP), lien: "#config" },
         { l: "Services proches d'une limite", v: String(proches), c: proches ? "#EA580C" : "#16A34A", pied: proches ? "à plus de 50 % de l'offre gratuite" : "large marge partout" },
         { l: "Base de données", v: n1(D.db_mo) + " Mo", c: "#3ECF8E", pied: "sur 500 Mo gratuits" }]) +
-      '<div class="card sans"><table class="dense"><thead><tr><th>Service</th><th>À quoi il sert</th><th>Où il en est</th><th class="right">Coût du mois</th><th>Prochain palier</th></tr></thead><tbody>' +
-      S.map((x) => '<tr><td><span class="sv-pt" style="background:' + x.c + '"></span><b><a href="' + esc(x.lien) + '" target="_blank" rel="noopener">' + esc(x.nom) + "</a></b></td><td>" + esc(x.sert) + "</td><td>" + (x.etat == null ? '<span class="mut">' + esc(x.detail) + "</span>" : badge(x.etat >= 80 ? "à " + x.etat + " %" : x.etat >= 50 ? x.etat + " %" : "ok · " + x.etat + " %", x.etat >= 80 ? "red" : x.etat >= 50 ? "orange" : "green") + ' <span class="mut tiny">' + esc(x.detail) + "</span>") +
-        '</td><td class="num right"><b>' + (x.cout == null ? '<span class="mut">variable</span>' : x.unite === "$" ? usd(x.cout) : x.cout + " €") + '</b></td><td class="mut tiny">' + esc(x.palier) + "</td></tr>").join("") + "</tbody></table></div>" +
+      '<div class="card sans"><table class="dense"><thead><tr><th>Service</th><th class="right">Coût du mois</th><th>Utilisation</th><th>Palier payant</th></tr></thead><tbody>' +
+      S.map((x) => '<tr title="' + esc(x.sert + " · " + (x.detail || "")) + '"><td><span class="sv-pt" style="background:' + x.c + '"></span><b><a href="' + esc(x.lien) + '" target="_blank" rel="noopener">' + esc(x.nom) + '</a></b></td><td class="num right"><b>' + (x.cout == null ? '<span class="mut">à l\'usage</span>' : x.unite === "$" ? usd(x.cout) : x.cout + " €") + "</b></td><td>" +
+        (x.etat == null ? '<span class="mut">—</span>' : '<span class="sv-j"><i style="width:' + Math.min(100, x.etat) + "%;background:" + (x.etat >= 80 ? "#DC2626" : x.etat >= 50 ? "#EA580C" : "#16A34A") + '"></i></span> <b>' + x.etat + " %</b>") + '</td><td class="tiny">' + esc((String(x.palier).match(/[0-9][0-9,. ]*\s?[€$]\s?\/\s?mois/) || [x.cout == null ? "selon l'usage" : "—"])[0]) + "</td></tr>").join("") + "</tbody></table></div>" +
       (IJ.length ? '<div class="card"><div class="card-head"><h3>IA : coût par jour</h3><span class="sub">centimes de dollar</span></div>' + VZ.aire([{ nom: "Coût IA", v: IJ.map((d) => Math.round((Number(d.cout) || 0) * 100)), c: "#D97757" }], IJ.map((d) => jj(d.jour)), { h: 150 }) + "</div>" : "") +
       '<details class="plus"><summary>Détail des limites gratuites</summary><div class="sv-g">' +
       carte("Supabase", "Offre gratuite (Free)", "#3ECF8E", ligne("Base de données", D.db_mo, 500, "Mo") + ligne("Fichiers (Storage)", D.storage_mo, 1024, "Mo") + ligne("Utilisateurs actifs / mois", D.mau_30j, 50000, ""), sb, "la base dépasse 400 Mo (Pro : 25 $/mois).", "https://supabase.com/dashboard/project/jlstedchnmdteazuqbly") +

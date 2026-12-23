@@ -24,7 +24,7 @@
     const cmds = d.commandes || [], P = pretes(cmds), cmdDe = (s) => cmds.find((c) => c.session === s);
     const aPrep = P.filter((c) => { const k = colisDe(c.session); return !k || k.statut === "a_preparer"; });
     const aEtiq = K.filter((k) => k.statut === "prepare"), aRem = K.filter((k) => k.statut === "etiquete");
-    const ens = aPrep.length ? ["Emballe " + bq.refCmd(aPrep[0].session) + (aPrep.length > 1 ? " (et " + (aPrep.length - 1) + " autre(s))" : "") + " : tout est floqué.", "Ouvre la station Colis, scanne le bon de livraison puis chaque pièce en la mettant dans le carton.", '<a class="btn pri" href="#station/colis">Station colis</a>']
+    const ens = aPrep.length ? ["Emballe " + bq.refCmd(aPrep[0].session) + (aPrep.length > 1 ? " (et " + (aPrep.length - 1) + " autre(s))" : "") + " : tout est floqué.", "Colis fermé ? Clique « Expédier… », donne le n° de suivi : le client est prévenu. Pour vérifier les pièces avec la douchette : « Scanner les pièces ».", '<a class="btn" href="#station/colis">Station colis</a>']
       : aEtiq.length ? ["Étiquette le colis " + aEtiq[0].numero + ".", "Boxtal branché : étiquette en un clic. Sinon, étiquette à la main sur le site du transporteur (procédure « Expédier sans Boxtal »).", '<a class="btn" href="#bqexped">Procédure sans Boxtal</a>']
       : aRem.length ? ["Remets " + aRem.length + " colis au transporteur.", "Au dépôt, scanne chaque colis COL- (station, mode Remise) : il passe « remis ».", '<a class="btn pri" href="#station/remise">Station remise</a>']
       : ["Rien à expédier.", "Les commandes arrivent ici quand toutes leurs pièces sont floquées.", ""];
@@ -32,9 +32,8 @@
       return "<tr><td><b>" + esc(k.numero) + '</b></td><td><span class="code">' + esc(bq.refCmd(k.session)) + "</span> " + esc((c && c.nom) || "") + "</td><td>" + badge(s[0], s[1]) + "</td><td>" + esc(k.poids_g ? k.poids_g + " g" : "—") + "</td><td>" + esc([k.transporteur, k.suivi].filter(Boolean).join(" · ") || "—") + "</td><td>" +
         (k.statut === "prepare" && c ? '<button class="btn sm pri" data-exp="' + k.id + '">Étiquette et expédition…</button>' : "") + (k.statut === "etiquete" ? '<button class="btn sm" data-rem="' + k.id + '">Remis au transporteur</button>' : "") + ' <button class="btn sm" data-et="' + k.id + '">Étiquette COL</button></td></tr>'; };
     el.innerHTML = '<div class="pi-ensuite' + (aPrep.length ? " pi-urg" : !aEtiq.length && !aRem.length ? " pi-ok" : "") + '"><span class="pi-i">' + (aPrep.length || aEtiq.length || aRem.length ? "→" : "✓") + '</span><div class="pi-t"><b>' + esc(ens[0]) + "</b><small>" + esc(ens[1]) + "</small></div>" + ens[2] + "</div>" +
-      '<ol class="bon-et"><li class="' + (aPrep.length ? "ici" : "fait") + '">Préparer (scan des pièces)</li><li class="' + (aEtiq.length ? "ici" : "") + '">Étiquette (Boxtal ou à la main)</li><li class="' + (aRem.length ? "ici" : "") + '">Remise au transporteur</li><li>Suivi</li></ol>' +
       '<div class="card"><div class="card-head"><h3>À emballer</h3><span class="sub">' + aPrep.length + " commande(s) dont tout est floqué</span></div>" +
-      (aPrep.length ? '<div class="tbl"><table><tbody>' + aPrep.map((c) => '<tr><td><span class="code">' + esc(bq.refCmd(c.session)) + "</span></td><td>" + esc(c.nom || "") + "</td><td>" + pieces(c).length + " pièce(s)</td><td>" + bq.delai(c) + '</td><td><a class="btn sm pri" href="#station/colis/' + esc(bq.refCmd(c.session)) + '">Préparer à la douchette</a></td></tr>').join("") + "</tbody></table></div>" : '<p class="mut">Aucune.</p>') + "</div>" +
+      (aPrep.length ? '<div class="tbl"><table><tbody>' + aPrep.map((c) => '<tr><td><span class="code">' + esc(bq.refCmd(c.session)) + "</span></td><td>" + esc(c.nom || "") + "</td><td>" + pieces(c).length + " pièce(s)</td><td>" + bq.delai(c) + '</td><td class="right"><button class="btn sm pri" data-expc="' + esc(c.session) + '">Expédier…</button> <a class="btn sm" href="#station/colis/' + esc(bq.refCmd(c.session)) + '">Scanner les pièces</a></td></tr>').join("") + "</tbody></table></div>" : '<p class="mut">Aucune.</p>') + "</div>" +
       '<div class="card"><div class="card-head"><h3>Colis</h3><span class="sub">derniers 300</span></div><div class="tbl"><table><thead><tr><th>Colis</th><th>Commande</th><th>Étape</th><th>Poids</th><th>Suivi</th><th></th></tr></thead><tbody>' +
       (K.length ? K.map(ligneK).join("") : '<tr><td colspan="6" class="mut">Aucun colis pour l\'instant.</td></tr>') + "</tbody></table></div></div>";
     const maj = async (corps, ok) => { try { await A.admin("erp.colis.maj", corps); toast(ok, "ok"); await charger(true); A.rendus.colis(false); } catch (x) { toast(x.message, "err"); } };
@@ -45,6 +44,15 @@
         await A.admin("erp.colis.maj", { id: k.id, statut: "etiquete", transporteur: exp.transporteur, suivi: exp.suivi });
         toast(!exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "echec" ? "Expédiée ✓ · mail au client NON parti : préviens-le à la main" : "Expédiée ✓ · client prévenu", r.mail_expedition === "echec" ? "err" : "ok");
         await charger(true); A.rendus.colis(true);
+      } catch (x) { toast(x.message, "err"); }
+    }));
+    // b260 — comme « Fulfill » de Shopify : une commande prête s'expédie en un clic, sans passer par la station si le colis est déjà fermé.
+    el.querySelectorAll("[data-expc]").forEach((b) => (b.onclick = async () => {
+      const c = cmdDe(b.dataset.expc); if (!c) return;
+      const exp = await bq.expedier(c); if (!exp) return;
+      try { const r = await A.admin("boutique.statut", Object.assign({ session: c.session, statut: "expediee" }, exp)); if (bq.oublier) bq.oublier();
+        toast(!exp.suivi ? "Expédiée ✓ (sans n° de suivi : aucun mail au client)" : r.mail_expedition === "echec" ? "Expédiée ✓ · mail au client NON parti : préviens-le à la main" : "Expédiée ✓ · client prévenu", r.mail_expedition === "echec" ? "err" : "ok");
+        await bq.charger(true); A.rendus.colis(true);
       } catch (x) { toast(x.message, "err"); }
     }));
     el.querySelectorAll("[data-rem]").forEach((b) => (b.onclick = () => maj({ id: Number(b.dataset.rem), statut: "remis" }, "Colis remis ✓")));

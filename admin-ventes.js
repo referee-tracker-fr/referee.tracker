@@ -15,7 +15,7 @@
   function retours(d) {
     const C = d.commandes || [], S = d.sav || [], parSession = new Map(C.map((c) => [c.session, c])), R = [];
     C.forEach((c) => (c.retractations || []).forEach((r) => { const s = S.find((x) => x.session === c.session && x.etiquette && x.etiquette.id), et = s && s.etiquette;
-      R.push({ type: "Rétractation" + (r.hors_delai ? " hors délai" : ""), c, s, le: r.le, etape: Number(c.rembourse) > 0 || c.statut === "remboursee" ? 3 : et && et.recu_le ? 2 : et ? 1 : 0, quoi: r.articles === "tout" ? "toute la commande" : (r.articles || []).length + " article(s)", montant: Number(c.rembourse) || 0 }); }));
+      R.push({ type: "Rétractation" + (r.hors_delai ? " hors délai" : ""), c, s, le: r.le, etape: !A.bq.retractationATraiter(c) ? 3 : et && et.recu_le ? 2 : et ? 1 : 0, quoi: r.articles === "tout" ? "toute la commande" : (r.articles || []).length + " article(s)", montant: Number(c.rembourse) || 0 }); }));
     S.filter((s) => (s.etiquette && s.etiquette.id) || s.echange).forEach((s) => { const c = parSession.get(s.session); if (!c || R.some((r) => r.s === s)) return; const et = s.etiquette || {};
       R.push({ type: s.echange ? "Échange de taille" : "Retour (étiquette offerte)", c, s, le: s.cree_le, etape: s.echange || s.statut === "resolu" ? 3 : et.recu_le ? 2 : et.id ? 1 : 0, quoi: s.motif || "", montant: Number(c.rembourse) || 0 }); });
     C.filter((c) => (Number(c.rembourse) > 0 || c.statut === "remboursee") && !R.some((r) => r.c === c)).forEach((c) => R.push({ type: c.statut === "remboursee" ? "Remboursement" : "Remboursement partiel", c, s: null, le: ((c.remboursements || [])[0] || {}).le || c.cree_le, etape: 3, quoi: "", montant: Number(c.rembourse) || 0 }));

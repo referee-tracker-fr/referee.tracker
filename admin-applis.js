@@ -28,7 +28,7 @@
     const bo = val("pub.boutique"), si = val("pub.site"), ouverte = bo.actif === true, bandeau = si.actif === true && String(si.texte || "").trim();
     const SITE = "https://www.referee-tracker.fr", lien = (h, t) => '<a class="btn sm" target="_blank" rel="noopener" href="' + SITE + h + '">' + esc(t) + "</a>";
     // b252 — 4 chiffres Google en tête (relevé déjà lu par la page Référencement ; sinon on le demande une fois)
-    if (!A.cache.seo) { try { A.cache.seo = { g: await A.admin("seo.google", {}), f: null }; } catch (e) { A.cache.seo = { g: { erreurAppel: e.message }, f: null }; } }
+    if (!A.cache.seo) { try { A.cache.seo = { g: await A.admin("seo.google", {}), f: null }; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; A.cache.seo = { g: { erreurAppel: e.message }, f: null }; } }
     const G = (A.cache.seo.g || {}).donnees || null, T = (G && G.total) || {}, P = (G && G.total_prec) || {}, ev = (a, b) => (b ? (a >= b ? "↑ " : "↓ ") + Math.abs(Math.round(((a - b) * 100) / b)) + " %" : "");
     if (A.courant() !== "site") return;
     el.innerHTML = (G ? '<div class="tiles"><div class="tile navy"><b>' + (T.clics || 0).toLocaleString("fr-FR") + '</b><span>Clics Google (28 j)</span><small>' + ev(T.clics || 0, P.clics) + '</small></div><div class="tile"><b>' + (T.impressions || 0).toLocaleString("fr-FR") + '</b><span>Affichages</span><small>' + ev(T.impressions || 0, P.impressions) + '</small></div>' +

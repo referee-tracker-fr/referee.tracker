@@ -60,9 +60,9 @@
     if (A.courant() !== "articles") return;
     const parA = new Map(); L.forEach((v) => { const a = v.erp_articles || { id: v.article_id }; const g = parA.get(a.id) || { a, v: [] }; g.v.push(v); parA.set(a.id, g); });
     const cible = (location.hash.split("/")[1] || "").toUpperCase(), filtre = { q: "", t: "" };
-    const bas = [...parA.values()].filter((g) => g.a.seuil != null && g.v.reduce((t, v) => t + v.qte, 0) < g.a.seuil);
+    const bas = [...parA.values()].filter((g) => g.a.seuil != null && g.v.reduce((t, v) => t + (Number(v.qte) || 0), 0) < g.a.seuil);
     // b250 (D39, retours de Clément) — Inventaire lisible d'un coup : 4 tuiles, pastilles de filtre, un tableau. Textes courts.
-    const G = [...parA.values()], stockTot = G.reduce((t, g) => t + g.v.reduce((u, v) => u + v.qte, 0), 0), valeur = G.reduce((t, g) => t + g.v.reduce((u, v) => u + v.qte * (Number(v.cmp) || 0), 0), 0);
+    const G = [...parA.values()], stockTot = G.reduce((t, g) => t + g.v.reduce((u, v) => u + (Number(v.qte) || 0), 0), 0), valeur = G.reduce((t, g) => t + g.v.reduce((u, v) => u + (Number(v.qte) || 0) * (Number(v.cmp) || 0), 0), 0);
     el.innerHTML = (bas.length ? '<div class="ensuite urg"><div><b>Et maintenant : ' + bas.length + " article(s) sous le seuil.</b><span>" + esc(bas.map((g) => g.a.nom).join(", ")) + '</span></div><a class="btn pri" href="#bons">Commander ›</a></div>'
         : '<div class="ensuite ok"><div><b>Tout le stock est au-dessus des seuils.</b><span>Le textile est acheté à la commande ; seuls sifflets, cordons et consommables ont un stock.</span></div></div>') +
       '<div class="tiles"><div class="tile navy"><b>' + G.length + '</b><span>Articles suivis</span><small>' + L.length + ' variante(s)</small></div><div class="tile ' + (bas.length ? "red" : "green") + '"><b>' + bas.length + '</b><span>Sous le seuil</span></div><div class="tile gold"><b>' + stockTot + '</b><span>Pièces en stock</span></div><div class="tile"><b>' + esc(e(valeur)) + '</b><span>Valeur du stock</span><small>au coût moyen</small></div></div>' +
@@ -72,7 +72,7 @@
     const dessiner = () => {
       const q = filtre.q.toLowerCase();
       tb.innerHTML = [...parA.values()].filter((g) => (!filtre.t || g.a.type === filtre.t) && (!q || (g.a.nom || "").toLowerCase().includes(q) || g.v.some((v) => (v.code || "").toLowerCase().includes(q)))).map((g) => {
-        const tot = g.v.reduce((t, v) => t + v.qte, 0), ouvert = g.ouvert || g.v.some((v) => v.code === cible);
+        const tot = g.v.reduce((t, v) => t + (Number(v.qte) || 0), 0), ouvert = g.ouvert || g.v.some((v) => v.code === cible);
         return '<tr class="clic st-a" data-a="' + esc(g.a.id) + '"><td></td><td><b>' + esc(g.a.nom || g.a.id) + '</b> <span class="mut tiny">' + g.v.length + " variante(s)</span></td><td>" + esc(TYPES[g.a.type] || "—") + (g.a.a_la_commande ? ' <span class="mut tiny">à la commande</span>' : "") + "</td><td>" + esc(((g.a.fournisseurs || {}).nom) || "à rattacher") +
           '</td><td class="num right">' + tot + '</td><td class="num right">' + (g.a.seuil == null ? "—" : g.a.seuil + (tot < g.a.seuil ? " " + badge("bas", "red") : "")) + '</td><td><button class="btn sm" data-reg="' + esc(g.a.id) + '">Réglages</button></td></tr>' +
           (ouvert ? g.v.map((v) => '<tr class="st-v' + (v.code === cible ? " st-cible" : "") + '"><td><input type="checkbox" data-c="' + v.id + '"' + (coches.has(v.id) ? " checked" : "") + ' aria-label="Choisir ' + esc(v.code) + '"></td><td>' + esc([v.couleur_fournisseur || v.couleur, v.taille].filter(Boolean).join(" · ") || "taille unique") +
@@ -143,7 +143,7 @@
   let audio = null;
   const son = (ok) => { try { audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = ok ? 1400 : 260; g.gain.value = 0.1; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + (ok ? 0.08 : 0.3)); } catch (x) { /* pas de son */ } };
   S.son = son;
-  const quitter = () => { document.body.classList.remove("st-on"); S.actif = false; };
+  const quitter = () => { document.body.classList.remove("st-on"); S.actif = false; if (S.camStop) S.camStop(); };   // b256 : quitter la page éteint l'appareil photo
   window.addEventListener("hashchange", () => { if (!/^#station/.test(location.hash)) quitter(); });
   // Un code lu par la douchette pendant la station : c'est elle qui le traite.
   A.scanIntercept = (code) => (A.courant() === "materiel" && A.testScan ? (A.testScan(code), true) : S.actif && S.mode && S.modes[S.mode] ? (S.modes[S.mode].scan(code), true) : false);   // b245 : essai dans Paramètres > Matériel
@@ -169,9 +169,9 @@
       // shortcut: lecteur natif du navigateur (BarcodeDetector : Chrome, Android) ; le bouton n'apparaît pas là où il manque (Safari) ; passer à une bibliothèque si Clément scanne depuis un iPhone.
       const cam = el.querySelector("#scCam"); if (cam) cam.onclick = async () => {
         const z = el.querySelector(".cam"), v = z.querySelector("video"); let flux = null, fin = false;
-        const stop = () => { fin = true; (flux ? flux.getTracks() : []).forEach((t) => t.stop()); z.hidden = true; };
+        const stop = () => { fin = true; (flux ? flux.getTracks() : []).forEach((t) => t.stop()); z.hidden = true; S.camStop = null; };
         try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); } catch (e) { toast("Appareil photo refusé ou indisponible", "err"); return; }
-        v.srcObject = flux; z.hidden = false; z.querySelector("#camStop").onclick = stop;
+        v.srcObject = flux; z.hidden = false; S.camStop = stop; z.querySelector("#camStop").onclick = stop;
         const det = new BarcodeDetector({ formats: ["code_128"] });
         const lire = async () => { if (fin) return; try { const r = await det.detect(v); if (r.length) { stop(); S.modes.accueil.scan(String(r[0].rawValue).trim().toUpperCase()); return; } } catch (e) { /* image pas encore prête */ } setTimeout(lire, 300); };
         v.onloadedmetadata = lire;

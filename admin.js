@@ -303,7 +303,7 @@
       b.textContent = m.pages.reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : Number(compteurs[p]) || 0), 0) || ""; });
     // b255 — un sujet replié porte aussi les compteurs de ses sous-pages (ex. Abonnements : les abonnés à relancer)
     document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { const p = a.dataset.page; let n = Number(compteurs[p]) || 0;
-      if (SOUS_PAGES[p] && !a.parentElement.querySelector("a.sous2")) n += SOUS_PAGES[p].reduce((t, q) => t + (COMPTE_INFO[q] ? 0 : Number(compteurs[q]) || 0), 0);
+      if (SOUS_PAGES[p] && !a.parentElement.querySelector('a.sous2[data-page="' + SOUS_PAGES[p][0] + '"]')) n += SOUS_PAGES[p].reduce((t, q) => t + (COMPTE_INFO[q] ? 0 : Number(compteurs[q]) || 0), 0);
       a.querySelector(".nav-count").textContent = n || ""; });
     document.dispatchEvent(new Event("rt-compteurs"));   // b216 : tuiles « Mes activités » de l'accueil
   }
@@ -1821,11 +1821,12 @@
     const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
     const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
     compter("boutique", recues.length); compter("bqsav", savATraiter.length);
+    const probleme = (x) => ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x);   // b256 : même règle pour la case de la bande et le filtre
     el.innerHTML = '<p class="mut tiny" data-bq="boutique">' + (cfg.actif === true ? "Boutique OUVERTE" : "Boutique fermée : aucune vente possible") + ' (<a href="#bqreglages">Réglages</a>).' +
       " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
       // b247 (D39 lot 2) — bandeau de couleurs façon QuickBooks : chaque case filtre la liste ; pastilles de filtre ; actions groupées sur les lignes cochées.
       '<div class="bande" data-bq="boutique"><button type="button" data-bqf="payee" style="background:#2563EB"><span>À commander</span><b>' + recues.length + '</b></button><button type="button" data-bqf="encours" style="background:#EA580C"><span>En préparation</span><b>' + prep.length + '</b></button>' +
-      '<button type="button" data-bqf="probleme" style="background:#D92D20"><span>Rétractations, litiges</span><b>' + C.filter((x) => retractationATraiter(x) || (x.contestation && x.contestation.etat === "ouverte")).length + '</b></button><button type="button" data-bqf="expediee" style="background:#7A8594"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
+      '<button type="button" data-bqf="probleme" style="background:#D92D20"><span>Rétractations, litiges</span><b>' + C.filter(probleme).length + '</b></button><button type="button" data-bqf="expediee" style="background:#7A8594"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
       '<button type="button" data-bqf="livree" style="background:#16A34A"><span>Livrées</span><b>' + C.filter((x) => ["livree", "remise"].includes(x.statut)).length + '</b></button><div style="background:#0B1F3B"><span>Encaissé</span><b>' + esc(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0))) + "</b></div></div>" +
       '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><span class="sub">' + C.length + ' au total · coche des lignes pour les actions groupées</span></div><select id="bqF" hidden><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select><div id="bqT"></div></div>' +   // b255 : le tableau reste DANS la carte Commandes (un </div> de trop depuis b247 le faisait sortir, donc apparaître sur les 5 pages boutique)
       // b255 (D39, « SAV : développer un max ») — 4 chiffres, pastilles de filtre, une ligne d'explication.
@@ -1857,7 +1858,7 @@
     el.querySelector("#bqF").insertAdjacentHTML("afterend", '<div class="filtres">' + FILTRES.map(([k, l]) => '<button type="button" class="' + (k === bqFiltre ? "on" : "") + '" data-bqf="' + k + '">' + l + "</button>").join("") + "</div>" +
       '<div class="actions-groupe" id="bqGroupe" hidden><b id="bqNbSel">0</b> cochée(s) :<button type="button" class="btn sm" data-lot="bons">Imprimer les bons de livraison</button><button type="button" class="btn sm" data-lot="csv">Exporter (CSV)</button><button type="button" class="btn sm" data-lot="rien">Tout décocher</button></div>');
     el.querySelectorAll("[data-bqf]").forEach((b) => (b.onclick = () => { bqFiltre = b.dataset.bqf; relire(false); }));
-    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x) : x.statut === bqFiltre);
+    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? probleme(x) : bqFiltre === "livree" ? ["livree", "remise"].includes(x.statut) : x.statut === bqFiltre);
     const avancer = async (x) => {
       const s = BQ_SUIVANT[x.statut]; if (!s) return;
       let exp = null;
@@ -1888,6 +1889,7 @@
     const coches = () => [...el.querySelectorAll(".bq-sel:checked")].map((cb) => C.find((c) => c.session === cb.dataset.s)).filter(Boolean);
     const majGroupe = () => { const n = el.querySelectorAll(".bq-sel:checked").length; el.querySelector("#bqGroupe").hidden = !n; el.querySelector("#bqNbSel").textContent = n; };
     el.querySelector("#bqT").addEventListener("change", (e) => { if (e.target.classList.contains("bq-sel")) majGroupe(); });
+    new MutationObserver(majGroupe).observe(el.querySelector("#bqT"), { childList: true });   // b256 : tri ou recherche redessinent le tableau, les cases repartent à zéro
     el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => { const L = coches(); if (b.dataset.lot === "rien") { el.querySelectorAll(".bq-sel:checked").forEach((cb) => (cb.checked = false)); return majGroupe(); } if (!L.length) return;
       if (b.dataset.lot === "bons") imprimer("Bons de livraison", L.map(bonLivraison).join('<div style="page-break-after:always"></div>'));
       else csv([["reference", "date", "client", "email", "articles", "livraison", "total_eur", "statut", "suivi"]].concat(L.map((x) => [refCmd(x.session), x.cree_le, x.nom || "", x.email || "", (x.lignes || []).map(bqLigneTxt).join(" | "), x.livraison, (Number(x.total) || 0) / 100, x.statut, x.suivi || ""])), "commandes"); }));
@@ -4179,8 +4181,8 @@
     const ligne = (lib, v, max, unite) => { const j = jauge(v, max); return '<div class="sv-l"><div class="sv-lh"><span>' + esc(lib) + "</span><b>" + n1(v) + " / " + n1(max) + " " + esc(unite) + ' <small style="color:' + j.c + '">' + Math.round(j.p) + " %</small></b></div>" + j.html + "</div>"; };
     const etat = (pcts) => { if (!pcts) return ["Non mesuré ici", "gray"]; const m = Math.max(0, ...pcts.map((x) => Number(x) || 0)); return m >= 80 ? ["Passer en pro bientôt", "red"] : m >= 50 ? ["À surveiller", "orange"] : ["Large marge", "green"]; };
     const carte = (nom, offre, couleur, lignes, pcts, quand, lien) => { const e = etat(pcts); return '<div class="card sv-c"><div class="sv-h"><span class="sv-logo" style="background:' + couleur + '">' + esc(nom.slice(0, 1)) + '</span><div><b>' + esc(nom) + '</b><span class="mut tiny">' + esc(offre) + '</span></div><span class="badge ' + e[1] + '">' + e[0] + "</span></div>" + lignes + '<p class="sv-q"><b>Passer en payant quand :</b> ' + quand + "</p>" + (lien ? '<a class="tiny" href="' + lien + '" target="_blank" rel="noopener">Ouvrir la console ›</a>' : "") + "</div>"; };
-    const sb = [D.db_mo / 500 * 100, D.storage_mo / 1024 * 100, D.mau_30j / 50000 * 100];
-    const cf = [D.adresses_reception / 200 * 100];
+    const sb = [(Number(D.db_mo) || 0) / 500 * 100, (Number(D.storage_mo) || 0) / 1024 * 100, (Number(D.mau_30j) || 0) / 50000 * 100];
+    const cf = [(Number(D.adresses_reception) || 0) / 200 * 100];
     const ia = Number(D.ia_cout_mois) || 0, iaP = Number(D.ia_cout_mois_prec) || 0, IJ = D.ia_jours || [];
     // b248 (D39, retours de Clément) — Services et coûts : un tableau qu'on lit d'un coup (service, à quoi il sert, où il en est, coût du mois),
     // 4 chiffres en tête, et les limites détaillées repliées. Les coûts variables (Stripe, Boxtal, fournisseurs) sont dans Finance.
@@ -4585,7 +4587,7 @@
   // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
   // au chargement n'empêche pas les autres de marcher.
   // b205 — reglages.ajouter(…) : un module range ses propres réglages dans la page Paramètres (voir CFG_SPECIAUX).
-  const bqOutils = { eurC, refCmd, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
+  const bqOutils = { eurC, refCmd, retractationATraiter, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
     bonLivraison, imprimer, expedier: bqExpedierDlg, charger: chargerBoutique, catalogue: () => chargerCatalogue(false), oublier: () => { cache.boutique = null; }, absente: bqAbsente, ouvrir: (session) => { bqAOuvrir = session; if (courant === "boutique") rendus.boutique(false).catch(erreur); },
     nomStock: (x) => (BQ_STOCK.find(([a, c]) => a === x.article && c === (x.couleur || "")) || [])[2] || x.article + (x.couleur ? " · " + x.couleur : "") };
   // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.

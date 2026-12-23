@@ -200,6 +200,7 @@
     const du = an + "-01-01", au = an + "-12-31";
     let r; try { r = await A.admin("compta.pennylane.envoyer", { du, au, essai: true }); } catch (e) { z.innerHTML = '<div class="card-head"><h3>Pennylane</h3>' + badge("pas installé", "gray") + '</div><p class="mut tiny">' + esc(/Action inconnue/.test(e.message) ? "La fonction serveur doit être mise à jour (lot 4)." : e.message) + "</p>"; return; }
     if (!z.isConnected) return;
+    r.apple = r.apple || []; r.depenses = r.depenses || [];   // b256 : réponse d'un serveur pas encore à jour
     const nA = r.apple.reduce((t, x) => t + x.n, 0), tA = r.apple.reduce((t, x) => t + x.total, 0);
     const dessiner = (faits) => { z.innerHTML = '<div class="card-head"><h3>Pennylane</h3>' + (r.cle ? badge("clé posée", "green") : badge("clé à poser dans Supabase", "orange")) + '<span class="sp"></span>' +
         (r.cle ? '<button class="btn sm pri" id="plEnv"' + (r.apple.length || r.depenses.length ? "" : " disabled") + ">Envoyer à Pennylane</button>" : "") + "</div>" +
@@ -269,7 +270,7 @@
       '<div class="card" id="cpPl"><div class="card-head"><h3>Pennylane</h3><span class="sub">lecture…</span></div></div>' +
       '<div class="card"><div class="card-head"><h3>Registre des achats ' + an + '</h3><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div></div>' + robotHtml(robot) + depensesHtml(dep, an, bout.d ? achats : null) + '<div id="cpArch"></div>';
     brancherDepenses(el, dep);
-    pennylaneCarte(el.querySelector("#cpPl"), an).catch(() => {});   // b249
+    pennylaneCarte(el.querySelector("#cpPl"), an).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) return A.erreur(e); const z = el.querySelector("#cpPl"); if (z) z.innerHTML = '<div class="card-head"><h3>Pennylane</h3>' + A.badge("illisible", "orange") + "</div><p class=\"mut tiny\">" + A.esc(e.message) + "</p>"; });   // b249, b256
     archivesCarte(el.querySelector("#cpArch"), an).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) A.erreur(e); });
     const bD = el.querySelector("#cpDecl"); if (bD) bD.onclick = () => {   // b236 : les montants proposés sont ceux de la page ; mets ceux que tu as vraiment déclarés
       const n = R.rythme === "mois" ? 1 : 3, fin = new Date(E.le.getFullYear(), E.le.getMonth(), 0), cles = [];

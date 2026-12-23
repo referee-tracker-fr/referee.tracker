@@ -21,7 +21,7 @@
   // une carte par pièce (à floquer → sous la presse → contrôle → faites), avec les boutons pour avancer sans la station.
   A.rendus.of = async function (force) {
     const el = $("sec-of"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    let d; try { [d] = await Promise.all([bq.charger(force), chargerOF(force)]); }
+    let d; try { [d] = await Promise.all([bq.charger(force), chargerOF(force), bq.catalogue().catch(() => null)]); /* b256 : réglages de presse lus dans le catalogue */ }
     catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; el.innerHTML = '<div class="card"><p class="mut">' + esc(/Action inconnue|pas encore installé/.test(x.message) ? "Le flocage n'est pas encore installé sur le serveur (erp-modele.sql et fonction « admin »)." : x.message) + "</p></div>"; return; }
     if (A.courant() !== "of") return;
     const cmds = d.commandes || [], P = aFloquer(cmds), sans = P.filter((p) => !ofDe(p.c.session, p.piece));
@@ -32,7 +32,7 @@
       : presse ? '<div class="ensuite"><div><b>Et maintenant : finis ' + esc(codePiece(presse)) + " (" + esc(nomV(presse.erp_variantes)) + ").</b><span>" + esc(presse.design || "") + ' · puis « Floquée » ou « Ratée ».</span></div><a class="btn" href="#station/flocage">Station</a></div>'
       : premier ? '<div class="ensuite"><div><b>Et maintenant : floque ' + esc(codePiece(premier)) + " (" + esc(nomV(premier.erp_variantes)) + ").</b><span>" + esc(premier.design || "") + ' · clique « Démarrer », ou scanne la pièce dans la station.</span></div><a class="btn" href="#station/flocage">Station</a></div>'
       : '<div class="ensuite ok"><div><b>Rien à floquer.</b><span>Les pièces arrivent ici dès qu\'elles sont reçues (Achats › réception).</span></div></div>';
-    const carte = (o) => { const c = cmdDe(o.session), fiche = (c && (bq.fiche((c.lignes[o.piece - 1] || {}).id) || {}).atelier) || {};
+    const carte = (o) => { const c = cmdDe(o.session), fiche = (c && (bq.fiche(((c.lignes || [])[o.piece - 1] || {}).id) || {}).atelier) || {};
       return '<div class="of"><b>' + esc(nomV(o.erp_variantes)) + '</b><span class="petit mut">' + esc(codePiece(o)) + " · " + esc(o.numero) + (o.remplace_of ? " · " + badge("refaite", "orange") : "") + '</span><span class="petit">' + esc(o.design || "marquage : voir la fiche") + "</span>" + (c ? '<span class="petit">' + bq.delai(c) + "</span>" : "") +
         (o.statut === "a_floquer" ? '<button class="btn sm" data-of="' + o.id + '" data-s="en_cours">Démarrer</button>' : o.statut === "en_cours" ? '<details class="plus"><summary>Réglages de la presse</summary><p class="petit">' + esc(fiche.presse || "à noter dans le Catalogue") + '</p></details><div class="row"><button class="btn sm" data-of="' + o.id + '" data-s="controle">Sortie de presse</button><button class="btn sm danger" data-of="' + o.id + '" data-s="rebut">Ratée</button></div>'
           : o.statut === "controle" ? '<div class="checks">' + [["Bien centré"], ["Bien collé (bords)"], ["Bonne taille, bon coloris"]].map((x, k) => '<label class="chk"><input type="checkbox" data-ctrl="' + o.id + '"> ' + x[0] + "</label>").join("") + '</div><div class="row"><button class="btn sm pri" data-of="' + o.id + '" data-s="fini" disabled>Floquée ✓</button><button class="btn sm danger" data-of="' + o.id + '" data-s="rebut">Ratée</button></div>' : "") + "</div>"; };
@@ -100,7 +100,7 @@
     if (!o || !["a_floquer", "en_cours"].includes(o.statut)) return S.resultat(el, false, code + " : aucun ordre à floquer", o ? "Étape : " + (ST[o.statut] || [o.statut])[0] : "Ordre inconnu.");
     if (o.statut === "a_floquer") { try { await A.admin("erp.of.etape", { id: o.id, statut: "en_cours" }); o.statut = "en_cours"; } catch (x) { return S.resultat(el, false, "Ordre non démarré", x.message); } }
     cur = o; rate = 0; okDeux = 0;
-    const d = await bq.charger(false), c = (d.commandes || []).find((x) => x.session === o.session), l = c && c.lignes[o.piece - 1], at = (l && (bq.fiche(l.id) || {}).atelier) || {};
+    const d = await bq.charger(false), c = (d.commandes || []).find((x) => x.session === o.session), l = c && (c.lignes || [])[o.piece - 1], at = (l && (bq.fiche(l.id) || {}).atelier) || {};
     el.querySelector("#stTitre").textContent = codePiece(o) + " · " + o.numero;
     S.resultat(el, true, nomV(o.erp_variantes) + (l && l.qte > 1 ? " × " + l.qte : ""), "Marquage : " + (o.design || "voir la fiche") + " · Presse : " + (at.presse || "réglages à noter dans le Catalogue"));
     file(el);

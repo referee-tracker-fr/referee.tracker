@@ -32,7 +32,8 @@ const RT_ACTIONS_LECTURE = ["ping", "matchs", "stats", "config", "classements", 
 const estTel_ = () => window.innerWidth <= 767;
 /* b131 — animations « de réaction » permises seulement juste après un geste (pas lors d'un rafraîchissement automatique). */
 (function () { let t = null; const geste = () => { document.documentElement.classList.add("rt-geste"); clearTimeout(t); t = setTimeout(() => document.documentElement.classList.remove("rt-geste"), 800); };
-  ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, geste, { capture: true, passive: true })); })();
+  // « click » et pas « pointerdown » : sur iPhone, une animation relancée avant le clic fait annuler ce clic par WebKit (boutons muets).
+  ["click", "keydown"].forEach(ev => document.addEventListener(ev, geste, { capture: true, passive: true })); })();
 let state = {
   cartesOuvertes: new Set(),   // b67 : UID des cartes de match dépliées (survit aux re-rendus)
   allRows: [],
@@ -11155,9 +11156,9 @@ function renderRapportsOfficiels_(ms) {
       <div class="rf-grille">${groupe("moment", "Moment")}${groupe("periode", "Période")}${groupe("prolongation", "Prolongation")}
         ${rfChamp_("quart_temps", "Quart-temps", ch.quart_temps, { ph: "ex. 3e" })}${rfChamp_("temps_jeu", "Chrono affiché", ch.temps_jeu, { ph: "ex. 6:12" })}</div>`, false);
   const stFaits = etape("faits", ++n, "Ce qui s'est passé", e.description ? "rédigé" : "", `
-      <p class="card-sub">Avec tes mots, dans l'ordre : qui, quand, quoi (propos exacts entre guillemets), ta décision, la suite. L'assistant met en forme sans rien ajouter.</p>
+      ${rfLocalSeul_(c) ? `<p class="card-sub">Données de santé : ce que tu écris reste sur ton téléphone, sans assistant ni copie en ligne.</p>` : `<p class="card-sub">Avec tes mots, dans l'ordre : qui, quand, quoi (propos exacts entre guillemets), ta décision, la suite. L'assistant met en forme sans rien ajouter.</p>
       <textarea id="rfNotes" class="rf-notes" rows="5" placeholder="Ex. : 3e QT, 6:12, 45-47. Le n°7 de l'équipe A (M. X) conteste une faute et me dit « … ». Faute technique, puis…">${escapeHtml(e.notes || "")}</textarea>
-      ${rfLocalSeul_(c) ? `<p class="card-sub">Données de santé : ce formulaire reste sur ton téléphone, sans assistant ni copie en ligne.</p>` : `<div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>`}
+      <div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>`}
       ${e.manques && e.manques.length ? `<div class="rf-manques"><strong>À compléter ou vérifier :</strong><ul>${e.manques.map(m => `<li>${escapeHtml(m)}</li>`).join("")}</ul></div>` : ""}
       <label class="rf-lab" for="rfDesc">${c.acroform ? "Remarques complémentaires (texte du formulaire)" : "Texte qui sera écrit sur le formulaire"}</label>
       <textarea id="rfDesc" class="rf-notes" rows="7">${escapeHtml(e.description || "")}</textarea>`, true);
@@ -11175,7 +11176,7 @@ function renderRapportsOfficiels_(ms) {
       <div class="rf-actions"><button type="button" class="small-btn secondary" id="rfApercu">Aperçu</button><button type="button" class="small-btn" id="rfGenerer">Générer le PDF officiel</button></div>
       <span class="card-sub" id="rfMsg"></span>
       <div id="rfApres">${rfApresHtml_(e)}</div>
-      <p class="card-sub">Le PDF est téléchargé, rangé dans ton Drive et dans ton espace sécurisé. Ensuite : imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
+      <p class="card-sub">${rfLocalSeul_(c) ? "Le PDF reste sur ton téléphone." : "Le PDF est téléchargé, rangé dans ton Drive et dans ton espace sécurisé."} Ensuite : imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
     </div>
   </div>`;
 }
@@ -11191,7 +11192,7 @@ function rfApresHtml_(e) {
       <button type="button" class="small-btn secondary" data-rf-ap="imprimer">Imprimer</button>
       ${navigator.canShare || (window.RT_NATIF && RT_NATIF.actif) ? `<button type="button" class="small-btn secondary" data-rf-ap="partager">Partager…</button>` : ""}
     </div>
-    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">Envoi par mail indisponible (copie Drive non créée) : utilise « Partager » ou joins le PDF téléchargé.</p>`}
+    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">${rfLocalSeul_(e) ? "Pour l'envoyer à la commission, utilise « Partager »." : "Envoi par mail indisponible (copie Drive non créée) : utilise « Partager » ou joins le PDF téléchargé."}</p>`}
   </div>`;
 }
 function attachRfApres_(root) {

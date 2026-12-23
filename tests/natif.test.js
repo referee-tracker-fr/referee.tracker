@@ -47,5 +47,7 @@ const tel = (plateforme, Plugins = {}) => ({ isNativePlatform: () => true, getPl
   LN.perm = "denied"; assert.strictEqual(await rp.N.rappels(L), false, "notifications refusées : rien de programmé");
   assert.strictEqual(LN.en.length, 1);
   assert.strictEqual(await rp.N.push.etat().then(e => e.refuse), true);
+  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  assert.ok(!/"pointerdown"[^\n]*addEventListener\(ev, geste/.test(app), "rt-geste posé avant le clic : WebKit annule le clic (boutons muets sur iPhone)");
   console.log("natif : OK (navigateur inchangé, versions trop anciennes, partage, rappels du téléphone)");
 })().catch(e => { console.error(e); process.exit(1); });

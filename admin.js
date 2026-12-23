@@ -3894,6 +3894,7 @@
   // b100 — ACCUEIL ADMIN : la page d'arrivée, même DA que « Utilisation » (kit VZ).
   // Rassemble l'essentiel : état global, chiffres clés, à faire (moniteur du cockpit), activité, argent, raccourcis.
   // =====================================================================
+  let acRotation = null;
   rendus.accueil = async function (force) {
     const el = $("sec-accueil");
     if (!el.dataset.pret || force) el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -3927,26 +3928,48 @@
         (Dl.length ? '<div class="ac-sy-d">' + Dl.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; }
     else if (synthEnCours || (autoOk && !autoFaite)) carteSy = '<div class="card ac-sy ac-sy-att" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>En préparation…</b></div><p class="mut">L\'assistant lit les indicateurs et les compare à hier (30 s à 1 min 30). La page se met à jour toute seule.</p></div>';
     else carteSy = '<div class="card ac-sy" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Pas encore produite aujourd\'hui</b><button class="btn sm pri" id="acSyGo">Produire maintenant</button></div></div>';
+    // b258 (D39) — accueil sur le modèle des grands outils de gestion (Business Central « Role Center », SAP My Home, Shopify Home) :
+    // 1. une phrase d'actualité qui tourne (headline), 2. la synthèse IA, 3. les files d'attente en tuiles cliquables (« cues », groupées),
+    // 4. quatre chiffres clés avec tendance, 5. les tâches et l'activité. Chaque bloc répond à une question ; le détail est dans les menus.
+    const BQ = cache.acBq, CB = BQ ? (BQ.commandes || []) : null, SAVL = BQ ? (BQ.sav || []) : [], cmpt = (k) => Number(compteurs[k]) || 0;
+    const dans = (d, n) => d && Date.now() - Date.parse(d) < n * 864e5, vendue = (c) => !["remboursee", "contestee"].includes(c.statut);
+    const V7 = CB ? CB.filter((c) => dans(c.cree_le, 7) && vendue(c)) : [], V30 = CB ? CB.filter((c) => dans(c.cree_le, 30) && vendue(c)) : [], somme = (L) => L.reduce((t, c) => t + (Number(c.total) || 0), 0);
+    const urgents = AL.filter((a) => a.s <= 2).length;
+    const titres = [
+      CB ? "Ventes des 7 derniers jours : " + eurC(somme(V7)) + " · " + V7.length + " commande(s)" : null,
+      VZ.n(K.actifs_7j) + " arbitre(s) actif(s) sur " + VZ.n(K.comptes) + " cette semaine",
+      VZ.n(K.matchs_importes_7j) + " match(s) importé(s) en 7 jours · " + VZ.n(som("a_venir")) + " à venir",
+      (urgents ? urgents + " point(s) urgent(s)" : "Rien d'urgent") + " · " + enLigne + "/" + M.length + " moteurs en marche",
+    ].filter(Boolean);
+    const cue = (n, l, lien, coul) => '<a class="cue' + (n ? " on" : "") + '" href="' + lien + '" style="--c:' + coul + '"><b>' + VZ.n(n) + "</b><span>" + esc(l) + "</span></a>";
+    const groupes = [
+      CB ? ["Boutique", cue(CB.filter((c) => c.statut === "payee").length, "À commander", "#boutique", "#2563EB") + cue(CB.filter((c) => c.statut === "fournisseur").length, "Chez le fournisseur", "#bons", "#EA580C") +
+        cue(CB.filter((c) => c.statut === "marquage").length, "Au flocage", "#of", "#B45309") + cue(SAVL.filter((x) => x.statut === "ouvert").length, "SAV à traiter", "#bqsav", "#D92D20") + cue(CB.filter((c) => retractationATraiter(c)).length, "Rétractations", "#retours", "#D92D20")] : null,
+      ["Arbitres", cue(cmpt("inscriptions"), "Inscriptions", "#inscriptions", "#257de0") + cue(cmpt("tickets"), "Tickets ouverts", "#tickets", "#7C3AED") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", "#EA580C") +
+        cue(som("en_retard"), "Paiements en retard", "#paiements", "#16A34A") + cue(cmpt("suivi"), "À relancer", "#suivi", "#64748B")],
+    ].filter(Boolean);
+    const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
+    const jourCle = (t) => String(t).slice(0, 10), jours30 = Array.from({ length: 30 }, (_, k) => jourCle(new Date(Date.now() - (29 - k) * 864e5).toISOString()));
+    const parJour = CB ? jours30.map((jr) => V30.filter((c) => jourCle(c.cree_le) === jr).reduce((t, c) => t + (Number(c.total) || 0), 0) / 100) : null;
+    const v30p = CB ? somme(CB.filter((c) => vendue(c) && dans(c.cree_le, 60) && !dans(c.cree_le, 30))) : 0, trV = CB && v30p ? Math.round(((somme(V30) - v30p) * 100) / v30p) : null;
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
-      '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div></div>" +
-      carteSy + '<div id="acPilote"></div>' +
-      (() => { const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
-        const BQ = cache.acBq, CB = BQ ? (BQ.commandes || []).filter((c) => c.cree_le && Date.now() - Date.parse(c.cree_le) < 30 * 864e5) : null, jourCle = (t) => String(t).slice(0, 10);
-        const jours14 = Array.from({ length: 14 }, (_, k) => jourCle(new Date(Date.now() - (13 - k) * 864e5).toISOString())), parJour = CB ? jours14.map((jr) => CB.filter((c) => jourCle(c.cree_le) === jr).length) : null;
-        return VZ.kpis([
-          { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#appstats" },
-          { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
-          CB ? { l: "Commandes boutique 30 jours", v: VZ.n(CB.length), serie: parJour, c: "#f47230", pied: eurC(CB.reduce((t, c) => t + (Number(c.total) || 0), 0)) + " de ventes", lien: "#boutique" }
-            : { l: "Commandes boutique", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
-          { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]); })() +
+      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(titres[0]) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
+      carteSy +
+      '<div class="ac-act">' + groupes.map(([t, h]) => "<section><h3>" + esc(t) + '</h3><div class="cues">' + h + "</div></section>").join("") + "</div>" +
+      VZ.kpis([
+        CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
+        { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#appstats" },
+        { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
+        { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]) +
       '<div class="vz-g2">' +
-      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler</p>')) +
+      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + "</b></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler.</p>')) +
       VZ.carte("Activité des arbitres", "30 derniers jours", VZ.aire([{ nom: "Actifs", v: J.map((d) => d.actifs || 0) }, { nom: "Matchs importés", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }], J.map((d) => jj(d.jour)), { h: 220 })) +
       "</div>";
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
     if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
-    if (OUTILS.pilotage) OUTILS.pilotage.monter($("acPilote")).catch(() => {});
+    clearInterval(acRotation);   // la phrase d'actualité change toutes les 7 secondes tant qu'on est sur l'accueil
+    if (titres.length > 1) { let k = 0; acRotation = setInterval(() => { const z = $("acTitre"); if (!z || courant !== "accueil") return clearInterval(acRotation); k = (k + 1) % titres.length; z.innerHTML = '<i style="background:' + coulEtat + '"></i>' + esc(titres[k]); }, 7000); }
     const lancer = () => synthProduire().then(() => { if (courant === "accueil") rendus.accueil(false).catch(erreur); }, (e) => { if (courant === "accueil") { const z = el.querySelector(".ac-sy"); if (z) z.innerHTML = '<div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Indisponible : ' + esc(e.message) + '</b></div>'; } });
     if (!SY && autoOk && !autoFaite && !synthEnCours) { localStorage.setItem(cleAuto, jourIso()); lancer(); }
     const go = $("acSyGo"); if (go) go.onclick = () => { go.disabled = true; go.textContent = "En préparation…"; lancer(); };

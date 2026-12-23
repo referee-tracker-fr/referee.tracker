@@ -1349,3 +1349,18 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 .kanban .col.af { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-content: start; }
 .kanban .col.af h3 { grid-column: 1 / -1; }
 @media (max-width: 900px) { .kanban { grid-template-columns: minmax(0, 1fr); } }
+/* b258 (D39) : accueil façon « Role Center » — phrase d'actualité, files d'attente en tuiles groupées */
+.ac-titre { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text); min-height: 22px; }
+.ac-titre i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.ac-maj { margin: 0; align-self: flex-end; }
+.ac-act { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-bottom: 14px; }
+.ac-act section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; box-shadow: var(--shadow-soft); min-width: 0; }
+.ac-act h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.cues { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.cue { display: flex; flex-direction: column; gap: 3px; padding: 10px 10px 9px; border-radius: 10px; background: var(--surface-2); border-left: 4px solid transparent; text-decoration: none; color: inherit; min-width: 0; }
+.cue.on { border-left-color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--surface)); }
+.cue b { font-size: 22px; line-height: 1.05; font-weight: 800; color: var(--text); } .cue.on b { color: var(--c); }
+.cue span { font-size: 12px; color: var(--muted); line-height: 1.2; }
+.cue:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(11,31,59,.08); }
+:root[data-theme="dark"] .cue.on { background: color-mix(in srgb, var(--c) 22%, var(--surface)); }
+@media (max-width: 700px) { .cues { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } .ac-titre { font-size: 14px; } }

@@ -1313,3 +1313,12 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 @media (max-width: 700px) { .kanban { grid-template-columns: minmax(0, 1fr); } .scan.grand { padding: 14px; } .scan.grand input { font-size: 17px; } }
 /* b251 — éditeur de fiche produit par étapes */
 .cat-etapes { margin: 0 0 14px; } .cat-etapes button { font-size: 13px; padding: 8px 14px; }
+
+/* b253 (D39, lot 8) : sous-pages dépliées sous leur sujet dans le menu et la rangée d'onglets */
+.nav .nav-sous a.sous2 { padding-left: 26px; font-size: 12.5px; position: relative; }
+.nav .nav-sous a.sous2::before { content: ""; position: absolute; left: 14px; top: 50%; width: 6px; height: 1px; background: currentColor; opacity: .5; }
+.nav .nav-sous a.ouvert { font-weight: 700; color: var(--text); }
+.sous-nav a.sous2 { font-weight: 500; opacity: .85; font-size: 12.5px; }
+.sous-nav a.ouvert { opacity: 1; }
+.ap .ap-lien { text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 10px; }
+.ap .ap-lien .btn { align-self: flex-start; }

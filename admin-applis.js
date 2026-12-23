@@ -117,8 +117,7 @@
   A.rendus.apps = async function (force) {
     const el = $("sec-apps"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     // Version publiée de REF CLIPS : le fichier lu par l'app pour proposer la mise à jour (site clips).
-    const publiee = fetch("https://clips.referee-tracker.fr/version.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null), () => null);
-    const [L, M, abo, rc, pub, OS] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) })), publiee, sur(A.admin("otm.stats"))]);   // b237 : pilotage OTM
+    const [L, M, abo, rc, OS] = await Promise.all([arbitres(force), sur(A.admin("moteurs.liste")), sur(A.lireAbos()), sur(A.rpcAdmin("refclips_stats_admin", { p_depuis: A.jourIso(Date.now() - 30 * J) })), sur(A.admin("otm.stats"))]);   // b237 : pilotage OTM
     if (A.courant() !== "apps") return;
     const O = officiels(L);
     const t = Date.now(), actifs7 = L.filter((a) => vu(a) && t - new Date(vu(a)) < 7 * J).length, vMot = {};
@@ -132,13 +131,8 @@
         ligne("comptes", L.length) + ligne("actifs 7 j", actifs7) + ligne("moteurs", (M && M.data || []).length) + ligne("abonnés payants", abo ? payants : "—") + ligne("en essai", abo ? essais : "—"),
         vers(compte(vMot)) + (abo ? "" : '<p class="mut tiny">Abonnements : base pas encore installée, tout le monde garde l\'accès complet.</p>'),
         '<a class="btn sm" href="#arbitres">Arbitres</a><a class="btn sm" href="#moteurs">Moteurs</a><a class="btn sm" href="#abos">Abonnements</a><a class="btn sm" href="#config/pub.app">Réglages de l\'app</a>') +
-      carte("REF CLIPS", "#E0313C", rc ? badge((T.arbitres || 0) + " utilisateur(s) sur 30 j", "green") : badge("statistiques illisibles", "orange"),
-        ligne("licences (abonnements)", abo ? clips : "—") + ligne("utilisateurs connus", T.arbitres_total ?? "—") + ligne("nouveaux 30 j", T.nouveaux ?? "—") + ligne("exports 30 j", T.exports ?? "—") + ligne("échecs d'export", T.echecs_export ?? "—"),
-        (pub && pub.version ? '<p class="tiny">Version publiée : <b>' + esc(pub.version) + "</b>" + (pub.notes ? ' <span class="mut">· ' + esc(String(pub.notes).slice(0, 120)) + "</span>" : "") + "</p>" : '<p class="mut tiny">Version publiée illisible.</p>') +
-        vers(vRc) + (vRc.length > 1 ? '<p class="mut tiny">' + (vRc.slice(1).reduce((s, x) => s + x[1], 0)) + " utilisateur(s) pas sur la version " + esc(vRc[0][0]) + ".</p>" : ""),
-        '<a class="btn sm" href="#rcaccueil">Tableau de bord REF CLIPS</a><a class="btn sm" href="#rctech">Versions et erreurs</a><a class="btn sm" href="#rcsignal">Signalements</a>' +
-        (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.mac || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.mac) + '">Téléchargement Mac</a>' : "") + (pub && /^https:\/\/clips\.referee-tracker\.fr\//.test(pub.win || "") ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(pub.win) + '">Téléchargement Windows</a>' : "") +
-        '<a class="btn sm" target="_blank" rel="noopener" href="https://github.com/referee-tracker-fr/ref-clips-site/releases">Publier une version (GitHub)</a>') +
+      // b253 — REF CLIPS a son propre menu : ici, un simple renvoi (avant : une carte complète qui doublonnait son tableau de bord)
+      '<a class="card ap-c ap-lien" href="#rcaccueil"><div class="card-head"><h3><span class="ap-pt" style="background:#E0313C"></span>REF CLIPS</h3>' + (rc ? badge((T.arbitres || 0) + " utilisateur(s) sur 30 j", "green") : badge("statistiques illisibles", "orange")) + '</div><p class="mut tiny">Licences : ' + (abo ? clips : "—") + ' · tableau de bord, versions, signalements et téléchargements dans le menu <b>REF CLIPS</b>.</p><span class="btn sm">Ouvrir ›</span></a>' +
       // OTM Tracker : même app, marque turquoise ; un officiel est « OTM » quand ses matchs ont le rôle OTM (règle de l'app, roleFamille_).
       carte("OTM Tracker", "#0FB5AE", O.connu ? badge("en ligne · " + (O.otm + O.deux) + " officiel(s) de table", "green") : badge("en ligne", "green"),
         ligne("OTM seuls", O.connu ? O.otm : "—") + ligne("arbitres et OTM", O.connu ? O.deux : "—") + ligne("matchs OTM", O.connu ? O.matchs : "—") + ligne("version", esc(versionAdmin().replace(/^\d{4}-\d{2}-\d{2}-/, ""))),

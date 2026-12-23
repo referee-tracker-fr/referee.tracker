@@ -37,7 +37,7 @@
         ville: ["Strasbourg", "Mulhouse", "Metz", "Nancy", "Colmar", "Sélestat"][k % 6], salle: "Gymnase " + (k + 1), adresse: (k + 3) + " rue du Stade",
         mon_role: k % 2 ? "Arbitre n°2" : "Crew Chief", collegue_nom: "COLLÈGUE Test", km_a_r_stats: 20 + k * 7, indemnite_totale: 45 + (k % 4) * 12.5,
         montant_recu: STATP[k % 6] === "Reçu" ? 45 + (k % 4) * 12.5 : 0, statut_paiement: fut ? "À recevoir" : STATP[k % 6], date_attendue: jour(d - 30),
-        indemnise_par: PAYEURS[k % 4], warning_general: k === 4 ? "Collègue absent de la convocation" : null, warning_finance: k === 6 ? "Indemnité différente du barème : 12 €" : null,
+        indemnise_par: PAYEURS[k % 4], warning_general: k === 4 ? "Adresse salle manquante" : null, warning_finance: k === 6 ? "Indemnité manquante | Kilométrage manquant" : k === 9 ? "Écart barème CD67 : convocation 35 € / barème 33 € (Officiel désigné)" : null,
         warning_fbi: null, alerte_traitee_sig: null, created_at: iso(now - (d + 5) * J), updated_at: iso(now - Math.max(0, d) * J / 3) });
     }
   });
@@ -158,7 +158,7 @@
       if (sp === "Reçu") { Pa.recu += mt; Pa.n_recu++; S.recu += mt; } else if (sp === "Bénévole") Pa.benevole++;
       else if (m.date_match <= auj) { if (sp === "En retard" || m.date_attendue < auj) { Pa.retard += mt; Pa.n_retard++; S.retard += mt; retards.push({ user_id: k, prenom: prenomDe(k), saison: m.saison, date: m.date_match, attendue: m.date_attendue, libelle: m.libelle_competition, rencontre: m.recevant + " – " + m.visiteur_evenement, montant: mt, payeur: m.indemnise_par, statut_paiement: sp }); } else { Pa.attendu += mt; Pa.n_attendu++; S.attendu += mt; } } }
     const L = Object.values(par), s = (k) => Math.round(L.reduce((t, x) => t + x[k], 0) * 100) / 100;
-    return { ok: true, par_arbitre: L, retards, total: { recu: s("recu"), attendu: s("attendu"), retard: s("retard") } }; };
+    return { ok: true, par_arbitre: L, retards, delais: VIDE ? { n: 0, moyen: null, mediane: null, par_payeur: [] } : { n: 23, moyen: 34, mediane: 28, par_payeur: [{ payeur: "Ligue", n: 12, moyen: 41 }, { payeur: "Comité", n: 7, moyen: 29 }, { payeur: "Clubs", n: 4, moyen: 18 }] }, total: { recu: s("recu"), attendu: s("attendu"), retard: s("retard") } }; };
   const serie = (n, f) => { const o = []; for (let i = n - 1; i >= 0; i--) o.push(f(jour(i), i)); return o; };
   const cockpit = () => ({ genere: iso(now), saison: SAISON,
     series: serie(30, (d, i) => ({ jour: d, actifs: A.length ? (i % 4) + 1 : 0, minutes: A.length ? 20 + (i % 5) * 9 : 0, matchs: i % 3, alertes: i % 7 === 0 ? 1 : 0, mails: 10 + i, battements: A.length * 96, erreurs: i % 9 === 0 ? 2 : 0, chargement_ms: 900 + i * 10, api_ms: 300 + i * 4, inscriptions: i === 4 ? 1 : 0, tickets: i === 2 ? 1 : 0 })),

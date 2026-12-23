@@ -223,7 +223,8 @@
   const tablesVues = new Set();   // b200 — tous les tableaux dessinés : la recherche filtre ceux de la page affichée
   function barres(serie, cl) { // [{l: libellé, v: valeur}] → barres verticales CSS
     const max = Math.max(1, ...serie.map((s) => s.v));
-    return '<div class="bars">' + serie.map((s) => '<div class="b ' + (cl || "") + '"><b>' + esc(s.v) + '</b><i style="height:' + Math.max(2, Math.round((s.v / max) * 100)) + '%"></i><span>' + esc(s.l) + "</span></div>").join("") + "</div>";
+    const dense = serie.length > 14, pas = Math.ceil(serie.length / 8);   // b268 : 31 barres avec chiffre et date chacune = illisible
+    return '<div class="bars' + (dense ? " dense" : "") + '">' + serie.map((s, i) => '<div class="b ' + (cl || "") + '" title="' + esc(s.l + " : " + s.v) + '">' + (dense ? "" : "<b>" + esc(s.v) + "</b>") + '<i style="height:' + Math.max(2, Math.round((s.v / max) * 100)) + '%"></i><span>' + (dense && i % pas ? "" : esc(s.l)) + "</span></div>").join("") + "</div>";
   }
   function hbarres(serie, fmtV, cl) { // barres horizontales
     const max = Math.max(1, ...serie.map((s) => s.v));
@@ -267,9 +268,15 @@
     { g: "Argent" },
     { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "recettes", "charges", "services"] },
     { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
-    { g: "Site et communication" },
+    { g: "Site web" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
-    { id: "comm", ic: "communication", nom: "Communication", pages: ["comm", "communication"] },
+    // b268 — la communication est un thème à elle seule (retour du 23/12) : un planning, puis une entrée par levier.
+    { g: "Communication" },
+    { id: "comm", ic: "communication", nom: "Planning", pages: ["comm"] },
+    { id: "reseaux", ic: "abonnes", nom: "Réseaux sociaux", pages: ["comreseaux"] },
+    { id: "pubs", ic: "promos", nom: "Publicités", pages: ["compubs"] },
+    { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["commails", "communication"] },
+    { id: "clubs", ic: "catalogue", nom: "Clubs et terrain", pages: ["comclubs"] },
     { g: "Contrôle" },
     { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages", "mails"] },
     { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
@@ -305,7 +312,7 @@
     abos: "Qui paie quoi : formule, état, prochaine échéance.",
     suivi: "Les arbitres qui n'ont pas ouvert l'app ou dont l'essai se termine : à relancer.",
     paiements: "Les indemnités que les arbitres attendent de leurs comités (leurs données, pas tes recettes).",
-    alertes: "Les anomalies relevées chez les arbitres. À régler : badge rouge chez l'arbitre. Avant le match : match à venir incomplet. Pour traiter : la fiche de l'arbitre.",
+    alertes: "Ce que le moteur n'a pas réussi à lire dans les convocations. Pour corriger : la fiche de l'arbitre.",
     ca: "Tout ce qui rentre (boutique, abonnements, App Store) et tout ce qui sort, sur la période choisie.",
     recettes: "Le chiffre d'affaires mois par mois et le livre des recettes (chaque facture, chaque avoir).",
     charges: "Ce que tu paies : cotisations URSSAF à prévoir, frais par poste, dépenses notées.",
@@ -319,7 +326,7 @@
     rapports: "Les chiffres de la semaine et du mois, comparés à la période d'avant.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { recettes: "Recettes", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Étiquettes et matériel", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons de commande", bqfourn: "Fiches fournisseurs", bqexped: "Sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "URSSAF, plafonds, dépenses", finance: "Trésorerie et grand livre", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Service client", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { recettes: "Recettes", charges: "Charges", comm: "Planning", commails: "E-mails prévus", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Étiquettes et matériel", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons de commande", bqfourn: "Fiches fournisseurs", bqexped: "Sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "URSSAF, plafonds, dépenses", finance: "Trésorerie et grand livre", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Service client", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services et coûts",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcvideos: "Vidéos et exports", rctech: "Versions et erreurs", rcsignal: "Signalements", otm: "Vue d'ensemble", otmoff: "Officiels de table" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
@@ -1161,11 +1168,22 @@
     // b200 — graphique par jour sans trou : les jours sans activité valent 0 (avant : sautés)
     const Jp = (() => { const m = new Map(J.map((x) => [x.jour, x])), o = []; for (let i = usageJours - 1; i >= 0; i--) { const k = jourIso(Date.now() - i * 864e5); o.push(m.get(k) || { jour: k, minutes: 0, tel: 0, pc: 0, tab: 0, utilisateurs: 0 }); } return o; })();
     const actifsJ = Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / usageJours * 10) / 10;   // b200 : moyenne sur toute la période (le serveur ne renvoie que les jours avec activité)
-    el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
-      '<div class="tiles">' + tuileB(hm(tot), "Temps d'écran total", "", usageJours + " jours") + tuileB(pct(tel, tel + pc + tab), "Sur téléphone", "", hm(tel)) + tuileB(pct(pc, tel + pc + tab), "Sur ordinateur", "", hm(pc)) + tuileB(pct(tab, tel + pc + tab), "Sur tablette", "", hm(tab)) +
-        tuileB(U.length, "Arbitres connectés", "", "sur la période") + tuileB(actifsJ.toLocaleString("fr-FR"), "Arbitres actifs / jour", "", "moyenne") + tuileB(U.length ? hm(tot / U.length) : "—", "Temps moyen / arbitre", "", "sur la période") + "</div>" +
-      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Minutes par jour</h3><span class="sub">toutes plateformes</span></div>' + barres(Jp.slice(-31).map((x) => ({ l: x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7), v: x.minutes }))) + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par jour de la semaine</h3><span class="sub">minutes cumulées</span></div>' + barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i) => ({ l, v: (d.semaine || [])[i] || 0 }))) + "</div></div>" +
+    // b268 (retour du 23/12 : « plus de couleurs, d'autres graphiques, savoir si l'arbitre revient ») — la fidélité se lit avec le repère des
+    // applis grand public : part des arbitres de la période qui ouvrent l'app un jour donné (actifs par jour ÷ arbitres connectés).
+    const fidelite = U.length ? Math.round(actifsJ / U.length * 100) : 0, sem = usageJours / 7, absents = U.filter((x) => x.derniere && Date.now() - new Date(x.derniere).getTime() > 7 * 864e5).length;
+    const reg = [["Réguliers", (x) => x.jours / sem >= 3, "#16A34A"], ["Occasionnels", (x) => x.jours / sem >= 1 && x.jours / sem < 3, "#F2B705"], ["Rares", (x) => x.jours / sem < 1, "#E0313C"]];
+    const lab = Jp.map((x) => x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7));
+    el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ" aria-label="Période">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
+      VZ.hero([
+        { v: hm(tot), l: "Temps d'écran total", s: usageJours + " jours", c: "navy", ic: "◷" },
+        { v: VZ.n(U.length), l: "Arbitres connectés", s: actifsJ.toLocaleString("fr-FR") + " par jour en moyenne", c: "blue", ic: "◉" },
+        { v: fidelite + " %", l: "Reviennent chaque jour", s: "repère des applis : 20 % est bon", c: fidelite >= 20 ? "green" : fidelite >= 10 ? "gold" : "red", ic: "↻" },
+        { v: U.length ? hm(tot / U.length) : "—", l: "Temps moyen par arbitre", s: "sur la période", c: "violet", ic: "⌀" },
+        { v: VZ.n(absents), l: "Pas revenus depuis 7 jours", s: absents ? "à relancer" : "tout le monde est revenu", c: absents ? "red" : "green", ic: "⏳" }]) +
+      '<div class="vz-g2">' + VZ.carte("Temps d'écran par jour", "en minutes, par appareil", VZ.aire([{ nom: "Téléphone", v: Jp.map((x) => x.tel), c: "#2563EB" }, { nom: "Ordinateur", v: Jp.map((x) => x.pc), c: "#F2B705" }, { nom: "Tablette", v: Jp.map((x) => x.tab), c: "#7C3AED" }], lab)) +
+        VZ.carte("Sur quel appareil", "part du temps", tel + pc + tab ? VZ.anneau([{ l: "Téléphone", v: tel, c: "#2563EB" }, { l: "Ordinateur", v: pc, c: "#F2B705" }, { l: "Tablette", v: tab, c: "#7C3AED" }], hm(tot), "au total") : '<p class="vide">Pas encore de données</p>') + "</div>" +
+      '<div class="vz-g2">' + VZ.carte("Par jour de la semaine", "minutes cumulées", barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i2) => ({ l, v: (d.semaine || [])[i2] || 0 })))) +
+        VZ.carte("Régularité des arbitres", "régulier = 3 jours par semaine ou plus", U.length ? VZ.barresH(reg.map((r) => ({ l: r[0], v: U.filter(r[1]).length, c: r[2] }))) : '<p class="vide">Pas encore de données</p>') + "</div>" +
       '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usgT"></div></div>';
     el.querySelector("#usJ").onchange = (e) => { usageJours = Number(e.target.value); rendus.usage(true); };
     tableau(el.querySelector("#usgT"), [
@@ -1690,10 +1708,21 @@
   rendus.paiements = async function (force) {
     const el = $("sec-paiements");
     if (force || !cache.paiements) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.paiements = await admin("paiements.global"); }
-    const d = cache.paiements, t = d.total || {}, l = d.par_arbitre || [];
-    el.innerHTML = '<p class="mut tiny">Matchs passés seulement (hors annulés). « En retard » : date de paiement prévue dépassée ou statut « En retard ». Un historique importé jamais pointé apparaît en retard : fiche → Matchs → « Solder l\'historique… » (à la demande de l\'arbitre).</p>' +
-      '<div class="tiles">' + tuileB(euro(t.recu), "Reçu", "green") + tuileB(euro(t.attendu), "À recevoir (dans les délais)", "") + tuileB(euro(t.retard), "En retard", "red") + tuileB((d.retards || []).length, "Matchs en retard", "red") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="paT"></div></div><div class="card"><div class="card-head"><h3>Retards</h3><span class="sub">du plus ancien au plus récent</span></div><div id="paR"></div></div>';
+    const d = cache.paiements, t = d.total || {}, l = d.par_arbitre || [], R = d.retards || [], D = d.delais || null;
+    // b268 (retour du 23/12 : « pas d'intérêt arbitre par arbitre, je veux le temps moyen de paiement ») — les chiffres d'abord, le détail replié.
+    const du = (Number(t.recu) || 0) + (Number(t.attendu) || 0) + (Number(t.retard) || 0), taux = du ? Math.round((Number(t.recu) || 0) / du * 100) : 0;
+    const jr = R.filter((x) => x.attendue).map((x) => Math.max(0, Math.round((Date.now() - new Date(x.attendue + "T12:00:00").getTime()) / 864e5))), retardMoy = jr.length ? Math.round(jr.reduce((a, b) => a + b, 0) / jr.length) : 0;
+    const parPayeur = {}; R.forEach((x) => { const k = x.payeur || "—"; parPayeur[k] = (parPayeur[k] || 0) + (Number(x.montant) || 0); });
+    const payeurs = Object.keys(parPayeur).map((k) => ({ l: k, v: Math.round(parPayeur[k] * 100) / 100, c: "#E0313C" }));
+    el.innerHTML = VZ.hero([
+        { v: taux + " %", l: "Déjà encaissé", s: euro(t.recu) + " sur " + euro(du), c: taux >= 80 ? "green" : taux >= 50 ? "gold" : "red", ic: "€" },
+        { v: D && D.moyen != null ? D.moyen + " j" : "—", l: "Délai moyen de paiement", s: D && D.n ? "du match au paiement · " + D.n + " paiement(s)" + (D.mediane != null ? " · 1 sur 2 en moins de " + D.mediane + " j" : "") : D ? "aucun paiement daté pour l'instant" : "arrive avec la mise à jour du serveur", c: "blue", ic: "◷" },
+        { v: euro(t.retard), l: "En retard", s: R.length + " match(s)" + (retardMoy ? " · " + retardMoy + " j de retard en moyenne" : ""), c: R.length ? "red" : "green", ic: "⏳" },
+        { v: euro(t.attendu), l: "À recevoir", s: "dans les délais", c: "navy", ic: "→" }]) +
+      '<div class="vz-g2">' + VZ.carte("Délai de paiement par payeur", "jours entre le match et le paiement", D && (D.par_payeur || []).length ? VZ.barresH(D.par_payeur.map((x) => ({ l: x.payeur + " (" + x.n + ")", v: x.moyen || 0 })), (v) => v + " j") : '<p class="vide">' + (D ? "Pas encore de paiement daté." : "Arrive avec la mise à jour du serveur.") + "</p>") +
+        VZ.carte("Argent en retard par payeur", "matchs passés non payés", payeurs.length ? VZ.barresH(payeurs, (v) => euro(v)) : '<p class="vide">Aucun retard.</p>') + "</div>" +
+      '<details class="card pa-det"><summary><b>Détail par arbitre</b> <span class="mut tiny">' + l.length + ' arbitre(s) · clic = fiche</span></summary><div id="paT"></div></details>' +
+      '<details class="card pa-det"' + (R.length && R.length <= 15 ? " open" : "") + '><summary><b>Matchs en retard</b> <span class="mut tiny">' + R.length + ' · du plus ancien au plus récent</span></summary><div id="paR"></div><p class="mut tiny">Un historique importé jamais pointé apparaît en retard : fiche de l\'arbitre → Matchs → « Solder l\'historique… ».</p></details>';
     tableau(el.querySelector("#paT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) }, { t: "Reçu", k: "recu", cl: "num right", r: (x) => euro(x.recu) + ' <span class="mut tiny">(' + x.n_recu + ")</span>" },
       { t: "À recevoir", k: "attendu", cl: "num right", r: (x) => euro(x.attendu) + ' <span class="mut tiny">(' + x.n_attendu + ")</span>" }, { t: "En retard", k: "retard", cl: "num right", r: (x) => (x.retard ? '<b class="err">' + euro(x.retard) + "</b>" : euro(0)) + ' <span class="mut tiny">(' + x.n_retard + ")</span>" },
@@ -1706,25 +1735,37 @@
   };
 
   // ---- Alertes (tous les arbitres)
-  let alSec = "action";
+  // b268 (retour du 23/12 : « seulement les alertes techniques ») — une alerte technique = une lecture que le moteur n'a pas réussie
+  // (PDF ou mail de convocation). Les annulations, forfaits et écarts de barème sont la vie du match : l'arbitre les voit dans son app.
+  const AL_CAUSES = [[/indemnit[ée] manquante/i, "Indemnité non lue"], [/kilom[ée]trage manquant/i, "Kilométrage non lu"], [/adresse salle manquante/i, "Adresse de la salle non lue"], [/bloc arbitre .* non trouv/i, "Arbitre non trouvé dans la convocation"],
+    [/indemniseur non reconnu/i, "Payeur non reconnu"], [/part fixe inconnue/i, "Part fixe inconnue"], [/date lue par l'IA/i, "Date incertaine"], [/pas ta convocation/i, "Convocation d'un autre officiel"], [/import erron/i, "Import erroné"], [/pdf|pi[èe]ce jointe|illisible/i, "PDF illisible"]];
+  const alCauses = (x) => { const o = []; (x.alertes || []).forEach((a) => String(a).split("|").forEach((m) => { const c = AL_CAUSES.find((k) => k[0].test(m)); if (c && !o.includes(c[1])) o.push(c[1]); })); return o; };
+  let alSec = "tech";
   rendus.alertes = async function (force) {
     const el = $("sec-alertes");
     if (force || !cache.alertesG) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.alertesG = await admin("alertes.global"); }
-    const d = cache.alertesG, P = d.par_arbitre || [], I = d.items || [];
-    const nR = P.reduce((t, x) => t + x.regler, 0), nA = P.reduce((t, x) => t + x.avant, 0), nI = P.reduce((t, x) => t + x.infos, 0);
-    compter("alertes", (nR + nA) || "");
-    el.innerHTML = '<div class="tiles">' + tuileB(nR, "À régler", "red") + tuileB(nA, "Avant le match", "orange") + tuileB(nI, "Infos", "") + tuileB(P.reduce((t, x) => t + x.traitees, 0), "Traitées", "green") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par arbitre</h3></div><div id="alP"></div></div><div class="card"><div class="card-head"><h3>Détail</h3><select id="alS" aria-label="Statut des alertes"><option value="action">À régler + avant le match</option><option value="regler">À régler</option><option value="avant">Avant le match</option><option value="infos">Infos</option><option value="tout">Tout</option></select></div><div id="alI"></div></div>';
+    const d = cache.alertesG, P = d.par_arbitre || [], I = (d.items || []).map((x) => Object.assign({ causes: alCauses(x) }, x));
+    const T = I.filter((x) => x.causes.length && x.section !== "infos"), parCause = {}; T.forEach((x) => x.causes.forEach((c) => { parCause[c] = (parCause[c] || 0) + 1; }));
+    const causes = Object.keys(parCause).map((c) => ({ l: c, v: parCause[c] })).sort((a, b) => b.v - a.v), touches = new Set(T.map((x) => x.user_id)).size;
+    compter("alertes", T.length || "");
+    el.innerHTML = VZ.hero([
+        { v: VZ.n(T.length), l: "Lectures à corriger", s: T.length ? "le moteur n'a pas tout lu" : "tout a été lu", c: T.length ? "red" : "green", ic: "!" },
+        { v: VZ.n(touches), l: "Arbitres concernés", s: "sur " + P.length, c: "navy", ic: "◉" },
+        { v: causes.length ? VZ.n(causes[0].v) : "—", l: "Cause la plus fréquente", s: causes.length ? esc(causes[0].l) : "aucune", c: "gold", ic: "↯" },
+        { v: VZ.n(P.reduce((t, x) => t + x.traitees, 0)), l: "Déjà traitées", s: "par les arbitres ou par toi", c: "green", ic: "✓" }]) +
+      VZ.carte("Ce que le moteur n'a pas su lire", "par cause", causes.length ? VZ.barresH(causes.map((c) => ({ l: c.l, v: c.v, c: "#E0313C" }))) : '<p class="vide">Aucune lecture ratée.</p>') +
+      '<div class="card"><div class="card-head"><h3>Détail</h3><select id="alS" aria-label="Alertes à montrer"><option value="tech">Techniques seulement</option><option value="action">Toutes celles à régler</option><option value="infos">Infos</option><option value="tout">Tout</option></select></div><div id="alI"></div></div>' +
+      '<details class="card pa-det"><summary><b>Par arbitre</b> <span class="mut tiny">toutes alertes confondues · clic = fiche</span></summary><div id="alP"></div></details>';
     el.querySelector("#alS").value = alSec; el.querySelector("#alS").onchange = (e) => { alSec = e.target.value; rendus.alertes(false); };
     tableau(el.querySelector("#alP"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) }, { t: "À régler", k: "regler", cl: "num right", r: (x) => (x.regler ? badge(x.regler, "red") : "0") },
       { t: "Avant le match", k: "avant", cl: "num right", r: (x) => (x.avant ? badge(x.avant, "orange") : "0") }, { t: "Infos", k: "infos", cl: "num right", r: (x) => esc(x.infos) }, { t: "Traitées", k: "traitees", cl: "num right", r: (x) => esc(x.traitees) },
     ], P, { tri: "À régler", sens: -1, clic: (x) => ficheDe(x.user_id) });
-    const vue = I.filter((x) => alSec === "tout" || (alSec === "action" ? x.section !== "infos" : x.section === alSec));
+    const vue = alSec === "tech" ? T : I.filter((x) => alSec === "tout" || (alSec === "action" ? x.section !== "infos" : x.section === alSec));
     tableau(el.querySelector("#alI"), [
-      { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Date", k: "date", r: (x) => esc(fmtD(x.date)) },
-      { t: "Type", k: "section", r: (x) => ({ regler: badge("À régler", "red"), avant: badge("Avant le match", "orange"), infos: badge("Info", "gray") }[x.section] || "") + '<br><span class="tiny">' + esc(x.titre) + "</span>" },
-      { t: "Mission", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Détail", k: (x) => (x.alertes || []).join(" "), r: (x) => '<span class="warn tiny">' + (x.alertes || []).map(esc).join("<br>") + "</span>" },
+      { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Match", k: "date", cl: "nw", r: (x) => esc(fmtD(x.date)) },
+      { t: "Cause", k: (x) => x.causes.join(" "), r: (x) => (x.causes.length ? x.causes.map((c) => badge(c, "red")).join(" ") : ({ regler: badge("À régler", "orange"), avant: badge("Avant le match", "orange"), infos: badge("Info", "gray") }[x.section] || "")) },
+      { t: "Mission", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Texte du moteur", k: (x) => (x.alertes || []).join(" "), cl: "col-moyen", r: (x) => '<span class="mut tiny">' + (x.alertes || []).map(esc).join("<br>") + "</span>" },
     ], vue, { recherche: rechercheCourante, clic: (x) => ficheDe(x.user_id) });
   };
 
@@ -3268,6 +3309,7 @@
     ["Ton retour a été pris en compte", "Merci pour ton retour. La correction est en ligne depuis aujourd'hui.\n\nDis-nous si tout est bon de ton côté."],
     ["Pense à transférer tes convocations", "Petit rappel : pour que tes matchs arrivent tout seuls dans l'application, vérifie que la règle de transfert de ta messagerie vers ton adresse Referee Tracker est bien active.\n\nBesoin d'aide ? Réponds simplement à ce message."]
   ];
+  let msVue = "ecrire";
   rendus.messages = async function (force) {
     const el = $("sec-messages");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
@@ -3277,9 +3319,11 @@
     const valSeg = (a, k) => { const p = a.profil || {}; return k === "niveau" ? String(p.niveau || "") : String((p.zones || {})[k] || "").toUpperCase(); };
     const segOpts = (k) => [...new Set(l.map((a) => valSeg(a, k)).filter(Boolean))].sort().map((v) => '<option value="' + esc(v) + '">' + esc(v) + "</option>").join("");
     el.innerHTML = '<div class="env-cpt" id="envCpt">Communications du mois (nouveautés et offres) : <b>…</b></div>' +
-      '<div class="grid-2 msg-grid"><div class="card"><div class="card-head"><h2>Nouveau message</h2><span class="sub">e-mail au design Referee Tracker et/ou notification sur le téléphone</span></div>' +
+      // b268 (retour du 23/12 : « un gros pâté ») — quatre vues au lieu de dix blocs empilés ; on ouvre sur l'écriture d'un message.
+      '<div class="filtres ms-vues">' + [["ecrire", "Écrire un message"], ["auto", "Envois programmés"], ["liste", "Liste de diffusion"], ["hist", "Historique"]].map((v) => '<button type="button" data-mvb="' + v[0] + '">' + v[1] + "</button>").join("") + "</div>" +
+      '<div data-mv="ecrire"><div class="grid-2 msg-grid"><div class="card"><div class="card-head"><h2>Nouveau message</h2><span class="sub">e-mail et/ou notification</span></div>' +
       '<label class="f">Destinataires<select id="msCible" aria-label="Destinataires"><option value="actifs">Arbitres actifs (' + actifs + ')</option><option value="tous">Tous les comptes non suspendus (' + l.length + ")</option>" + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + "</select></label>" +
-      '<div class="form-grid seg-grid"><label class="f">Comité<select id="msCd"><option value="">Tous</option>' + segOpts("cd") + '</select></label><label class="f">Ligue<select id="msLg"><option value="">Toutes</option>' + segOpts("ligue") + '</select></label><label class="f">Niveau<select id="msNiv" aria-label="Niveau"><option value="">Tous</option>' + segOpts("niveau") + "</select></label></div>" +
+      '<details class="promo-opt"><summary>Cibler un comité, une ligue ou un niveau</summary><div class="form-grid seg-grid"><label class="f">Comité<select id="msCd"><option value="">Tous</option>' + segOpts("cd") + '</select></label><label class="f">Ligue<select id="msLg"><option value="">Toutes</option>' + segOpts("ligue") + '</select></label><label class="f">Niveau<select id="msNiv" aria-label="Niveau"><option value="">Tous</option>' + segOpts("niveau") + "</select></label></div></details>" +
       '<p class="mut tiny" id="msCompte"></p>' +
       '<div id="msIa"></div>' +
       '<label class="f">Modèle<select id="msModele" aria-label="Modèle de message">' + modelesMsg().map((m, i) => '<option value="' + i + '">' + esc(m[1] && i ? m[0] : m[1]) + "</option>").join("") + "</select></label>" +
@@ -3290,10 +3334,12 @@
       '<div id="msWa" class="wa-liste" hidden></div>' +
       '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="btn" id="msApercu">Aperçu</button><button class="btn" id="msTest">Envoyer un test à moi</button><button class="btn" id="msBrSave">Enregistrer le brouillon</button><button class="btn" id="msBrLoad">Reprendre le brouillon</button><button class="btn pri" id="msEnv">Envoyer</button></div></div>' +
       '<div class="card"><div class="card-head"><h2>Aperçu</h2><span class="sub">tel que l\'arbitre le recevra</span></div><div id="msPrev" class="mail-prev"><p class="mut">Rédige un message puis clique sur « Aperçu ».</p></div></div></div>' +
-      '<div id="nmBox2"></div><div id="bmBox"></div><div id="caBox2"></div><div id="smBox"></div><div id="avBox"></div>' +
-      '<div class="card" id="mlAuto"></div>' +
-      '<div class="card" id="diffCard"></div>' +
-      '<div class="card"><div class="card-head"><h2>Historique des envois</h2><button class="btn sm" id="msHist">Afficher</button></div><div id="msHistZ"><p class="mut">Clique sur « Afficher ».</p></div></div>';
+      '</div><div data-mv="auto" hidden><div id="nmBox2"></div><div id="bmBox"></div><div id="caBox2"></div><div id="smBox"></div><div id="avBox"></div>' +
+      '<div class="card" id="mlAuto"></div></div>' +
+      '<div data-mv="liste" hidden><div class="card" id="diffCard"></div></div>' +
+      '<div data-mv="hist" hidden><div class="card"><div class="card-head"><h2>Historique des envois</h2><button class="btn sm" id="msHist">Actualiser</button></div><div id="msHistZ"><p class="mut">Chargement…</p></div></div></div>';
+    const voirMs = () => { el.querySelectorAll("[data-mv]").forEach((x) => (x.hidden = x.dataset.mv !== msVue)); el.querySelectorAll("[data-mvb]").forEach((b) => b.classList.toggle("on", b.dataset.mvb === msVue)); }; voirMs();
+    el.querySelectorAll("[data-mvb]").forEach((b) => (b.onclick = () => { msVue = b.dataset.mvb; voirMs(); if (msVue === "hist") el.querySelector("#msHist").click(); }));
     // b134 — tout ce qui part vers les arbitres est ici : message, mail des nouveautés, campagne, e-mails automatiques.
     window.majCompteurEnvois = (j) => { const z = $("envCpt"); if (!z || !j) return; const plein = j.envois_ce_mois >= j.max, p = (j.programmes || [])[0];
       z.className = "env-cpt" + (plein ? " plein" : ""); z.innerHTML = "Communications du mois (nouveautés et offres) : <b>" + j.envois_ce_mois + " / " + j.max + "</b>" + (plein ? " · limite atteinte, prochain envoi possible le 1er du mois" : "") + (p ? " · prochain envoi programmé : <b>" + esc(new Date(p.quand).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) + "</b>" : ""); };
@@ -3543,7 +3589,7 @@
           '<path d="' + ligne + '" fill="none" stroke="' + c + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
           '<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s.v[n - 1]).toFixed(1) + '" r="4.5" fill="' + c + '" stroke="var(--surface, #fff)" stroke-width="2"/>'; });
       const grille = [0, 1, 2, 3, 4].map((k) => { const yy = (H - P - k / 4 * (H - 2 * P)).toFixed(1); return '<line x1="' + (P + 4) + '" x2="' + (W - P) + '" y1="' + yy + '" y2="' + yy + '" class="vz-grid"/><text x="' + P + '" y="' + (Number(yy) + 4) + '" class="vz-ax" text-anchor="end">' + VZ.n(Math.round(pasY * k * 10) / 10) + "</text>"; }).join("");
-      const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i % pas === 0 || i === n - 1 ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
+      const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i === n - 1 || (i % pas === 0 && n - 1 - i >= pas * 0.6) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
       const leg = series.length > 1 ? '<div class="vz-leg">' + series.map((s, k) => '<span><i style="background:' + (s.c || VZ.pal[k]) + '"></i>' + esc(s.nom) + "</span>").join("") + "</div>" : "";
       return '<svg class="vz-svg" viewBox="0 0 ' + W + " " + H + '" role="img"><defs>' + d + "</defs>" + grille + g + lab + "</svg>" + leg;
     },
@@ -3622,15 +3668,18 @@
       VZ.carte("Matchs par arbitre", "saison", VZ.barresH(U.filter((u) => u.matchs_saison).sort((a, b) => b.matchs_saison - a.matchs_saison).map((u) => ({ l: u.prenom, v: u.matchs_saison })))) +
       VZ.carte("Argent reçu / dû", "saison", VZ.anneau([{ l: "Reçu", v: som("recu_saison"), c: "#16A34A" }, { l: "Reste à recevoir", v: Math.max(0, som("reste_a_recevoir")), c: "#E0313C" }], pct(som("recu_saison"), som("indemnites_saison")), "encaissé")) +
       "</div>" +
-      '<h2 class="vz-titre">Les arbitres</h2><div class="vz-arb">' + U.slice().sort((a, b) => (b.matchs_saison || 0) - (a.matchs_saison || 0)).map((u, k) => {
-        const du = Number(u.indemnites_saison) || 0, recu = Number(u.recu_saison) || 0, act = u.jours_actifs_30j || 0;
-        return '<div class="vz-a"><div class="vz-a-h"><span class="vz-av" style="background:' + VZ.pal[k % VZ.pal.length] + '">' + esc((u.prenom || "?").slice(0, 1)) + '</span><div><strong>' + esc(u.prenom || "") + '</strong><span class="mut tiny">' + esc(libN(u.niveau || "") || "niveau ?") + " · " + esc(u.comite || "?") + "</span></div>" +
-          '<span class="vz-pill ' + (act >= 8 ? "ok" : act ? "moy" : "ko") + '">' + (act ? act + " j actifs" : "inactif") + "</span></div>" +
-          '<div class="vz-a-k"><div><b>' + VZ.n(u.matchs_saison) + '</b><span>matchs</span></div><div><b>' + VZ.n(Math.round(u.km_saison || 0)) + '</b><span>km</span></div><div><b>' + eur(du) + "</b><span>dû</span></div></div>" +
-          '<div class="vz-a-p"><span>Reçu ' + eur(recu) + "</span><span>" + pct(recu, du) + "</span></div>" + VZ.jauge(recu, du, u.en_retard ? "#EA580C" : "#16A34A") +
-          (u.en_retard ? '<p class="vz-a-al">⚠ ' + u.en_retard + " paiement(s) en retard</p>" : "") + "</div>"; }).join("") + "</div>" +
+      // b268 (retour du 23/12 : « une page énorme ») — plus une carte par arbitre : un champ de recherche et les 12 premiers, le reste en cherchant un nom.
+      '<div class="card"><div class="card-head"><h3>Trouver un arbitre</h3><input type="search" id="usQ" placeholder="Prénom ou nom…" aria-label="Chercher un arbitre" style="max-width:240px"></div><div id="usListe"></div></div>' +
       '<details class="vz-detail"><summary>Tableau détaillé (27 colonnes, triable)</summary><div class="vz-detail-c"></div></details>';
     el.querySelector(".vz-detail-c").appendChild(frag);
+    const usListe = () => { const q = el.querySelector("#usQ").value.trim().toLowerCase(), T = U.filter((u) => !q || ((u.prenom || "") + " " + (u.nom || "")).toLowerCase().includes(q)).sort((a, b) => (b.matchs_saison || 0) - (a.matchs_saison || 0));
+      el.querySelector("#usListe").innerHTML = T.length ? '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Activité</th><th class="num right">Matchs</th><th class="num right">Km</th><th class="num right">Dû</th><th>Reçu</th><th>Retards</th></tr></thead><tbody>' +
+        T.slice(0, 12).map((u) => { const du = Number(u.indemnites_saison) || 0, recu = Number(u.recu_saison) || 0, act = u.jours_actifs_30j || 0;
+          return '<tr class="clic" data-u="' + esc(nomDe({ prenom: u.prenom, nom_ffbb: u.nom }, "")) + '"><td><strong>' + esc(u.prenom || "—") + '</strong><br><span class="mut tiny">' + esc(libN(u.niveau || "") || "niveau ?") + " · " + esc(u.comite || "?") + '</span></td><td><span class="vz-pill ' + (act >= 8 ? "ok" : act ? "moy" : "ko") + '">' + (act ? act + " j actifs" : "inactif") + '</span></td><td class="num right">' + VZ.n(u.matchs_saison) + '</td><td class="num right">' + VZ.n(Math.round(u.km_saison || 0)) + '</td><td class="num right">' + eur(du) + "</td><td>" + VZ.jauge(recu, du, u.en_retard ? "#EA580C" : "#16A34A") + ' <span class="tiny">' + pct(recu, du) + "</span></td><td>" + (u.en_retard ? badge(u.en_retard + " en retard", "red") : '<span class="mut">—</span>') + "</td></tr>"; }).join("") +
+        "</tbody></table></div>" + (T.length > 12 ? '<p class="mut tiny tbl-foot">' + (T.length - 12) + " autre(s) : tape un nom pour les trouver.</p>" : "") : '<p class="vide">Aucun arbitre à ce nom.</p>';
+      el.querySelectorAll("#usListe tr[data-u]").forEach((tr) => (tr.onclick = async () => { try { const L = cache.arbitres || (cache.arbitres = (await admin("arbitres.liste")).data || []), n = tr.dataset.u.toLowerCase(), M = L.filter((a) => nomDe(a.profil || {}, "").toLowerCase() === n);
+        if (M.length === 1) ficheDe(M[0].id); else { $("recherche").value = tr.dataset.u; location.hash = "#arbitres"; } } catch (e) { toast(e.message, "err"); } })); };
+    el.querySelector("#usQ").oninput = usListe; usListe();
     const bx = el.querySelector("#usXlsx"); if (bx) { $("usXlsx2").onclick = () => bx.click(); bx.closest(".tech-actions").remove(); }
   };
 
@@ -4227,15 +4276,10 @@
         (AB.problemes && AB.problemes.length ? '<ul class="an-l">' + AB.problemes.map((x) => '<li><span class="an-dot orange"></span>' + esc(x) + "</li>").join("") + "</ul>" : '<p class="ok-l">✓ Aucun mail mal classé détecté.</p>')
         : '<p class="mut">Premier audit au prochain passage du moteur principal (une fois par jour).</p>') + "</div>" +
       dmarcCarteHtml(cache.dmarc) +
-      // 2
-      '<div class="card an-c"><div class="an-h"><h3>Chronologie par arbitre</h3>' + anCsv("chronologie", ["Arbitre", "Statut", "Inscription", "Compte créé", "Premier match importé", "Dernière convocation reçue", "Dernière connexion", "Minutes 30 j", "Matchs saison", "Virements pointés", "Tickets"], A.map((a) => [a.prenom, a.statut, a.inscription || "", a.cree_le || "", a.premier_ajout || "", a.dernier_ajout || "", a.derniere_connexion || "", a.minutes_30j, a.matchs_saison, a.virements, a.tickets])) + "</div>" +
-      '<input class="an-f" id="anF" placeholder="Filtrer par prénom…"><div class="an-chr">' +
-      A.map((a) => { const ev = [["Inscription", a.inscription], ["Compte créé", a.cree_le], ["Premier match importé", a.premier_ajout], ["Dernière convocation reçue", a.dernier_ajout], ["Dernier mail traité", a.dernier_mail], ["Dernière connexion", a.derniere_connexion], ["Dernier virement pointé", a.dernier_virement], ["Prochain match", a.prochain_match]].filter((e) => e[1]).sort((x, y) => new Date(x[1]) - new Date(y[1]));
-        const f = anFeu(anJours(a.derniere_connexion), 7, 21);
-        return '<details class="an-a" data-n="' + esc(String(a.prenom).toLowerCase()) + '"><summary><b>' + esc(a.prenom) + '</b><span class="badge ' + (a.statut === "actif" ? "green" : "orange") + '">' + esc(a.statut || "?") + '</span><span class="mut tiny">' + a.matchs_saison + " match(s) cette saison · " + a.minutes_30j + ' min d\'usage en 30 j</span><span class="badge ' + f[1] + '">Connexion : ' + f[0] + "</span></summary>" +
-          '<ol class="an-tl">' + ev.map((e) => '<li class="' + (new Date(e[1]) > new Date() ? "futur" : "") + '"><span>' + fmtD(e[1]) + "</span>" + esc(e[0]) + "</li>").join("") + "</ol></details>"; }).join("") + "</div></div>";
+      // b268 (retour du 23/12) : la chronologie arbitre par arbitre est retirée d'ici (elle reste dans la fiche de chaque arbitre) ; à la place, les mails envoyés.
+      '<div id="anMails"></div>';
     el.querySelectorAll(".an-csv").forEach((b) => (b.onclick = () => AN_CSV[b.dataset.csv]()));
-    $("anF").oninput = (e) => { const q = e.target.value.toLowerCase().trim(); el.querySelectorAll(".an-a").forEach((d) => (d.style.display = !q || d.dataset.n.includes(q) ? "" : "none")); };
+    statsMailsCarte(el.querySelector("#anMails"));
   };
 
   // b205 — part de l'offre gratuite consommée, service par service (mêmes limites que les cartes ci-dessous) : sert à la liste « À faire ».

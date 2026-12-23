@@ -1419,3 +1419,12 @@ details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 /* b268 : le titre de la barre du haut ne se coupe plus (c'est la recherche qui rétrécit) ; tableaux très larges allégés jusqu'à 1250 px */
 @media (min-width: 701px) { .top h1 { flex: none; overflow: visible; } .top .search { flex: 1 1 140px; min-width: 0; width: auto; max-width: 560px; } }
 @media (max-width: 1250px) { .col-moyen { display: none; } }
+/* b268 : plus de tuile orpheline sur une deuxième ligne ni de trou à droite — les tuiles se partagent toute la largeur de leur rangée */
+@media (min-width: 821px) { .tiles:not(.mini) { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)) !important; } .tiles:not(.mini) > .tile { max-width: 440px; } }
+@media (min-width: 821px) and (max-width: 1500px) {   /* 6, 7 ou 8 tuiles : deux rangées équilibrées plutôt que 5 + 1, 5 + 2, 5 + 3 */
+  .tiles:not(.mini):has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, 1fr) !important; }
+  .tiles:not(.mini):has(> :nth-child(7):last-child), .tiles:not(.mini):has(> :nth-child(8):last-child) { grid-template-columns: repeat(4, 1fr) !important; }
+}
+.bars.dense .b span { overflow: visible; white-space: nowrap; } .bars.dense { gap: 2px; }
+.pa-det > summary { cursor: pointer; padding: 2px 0; } .pa-det[open] > summary { margin-bottom: 10px; }
+.ms-vues { margin-bottom: 14px; } .vz-bh-r { grid-template-columns: minmax(80px, 42%) 1fr auto; }

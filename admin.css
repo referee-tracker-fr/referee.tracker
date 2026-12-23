@@ -1405,3 +1405,17 @@ details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 .bq-promo-form > input, .bq-promo-form > select { width: auto; flex: 0 1 220px; min-width: 0; } .bq-promo-form > #bqPVal { flex: 0 0 100px; }
 @media (max-width: 700px) { .bq-promo-form > input, .bq-promo-form > select { flex: 1 1 100%; } }
 .comm-form .comm-3 { grid-column: span 3; } @media (max-width: 700px) { .comm-form .comm-3 { grid-column: auto; } }
+
+/* b268 (retour de Clément : « des soucis de responsive partout ») — sur ordinateur, un tableau tient dans sa carte : les cellules vont à la ligne
+   au lieu de forcer un défilement horizontal (avant : min-width max-content). Sur téléphone, le défilement reste (8 colonnes ne tiennent pas dans 375 px). */
+@media (min-width: 701px) {
+  .tbl table { min-width: 0; }
+  .tbl th { white-space: normal; }
+  .tbl td .tiny { white-space: normal; overflow-wrap: anywhere; }   /* e-mails, adresses : seuls à pouvoir se couper n'importe où */
+  .tbl td b, .tbl td strong, .tbl td.num, .tbl td.right, .tbl td .code, .tbl td .badge, .tbl td .btn, .tbl td.nw { white-space: nowrap; }
+  td.actions { min-width: 0; }
+}
+@media (max-width: 1500px) { .col-large { display: none; } }   /* colonnes secondaires : seulement sur grand écran */
+/* b268 : le titre de la barre du haut ne se coupe plus (c'est la recherche qui rétrécit) ; tableaux très larges allégés jusqu'à 1250 px */
+@media (min-width: 701px) { .top h1 { flex: none; overflow: visible; } .top .search { flex: 1 1 140px; min-width: 0; width: auto; max-width: 560px; } }
+@media (max-width: 1250px) { .col-moyen { display: none; } }

@@ -24,7 +24,7 @@
     compta: [["Chiffre d'affaires et livre des recettes", "#ca"], ["Grand livre", "#finance"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Registre des documents", "#docs"], ["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "[data-recettes]", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
     tech: [["Moteurs", "#moteurs"], ["Services et coûts", "#services"], ["Alertes pour toi", "#config/admin.alertes"]],
     clips: [["Signalements", "#rcsignal"], ["Versions et erreurs", "#rctech"]],
-    config: [["Vue d'ensemble", "#config/vue"], ["Alertes pour toi", "#config/admin.alertes"], ["Automatismes", "#auto"]],
+    config: [["Vue d'ensemble", "#config/vue"], ["Alertes pour toi", "#config/admin.alertes"], ["Automatismes", "#auto"], ["Mails automatiques", "#mails"]],
   };
   const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.includes(p)) || {}).id;
   const bouton = (x, i, attr) => '<button type="button" class="btn sm" ' + attr + '="' + i + '">' + esc(x[0]) + "</button>";

@@ -246,7 +246,7 @@
     { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique"] },
     { id: "clients", ic: "abonnes", nom: "Clients", pages: ["clients"] },
     { id: "factures", ic: "facture", nom: "Factures", pages: ["factures"] },
-    { id: "sav", ic: "mails", nom: "Service client", pages: ["bqsav", "tickets", "retours"] },
+    { id: "sav", ic: "mails", nom: "Service client", pages: ["bqsav", "retours"] },
     { id: "promos", ic: "promos", nom: "Codes promo", pages: ["bqpromos"] },
     { id: "expedition", ic: "expedition", nom: "Expédition", pages: ["colis", "bqexped"] },
     { g: "Catalogue et stock" },
@@ -257,7 +257,8 @@
     { id: "production", ic: "production", nom: "Flocage", pages: ["of", "atelier"] },
     { id: "achats", ic: "achats", nom: "Achats fournisseurs", pages: ["bons", "bqfourn"] },
     { g: "Logiciels" },
-    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "analyses", "appstats", "usage", "userstats", "cockpit", "bord", "messages", "communication"] },
+    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "analyses", "appstats", "usage", "userstats", "cockpit", "bord", "messages", "communication", "tickets"] },
+    { id: "otm", ic: "#0FB5AE", nom: "OTM Tracker", pages: ["otm"] },
     { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { g: "Argent" },
     { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "services"] },
@@ -265,7 +266,7 @@
     { g: "Site" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
     { g: "Contrôle" },
-    { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages"] },
+    { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages", "mails"] },
     { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
     { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
   ];
@@ -284,11 +285,11 @@
     : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
 
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { retours: "Retours et échanges", clients: "Clients", materiel: "Matériel et étiquettes", colis: "Colis", of: "Pièces à floquer", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Matériel et étiquettes", colis: "Colis", of: "Pièces à floquer", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
-  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], analyses: ["appstats", "usage", "userstats", "cockpit", "bord"], messages: ["communication"] };
+  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], analyses: ["appstats", "usage", "userstats", "cockpit", "bord"], messages: ["communication", "tickets"] };
   const parentDe = (p) => Object.keys(SOUS_PAGES).find((k) => SOUS_PAGES[k].includes(p));
   const liensPages = (mod, sec, span) => { const ouvert = parentDe(sec) || sec, lien = (p, cls) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '" class="' + cls + (p === sec ? " active" : "") + (p === ouvert && p !== sec ? " ouvert" : "") + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + (span ? "<span>" : "") + esc(ONGLETS[p] || SECTIONS[p]) + (span ? "</span>" : "") + '<b class="nav-count"></b></a>';
     return mod.pages.filter((p) => !parentDe(p)).map((p) => lien(p, "") + (p === ouvert ? (SOUS_PAGES[p] || []).map((q) => lien(q, "sous2")).join("") : "")).join(""); };
@@ -1848,7 +1849,7 @@
       '<p class="mut tiny">L\'essai applique les mêmes règles que le paiement (dates, plafond d\'usages, achat minimum) sans rien consommer. Le port n\'est jamais remisé. Tant que la boutique est fermée, le site refuse tout code.</p>' +
       '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p>' +
       '<h4 style="margin:14px 0 6px">Codes uniques (un client = un code, valable une fois)</h4>' +
-      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType" aria-label="Type de lien"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
+      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType" aria-label="Type de remise"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
       '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></div>' +
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Dons solidaires</h3><span class="sub">1 € par sifflet rose ou bleu vendu, toute l\'année · montant et preuve publiés chaque trimestre</span></div><div id="bqD"></div></div>';
     el.querySelectorAll("[data-bq]").forEach((x) => { x.hidden = x.dataset.bq !== page; });

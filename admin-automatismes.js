@@ -128,3 +128,48 @@
     }));
   };
 });
+
+/* Page « Mails automatiques » (b257, retour de Clément : « les mails automatiques sont trop pauvres ») — en fait ils existent, mais
+   rien ne les montrait. Ici : chaque mail que le serveur envoie tout seul, à qui, quand, et où on l'allume ou l'éteint.
+   Les textes sont dans la fonction serveur « boutique » (français et anglais selon le client) : pour en changer un, demander à Claude. */
+(window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
+  const { $, esc } = A;
+  A.SECTIONS.mails = "Mails automatiques";
+  // [groupe, mail, qui le reçoit, quand il part, réglage]
+  const MAILS = [
+    ["Boutique · commande", "Commande reçue", "le client", "dès le paiement Stripe", "toujours"],
+    ["Boutique · commande", "Commande lancée chez le fournisseur", "le client", "quand le bon de commande part (Atelier)", "toujours"],
+    ["Boutique · commande", "En fabrication (flocage)", "le client", "quand les pièces sont reçues et floquées", "toujours"],
+    ["Boutique · commande", "Expédiée, numéro de suivi", "le client", "quand tu passes la commande en « expédiée » avec un n° de suivi", "toujours"],
+    ["Boutique · commande", "Colis au point relais", "le client", "quand le transporteur signale l'arrivée", "toujours"],
+    ["Boutique · commande", "Livrée", "le client", "à la livraison", "toujours"],
+    ["Boutique · commande", "Petit retard", "le client", "le matin, si la date promise est en danger", "#bqreglages|Automatisations › retard"],
+    ["Boutique · commande", "Demande d'avis", "le client", "3 jours après la livraison", "#bqreglages|Automatisations › avis"],
+    ["Boutique · commande", "Remboursement effectué", "le client", "à chaque remboursement Stripe (avoir)", "toujours"],
+    ["Boutique · commande", "Commande annulée", "le client", "à l'annulation", "toujours"],
+    ["Boutique · retours", "Rétractation reçue", "le client", "bouton « Je me rétracte » du site ou saisie dans la commande", "toujours"],
+    ["Boutique · retours", "Étiquette de retour", "le client", "quand tu cliques « Étiquette retour » dans la demande", "toujours"],
+    ["Boutique · retours", "Échange lancé", "le client", "quand tu cliques « Lancer l'échange »", "toujours"],
+    ["Boutique · service client", "Accusé de réception", "le client", "dès l'envoi du formulaire « Service client » du site", "toujours"],
+    ["Boutique · service client", "Réponse", "le client", "quand tu envoies la réponse depuis la demande", "toi"],
+    ["Boutique · compte", "Code de connexion ou de création", "le client", "espace client du site", "toujours"],
+    ["Boutique · compte", "Compte déjà existant", "le client", "inscription avec un mail connu", "toujours"],
+    ["Boutique · pour toi", "Récap du matin", "toi", "chaque matin vers 7 h", "#bqreglages|Automatisations › récap"],
+    ["Boutique · pour toi", "Bilan du mois + livre des recettes et registre des achats (CSV)", "toi", "le 1er du mois", "#bqreglages|Automatisations › compta"],
+    ["Boutique · pour toi", "Alerte boutique", "toi", "paiement en échec, stock à zéro, erreur d'envoi", "toujours"],
+    ["App des arbitres", "Rapport du soir (IA)", "toi", "chaque soir à 23 h 59", "#auto|Automatismes"],
+    ["App des arbitres", "Bilan mensuel des arbitres", "les arbitres actifs", "le 1er du mois à 8 h", "#auto|Automatismes"],
+    ["App des arbitres", "Rappel « aucune convocation »", "les arbitres concernés", "le lundi à 8 h, après 21 jours sans convocation", "#auto|Automatismes"],
+    ["App des arbitres", "Rappel la veille d'un match", "les arbitres concernés", "la veille à 18 h", "#auto|Automatismes"],
+    ["App des arbitres", "Envois programmés (nouveautés, offres)", "les arbitres choisis", "à l'heure prévue", "#communication|Dans l'app"],
+    ["App des arbitres", "Message ciblé", "un arbitre ou un groupe", "quand tu l'envoies", "#messages|Envois aux arbitres"],
+  ];
+  A.rendus.mails = function () {
+    const el = $("sec-mails"), G = [...new Set(MAILS.map((m) => m[0]))];
+    const regle = (r) => (r === "toujours" ? '<span class="badge green">toujours</span>' : r === "toi" ? '<span class="badge gray">à ta main</span>' : '<a href="' + esc(r.split("|")[0]) + '">' + esc(r.split("|")[1]) + "</a>");
+    el.innerHTML = '<div class="ensuite ok"><div><b>' + MAILS.length + " mails partent tout seuls, en français ou en anglais selon le client.</b><span>Les textes sont dans le serveur (fonction « boutique ») : pour en changer un, demande à Claude. Les interrupteurs sont dans Boutique › Automatisations et Automatismes.</span></div></div>" +
+      '<div class="tiles"><div class="tile green"><b>' + MAILS.filter((m) => m[4] === "toujours").length + '</b><span>Toujours actifs</span><small>liés à une action</small></div><div class="tile gold"><b>' + MAILS.filter((m) => /^#/.test(m[4])).length + '</b><span>Avec interrupteur</span><small>à allumer ou éteindre</small></div><div class="tile"><b>' + MAILS.filter((m) => m[2] === "toi").length + '</b><span>Pour toi</span><small>récap, bilan, alertes, rapport</small></div></div>' +
+      G.map((g) => '<div class="card sans"><div class="card-head"><h3>' + esc(g) + '</h3></div><table class="dense"><thead><tr><th>Mail</th><th>Qui le reçoit</th><th>Quand il part</th><th>Réglage</th></tr></thead><tbody>' +
+        MAILS.filter((m) => m[0] === g).map((m) => "<tr><td><b>" + esc(m[1]) + "</b></td><td>" + esc(m[2]) + "</td><td>" + esc(m[3]) + "</td><td>" + regle(m[4]) + "</td></tr>").join("") + "</tbody></table></div>").join("");
+  };
+});

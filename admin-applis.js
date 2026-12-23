@@ -142,6 +142,23 @@
       "</div>";
   };
 
+  // ---------- OTM Tracker (b257, retour de Clément : « si une personne prend OTM Tracker à l'unité ? ») ----------
+  // Même app que Referee Tracker aux couleurs OTM : un officiel est OTM d'après ses matchs. Cette page réunit ce qui le concerne.
+  A.SECTIONS.otm = "OTM Tracker";
+  A.rendus.otm = async function (force) {
+    const el = $("sec-otm"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
+    const [L, abo, OS] = await Promise.all([arbitres(force), sur(A.lireAbos()), sur(A.admin("otm.stats"))]);
+    if (A.courant() !== "otm") return;
+    const O = officiels(L), LA = (abo && abo.liste) || [], otmAbo = LA.filter((a) => /otm/i.test(String(a.formule || ""))).length;
+    const aCompleter = L.filter((a) => (Number(a.matchs_otm) || 0) > 0 && !(a.profil || {}).officiel);
+    el.innerHTML = (aCompleter.length ? '<div class="ensuite"><div><b>Et maintenant : ' + aCompleter.length + " officiel(s) ont des matchs OTM sans rôle déclaré.</b><span>Ouvre leur fiche et coche le rôle : ils verront l'app aux couleurs OTM Tracker.</span></div><a class=\"btn pri\" href=\"#arbitres/otm\">Voir les OTM</a></div>"
+        : '<div class="ensuite ok"><div><b>OTM Tracker tourne.</b><span>Un OTM seul voit l\'app aux couleurs OTM Tracker ; un arbitre qui est aussi OTM a la partie OTM incluse dans son abonnement.</span></div><a class="btn" href="#arbitres/otm">Voir les OTM</a></div>') +
+      '<div class="tiles"><div class="tile" style="--c:#0FB5AE"><b>' + (O.connu ? O.otm : "—") + '</b><span>OTM seuls</span><small>voient l\'app OTM Tracker</small></div><div class="tile"><b>' + (O.connu ? O.deux : "—") + '</b><span>Arbitres et OTM</span><small>partie OTM incluse</small></div>' +
+      '<div class="tile"><b>' + (O.connu ? O.matchs : "—") + '</b><span>Matchs OTM</span><small>cette saison</small></div><div class="tile ' + (abo ? "" : "gold") + '"><b>' + (abo ? otmAbo : "—") + '</b><span>Abonnements OTM</span><small>' + (abo ? "formule OTM à l\'unité" : "base des abonnements pas installée") + '</small></div></div>' +
+      '<div class="card"><div class="card-head"><h3>Pilotage</h3><span class="sub">rôles déclarés, niveaux, officiels à compléter</span></div>' + otmPilotage(OS, L) +
+      '<div class="row"><a class="btn sm" href="#arbitres/otm">Voir les OTM</a><a class="btn sm" href="#abos">Abonnements</a><a class="btn sm" href="#config/pub.tarifs">Tarifs et formules</a><a class="btn sm" target="_blank" rel="noopener" href="https://www.referee-tracker.fr/otm/">Page OTM du site</a></div></div>';
+  };
+
   // Chiffre d'affaires de la boutique sur une période : ventes, moins les remboursements à leur date (sans date : date de la vente).
   // Même règle que la Comptabilité (admin-gestion.js, recettesBoutique), audit 13/12.
   const ca = (C, dans) => C.reduce((s, c) => { const R = c.remboursements || [], dit = R.reduce((t, x) => t + (Number(x.montant) || 0), 0), reel = c.statut === "remboursee" ? Number(c.total) || 0 : Math.max(Number(c.rembourse) || 0, dit);

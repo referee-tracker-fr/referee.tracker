@@ -1303,7 +1303,7 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 .choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .choix a { display: block; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: 16px; color: var(--text); text-decoration: none; }
 .choix a:hover { border-color: var(--navy-600); } .choix-i { font-size: 22px; } .choix a b { display: block; font-size: 15px; margin: 6px 0 2px; } .choix a > span:last-child { color: var(--muted); font-size: 12.5px; }
-.kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.kanban { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: start; }   /* b257 : À floquer (large) + Faites */
 .kanban .col { background: var(--surface-2); border-radius: 12px; padding: 10px; min-height: 120px; }
 .kanban h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; margin: 2px 4px 10px; color: var(--muted); } .kanban h3 span { background: var(--surface); border-radius: 99px; padding: 1px 8px; margin-left: 4px; }
 .of { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 8px; display: grid; gap: 6px; } .of b { font-size: 13.5px; } .of .petit { font-size: 12.5px; }
@@ -1344,3 +1344,8 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 @media (max-width: 700px) { .scan.grand { flex-wrap: wrap; } .scan.grand #scCam { width: 100%; } }
 /* b256 : le menu « + Nouveau » héritait du texte blanc de la barre marine → entrées invisibles sur fond blanc */
 .top .nv-m, .top .nv-m button, .top [role="menu"] { color: var(--text); }
+
+/* b257 : la colonne « À floquer » range ses cartes en grille */
+.kanban .col.af { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-content: start; }
+.kanban .col.af h3 { grid-column: 1 / -1; }
+@media (max-width: 900px) { .kanban { grid-template-columns: minmax(0, 1fr); } }

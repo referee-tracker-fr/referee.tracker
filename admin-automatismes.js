@@ -164,12 +164,16 @@
     ["App des arbitres", "Envois programmés (nouveautés, offres)", "les arbitres choisis", "à l'heure prévue", "#communication|Dans l'app"],
     ["App des arbitres", "Message ciblé", "un arbitre ou un groupe", "quand tu l'envoies", "#messages|Envois aux arbitres"],
   ];
+  let filtreM = "";   // b261 : Tous, Boutique, Arbitres, Pour toi
+  const gardeM = (m) => !filtreM || (filtreM === "toi" ? m[2] === "toi" : m[0].startsWith(filtreM));
   A.rendus.mails = function () {
-    const el = $("sec-mails"), G = [...new Set(MAILS.map((m) => m[0]))];
+    const el = $("sec-mails"), V = MAILS.filter(gardeM), G = [...new Set(V.map((m) => m[0]))];
     const regle = (r) => (r === "toujours" ? '<span class="badge green">toujours</span>' : r === "toi" ? '<span class="badge gray">à ta main</span>' : '<a href="' + esc(r.split("|")[0]) + '">' + esc(r.split("|")[1]) + "</a>");
     el.innerHTML = '<div class="ensuite ok"><div><b>' + MAILS.length + " mails partent tout seuls, en français ou en anglais selon le client.</b><span>Les textes sont dans le serveur (fonction « boutique ») : pour en changer un, demande à Claude. Les interrupteurs sont dans Boutique › Automatisations et Automatismes.</span></div></div>" +
       '<div class="tiles"><div class="tile green"><b>' + MAILS.filter((m) => m[4] === "toujours").length + '</b><span>Toujours actifs</span><small>liés à une action</small></div><div class="tile gold"><b>' + MAILS.filter((m) => /^#/.test(m[4])).length + '</b><span>Avec interrupteur</span><small>à allumer ou éteindre</small></div><div class="tile"><b>' + MAILS.filter((m) => m[2] === "toi").length + '</b><span>Pour toi</span><small>récap, bilan, alertes, rapport</small></div></div>' +
+      '<div class="filtres">' + [["", "Tous"], ["Boutique", "Boutique"], ["App des arbitres", "Arbitres"], ["toi", "Pour toi"]].map(([k, l]) => '<button type="button" data-fm="' + k + '" class="' + (filtreM === k ? "on" : "") + '">' + l + " (" + MAILS.filter((m) => !k || (k === "toi" ? m[2] === "toi" : m[0].startsWith(k))).length + ")</button>").join("") + "</div>" +
       G.map((g) => '<div class="card sans"><div class="card-head"><h3>' + esc(g) + '</h3></div><table class="dense"><thead><tr><th>Mail</th><th>Qui le reçoit</th><th>Quand il part</th><th>Réglage</th></tr></thead><tbody>' +
-        MAILS.filter((m) => m[0] === g).map((m) => "<tr><td><b>" + esc(m[1]) + "</b></td><td>" + esc(m[2]) + "</td><td>" + esc(m[3]) + "</td><td>" + regle(m[4]) + "</td></tr>").join("") + "</tbody></table></div>").join("");
+        V.filter((m) => m[0] === g).map((m) => "<tr><td><b>" + esc(m[1]) + "</b></td><td>" + esc(m[2]) + "</td><td>" + esc(m[3]) + "</td><td>" + regle(m[4]) + "</td></tr>").join("") + "</tbody></table></div>").join("");
+    el.querySelectorAll("[data-fm]").forEach((b) => (b.onclick = () => { filtreM = b.dataset.fm; A.rendus.mails(); }));
   };
 });

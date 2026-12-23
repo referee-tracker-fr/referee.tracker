@@ -240,26 +240,30 @@
   const MODULES = [
     // b246 (D39, prototype ETUDES-2026-12-20/admin-v2 validé par Clément) : 9 groupes, une entrée par métier, façon Shopify.
     // Les adresses des pages ne changent pas ; seuls leur rangement et les noms changent. Les icônes sont dessinées par ICONES (clé ou couleur « # »).
-    { g: "Pilotage" },
+    // b261 (retours de Clément du 23/12) — pas de titre de groupe au-dessus de l'accueil ; KPI et Assistant IA en haut ; « Boutique » au lieu de « Ventes » ;
+    // l'Atelier n'est plus un sous-menu du flocage ; les tickets ont leur propre entrée pour ne pas être oubliés.
     { id: "accueil", ic: "accueil", nom: "Accueil", pages: ["accueil"] },
-    { g: "Ventes" },
+    { id: "kpi", ic: "analyses", nom: "KPI et analyses", pages: ["bord", "cockpit", "analyses", "appstats", "usage", "userstats"] },
+    { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["synthese", "assistant", "rapports"] },
+    { g: "Boutique" },
     { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique"] },
     { id: "clients", ic: "abonnes", nom: "Clients", pages: ["clients"] },
-    { id: "factures", ic: "facture", nom: "Factures", pages: ["factures"] },
+    { id: "factures", ic: "facture", nom: "Factures clients", pages: ["factures"] },
     { id: "sav", ic: "mails", nom: "Service client", pages: ["bqsav", "retours"] },
     { id: "promos", ic: "promos", nom: "Codes promo", pages: ["bqpromos"] },
     { id: "expedition", ic: "expedition", nom: "Expédition", pages: ["colis", "bqexped"] },
     { g: "Catalogue et stock" },
-    { id: "catalogue", ic: "catalogue", nom: "Catalogue", pages: ["catalogue"] },
-    { id: "stock", ic: "inventaire", nom: "Inventaire", pages: ["articles", "mouvements", "bqstock"] },
+    { id: "catalogue", ic: "catalogue", nom: "Catalogue", pages: ["catalogue", "bqstock"] },
+    { id: "stock", ic: "inventaire", nom: "Inventaire", pages: ["articles", "mouvements"] },
     { id: "codes", ic: "codes", nom: "Scanner et étiquettes", pages: ["station", "materiel"] },
     { g: "Production et achats" },
-    { id: "production", ic: "production", nom: "Flocage", pages: ["of", "atelier"] },
+    { id: "production", ic: "production", nom: "Atelier", pages: ["atelier", "of"] },
     { id: "achats", ic: "achats", nom: "Achats fournisseurs", pages: ["bons", "bqfourn"] },
     { g: "Logiciels" },
-    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "analyses", "appstats", "usage", "userstats", "cockpit", "bord", "messages", "tickets"] },
+    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "messages"] },
     { id: "otm", ic: "#0FB5AE", nom: "OTM Tracker", pages: ["otm"] },
     { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
+    { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Argent" },
     { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "services"] },
     { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
@@ -268,12 +272,11 @@
     { id: "comm", ic: "communication", nom: "Communication", pages: ["comm", "communication"] },
     { g: "Contrôle" },
     { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages", "mails"] },
-    { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
     { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
   ];
   // b246 — icônes du menu (traits simples, même style que le prototype) ; une clé inconnue affiche la clé telle quelle.
   const ICONES = {
-    accueil: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", communication: "M4 5h16v10H9l-5 4zM8 9h8M8 12h5", analyses: "M4 20V11M10 20V5M16 20v-6M22 20H2",
+    accueil: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", communication: "M4 5h16v10H9l-5 4zM8 9h8M8 12h5", tickets: "M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM10 7v12", analyses: "M4 20V11M10 20V5M16 20v-6M22 20H2",
     commandes: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", expedition: "M2 6h11v10H2zM13 10h4l4 3v3h-8M5 19a1.6 1.6 0 1 0 .1 0M17 19a1.6 1.6 0 1 0 .1 0",
     achats: "M3 4h2l2.5 11h11L21 7H6.5M9 20h.1M18 20h.1", inventaire: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10",
     codes: "M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14", finance: "M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9",
@@ -285,12 +288,37 @@
   const icone = (k) => k && k[0] === "#" ? '<i class="nav-pt" style="background:' + esc(k) + '" aria-hidden="true"></i>'
     : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
 
+  // b261 — une ligne sous le titre pour les pages dont Clément a demandé « c'est quoi ? » (jamais plus d'une phrase ou deux).
+  const AIDE = {
+    factures: "Les factures de tes clients de la boutique (numérotées par Stripe) et les avoirs. Tes factures d'achat se déposent dans Comptabilité › Dépenses.",
+    bqpromos: "Codes de réduction de la boutique (vêtements, sifflets). Ils ne s'appliquent pas encore aux abonnements.",
+    colis: "Une commande arrive ici quand toutes ses pièces sont floquées. Avec Boxtal branché, « Expédier » crée et imprime l'étiquette.",
+    bqexped: "La marche à suivre tant que Boxtal n'est pas branché : l'étiquette s'achète sur le site du transporteur.",
+    bqstock: "Ce que le site peut encore vendre pour les sifflets et cordons. Le textile est fabriqué à la commande.",
+    articles: "Ce que tu as physiquement en stock : quantités, seuils, valeur.",
+    mouvements: "Le journal de chaque entrée et sortie de stock (réception, fabrication, expédition, rebut). Il sert à retrouver une erreur et à justifier le stock.",
+    materiel: "Les planches d'étiquettes à imprimer et le réglage de la douchette.",
+    atelier: "Chaque commande payée passe par 4 étapes : commander chez le fournisseur, recevoir, floquer, expédier.",
+    of: "Une carte par pièce à presser : réglages, 3 contrôles, puis « Floquée » ou « Ratée » (une pièce ratée est recommandée toute seule).",
+    bons: "Tes commandes chez les fournisseurs : envoyées, reçues, en retard.",
+    inscriptions: "Les demandes d'accès à l'app tant qu'elle est sur liste. Cette page disparaîtra à l'ouverture au public.",
+    abos: "Qui paie quoi : formule, état, prochaine échéance.",
+    suivi: "Les arbitres qui n'ont pas ouvert l'app ou dont l'essai se termine : à relancer.",
+    paiements: "Les indemnités que les arbitres attendent de leurs comités (leurs données, pas tes recettes).",
+    alertes: "Les anomalies relevées chez les arbitres : lecture de PDF, mails, paiements en retard.",
+    bord: "Les chiffres de l'entreprise, période contre période : chiffre d'affaires, abonnements, boutique, charges, résultat.",
+    tickets: "Les problèmes et idées envoyés par les arbitres depuis l'app.",
+    sante: "Un moteur par arbitre lit ses convocations : ici, lesquels tournent et lesquels sont en retard.",
+    tech: "Chiffres techniques de toute la plateforme (Referee Tracker et OTM Tracker) : moteurs, base, erreurs, coût de l'IA.",
+    journal: "Chaque action faite dans l'admin, par qui et quand. Rien ne s'efface.",
+    rapports: "Les chiffres de la semaine et du mois, comparés à la période d'avant.",
+  };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Matériel et étiquettes", colis: "Colis", of: "Pièces à floquer", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fournisseurs", bqexped: "Expédier sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Comparaison", docs: "Registre des pièces", suivi: "À relancer", boutique: "Commandes", atelier: "Atelier (4 étapes)", bqsav: "Service client", catalogue: "Catalogue (vente)", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
+  const ONGLETS = { comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Étiquettes et matériel", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Commandes fournisseurs", bqfourn: "Fiches fournisseurs", bqexped: "Sans Boxtal", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Semaine et mois", ca: "Vue d'ensemble", compta: "Dépenses et URSSAF", finance: "Grand livre et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Service client", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Activité de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
     rcaccueil: "REF CLIPS", rcusage: "REF CLIPS : usage", rcarbitres: "REF CLIPS : utilisateurs", rccodes: "REF CLIPS : codes", rcvideos: "REF CLIPS : vidéos", rctech: "REF CLIPS : technique", rcsignal: "REF CLIPS : signalements" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
-  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], analyses: ["appstats", "usage", "userstats", "cockpit", "bord"], messages: ["tickets"] };
+  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"] };
   const parentDe = (p) => Object.keys(SOUS_PAGES).find((k) => SOUS_PAGES[k].includes(p));
   const liensPages = (mod, sec, span) => { const ouvert = parentDe(sec) || sec, lien = (p, cls) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '" class="' + cls + (p === sec ? " active" : "") + (p === ouvert && p !== sec ? " ouvert" : "") + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + (span ? "<span>" : "") + esc(ONGLETS[p] || SECTIONS[p]) + (span ? "</span>" : "") + '<b class="nav-count"></b></a>';
     return mod.pages.filter((p) => !parentDe(p)).map((p) => lien(p, "") + (p === ouvert ? (SOUS_PAGES[p] || []).map((q) => lien(q, "sous2")).join("") : "")).join(""); };
@@ -341,7 +369,7 @@
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
     majCompteurs();
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = mod.nom;   // b246 : toujours le nom court du module (la page est dans le sous-menu)
+    $("topTitre").textContent = mod.nom; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }   // b246 : toujours le nom court du module (la page est dans le sous-menu)
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
     if (avant !== sec && courant === sec) animerSection($("sec-" + sec));
@@ -2587,16 +2615,17 @@
     // 06/12 : deux collections de vêtements. Table Crew (officiels de table de marque) s'ouvre et se ferme d'une seule case :
     // elle affiche ou masque ses fiches d'un coup (champ « visible »), sans toucher à la mise en vente de chaque fiche.
     const TC = P.filter((p) => p.fiche.collection === "tc"), tcMontrees = TC.filter((p) => p.fiche.visible !== false);
-    const carteTc = TC.length ? '<div class="card"><div class="card-head"><h3>Collection Table Crew (officiels de table de marque)</h3></div>' +
+    // b261 — repliée sous le tableau : Clément ne comprenait pas cette case en tête de page.
+    const carteTc = TC.length ? '<details class="card cat-tc"><summary>Collection Table Crew (officiels de table de marque) : ' + (tcMontrees.length ? "affichée sur le site" : "masquée") + '</summary>' +
       '<label class="cat-l cat-case"><input type="checkbox" id="tcOuverte"' + (tcMontrees.length ? " checked" : "") + "> Afficher la collection Table Crew dans la boutique</label>" +
       '<p class="mut tiny">' + TC.length + " vêtements, dont " + tcMontrees.filter((p) => p.fiche.drop > 0).length + " affichés et en vente" + (tcMontrees.length && tcMontrees.length < TC.length ? " (" + (TC.length - tcMontrees.length) + " masqués à la main)" : "") +
-      ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></div>" : "";
+      ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></details>" : "";
     // b251 (D39, retours de Clément) — Catalogue lisible d'un coup : 4 tuiles, « + Ajouter un article », pastilles de filtre ; plus de paragraphe d'explication.
     const enVente = P.filter((p) => p.fiche.drop > 0 && p.fiche.visible !== false), masques = P.filter((p) => p.fiche.visible === false), bientot = P.filter((p) => !(p.fiche.drop > 0) && p.fiche.visible !== false);
     el.innerHTML = '<div class="ensuite' + (bientot.length ? "" : " ok") + '"><div><b>' + (bientot.length ? "Et maintenant : " + bientot.length + " article(s) affiché(s) mais pas encore en vente." : "Tous les articles affichés sont en vente.") + "</b><span>Un article a trois états : masqué (toi seul le vois), affiché sans vente (« bientôt »), en vente. Une modification est en ligne dans la minute.</span></div></div>" +
       '<div class="tiles"><div class="tile green"><b>' + enVente.length + '</b><span>En vente</span></div><div class="tile gold"><b>' + bientot.length + '</b><span>Affichés, pas en vente</span></div><div class="tile"><b>' + masques.length + '</b><span>Masqués</span></div><div class="tile navy"><b>' + P.length + '</b><span>Articles</span><small>' + new Set(P.map((p) => p.fiche.cat)).size + " rayon(s)</small></div></div>" +
-      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' + carteTc +
-      (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
+      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' +
+      (P.length ? '<div class="card"><div id="catT"></div></div>' + carteTc : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
     if (!P.length) return;
     const caseTc = el.querySelector("#tcOuverte");
     if (caseTc) caseTc.onchange = async () => {
@@ -3966,7 +3995,7 @@
         { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]) +
       '<div class="vz-g2">' +
       (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + "</b></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler.</p>')) +
-      VZ.carte("Activité des arbitres", "30 derniers jours", VZ.aire([{ nom: "Actifs", v: J.map((d) => d.actifs || 0) }, { nom: "Matchs importés", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }], J.map((d) => jj(d.jour)), { h: 220 })) +
+      VZ.carte("Arbitres actifs par jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { h: 200 })) +
       "</div>";
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
     if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée

@@ -6,7 +6,7 @@
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { esc } = A;
   // [nom, page ouverte, modules qui allument l'onglet, compteurs additionnés pour la pastille]
-  const ONGLETS = [["Accueil", "accueil", ["accueil"], [], "⌂"], ["Commandes", "boutique", ["ventes", "production", "expedition"], [], "⬢"], ["Arbitres", "arbitres", ["rt", "otm"], ["inscriptions", "suivi", "tickets"], "◉"], ["SAV", "bqsav", ["sav"], ["bqsav"], "✉"]];
+  const ONGLETS = [["Accueil", "accueil", ["accueil"], [], "⌂"], ["Commandes", "boutique", ["ventes", "production", "expedition"], [], "⬢"], ["Arbitres", "arbitres", ["rt", "otm", "tickets"], ["inscriptions", "suivi", "tickets"], "◉"], ["SAV", "bqsav", ["sav"], ["bqsav"], "✉"]];
   const barre = document.createElement("nav");
   barre.className = "mob"; barre.setAttribute("aria-label", "Navigation principale (téléphone)");
   barre.innerHTML = ONGLETS.map((o) => '<a href="#' + o[1] + '" data-o="' + o[1] + '"><i aria-hidden="true">' + o[4] + "</i><span>" + esc(o[0]) + '</span><b class="mob-n"></b></a>').join("") +

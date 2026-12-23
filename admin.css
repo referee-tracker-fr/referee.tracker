@@ -1119,7 +1119,7 @@ dialog.vr { max-width: 520px; } .vr-a { color: #B91C1C; font-weight: 700; margin
 }
 @media (max-width: 700px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mob .on { color: #fff; } }
 @media print { .mob, .mob-voile { display: none !important; } }
-@media (max-width: 700px) { #sec-accueil { display: flex; flex-direction: column; gap: 14px; } #sec-accueil > * { margin-top: 0; margin-bottom: 0; } #acActiv { order: -1; } }
+@media (max-width: 700px) { #sec-accueil.active { display: flex; flex-direction: column; gap: 14px; } #sec-accueil > * { margin-top: 0; margin-bottom: 0; } }   /* b255 : « .active » obligatoire, sinon l'accueil restait affiché sous les autres pages sur téléphone */
 
 /* b231 : tuile cliquable (Atelier > clients qui attendent) */
 a.tile{text-decoration:none;color:inherit}a.tile b,a.tile span{color:inherit}
@@ -1336,3 +1336,9 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 .cam[hidden] { display: none; }
 .cam video { width: min(100vw, 720px); max-height: 70vh; border-radius: 12px; background: #111; }
 .cam p { color: #fff; margin: 0; font-weight: 700; }
+
+/* b255 (D39, lot 10) : filtres en liste déroulante alignés sur les pastilles ; plus d'air sur grand écran */
+.toolbar select, .card-head select, .barre-liste select, .toolbar input[type="search"] { border-radius: 8px; font-weight: 600; font-size: 12.5px; padding: 5px 28px 5px 10px; min-height: 32px; background-color: var(--surface); }
+.toolbar input[type="search"] { padding-right: 10px; }
+@media (min-width: 1101px) { .card { padding: 16px 18px; margin-bottom: 16px; } .main { padding: 18px 28px 48px; } .tiles { gap: 12px; margin-bottom: 16px; } }
+@media (max-width: 700px) { .scan.grand { flex-wrap: wrap; } .scan.grand #scCam { width: 100%; } }

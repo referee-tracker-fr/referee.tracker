@@ -1342,3 +1342,5 @@ details.plus { margin-top: 12px; } details.plus summary { cursor: pointer; color
 .toolbar input[type="search"] { padding-right: 10px; }
 @media (min-width: 1101px) { .card { padding: 16px 18px; margin-bottom: 16px; } .main { padding: 18px 28px 48px; } .tiles { gap: 12px; margin-bottom: 16px; } }
 @media (max-width: 700px) { .scan.grand { flex-wrap: wrap; } .scan.grand #scCam { width: 100%; } }
+/* b256 : le menu « + Nouveau » héritait du texte blanc de la barre marine → entrées invisibles sur fond blanc */
+.top .nv-m, .top .nv-m button, .top [role="menu"] { color: var(--text); }

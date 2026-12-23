@@ -24,27 +24,41 @@
     const el = $("sec-bord"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     const P = periodes(type, comp, Date.now()), ans = [...new Set([P.cur[0], P.comp[0]].map((x) => x.slice(0, 4)))];
     if (!A.cache.arbitres) { const j = await A.admin("arbitres.liste").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }); if (j) A.cache.arbitres = j.data || []; }   // une erreur passagère ne vide plus la liste partout (audit 13/12)
-    const [G, D] = await Promise.all([Promise.all(ans.map((a) => A.finance.ecritures(a, force))), A.docs.pieces(false)]);
+    // b263 (retour de Clément : « un vrai menu KPI : là où on est fort, là où on est faible ») — la page réunit l'entreprise, la boutique, l'application et le site.
+    const nul = (pr) => pr.catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return null; });
+    const [G, D, SA, BQ, SEO] = await Promise.all([Promise.all(ans.map((a) => A.finance.ecritures(a, force))), A.docs.pieces(false),
+      A.cache.appstats ? Promise.resolve(A.cache.appstats) : nul(A.rpcAdmin("rt_stats_app").then((x) => (A.cache.appstats = x))), nul(bq.charger(false)),
+      A.cache.seo ? Promise.resolve(A.cache.seo.g) : nul(A.admin("seo.google", {}).then((g) => { A.cache.seo = { g, f: null }; return g; }))]);
     if (A.courant() !== "bord") return;
     const E = G.flatMap((g, i) => g.E.filter((e) => String(e.le).startsWith(ans[i]))), arb = A.cache.arbitres || [], L = D.L.map((x) => Object.assign({}, x, { le: A.docs.jourParis(x.le) }));
     const cmd = (p) => L.filter((x) => x.t === "CMD" && dans(x.le, p)), tk = (p) => L.filter((x) => x.t === "TK" && dans(x.le, p)).length, neufs = (p) => arb.filter((a) => a.cree && dans(iso(new Date(a.cree)), p)).length;
     const m = (p) => { const ca = somme(E, p, [706, 707]), ch = somme(E, p, [607, 624, 627, 628]), C = cmd(p); return { ca, abo: somme(E, p, [706]), bq: somme(E, p, [707]), ch: -ch, res: ca + ch, n: C.length, panier: C.length ? Math.round(C.reduce((t, x) => t + x.montant, 0) / C.length) : 0, arb: neufs(p), tk: tk(p) }; };
     const a = m(P.cur), b = m(P.comp), eur = (c) => bq.eurC(Math.round(c));
     const delta = (x, y, inverse) => { if (!y) return x ? '<span class="bd-d up">nouveau</span>' : '<span class="bd-d">=</span>'; const p = Math.round(((x - y) / Math.abs(y)) * 100); const bon = inverse ? p <= 0 : p >= 0; return '<span class="bd-d ' + (p === 0 ? "" : bon ? "up" : "down") + '">' + (p > 0 ? "+" : "") + p + " %</span>"; };
-    const K = [["Chiffre d'affaires", eur(a.ca), delta(a.ca, b.ca), eur(b.ca)], ["Abonnements", eur(a.abo), delta(a.abo, b.abo), eur(b.abo)], ["Boutique", eur(a.bq), delta(a.bq, b.bq), eur(b.bq)], ["Charges", eur(a.ch), delta(a.ch, b.ch, true), eur(b.ch)],
-      ["Résultat", eur(a.res), delta(a.res, b.res), eur(b.res)], ["Commandes", VZ.n(a.n), delta(a.n, b.n), VZ.n(b.n)], ["Panier moyen", eur(a.panier), delta(a.panier, b.panier), eur(b.panier)], ["Nouveaux arbitres", VZ.n(a.arb), delta(a.arb, b.arb), VZ.n(b.arb)], ["Tickets reçus", VZ.n(a.tk), delta(a.tk, b.tk, true), VZ.n(b.tk)]];
+    const JA = (SA && SA.jours) || [], jrs = (p) => JA.filter((d) => dans(d.jour, p)), actifs = (p) => { const L = jrs(p); return L.length ? L.reduce((t, d) => t + (d.actifs || 0), 0) / L.length : 0; }, matchs = (p) => jrs(p).reduce((t, d) => t + (d.matchs || 0), 0);
+    const SAV = (BQ && BQ.sav) || [], CMD = (BQ && BQ.commandes) || [], jr = (d) => (d ? A.docs.jourParis(d) : ""), sav = (p) => SAV.filter((x) => dans(jr(x.cree_le), p)).length, rmb = (p) => CMD.filter((c) => /^remboursee/.test(c.statut) && dans(jr(c.cree_le), p)).length;
+    const GS = (SEO && SEO.donnees) || null, GT = (GS && GS.total) || {}, GP = (GS && GS.total_prec) || {}, n1 = (v) => (Math.round(v * 10) / 10).toLocaleString("fr-FR");
+    // [groupe, indicateur, valeur, valeur d'avant, format, « une baisse est une bonne nouvelle », précision]
+    const K = [["Entreprise", "Chiffre d'affaires", a.ca, b.ca, eur], ["Entreprise", "Abonnements", a.abo, b.abo, eur], ["Entreprise", "Boutique", a.bq, b.bq, eur], ["Entreprise", "Charges", a.ch, b.ch, eur, true], ["Entreprise", "Résultat", a.res, b.res, eur],
+      ["Boutique", "Commandes", a.n, b.n, VZ.n], ["Boutique", "Panier moyen", a.panier, b.panier, eur]].concat(BQ ? [["Boutique", "Demandes au service client", sav(P.cur), sav(P.comp), VZ.n, true], ["Boutique", "Commandes remboursées", rmb(P.cur), rmb(P.comp), VZ.n, true]] : [],
+      [["Application", "Nouveaux arbitres", a.arb, b.arb, VZ.n]], JA.length ? [["Application", "Arbitres actifs par jour", actifs(P.cur), actifs(P.comp), n1], ["Application", "Matchs importés", matchs(P.cur), matchs(P.comp), VZ.n]] : [], [["Application", "Tickets reçus", a.tk, b.tk, VZ.n, true]],
+      GS ? [["Site", "Clics depuis Google", GT.clics || 0, GP.clics || 0, VZ.n, false, "28 jours"], ["Site", "Affichages dans Google", GT.impressions || 0, GP.impressions || 0, VZ.n, false, "28 jours"], ["Site", "Position moyenne", GT.position || 0, GP.position || 0, n1, true, "28 jours"]] : [])
+      .map(([g, l, x, y, f, inv, note]) => ({ g, l, v: f(x), prev: f(y), d: delta(x, y, inv), note, score: y ? (inv ? -1 : 1) * Math.round(((x - y) / Math.abs(y)) * 100) : null }));
+    const notes = K.filter((k) => k.score != null && k.score !== 0).sort((x, y) => y.score - x.score), forces = notes.filter((k) => k.score > 0).slice(0, 3), faibles = notes.filter((k) => k.score < 0).slice(-3).reverse();
+    const liste = (L, vide) => (L.length ? '<ul class="kpi-ff">' + L.map((k) => "<li><span>" + esc(k.l) + ' <small class="mut">' + esc(k.g) + "</small></span>" + k.d + "</li>").join("") + "</ul>" : '<p class="mut tiny">' + vide + "</p>");
     const an = Number(P.cur[0].slice(0, 4)), mois = (y) => Array.from({ length: 12 }, (_, i) => Math.round(somme(E, [y + "-" + String(i + 1).padStart(2, "0") + "-01", y + "-" + String(i + 1).padStart(2, "0") + "-31"], [706, 707]) / 100));
     const prec = ans.includes(String(an - 1)) ? mois(an - 1) : null;
     const charges = [[607, "Achats"], [624, "Étiquettes"], [627, "Frais Stripe"], [628, "Autres charges"]].map(([c, l]) => ({ l, v: Math.round(-somme(E, P.cur, [c]) / 100) }));
     el.innerHTML = '<div class="toolbar bd-t"><div class="seg" role="group" aria-label="Période">' + [["mois", "Mois"], ["trimestre", "Trimestre"], ["annee", "Année"]].map(([k, l]) => '<button class="btn sm' + (k === type ? " pri" : "") + '" data-ty="' + k + '">' + l + "</button>").join("") +
       '</div><select id="bdComp" aria-label="Comparer à"><option value="avant"' + (comp === "avant" ? " selected" : "") + '>comparé à la période d\'avant</option><option value="an"' + (comp === "an" ? " selected" : "") + '>comparé à l\'an dernier</option></select><span class="sp"></span><button class="btn sm" id="bdXlsx">Exporter (Excel)</button></div>' +
       '<p class="mut tiny">' + esc(P.lib) + " face à " + esc(P.libComp) + " (même durée).</p>" +
-      '<div class="bd-k">' + K.map((k) => '<div class="card bd-c"><span class="bd-l">' + esc(k[0]) + "</span><b>" + esc(k[1]) + "</b>" + k[2] + '<span class="mut tiny">avant : ' + esc(k[3]) + "</span></div>").join("") + "</div>" +
+      '<div class="grid-2"><div class="card kpi-f"><div class="card-head"><h3>Là où on est fort</h3><span class="sub">les 3 meilleures évolutions</span></div>' + liste(forces, "Pas encore de progression à signaler sur cette période.") + '</div><div class="card kpi-w"><div class="card-head"><h3>Là où on est faible</h3><span class="sub">les 3 reculs à regarder</span></div>' + liste(faibles, "Aucun recul sur cette période.") + "</div></div>" +
+      [...new Set(K.map((k) => k.g))].map((g) => '<h3 class="rg-h">' + esc(g) + '</h3><div class="bd-k">' + K.filter((k) => k.g === g).map((k) => '<div class="card bd-c"><span class="bd-l">' + esc(k.l) + "</span><b>" + esc(k.v) + "</b>" + k.d + '<span class="mut tiny">avant : ' + esc(k.prev) + (k.note ? " · " + esc(k.note) : "") + "</span></div>").join("") + "</div>").join("") +
       '<div class="vz-g2">' + VZ.carte("Chiffre d'affaires par mois", "en euros, " + an + (prec ? " face à " + (an - 1) : ""), VZ.aire([{ nom: String(an), v: mois(an) }].concat(prec ? [{ nom: String(an - 1), v: prec, c: "#94A3B8" }] : []), ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], { h: 220 })) +
       VZ.carte("Charges de la période", "en euros", charges.some((x) => x.v) ? VZ.barresH(charges) : '<p class="vide">Aucune charge sur la période.</p>') + "</div>";
     el.querySelectorAll("[data-ty]").forEach((x) => (x.onclick = () => { type = x.dataset.ty; A.rendus.bord(false).catch(A.erreur); }));
     $("bdComp").onchange = (e) => { comp = e.target.value; A.rendus.bord(false).catch(A.erreur); };
-    $("bdXlsx").onclick = () => window.rtXlsx("tableau-de-bord-" + P.cur[1], [{ nom: "Tableau de bord", lignes: [["Indicateur", P.lib, P.libComp, "Écart"]].concat(K.map((k) => [k[0], k[1], k[3], k[2].replace(/<[^>]+>/g, "")])) }]);
+    $("bdXlsx").onclick = () => window.rtXlsx("tableau-de-bord-" + P.cur[1], [{ nom: "Tableau de bord", lignes: [["Indicateur", P.lib, P.libComp, "Écart"]].concat(K.map((k) => [k.g + " · " + k.l, k.v, k.prev, k.d.replace(/<[^>]+>/g, "")])) }]);
   };
 
   // ---------- Dossier Excel pour l'expert-comptable (une feuille par registre) ----------

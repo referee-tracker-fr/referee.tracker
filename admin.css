@@ -1393,3 +1393,7 @@ details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 @media (max-width: 1250px) { #sec-ca .vz-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { #sec-ca .vz-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sv-j { display: inline-block; vertical-align: middle; width: 120px; height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-right: 6px; } .sv-j i { display: block; height: 100%; border-radius: 99px; }
+
+/* b263 : forces et faiblesses de la page KPI */
+.kpi-ff { list-style: none; margin: 0; padding: 0; } .kpi-ff li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-weight: 600; } .kpi-ff li:last-child { border-bottom: 0; }
+.kpi-ff small { font-weight: 500; margin-left: 6px; } .kpi-f { border-top: 3px solid #16A34A; } .kpi-w { border-top: 3px solid #E0313C; }

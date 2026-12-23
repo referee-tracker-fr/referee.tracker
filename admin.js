@@ -1002,7 +1002,7 @@
       { t: "Matchs", k: "matchs_total", cl: "num right", r: (m) => esc(m.matchs_total ?? "—") },
       { t: "Tâches planifiées", k: "declencheurs", cl: "num right", r: (m) => esc(m.declencheurs ?? 0) },
       { t: "IA du mois", k: "ia_mois", cl: "num right", r: (m) => Number(m.ia_mois || 0).toFixed(2) + " $" }], M, {});
-    tableau($("ckEr"), [{ t: "Message", k: "message", r: (e) => '<span class="mono tiny">' + esc(e.message) + "</span>" }, { t: "Fichier", k: "source", r: (e) => esc(e.source || "—") }, { t: "Version", k: "version", r: (e) => esc(e.version || "—") }, colN("Fois", "n"), colN("Arbitres", "utilisateurs"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }], C.erreurs || [], {});
+    tableau($("ckEr"), [{ t: "Message", k: "message", r: (e) => '<span class="mono tiny">' + esc(e.message) + "</span>" }, { t: "Fichier", k: "source", r: (e) => esc(e.source || "—") }, { t: "Version", k: "version", cl: "col-moyen", r: (e) => esc(e.version || "—") }, colN("Fois", "n"), colN("Arbitres", "utilisateurs"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }], C.erreurs || [], {});
     const LIBP = { chargement: "Chargement de l'app", api: "Requêtes base", fonctions: "Fonctions serveur", api_echec: "Requêtes base en échec", moteur: "Appels moteur", moteur_echec: "Appels moteur en échec" };
     tableau($("ckPf"), [{ t: "Mesure", k: "metrique", r: (p) => esc(LIBP[p.metrique] || p.metrique) }, colN("Mesures", "n"), { t: "Moyenne", k: "moyenne_ms", cl: "num right", r: (p) => (p.moyenne_ms >= 1000 ? (p.moyenne_ms / 1000).toFixed(1) + " s" : (p.moyenne_ms ?? 0) + " ms") }, { t: "Max", k: "max_ms", cl: "num right", r: (p) => (p.max_ms >= 1000 ? (p.max_ms / 1000).toFixed(1) + " s" : p.max_ms + " ms") }, { t: "Lentes", k: "lents", cl: "num right", r: (p) => esc(p.lents || 0) + " (" + pct(p.lents || 0, p.n) + ")" }], C.perf || [], {});
     tableau($("ckDb"), [{ t: "Table", k: "table", r: (t) => '<span class="mono">' + esc(t.table) + "</span>" }, colN("Lignes", "lignes"), { t: "Taille", k: "taille_ko", cl: "num right", r: (t) => (t.taille_ko >= 1024 ? (t.taille_ko / 1024).toFixed(1) + " Mo" : t.taille_ko + " Ko") }], B.tables || [], {});
@@ -2769,7 +2769,7 @@
     }));
     const eq = f.cat === "equip";
     el.innerHTML = '<div class="row cat-barre"><a class="btn" href="#catalogue">← Catalogue</a><h2 class="cat-titre">' + esc(nouveau ? "Nouveau produit" : f.nom[0]) + "</h2>" +
-      (!nouveau && f.visible !== false ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(lienSite(f.id)) + '">Voir sur la boutique ↗</a>' : "") + '<button class="btn pri" data-sauver="1">Enregistrer</button></div>' +
+      (!nouveau && f.visible !== false ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(lienSite(f.id)) + '">Voir sur la boutique ↗</a>' : "") + '<button class="btn" data-en="1" type="button">' + (localStorage.getItem("rt_admin_cat_en") === "1" ? "Masquer l'anglais" : "Afficher l'anglais") + '</button><button class="btn pri" data-sauver="1">Enregistrer</button></div>' +
       '<div id="catErr" class="cat-err" hidden></div>' +
       '<div class="card"><div class="card-head"><h3>Produit et vente</h3></div><div class="cat-g">' +
         champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
@@ -2907,7 +2907,15 @@
       const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
     }));
     const erreurs = (l) => { const z = el.querySelector("#catErr"); z.innerHTML = "<b>À corriger avant d'enregistrer :</b><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; z.hidden = false; z.scrollIntoView({ block: "center" }); };
+    // b268 (retour du 23/12 : « la création d'un produit est trop massive ») — le français seul par défaut : moitié moins de champs.
+    // À l'enregistrement, un texte anglais laissé vide reprend le français (la boutique en anglais n'a pas de repli : elle afficherait du vide).
+    el.classList.toggle("cat-fr", localStorage.getItem("rt_admin_cat_en") !== "1");
+    const bEn = el.querySelector("[data-en]"); if (bEn) bEn.onclick = () => { const voir = localStorage.getItem("rt_admin_cat_en") !== "1"; localStorage.setItem("rt_admin_cat_en", voir ? "1" : "0"); el.classList.toggle("cat-fr", !voir); bEn.textContent = voir ? "Masquer l'anglais" : "Afficher l'anglais"; };
+    if (nouveau) { const nomFr = el.querySelector('[data-c="nom.0"]'), idC = el.querySelector('[data-c="id"]');   // l'identifiant se remplit tout seul à partir du nom, tant qu'on ne l'a pas tapé soi-même
+      const slug = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+      if (nomFr && idC) { let dernier = slug(nomFr.value); nomFr.addEventListener("input", () => { const n = slug(nomFr.value); if (!idC.value || idC.value === dernier) idC.value = n; dernier = n; }); } }
     el.querySelectorAll("[data-sauver]").forEach((b) => b.addEventListener("click", async () => {
+      el.querySelectorAll('[data-c$=".1"]').forEach((en) => { if (!en.value.trim()) { const fr = el.querySelector('[data-c="' + en.dataset.c.slice(0, -1) + '0"]'); if (fr && fr.value.trim()) en.value = fr.value; } });
       lire();
       // b256 — vérification avant l'envoi : avec la fiche par étapes, le champ fautif peut être dans une étape repliée ; on l'ouvre.
       const pb = [];
@@ -3488,7 +3496,7 @@
       { t: "Dernier match reçu", k: (u) => u.dernier_match || "", r: (u) => fmt(u.dernier_match) },
       { t: "Dernière activité", k: (u) => vuLe(u), r: (u) => vuTxt(vuLe(u)) },
       { t: "Push", k: (u) => (u.push || {}).echecs || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " appareil(s)", "green") + " " + (u.push.echecs ? badge(u.push.echecs + " échec(s)", u.push.echecs >= 5 ? "red" : "orange") : "") + (u.push.last_ok ? ' <span class="mut tiny">ok ' + depuis(u.push.last_ok) + "</span>" : "") : badge("—", "gray")) },
-      { t: "Consentement", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("v" + u.consentement.version, "green") + ' <span class="mut tiny">' + fmtD(u.consentement.accepte_le) + "</span>" : badge("aucun", "red")) },
+      { t: "Consentement", k: (u) => (u.consentement || {}).version || "", cl: "col-moyen", r: (u) => (u.consentement ? badge("v" + u.consentement.version, "green") + ' <span class="mut tiny">' + fmtD(u.consentement.accepte_le) + "</span>" : badge("aucun", "red")) },
     ], l, { recherche: rechercheCourante, tri: "Dernière synchro", action: (a, u, b) => ping(u.id, b) });
     // b200 — le tableau de CETTE page est redessiné (avant : la variable globale, qui change quand on change de page) ; tests par 5 en parallèle
     async function ping(id, b) { if (b) b.disabled = true; try { pings[id] = await admin("sante.ping", { user_id: id }); } catch (e) { pings[id] = { erreur: e.message }; } if (tblSante.cible.isConnected) tblSante.rendre(); }
@@ -4581,7 +4589,7 @@
     tableau($("rcTab"), [
       { t: "Arbitre", k: "nom", r: (a) => "<b>" + esc(nomSansDoublon(a.nom) || "—") + "</b>" },
       { t: "Niveau", k: "niveau", r: (a) => esc(libN(a.niveau || "") || "—") },
-      { t: "1re fois", k: "premier", r: (a) => fmtD(a.premier) },
+      { t: "1re fois", k: "premier", cl: "col-moyen", r: (a) => fmtD(a.premier) },
       { t: "Dernière", k: "dernier", r: (a) => fmtD(a.dernier) },
       colN("Jours", "jours"), { t: "Temps", k: "minutes", cl: "num right", r: (a) => minutesTxt(a.minutes) },
       colN("Matchs", "matchs"), colN("Clips", "clips"), colN("BEST", "best"), colN("Exports", "exports"),

@@ -1428,3 +1428,10 @@ details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 .bars.dense .b span { overflow: visible; white-space: nowrap; } .bars.dense { gap: 2px; }
 .pa-det > summary { cursor: pointer; padding: 2px 0; } .pa-det[open] > summary { margin-bottom: 10px; }
 .ms-vues { margin-bottom: 14px; } .vz-bh-r { grid-template-columns: minmax(80px, 42%) 1fr auto; }
+/* b268 : un titre de colonne ne se coupe jamais au milieu d'un mot ; deux boutons d'une ligne restent côte à côte */
+.tbl th { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+@media (min-width: 1251px) { .tbl td:has(> .btn):not(:has(> .btn:nth-of-type(3))) { white-space: nowrap; } }
+.tbl table { overflow-wrap: break-word; }   /* la carte autorise la coupure n'importe où : dans un tableau, ni date ni référence ne se coupe au milieu */
+@media (min-width: 701px) and (max-width: 1250px) { .tbl th, .tbl td { padding: 6px 5px; } .tbl table { font-size: 11.5px; } }   /* écran moyen : tableaux un peu plus serrés plutôt qu'un défilement */
+/* b268 : fiche produit en français seul (l'anglais s'affiche à la demande) */
+.cat-fr .cat-duo { grid-template-columns: 1fr; } .cat-fr .cat-duo > :nth-child(2) { display: none; }

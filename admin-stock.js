@@ -157,12 +157,25 @@
       quitter(); S.actif = true; S.mode = "accueil";
       const ICO = { reception: "📦", flocage: "🔥", colis: "📮" };
       el.innerHTML = '<div class="ensuite"><div><b>Scanne n\'importe quelle étiquette : l\'admin ouvre la bonne page.</b><span>Bon ACH- → réception · pièce TT-…-n ou OF- → flocage · commande TT- ou COL- → colis · ART- → article · EMP- → emplacement.</span></div></div>' +
-        '<div class="scan grand"><span aria-hidden="true">▮▮▯▮</span><input id="scTout" aria-label="Code à scanner" autocomplete="off" placeholder="Scanne ici (douchette), ou tape le code puis Entrée"></div>' +
+        '<div class="scan grand"><span aria-hidden="true">▮▮▯▮</span><input id="scTout" aria-label="Code à scanner" autocomplete="off" placeholder="Scanne ici (douchette), ou tape le code puis Entrée">' +
+        ("BarcodeDetector" in window && navigator.mediaDevices ? '<button type="button" class="btn" id="scCam">📷 Appareil photo</button>' : "") + "</div>" +
+        '<div class="cam" hidden><video autoplay playsinline muted></video><p>Vise le code-barres</p><button type="button" class="btn" id="camStop">Fermer</button></div>' +
         '<div class="choix">' + Object.entries(S.modes).filter(([, x]) => !x.cache).map(([k, x]) => '<a href="#station/' + k + '"><span class="choix-i" aria-hidden="true">' + (ICO[k] || "▶") + "</span><b>" + esc(x.nom) + "</b><span>" + esc(x.aide) + "</span></a>").join("") +
         '<a href="#articles"><span class="choix-i" aria-hidden="true">🏷️</span><b>Étiquettes</b><span>imprimer des codes-barres sur planche A4 : articles, pièces, ordres, colis</span></a></div>' +
         '<p class="mut tiny">Douchette USB ou Bluetooth : elle tape le code comme un clavier, rien à installer. Réglage et planche d\'essai : <a href="#materiel">Matériel</a>.</p>';
       const i = el.querySelector("#scTout"); i.focus({ preventScroll: true });
       i.onkeydown = (ev) => { if (ev.key !== "Enter") return; ev.preventDefault(); const c = i.value.trim().toUpperCase(); i.value = ""; if (c) S.modes.accueil.scan(c); };
+      // b254 (D39) — scan par l'appareil photo du téléphone, sans rien installer.
+      // shortcut: lecteur natif du navigateur (BarcodeDetector : Chrome, Android) ; le bouton n'apparaît pas là où il manque (Safari) ; passer à une bibliothèque si Clément scanne depuis un iPhone.
+      const cam = el.querySelector("#scCam"); if (cam) cam.onclick = async () => {
+        const z = el.querySelector(".cam"), v = z.querySelector("video"); let flux = null, fin = false;
+        const stop = () => { fin = true; (flux ? flux.getTracks() : []).forEach((t) => t.stop()); z.hidden = true; };
+        try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); } catch (e) { toast("Appareil photo refusé ou indisponible", "err"); return; }
+        v.srcObject = flux; z.hidden = false; z.querySelector("#camStop").onclick = stop;
+        const det = new BarcodeDetector({ formats: ["code_128"] });
+        const lire = async () => { if (fin) return; try { const r = await det.detect(v); if (r.length) { stop(); S.modes.accueil.scan(String(r[0].rawValue).trim().toUpperCase()); return; } } catch (e) { /* image pas encore prête */ } setTimeout(lire, 300); };
+        v.onloadedmetadata = lire;
+      };
       return;
     }
     document.body.classList.add("st-on"); S.actif = true;

@@ -362,6 +362,7 @@
       case "rt_analyses": return analyses();
       case "rt_services_etat": return P.get("services") === "panne" ? { _status: 500, message: "panne simulée" } : services();   // b205
       case "rt_automatismes": return automatismes(corps);   // b203
+      case "rt_mail_resultats": return VIDE ? { types: [], inactifs_180j: 0, accords: { oui: 0, non: 0 } } : { types: [{ type: "commande", envoyes: 12, ouvertures: 10, clics: 4 }, { type: "bilan_mensuel", envoyes: 6, ouvertures: 4, clics: 2 }, { type: "nouveautes", envoyes: 5, ouvertures: 2, clics: 1 }], inactifs_180j: 1, accords: { oui: 2, non: 1 } };   // b272 : suivi simulé
       case "rt_stats_mails": return { envois: [{ type: "message.envoyer", envois_30j: 2, mails_30j: 9, echecs_30j: 0, mails_total: 40, dernier: iso(now - 3 * J) }, { type: "bilan.envoye", envois_30j: 1, mails_30j: 4, echecs_30j: 1, mails_total: 4, dernier: iso(now - 4 * J) }], arbitres: A.length, refus: { nouveautes_offres: 2, bilan: 0, rappel: 1 }, calcule: iso(now) };
       case "rt_retours_beta": return VIDE ? [] : [{ prenom: "Alex", reponses: { note: 9, aime: "Les paiements", manque: "Le 3x3" }, temoignage_ok: true, maj_le: iso(now - 6 * J) }];
       case "rt_import_demandes_admin": return VIDE ? [] : [{ prenom: "Lou", nom: "PETIT LOU", le: iso(now - J), fichiers: 3, en_attente: 1 }];

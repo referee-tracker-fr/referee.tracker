@@ -125,7 +125,7 @@ const Session = {
     window.__rtEmail = "";
     try { SB.clear(); } catch (e) {}
     try {
-      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
+      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt-fiches-zone", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
         /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
@@ -2370,7 +2370,7 @@ const ONBOARD = {
     } else {
       b.innerHTML = '<h2>Notifications</h2><p>Sois prévenu d\'une nouvelle désignation, d\'un paiement sur place ou d\'une échéance dépassée.</p>' +
         '<button type="button" class="rt-btn" id="onbPush">Activer les notifications</button><p class="rt-help" id="onbPushEtat"></p>' +
-        '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>' +
+        (PUSH.standaloneIos() ? '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>' : "") +
         '<p class="rt-help">Facultatif : tu peux passer cette étape et les activer ou les couper à tout moment dans Mon profil.</p>';
       const bt = document.getElementById("onbPush");
       bt.addEventListener("click", async () => { const et = document.getElementById("onbPushEtat"); try { await PUSH.activer(); et.textContent = "Notifications activées ✓"; bt.disabled = true; } catch (err) { et.textContent = err.message || "Impossible d'activer ici."; } });

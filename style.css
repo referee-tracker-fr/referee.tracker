@@ -6574,3 +6574,14 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .modif-grp h4 { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .modif-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .modif-l small { color: #2563eb; }
+
+/* Fiches par zone (Mon espace) */
+.fz { margin: 14px 0 22px; }
+.fz-t { margin: 18px 0 6px; font-size: 18px; }
+.fz .cc-card { margin: 0; }
+.fz-etat { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.fz-txt { white-space: pre-wrap; }
+.fz-vieux { color: #b45309; font-weight: 700; }
+:root[data-theme="dark"] .fz-vieux { color: #fbbf24; }
+.fz-lien { border: 0; background: none; padding: 0; min-height: 40px; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.fz [data-fz-proposer] { margin-top: 10px; }

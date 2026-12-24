@@ -95,6 +95,8 @@
     { id: "c_pret", n: "Compte prêt, avec le code", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "quand son moteur est en marche", page: "inscriptions" },
     { id: "c_mdp", n: "Lien de mot de passe", p: ["cpt"], c: "mail", a: "arbitres", q: "mot de passe oublié", fixe: "verifier", note: "envoi à régler chez Supabase (relevé du 20/12)", page: "sante" },
     { id: "c_supprime", n: "Compte supprimé", p: ["cpt"], c: "mail", a: "arbitres", q: "quand l'arbitre supprime son compte", page: "journal" },
+    { id: "c_aide", n: "Aide après l'inscription", p: ["cpt"], c: "mail", a: "nouveaux inscrits", q: "1, 3 et 7 jours après, si l'action n'est pas faite", fixe: "attente", note: "écrite, pas déployée", page: "inscriptions",
+      d: "Trois mails d'aide : faire arriver ses convocations, activer les notifications, le bilan du 1er. Chacun part une fois, et seulement si c'est utile." },
     // Comptes — abonnement (partent à l'ouverture de la vente)
     { id: "a_confirme", n: "Abonnement confirmé", p: ["cpt"], c: "mail", a: "abonnés", q: "au paiement", vente: 1, page: "abos" },
     { id: "a_essai", n: "Fin d'essai", p: ["cpt"], c: "mail", a: "abonnés", q: "5 jours avant, puis la veille", vente: 1, page: "abos" },
@@ -125,7 +127,7 @@
     { id: "t_compta", n: "Factures de charges lues dans la boîte", p: ["toi"], c: "tache", a: "toi", q: "toutes les 15 min", robot: 1, page: "charges", d: "Le robot range chaque facture reçue et l'ajoute aux charges. Il attend ton clic d'installation." },
     { id: "t_sauvegarde", n: "Sauvegarde de la base", p: ["toi"], c: "tache", q: "chaque nuit, 3 h 30", fixe: "attente", note: "espace de stockage et secrets à poser", page: "sante" },
     // À créer (propositions de l'état des lieux du 24/12 : aucune n'existe sur le serveur)
-    { id: "x_bienvenue", n: "Suite de mails après l'inscription", p: ["cpt"], c: "mail", a: "nouveaux inscrits", q: "les premiers jours", fixe: "creer" },
+    
     { id: "x_essai", n: "Relance après un essai terminé sans abonnement", p: ["cpt"], c: "mail", a: "anciens essais", q: "après la fin de l'essai", fixe: "creer" },
     { id: "x_refuse", n: "Rappels suivants après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "tant que le paiement ne passe pas", fixe: "creer" },
     { id: "x_anniv", n: "Mail d'anniversaire", p: ["cpt"], c: "mail", a: "inscrits", q: "le jour de l'anniversaire", fixe: "creer", d: "La date de naissance n'est demandée nulle part aujourd'hui." },

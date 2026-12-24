@@ -593,3 +593,21 @@
     return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
   };
 })();
+
+/* Bon envoyé au fournisseur par mail (24/12/2026), EN AJOUT : la liste porte envoye_le, « erp.bon.envoyer » refuse comme le vrai serveur. Rien ne part. */
+(function () {
+  "use strict";
+  const suivant = window.fetch, ENV = {}; let vus = [];
+  const rendre = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
+  window.fetch = async function (url, init) {
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || !["erp.bons.liste", "erp.bon.envoyer"].includes(corps.action)) return suivant(url, init);
+    if (corps.action === "erp.bons.liste") { const r = await suivant(url, init); if (!r.ok) return r;
+      const j = await r.json(); vus = j.data || []; vus.forEach((x) => (x.envoye_le = ENV[x.id] || null)); return rendre(j); }
+    const x = vus.find((y) => y.id === corps.id), to = x && (x.fournisseurs || {}).mail_commande;
+    const refus = !x ? "Bon introuvable" : x.statut !== "a_commander" ? "Le bon " + x.numero + " n'est pas à commander : rien n'est parti" : ENV[x.id] && corps.encore !== true ? "Bon déjà envoyé : rien n'est reparti" : !to ? "Pas d'adresse de commande valide sur la fiche du fournisseur" : "";
+    if (refus) return rendre({ ok: false, error: refus }, x ? 400 : 404);
+    ENV[x.id] = new Date().toISOString(); (window.__banc.envois = window.__banc.envois || []).push({ bon: x.numero, a: to });
+    return rendre({ ok: true, envoye_le: ENV[x.id], a: to });
+  };
+})();

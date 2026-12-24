@@ -710,6 +710,7 @@ function loadData() {
       _plus(loadPrixCarburant, "Prix carburant", 1200);
       try { chargerFonctions_(); } catch (e) {}   // b80
       try { if (window.rtAbonnement) window.rtAbonnement.charger(); } catch (e) {}   // b173
+      if (window.rtFichesZone) _plus(() => window.rtFichesZone.charger(true).then(rerenderPerso_), "Fiches de zone", 900);
       if (CLASSEMENTS_ACTIFS_) { _plus(loadClassements, "Classements", 2200); _plus(loadEnjeux, "Enjeux", 3500); _plus(chargerResultatsFfbb_, "Résultats (classements)", 1600); }   // b70 : désactivé (source non autorisée, données périmées)
       // b19 : page Indispos supprimée.
     })
@@ -2143,7 +2144,11 @@ function repartiteur_() {
 }
 function ouvrirEmpeche_(uid) {
   const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
-  const rep = repartiteur_(), rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement"));
+  const perso = repartiteur_(), zone = window.rtFichesZone && r._format !== "3x3" ? window.rtFichesZone.pour(niveauRencontre(r), dossierEstOtm_(r)) : null;
+  // La fiche du bon niveau (comité, ligue, France) d'abord ; Mon profil complète ce qui manque, sous son propre nom.
+  const rep = zone || perso, plus = { tel: zone && !zone.tel ? perso.tel : "", mail: zone && !zone.mail ? perso.mail : "" };
+  const manque = [!rep.tel && !plus.tel && "le téléphone", !rep.mail && !plus.mail && "l'e-mail"].filter(Boolean);
+  const rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement"));
   const quoi = [niveauCarte(r).badge, [rec, vis].filter(Boolean).join(" – ")].filter(Boolean).join(" "), role = cleanText(get(r, "Mon rôle"));
   const quand = [r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "", fmtHeure(heureDe_(r))].filter(Boolean).join(" à ");
   const num = get(r, "N° rencontre") ? " (rencontre n° " + cleanText(get(r, "N° rencontre")) + ")" : "";
@@ -2152,9 +2157,12 @@ function ouvrirEmpeche_(uid) {
   const sms = encodeURIComponent("Bonjour, je ne pourrai pas être présent(e) au match " + quoi + " du " + quand + ". Le répartiteur est prévenu.");
   const telClub = normalizePhoneFr((String(get(r, "Correspondant recevant (nom + tél)") || "").match(/(?:\+33|0)[\d .-]{8,}/) || [""])[0]);
   const autres = [[cleanText(get(r, "Collègue nom")) || "Collègue", normalizePhoneFr(get(r, "Collègue téléphone"))], ["Club recevant", telClub]].filter(x => x[1].length === 10);
+  const appel = (t, lib) => t ? `<a class="small-btn" href="tel:${escapeHtml(t)}">${lib}</a>` : "";
+  const ecrire = (m, lib) => m ? `<a class="small-btn secondary" href="mailto:${encodeURIComponent(m)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}">${lib}</a>` : "";
   ouvrirInfo_("Je ne peux pas venir", `<p><strong>Le règlement demande de prévenir le répartiteur par mail ET par téléphone</strong>, le plus tôt possible.</p>
-    ${rep.tel || rep.mail ? `<div class="brief-act">${rep.tel ? `<a class="small-btn" href="tel:${rep.tel}">Appeler le répartiteur</a>` : ""}${rep.mail ? `<a class="small-btn secondary" href="mailto:${encodeURIComponent(rep.mail)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}">Écrire au répartiteur</a>` : ""}</div>` : ""}
-    ${!rep.tel || !rep.mail ? `<p>${rep.tel || rep.mail ? "Il manque " + (rep.tel ? "l'e-mail" : "le téléphone") + " du répartiteur" : "Téléphone et e-mail du répartiteur pas encore renseignés"} : ajoute-les dans Mon profil pour les avoir ici en un geste.</p><p><button type="button" class="small-btn secondary" data-empeche-profil>Remplir dans Mon profil</button></p>` : ""}
+    ${zone ? `<p>Pour ce match : <strong>${escapeHtml(zone.titre)}</strong>${zone.a_verifier ? " (pas encore vérifié cette saison)" : ""}</p>` : ""}
+    ${manque.length < 2 ? `<div class="brief-act">${appel(rep.tel, "Appeler le répartiteur")}${ecrire(rep.mail, "Écrire au répartiteur")}${appel(plus.tel, "Appeler (Mon profil)")}${ecrire(plus.mail, "Écrire (Mon profil)")}</div>` : ""}
+    ${manque.length ? `<p>Il manque ${manque.join(" et ")} du répartiteur : ajoute-${manque.length > 1 ? "les" : "le"} dans Mon profil pour l'avoir ici en un geste.</p><p><button type="button" class="small-btn secondary" data-empeche-profil>Remplir dans Mon profil</button></p>` : ""}
     ${autres.length ? `<p>Préviens aussi :</p><div class="brief-act">${autres.map(([n, t]) => `<a class="small-btn secondary" href="sms:${t}?&body=${sms}">SMS · ${escapeHtml(n)}</a>`).join("")}</div>` : `<p>Préviens aussi les autres officiels et le club${dossierEstOtm_(r) ? " (les autres OTM de la table)" : ""} : leurs numéros ne sont pas sur la convocation.</p>`}`);
 }
 document.addEventListener("click", e => {
@@ -6071,7 +6079,7 @@ function ouvrirModaleEdition_(cfg) {
   ov.id = "rtmDialog"; ov.className = "rtm-ov";
   const champ = f => {
     const id = "rtm_" + f.id;
-    const ctrl = f.type === "textarea" ? `<textarea id="${id}" rows="${f.rows || 5}">${escapeHtml(f.value || "")}</textarea>`
+    const ctrl = f.type === "textarea" ? `<textarea id="${id}" rows="${f.rows || 5}"${f.required ? " required" : ""}>${escapeHtml(f.value || "")}</textarea>`
       : f.type === "select" ? `<select id="${id}">${f.options.map(o => `<option${o === f.value ? " selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`
       : `<input id="${id}" type="${f.type || "text"}" value="${escapeHtml(f.value || "")}"${f.required ? " required" : ""} />`;
     return `<div class="field${f.large ? " rtm-large" : ""}"><label for="${id}">${escapeHtml(f.label)}</label>${ctrl}</div>`;
@@ -6079,7 +6087,8 @@ function ouvrirModaleEdition_(cfg) {
   ov.innerHTML = `<div class="rtm" role="dialog" aria-modal="true" aria-label="${escapeHtml(cfg.titre)}">
     <div class="rtm-head"><h3>${escapeHtml(cfg.titre)}</h3><button type="button" class="rtm-x" aria-label="Fermer">×</button></div>
     <form class="rtm-form">${cfg.champs.map(champ).join("")}
-      <div class="rtm-act"><span class="card-sub rtm-msg"></span><button type="submit" class="small-btn">Enregistrer</button></div>
+      ${cfg.note ? `<p class="card-sub rtm-large">${escapeHtml(cfg.note)}</p>` : ""}
+      <div class="rtm-act"><span class="card-sub rtm-msg"></span><button type="submit" class="small-btn">${escapeHtml(cfg.libOk || "Enregistrer")}</button></div>
     </form>
     ${cfg.onDelete ? `<div class="rtm-del"><button type="button" class="rtm-delbtn">${escapeHtml(cfg.libSuppr || "Supprimer")}</button></div>` : ""}
   </div>`;
@@ -6228,6 +6237,7 @@ function renderContactsPanel_() {
       <input id="contactsSearchInput" type="search" placeholder="Rechercher un nom, un club, un numéro…" value="${escapeHtml(state.contactsSearch || "")}" aria-label="Rechercher" />
       <select id="contactsTriSel" aria-label="Trier par">${[["organisation", "Par organisation"], ["nom", "Par nom"], ["role", "Par rôle"], ["championnat", "Par championnat"]].map(o => `<option value="${o[0]}"${o[0] === tri ? " selected" : ""}>${o[1]}</option>`).join("")}</select>
     </div>
+    ${window.rtFichesZone ? window.rtFichesZone.html("contact", q) : ""}
     ${liste}
     ${collegues}`;
 }
@@ -6331,6 +6341,7 @@ function renderProceduresPanel_() {
       <input id="procSearchInput" type="search" placeholder="Rechercher une procédure, une personne…" value="${escapeHtml(state.proceduresSearch || "")}" aria-label="Rechercher" />
       <select id="procTriSel" aria-label="Trier par"><option value="categorie"${tri === "categorie" ? " selected" : ""}>Par catégorie</option><option value="importance"${tri === "importance" ? " selected" : ""}>Par importance</option><option value="titre"${tri === "titre" ? " selected" : ""}>Par titre</option></select>
     </div>
+    ${window.rtFichesZone ? window.rtFichesZone.html("procedure", q) : ""}
     ${corps}`;
 }
 

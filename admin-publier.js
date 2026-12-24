@@ -39,7 +39,7 @@
     return pubs.filter((p) => VALIDE.includes(p.etat)).flatMap((p) => (p.reseaux || []).filter((x) => !AUTO.includes(x)).map((x) => ({ p, reseau: x, fait: (p.a_la_main || {})[x] || null })))
       .filter((l) => !l.fait || l.fait.etat !== "programmee");
   }
-  A.publier = { lireLot, GESTES, fileMain };   // lu par tests/publier.test.js
+  A.publier = { lireLot, GESTES, fileMain, lireChiffres: (v) => lireChiffres(v), chiffresTxt: (p) => chiffresTxt(p) };   // lu par tests/publier.test.js
 
   const absente = (e) => /does not exist|Could not find the table|schema cache|404/.test(e.message);
   async function lire() {
@@ -62,6 +62,11 @@
       "@media (max-width:700px){.pb-g{grid-template-columns:minmax(0,1fr)}.pb-m img{height:150px}}";
     document.head.appendChild(st);
   }
+  // Chiffres d'une publication (lot 3) : ceux d'Instagram sont lus par le serveur une fois par jour, ceux des autres réseaux se saisissent ici.
+  const LIB = { vues: "vues", comptes_touches: "comptes touchés", jaime: "j'aime", commentaires: "commentaires", partages: "partages", enregistrements: "enregistrements", reactions: "réactions", clics: "clics" };
+  const chiffresTxt = (p) => Object.entries(p.chiffres || {}).map(([x, c]) => (RESEAUX[x] || x) + " : " + Object.keys(LIB).filter((k) => c[k] != null).map((k) => Number(c[k]).toLocaleString("fr-FR") + " " + LIB[k]).join(" · ")).filter((t) => !/ : $/.test(t));
+  // « 1200 45 12 » → { vues, reactions, clics } ; null si ce ne sont pas trois nombres.
+  function lireChiffres(v) { const n = String(v || "").trim().split(/[\s;,/]+/).map(Number); return n.length === 3 && n.every((x) => Number.isInteger(x) && x >= 0) ? { vues: n[0], reactions: n[1], clics: n[2] } : null; }
   function carte(p) {
     const e = ETATS[p.etat] || [p.etat, "gray"], main = (p.reseaux || []).filter((r) => !AUTO.includes(r));
     const b = { valider: '<button type="button" class="btn sm pri" data-g="valider">Valider</button>', refuser: '<button type="button" class="btn sm" data-g="refuser">Refuser</button>', commenter: '<button type="button" class="btn sm" data-g="commenter">Commenter</button>' };
@@ -70,8 +75,9 @@
       '<p class="pb-l">' + esc(p.legende) + "</p>" + (p.hashtags ? '<p class="pb-s">' + esc(p.hashtags) + "</p>" : "") +
       '<p class="pb-s">' + esc((p.reseaux || []).map((r) => RESEAUX[r] || r).join(", ")) + (main.length ? " · à programmer à la main : " + esc(main.map((r) => RESEAUX[r]).join(", ")) : "") + (p.contenu_ia ? " · contenu fait avec l'IA" : "") + "</p>" +
       ((p.controles || []).length ? '<p class="pb-s">Contrôles faits : ' + esc(p.controles.join(", ")) + "</p>" : "") +
+      chiffresTxt(p).map((t) => '<p class="pb-s">' + esc(t) + "</p>").join("") +
       (p.etat === "refusee" && p.motif_refus ? '<p class="pb-s">Refusée : ' + esc(p.motif_refus) + "</p>" : "") + (p.etat === "erreur" && p.erreur ? '<p class="pb-e">' + esc(p.erreur) + "</p>" : "") +
-      '<div class="pb-a">' + (GESTES[p.etat] || []).map((g) => (g === "valider" && p.etat === "erreur" ? b.valider.replace("Valider", "Réessayer") : b[g])).join("") + "</div></article>";
+      '<div class="pb-a">' + (VALIDE.includes(p.etat) ? main.filter((x) => ((p.a_la_main || {})[x] || {}).etat === "programmee").map((x) => '<button type="button" class="btn sm" data-c="' + x + '">Chiffres ' + esc(RESEAUX[x]) + "</button>").join("") : "") + (GESTES[p.etat] || []).map((g) => (g === "valider" && p.etat === "erreur" ? b.valider.replace("Valider", "Réessayer") : b[g])).join("") + "</div></article>";
   }
   // État de la clé Meta, écrit par le serveur à chaque passage (jamais la clé elle-même). Alerte 10 jours avant sa fin.
   const cleTxt = (c) => { if (!c) return badge("clé Meta : pas encore posée", "gray"); if (!c.ok) return badge("clé Meta : " + (c.erreur || "refusée"), "red");
@@ -97,7 +103,8 @@
         : '<p class="mut">' + (E.suspendu ? "Tout est suspendu : la file est vide tant que tu n'as pas repris." : "Rien à programmer à la main.") + "</p>")
       : vus.length ? '<div class="pb-g">' + vus.map(carte).join("") + "</div>" : '<p class="mut">' + (E.pubs.length ? "Aucune publication dans cet état." : "Aucune publication pour l'instant. Importe le lot préparé pour ce mois.") + "</p>");
     el.querySelector("input[type=file]").onchange = (ev) => importer(ev.target.files[0]).catch(erreur);
-    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop], [data-m], [data-export]"); if (!t) return;
+    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop], [data-m], [data-export], [data-c]"); if (!t) return;
+      if (t.dataset.c) return chiffrer(E.pubs.find((p) => String(p.id) === t.closest(".pb-c").dataset.id), t.dataset.c).catch(erreur);
       if (t.dataset.export !== undefined) return exporter(file);
       if (t.dataset.m) { const c = t.closest(".pb-c"); return marquer(E.pubs.find((p) => String(p.id) === c.dataset.id), c.dataset.r, t.dataset.m).catch(erreur); }
       if (t.dataset.f !== undefined) { filtre = t.dataset.f; dessiner(E); }
@@ -131,6 +138,13 @@
     const fait = Object.assign({ etat, le: new Date().toISOString() }, etat === "programmee" ? { lien: txt || null } : { motif: txt });
     await A.sbRest("com_publications?id=eq." + encodeURIComponent(p.id), "PATCH", { a_la_main: Object.assign({}, p.a_la_main, { [reseau]: fait }), maj_le: new Date().toISOString() });
     await noter(p.id, etat === "programmee" ? "programmer" : "erreur", RESEAUX[reseau] + (txt ? " : " + txt : "")); toast(RESEAUX[reseau] + " : " + (etat === "programmee" ? "noté comme programmé" : "erreur notée"), "ok"); await A.rendus.compub(true);
+  }
+  async function chiffrer(p, reseau) {
+    if (!p) return;
+    const v = await A.saisir("Chiffres " + RESEAUX[reseau], "Trois nombres lus dans les statistiques du réseau : vues, réactions, clics.", "1200 45 12", (x) => (lireChiffres(x) ? null : "Trois nombres entiers, séparés par un espace"), "Enregistrer");
+    if (v === null) return;
+    await A.sbRest("com_publications?id=eq." + encodeURIComponent(p.id), "PATCH", { chiffres: Object.assign({}, p.chiffres, { [reseau]: Object.assign({ le: new Date().toISOString() }, lireChiffres(v)) }) });
+    toast("Chiffres " + RESEAUX[reseau] + " enregistrés", "ok"); await A.rendus.compub(true);
   }
   // La file au format du lot, une entrée par publication et par réseau, pour la session qui fait le geste.
   function exporter(file) {

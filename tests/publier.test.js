@@ -26,4 +26,9 @@ const { fileMain } = A.publier, P = [{ id: 1, etat: "validee", reseaux: ["instag
   { id: 2, etat: "a_valider", reseaux: ["linkedin"] }, { id: 3, etat: "publiee", reseaux: ["instagram", "youtube"] }, { id: 4, etat: "refusee", reseaux: ["linkedin"] }];
 assert.deepStrictEqual(fileMain(P, false).map((l) => l.p.id + ":" + l.reseau), ["1:tiktok", "3:youtube"], "ni Instagram, ni non validée, ni déjà programmée");
 assert.deepStrictEqual(fileMain(P, true), [], "tout suspendre vide la file");
-console.log("publier : OK (lot lu, 11 refus, gestes par état, file à la main)");
+// Chiffres : saisie de trois nombres, affichage par réseau.
+assert.deepStrictEqual(A.publier.lireChiffres("1200 45 12"), { vues: 1200, reactions: 45, clics: 12 }); assert.deepStrictEqual(A.publier.lireChiffres("1200;45;12"), { vues: 1200, reactions: 45, clics: 12 });
+for (const faux of ["", "12 3", "a b c", "1 2 3 4", "-1 2 3", "1.5 2 3"]) assert.strictEqual(A.publier.lireChiffres(faux), null, "refusé : " + faux);
+assert.deepStrictEqual(A.publier.chiffresTxt({ chiffres: { instagram: { le: "x", vues: 1240, jaime: 85 }, linkedin: { vues: 300, reactions: 4, clics: 0 } } }).map((t) => t.replace(/\s/g, " ")), ["Instagram : 1 240 vues · 85 j'aime", "LinkedIn : 300 vues · 4 réactions · 0 clics"]);
+assert.deepStrictEqual(A.publier.chiffresTxt({}), []);
+console.log("publier : OK (lot lu, 11 refus, gestes par état, file à la main, chiffres)");

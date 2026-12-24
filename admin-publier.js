@@ -64,11 +64,15 @@
       (p.etat === "refusee" && p.motif_refus ? '<p class="pb-s">Refusée : ' + esc(p.motif_refus) + "</p>" : "") + (p.etat === "erreur" && p.erreur ? '<p class="pb-e">' + esc(p.erreur) + "</p>" : "") +
       '<div class="pb-a">' + (GESTES[p.etat] || []).map((g) => (g === "valider" && p.etat === "erreur" ? b.valider.replace("Valider", "Réessayer") : b[g])).join("") + "</div></article>";
   }
+  // État de la clé Meta, écrit par le serveur à chaque passage (jamais la clé elle-même). Alerte 10 jours avant sa fin.
+  const cleTxt = (c) => { if (!c) return badge("clé Meta : pas encore posée", "gray"); if (!c.ok) return badge("clé Meta : " + (c.erreur || "refusée"), "red");
+    const j = c.expire_le ? Math.floor((Date.parse(c.expire_le) - Date.now()) / 864e5) : null;
+    return badge(j === null ? "clé Meta en place" : "clé Meta en place, " + j + " jours restants", j !== null && j < 10 ? "orange" : "green"); };
   let filtre = "a_valider";
   function dessiner(E) {
     const el = $("sec-compub"), n = (k) => E.pubs.filter((p) => p.etat === k).length, F = [["a_valider", "À valider"], ["validee", "Validées"], ["publiee", "Publiées"], ["erreur", "En erreur"], ["refusee", "Refusées"], ["", "Toutes"]];
     const vus = E.pubs.filter((p) => !filtre || p.etat === filtre || (filtre === "validee" && p.etat === "programmee"));
-    el.innerHTML = '<div class="pb-top"><b>' + n("a_valider") + " à valider</b>" + (E.suspendu ? badge("tout est suspendu : rien ne part", "red") : "") + '<span class="sp"></span>' +
+    el.innerHTML = '<div class="pb-top"><b>' + n("a_valider") + " à valider</b>" + (E.suspendu ? badge("tout est suspendu : rien ne part", "red") : "") + cleTxt(E.cle) + '<span class="sp"></span>' +
       '<label class="btn sm">Importer un lot<input type="file" accept="application/json,.json" hidden aria-label="Importer un lot de publications"></label>' +
       '<button type="button" class="pb-stop' + (E.suspendu ? " on" : "") + '" data-stop>' + (E.suspendu ? "Reprendre les publications" : "Tout suspendre") + "</button></div>" +
       '<div class="filtres">' + F.map(([k, l]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + (k ? " (" + n(k) + ")" : "") + "</button>").join("") + "</div>" +

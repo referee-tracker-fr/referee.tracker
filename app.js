@@ -3449,6 +3449,8 @@ function renderActions(row) {
     sub.push(`<button type="button" class="action-link secondary" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Signaler une annulation</button>`);
   }
   // b228 — l'arbitre corrige son match (horaire, lieu, km, collègue, indemnité) ; la convocation qui revient ne l'écrase plus.
+  // 24/12 — « Je ne peux pas venir » dès que le match est là : il n'était que dans le dossier de match, ouvert 2 jours avant seulement.
+  if (row._format !== "Alerte" && t && !row._isPast && cleanText(get(row, "Statut")) !== "Annulé") sub.push(`<button type="button" class="action-link secondary" data-empeche="${escapeHtml(get(row, "UID"))}">Je ne peux pas venir</button>`);
   // b238 — « Modifier le match » devient un petit pinceau en haut à droite de la carte ouverte (crayonModif_).
   // b20 — 3x3 : supprimer une mission créée par erreur (passe en « Annulé », agenda nettoyé).
   if (row._format === "3x3" && paie !== "Reçu" && paie !== "Reçu partiel") {

@@ -93,7 +93,7 @@
     { id: "c_recue", n: "Demande d'inscription reçue", p: ["cpt"], c: "mail", a: "futur inscrit", q: "dès la demande", page: "inscriptions" },
     { id: "c_guides", n: "Guide de démarrage et manuel", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "à la création du compte", page: "inscriptions" },
     { id: "c_pret", n: "Compte prêt, avec le code", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "quand son moteur est en marche", page: "inscriptions" },
-    { id: "c_mdp", n: "Lien de mot de passe", p: ["cpt"], c: "mail", a: "arbitres", q: "mot de passe oublié", fixe: "verifier", note: "envoi à régler chez Supabase (relevé du 20/12)", page: "sante" },
+    { id: "c_mdp", n: "Lien de mot de passe", p: ["cpt"], c: "mail", a: "arbitres", q: "mot de passe oublié", page: "sante", d: "Envoyé par Supabase à travers Resend (réglage vérifié le 24/12)." },
     { id: "c_supprime", n: "Compte supprimé", p: ["cpt"], c: "mail", a: "arbitres", q: "quand l'arbitre supprime son compte", page: "journal" },
     { id: "c_aide", n: "Aide après l'inscription", p: ["cpt"], c: "mail", a: "nouveaux inscrits", q: "1, 3 et 7 jours après, si l'action n'est pas faite", fixe: "attente", note: "écrite, pas déployée", page: "inscriptions",
       d: "Trois mails d'aide : faire arriver ses convocations, activer les notifications, le bilan du 1er. Chacun part une fois, et seulement si c'est utile." },

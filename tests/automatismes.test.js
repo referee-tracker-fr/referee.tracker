@@ -50,5 +50,5 @@ assert.strictEqual(k("t_compta", E({})), "attente");
 assert.strictEqual(k("t_compta", E({ reglages: { "admin.compta_robot": { passage: il(0.01) } } })), "on");
 assert.strictEqual(k("t_compta", E({ reglages: { "admin.compta_robot": { passage: il(3) } } })), "panne");
 assert.strictEqual(k("x_panier", E({})), "creer");
-assert.strictEqual(k("c_mdp", E({})), "verifier");
+assert.strictEqual(k("c_mdp", E({})), "on");
 console.log("automatismes : OK (" + CATALOGUE.length + " automatismes, états allumé / éteint / en panne)");

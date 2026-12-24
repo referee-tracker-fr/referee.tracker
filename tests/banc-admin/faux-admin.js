@@ -581,3 +581,15 @@
     return rendre(pubs.slice().sort((a, b) => a.prevue_le.localeCompare(b.prevue_le)));
   };
 })();
+
+/* Brouillon de l'IA sur les tickets (24/12/2026), EN AJOUT : le premier ticket ouvert du banc arrive avec un brouillon tout prêt. */
+(function () {
+  "use strict";
+  const suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    const r = await suivant(url, init); let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!r.ok || !/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || corps.action !== "tickets.liste") return r;
+    const j = await r.json(); const t = (j.data || []).find((x) => x.statut === "Ouvert" && !x.reponse); if (t) t.brouillon_ia = "Merci pour ton message. Peux-tu me dire sur quel match le virement ne s'enregistre pas ? <b>à échapper</b>";
+    return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+})();

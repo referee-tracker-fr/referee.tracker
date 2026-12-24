@@ -134,7 +134,7 @@
     { id: "x_refuse", n: "Rappels suivants après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "tant que le paiement ne passe pas", fixe: "creer" },
     { id: "x_anniv", n: "Mail d'anniversaire", p: ["cpt"], c: "mail", a: "inscrits", q: "le jour de l'anniversaire", fixe: "creer", d: "La date de naissance n'est demandée nulle part aujourd'hui." },
     { id: "x_panier", n: "Relance de panier abandonné", p: ["bq"], c: "mail", a: "client", q: "après un panier laissé", fixe: "creer" },
-    { id: "x_ticket", n: "Réponse aux tickets préparée par l'IA", p: ["toi"], c: "tache", a: "toi", q: "dès qu'un ticket arrive", fixe: "creer", d: "Aujourd'hui, l'IA prépare la réponse quand tu cliques dans le ticket." },
+    { id: "t_ticket_ia", n: "Réponse aux tickets préparée par l'IA", p: ["toi"], c: "tache", a: "toi", q: "dès qu'un ticket arrive", fixe: "attente", note: "écrite, pas déployée", page: "tickets", d: "Le brouillon t'attend quand tu ouvres le ticket. Rien ne part sans ton clic ; jamais pour une demande sur les données personnelles." },
     { id: "x_recap", n: "Un seul récapitulatif par jour", p: ["toi"], c: "mail", a: "toi", q: "le soir, seulement s'il y a quelque chose", fixe: "creer", d: "À la place des alertes séparées, sauf les vraies urgences." }
   ];
   const PRODUITS = [["rt", "Referee Tracker"], ["otm", "OTM Tracker"], ["clips", "REF CLIPS"], ["bq", "Boutique"], ["cpt", "Comptes"], ["toi", "Pour toi"]];

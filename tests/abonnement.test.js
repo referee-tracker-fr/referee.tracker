@@ -3,15 +3,18 @@
 const assert = require("assert"), fs = require("fs"), path = require("path"), vm = require("vm");
 const el = () => ({ setAttribute() {}, remove() {}, prepend() {} });
 const doc = { querySelectorAll: () => [], getElementById: () => null, querySelector: () => null, addEventListener: () => {}, createElement: el, body: el() };
+doc.documentElement = { classList: { toggle() {}, contains: () => false } };
 const ctx = { window: {}, document: doc, location: { search: "" }, setTimeout };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../rt-abonnement.js"), "utf8"), ctx);
+vm.createContext(ctx);
+["rt-decouverte.js", "rt-abonnement.js"].forEach((f) => { vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx); Object.assign(ctx, ctx.window); });
 const A = ctx.window.rtAbonnement;
 const pages = ["accueil", "matchs", "troisx3", "paiements", "alertes", "export", "stats", "estimation", "hotel", "monespace", "contacts", "elicence", "qcm", "reglement", "progression", "rapports", "equipement"];
 const ouvertes = (pack) => { A._poser({ pack }); return pages.filter((p) => A.permis(p)); };
 // Vente fermée (aujourd'hui) : tout reste ouvert, aucune écriture bloquée.
 assert.deepStrictEqual(ouvertes("complet"), pages); assert.strictEqual(A.lectureSeule(), false);
 assert.deepStrictEqual(ouvertes("elite"), pages);
-assert.deepStrictEqual(ouvertes("essentiel"), ["accueil", "matchs", "troisx3", "paiements", "alertes"]);
+assert.deepStrictEqual(ouvertes("essentiel"), ["accueil", "matchs", "troisx3", "paiements", "alertes", "monespace", "contacts", "elicence"], "b239 : Mon espace ouvert dès Découverte, donc aussi en Essentiel");
+assert.deepStrictEqual(ouvertes("decouverte"), ["accueil", "matchs", "monespace", "contacts", "elicence"]);
 assert.deepStrictEqual(ouvertes("pro"), ["accueil", "matchs", "troisx3", "paiements", "alertes", "export", "stats", "estimation", "hotel", "monespace", "contacts", "elicence", "qcm", "reglement", "rapports", "equipement"]);   // b200 : Règlement, Rapports, Équipement en Pro ; Progression (coach) reste Élite
 assert.deepStrictEqual(ouvertes("lecture_seule"), ["accueil", "matchs", "troisx3", "paiements", "export"]); assert.strictEqual(A.lectureSeule(), true);
 assert.deepStrictEqual(ouvertes("inconnu"), [], "pack inattendu : rien d'ouvert par erreur côté Élite");
@@ -26,4 +29,15 @@ assert.strictEqual(A._aChoisir({ paiement_actif: false, essai: true }), false, "
 assert.strictEqual(A._aChoisir({ paiement_actif: true, essai: true }), true);
 assert.strictEqual(A._aChoisir({ paiement_actif: true, pack: "lecture_seule" }), true);
 assert.strictEqual(A._aChoisir({ paiement_actif: true, pack: "pro", formule: "pro" }), false, "abonné : « Gérer mon abonnement »");
-console.log("abonnement : OK (" + pages.length + " pages, 5 formules)");
+// b239 — Découverte : ce qui reste modifiable, et une page d'exemple pour chaque page fermée.
+A._poser({ pack: "decouverte" }, { reduits: [], essai: ["VU"] });
+["addContact", "elicence.set", "emarque.set", "settings.profil", "ticket.add"].forEach((a) => assert.strictEqual(A.refusEcriture(a), "", a));
+["payment.update", "match.modifier", "match.ajouter", "addHotel", "addQcmSession", "rapport.add"].forEach((a) => assert.ok(A.refusEcriture(a), a));
+ctx.officielUtilisateur_ = () => "otm"; assert.strictEqual(A.refusEcriture("match.ajouter"), "", "OTM : match de club à la main"); assert.ok(A.refusEcriture("match.modifier"));
+const D = ctx.rtDecouverte;
+pages.filter((p) => !A.permis(p) && !["estimation", "paiements"].includes(p)).forEach((p) => { const h = D.page(p); assert.ok(h.length > 100, "page d'exemple absente : " + p); assert.ok(!/\d,\d\d ?€ ?(\/|par)|referee-tracker\.fr/.test(h), "ni prix de formule ni lien : " + p); });
+assert.strictEqual(D.reduite("VU"), false, "reçu pendant l'essai : en entier"); assert.strictEqual(D.reduite("X"), true);
+A._poser({ pack: "essentiel" }); assert.strictEqual(A.refusEcriture("payment.update"), ""); assert.strictEqual(D.reduite("X"), false); assert.strictEqual(D.ensuite(), "");
+A._poser({ pack: "lecture_seule" }); assert.ok(A.refusEcriture("addContact"));
+assert.strictEqual(A._aChoisir({ paiement_actif: true, pack: "decouverte" }), true);
+console.log("abonnement : OK (" + pages.length + " pages, 6 formules)");

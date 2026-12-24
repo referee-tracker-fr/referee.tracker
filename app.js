@@ -557,7 +557,7 @@ function setActiveTab(tab) {
   if (ongletAvant !== tab) animerEntree_(document.getElementById(tab), sensNavigation_(ongletAvant, tab));
   placerIndicateurOnglet_();
   RECH.majBouton();
-  if (tab === "qcm" && !state.qcmStats) loadQcmStats();
+  if (tab === "qcm" && !state.qcmStats && !(window.rtAbonnement && !window.rtAbonnement.permis("qcm"))) loadQcmStats();   // b239 : sinon la réponse effaçait la page d'exemple
   if (progressionVisible_() && !state.qcmStats) loadQcmStats();
 }
 /* b115 — animation d'arrivée sur une page : blocs qui montent en cascade, chiffres qui défilent,
@@ -663,6 +663,7 @@ function accSaisonCarte_(saison, aVenir, recuS, attS) {
 /* b67 — sur PC, Progression est une sous-vue de la page Analyse (state.activeTab === "stats") :
    les chargements asynchrones doivent re-rendre dans les deux cas. */
 function progressionVisible_() {
+  if (window.rtAbonnement && !window.rtAbonnement.permis("progression")) return false;   // b239 — page fermée : ne pas dessiner par-dessus
   return state.activeTab === "progression" || (state.activeTab === "stats" && state.statsSubView === "progression");
 }
 
@@ -672,6 +673,7 @@ function loadData() {
   if (state._loadEnCours) return;   // b67 : ↻, tirer-pour-rafraîchir, retour en ligne… ne se cumulent plus
   state._loadEnCours = true;
   setStatus(state.allRows.length ? "Actualisation des données…" : "Chargement des données…", "");
+  try { if (!state._dejaAnime) window.rtAbonnement.reprendre(); } catch (e) {}   // b239 — dernière formule connue, avant le premier affichage
   jsonp("matchs")
     .then(res => {
       if (!res.success) throw new Error(res.error || "Erreur API");
@@ -1819,10 +1821,11 @@ const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout
 document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
+  const dec = rtDecouverte.actif;   // b239
   const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
-    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" data-match-club>Saisir le match</button></p>
-    <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
+    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" ${dec && officielUtilisateur_() !== "otm" ? `data-dec="ajout">Saisir le match</button> ${rtDecouverte.pastille("essentiel")}` : "data-match-club>Saisir le match</button>"}</p>
+    ${dec ? "" : `<p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>`}
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
 });
 /* b235 (audit 20/12) — match de club sans convocation : date, heure, salle, ville, poste, montant, payeur, club.
@@ -1888,13 +1891,14 @@ function renderMatchsTel_() {
   // b199 — filtre en interrupteur à 3 cases de même largeur, affiché seulement si l'arbitre a des matchs 5×5 ET 3×3 ;
   // plus de nombre de matchs dans le titre.
   const seg = (v, l) => `<button type="button" role="tab" aria-selected="${f === v}" class="tel-seg-b${f === v ? " is-on" : ""}" data-tel-format="${v}">${l}</button>`;
+  const suite = rtDecouverte.ensuite();   // b239
   root.innerHTML = `
     <h2 class="section-title titre-ajout">À venir${BTN_AJOUT_MATCH_}</h2>
     ${n5 && n3 ? `<div class="tel-seg" role="tablist" aria-label="Format des matchs">${seg("tous", "Tous")}${seg("5x5", "5×5")}${seg("3x3", "3×3")}</div>` : ""}
-    ${upcoming.length ? renderWeekendGroups(upcoming, false) : empty("Aucun match à venir pour cette saison.")}
+    ${upcoming.length ? renderWeekendGroups(upcoming, false) : suite ? "" : empty("Aucun match à venir pour cette saison.")}${suite}
     ${past.length ? `<details class="past-block" data-panel="matchs"${ouvert ? " open" : ""}>
         <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Passés</span><span class="count">${past.length}</span></span></summary>
-        <div class="past-body">${(tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}`;
+        <div class="past-body">${(tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}${rtDecouverte.anciens()}`;
   root.querySelectorAll("[data-passes-tous]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); state.telTousPasses = !tousPasses; PASSES_OUVERTS.matchs = true; renderMatchsTel_(); }));
   root.querySelectorAll("[data-tel-format]").forEach(b => b.addEventListener("click", () => { state.telFormat = b.dataset.telFormat; renderMatchsTel_(); }));
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root);
@@ -1912,11 +1916,11 @@ function renderMatchPanel(rootId, format, label) {
   const upcoming = rows.filter(r => !r._isPast);
   const past = rows.filter(r => r._isPast).sort(sortByDateDesc);
 
-  const ouvert = PASSES_OUVERTS[rootId] === true;
+  const ouvert = PASSES_OUVERTS[rootId] === true, suite = rtDecouverte.ensuite(format);   // b239
 
   root.innerHTML = `
     <h2 class="section-title titre-ajout">${label} à venir <span class="count">${upcoming.length}</span>${BTN_AJOUT_MATCH_}</h2>
-    ${upcoming.length ? renderWeekendGroups(upcoming, false) : empty(`Aucun match ${label} à venir pour cette saison.`)}
+    ${upcoming.length ? renderWeekendGroups(upcoming, false) : suite ? "" : empty(`Aucun match ${label} à venir pour cette saison.`)}${suite}
     ${past.length ? `
       <details class="past-block" data-panel="${rootId}"${ouvert ? " open" : ""}>
         <summary class="past-summary">
@@ -1930,6 +1934,7 @@ function renderMatchPanel(rootId, format, label) {
       </details>`
       : `<h2 class="section-title">${label} passés <span class="count">0</span></h2>
          ${empty(`Aucun match ${label} passé pour cette saison.`)}`}
+    ${rtDecouverte.anciens(format)}
   `;
   attachCardListeners(root);
   attachPaymentListeners(root);
@@ -2228,7 +2233,7 @@ function renderAccueil() {
 
   // --- Hero prochain match (b52 : nouveau design) ---
   const hero = (() => {
-    if (!prochain) return `<div class="acc-hero acc-hero--vide">Aucun match à venir.</div>`;
+    if (!prochain) return `<div class="acc-hero acc-hero--vide">${rtDecouverte.aVenir() ? "Aucun match 5x5 à venir." : "Aucun match à venir."}</div>`;
     const r = prochain;
     const uid = escapeHtml(get(r, "UID"));
     const debut = startDT_(r);
@@ -2360,27 +2365,30 @@ function renderAccueil() {
       <div class="we-list">${rows.map(ligne).join("")}</div>
     </div>`;
   };
-  const matchsHtml = jours.length ? `<div class="we-days">${jours.map(carteJour).join("")}</div>` : empty("Aucun match ce week-end. Repos mérité.");
+  const weReduits = rtDecouverte.ensuite("", start, end);   // b239 — Découverte : la date des autres matchs du week-end
+  const matchsHtml = jours.length ? `<div class="we-days">${jours.map(carteJour).join("")}</div>` : weReduits ? "" : empty("Aucun match ce week-end. Repos mérité.");
 
   // --- Bandeau saison (style tableau de bord) ---
   const saison = state.filteredRows.filter(r => r._isActive && r._format !== "Alerte");
   const aVenir = saison.filter(r => !r._isPast);
   const recuS = saison.reduce((t, r) => t + (r._encaisse || 0), 0);
   const attS = saison.reduce((t, r) => t + (r._reste || 0), 0);
-  const saisonHtml = accSaisonCarte_(saison, aVenir, recuS, attS);
+  const dec = rtDecouverte.actif;   // b239 — Découverte : récap du mois à la place de la saison (sous les matchs sur téléphone)
+  const saisonHtml = dec ? rtDecouverte.recap(true) : accSaisonCarte_(saison, aVenir, recuS, attS);
   root.innerHTML = `
     ${bienvenue}
     ${accSilence_(actifs)}
     ${accChecklist_(actifs)}
-    ${saisonHtml}
+    ${dec && estTel_() ? "" : saisonHtml}
     <div class="acc-grid${compteurs ? "" : " acc-grid--solo"}">
       ${hero}
       ${compteurs}
     </div>
     <section class="acc-bloc acc-we">
       <h2 class="section-title">Mes matchs du week-end${nb ? ` <span class="count">${nb}</span>` : ""}</h2>
-      ${matchsHtml}
+      ${matchsHtml}${weReduits}
     </section>
+    ${dec && estTel_() ? saisonHtml : ""}
   `;
   // b97 — l'accueil ne montre plus ni annonces, ni « à faire », ni observations (rubrique Progression) :
   // les annonces et les choses à faire vont dans le centre de notifications (cloche de l'en-tête).
@@ -2395,7 +2403,7 @@ function renderAccueil() {
 function accSilence_(actifs) {
   const m = new Date().getMonth(); if (m === 5 || m === 6 || m === 7) return "";
   const auj = new Date(); auj.setHours(0, 0, 0, 0);
-  if (!actifs.length || actifs.some(r => r._date && r._date >= auj)) return "";
+  if (!actifs.length || rtDecouverte.aVenir() || actifs.some(r => r._date && r._date >= auj)) return "";
   const dernier = actifs.filter(r => r._date).reduce((d, r) => (r._date > d ? r._date : d), new Date(0));
   const j = Math.floor((auj - dernier) / 86400000);
   if (j < 30) return "";
@@ -2843,7 +2851,7 @@ function renderMatchCard(row) {
     : [get(row, "Visiteur / événement"), get(row, "Ville")].filter(Boolean).join(" · ");
   const etatPaie = isBenevole ? ["Bénévole", "gray"] : isPaid ? ["Payé", "green"] : paiement === "Annulé" ? ["Annulé", "gray"] : [paiement, paiement === "À recevoir" ? "gold" : "orange"];
   return `
-    <article class="match-card match-card--niveau mrow-card ${niv.classe}${reglement ? " match-card--reglement" : ""}${examCF ? " is-exam" : ""}${row._isPast ? " is-past" : ""}${state.cartesOuvertes.has(uid) ? " open" : ""}" data-uid="${uid}">
+    <article class="match-card match-card--niveau mrow-card ${niv.classe}${reglement ? " match-card--reglement" : ""}${examCF ? " is-exam" : ""}${row._isPast ? " is-past" : ""}${rtDecouverte.reduite(get(row, "UID")) ? " dec-carte" : ""}${state.cartesOuvertes.has(uid) ? " open" : ""}" data-uid="${uid}">
       <div class="card-head mrow" role="button" tabindex="0" aria-expanded="${state.cartesOuvertes.has(uid) ? "true" : "false"}">
         <div class="mrow-date">${row._date ? `<span class="mrow-cal"><b>${escapeHtml(jourCourt)}</b><strong>${row._date.getDate()}</strong><i>${escapeHtml(row._date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""))}</i></span>` : `<strong>${escapeHtml(date)}</strong>`}${time ? `<span class="mrow-h">${escapeHtml(time)}</span>` : ""}</div>
         <div class="mrow-main">

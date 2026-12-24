@@ -31,6 +31,11 @@ Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") :
 - `await lancerTest("bareme.test.js")` vérifie ce que la carte envoie (délai, jour fixe du mois suivant, calendrier de périodes).
 - Le calcul des montants et des dates se fait dans le moteur, qui n'est pas dans ce dépôt : ses essais sont rangés avec lui.
 
+## Formule Découverte (b239)
+- http://localhost:8792/banc.html?formule=decouverte : l'app vue par une personne en gratuit. `&otm=1` : OTM seul. `&abonne=1` : fin d'un abonnement.
+  `?formule=essentiel` (ou `pro`, `elite`, `lecture_seule`) : les autres formules.
+  Le faux serveur n'envoie que la date des matchs réduits ; leur club s'appelle « SECRET » : ce mot ne doit apparaître nulle part dans l'app.
+
 ## Moteur lent, moteur muet, pannes (b205)
 - http://localhost:8792/banc.html?moteur_lent=6000 : le faux moteur met 6 secondes à répondre (valeur en millisecondes). Sert à voir ce que
   l'arbitre a sous les yeux pendant l'attente. `?moteur_panne=1` : le moteur ne répond jamais.

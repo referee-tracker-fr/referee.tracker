@@ -764,7 +764,7 @@ function sb_valeurColonne_(col, v) {
 }
 function jsonp(action, extra = {}) {
   // b173 — compte en lecture seule : aucune modification (le serveur, lui, ne lit plus les nouvelles convocations).
-  if (window.rtAbonnement && window.rtAbonnement.lectureSeule() && (ECRITURES[action] || SB_ECRITURES[action])) return Promise.resolve({ success: false, error: window.rtAbonnement.MSG_LECTURE });
+  if (window.rtAbonnement && (ECRITURES[action] || SB_ECRITURES[action])) { const refus = window.rtAbonnement.refusEcriture(action); if (refus) return Promise.resolve({ success: false, error: refus }); }   // b239 : Découverte aussi
   if (action === "stats") { const local = _statsLocal(extra); if (local) return local; }
   if (action === "payment.update") {
     /* b57 (audit F04/F05) — UN SEUL moteur et UN SEUL écrivain pour les paiements : le serveur
@@ -1284,7 +1284,7 @@ function renderProfile() {
       </details>
     </section>
 
-    <section class="rt-sect rt-pc-only">
+    <section class="rt-sect rt-pc-only" id="pfAgenda">
       <h3>Agenda</h3>
       <p class="rt-help">Tes matchs dans Calendrier (iPhone), Google Agenda ou Outlook, mis à jour automatiquement. Lien personnel : ne le partage pas.</p>
       <button type="button" class="rt-btn" id="pfIcs">Ajouter mes matchs à mon agenda</button>

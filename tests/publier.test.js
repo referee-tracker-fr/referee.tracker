@@ -21,4 +21,9 @@ assert.ok(lireLot({ lot: "x", publications: [] }).pb.length && lireLot(null).pb.
 assert.deepStrictEqual(GESTES.publiee, []); assert.deepStrictEqual(GESTES.programmee, []);
 assert.ok(GESTES.a_valider.includes("valider") && GESTES.erreur.includes("valider") && !GESTES.validee.includes("valider"));
 assert.ok(!/tout valider/i.test(fs.readFileSync(path.join(__dirname, "..", "admin-publier.js"), "utf8").replace(/Pas de « tout valider »/, "")), "pas de bouton « tout valider »");
-console.log("publier : OK (lot lu, 11 refus, gestes par état)");
+// File « à programmer à la main » : seulement les publications validées, seulement les réseaux sans accès, vide si tout est suspendu.
+const { fileMain } = A.publier, P = [{ id: 1, etat: "validee", reseaux: ["instagram", "linkedin", "tiktok"], a_la_main: { linkedin: { etat: "programmee" }, tiktok: { etat: "erreur", motif: "x" } } },
+  { id: 2, etat: "a_valider", reseaux: ["linkedin"] }, { id: 3, etat: "publiee", reseaux: ["instagram", "youtube"] }, { id: 4, etat: "refusee", reseaux: ["linkedin"] }];
+assert.deepStrictEqual(fileMain(P, false).map((l) => l.p.id + ":" + l.reseau), ["1:tiktok", "3:youtube"], "ni Instagram, ni non validée, ni déjà programmée");
+assert.deepStrictEqual(fileMain(P, true), [], "tout suspendre vide la file");
+console.log("publier : OK (lot lu, 11 refus, gestes par état, file à la main)");

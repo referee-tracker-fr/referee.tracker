@@ -566,7 +566,7 @@
   const pub = (id, outil, format, n, legende, jours, etat, plus) => Object.assign({ id: "00000000-0000-4000-8000-0000000c0m" + id, lot: "2027-01", outil, format, medias: Array.from({ length: n }, (_, i) => img(id + "-" + i)), legende,
     hashtags: "#arbitre #basketball", reseaux: ["instagram", "facebook"], prevue_le: new Date(now + jours * J).toISOString(), contenu_ia: false, controles: ["exactitude", "droits"], etat, motif_refus: null, erreur: null }, plus);
   let pubs = COM === "vide" ? [] : [pub(1, "referee-tracker", "image", 1, "Ta convocation arrive. Ton match est déjà dans l'app. <b>à échapper</b>", 2, "a_valider"),
-    pub(2, "otm-tracker", "carrousel", 4, "Feuille de marque : les 5 erreurs à éviter.", 4, "a_valider", { reseaux: ["instagram", "facebook", "linkedin"] }), pub(3, "ref-clips", "image", 1, "Découpe tes actions en deux clics.", 6, "validee", { contenu_ia: true }),
+    pub(2, "otm-tracker", "carrousel", 4, "Feuille de marque : les 5 erreurs à éviter.", 4, "a_valider", { reseaux: ["instagram", "facebook", "linkedin"] }), pub(3, "ref-clips", "image", 1, "Découpe tes actions en deux clics.", 6, "validee", { contenu_ia: true, reseaux: ["instagram", "linkedin", "tiktok"], a_la_main: { tiktok: { etat: "erreur", motif: "Le studio a refusé le fichier" } } }),
     pub(4, "marque", "image", 1, "Trois outils, un seul compte.", -3, "publiee"), pub(5, "referee-tracker", "image", 1, "Règlement 2026.", -1, "erreur", { erreur: "Instagram a refusé l'image : format non pris en charge" }), pub(6, "otm-tracker", "image", 1, "Brouillon refusé.", 9, "refusee", { motif_refus: "Le visuel est trop chargé" })];
   let suspendu = COM === "stop"; const journal = [], suivant = window.fetch;
   window.fetch = async function (url, init) {

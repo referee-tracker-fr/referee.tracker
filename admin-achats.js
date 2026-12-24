@@ -54,7 +54,7 @@
         : '<tr><td colspan="7" class="mut">Aucun bon pour l\'instant.</td></tr>') + "</tbody></table></div>";
     el.querySelectorAll("tr[data-b]").forEach((tr) => (tr.onclick = () => (location.hash = "#bons/" + tr.dataset.b)));
   };
-  const ensuite = (titre, texte, bouton) => '<div class="pi-ensuite"><span class="pi-i" aria-hidden="true">→</span><div class="pi-t"><b>' + esc(titre) + "</b><small>" + esc(texte) + "</small></div>" + (bouton || "") + "</div>";
+  const ensuite = (titre, texte, bouton) => '<div class="pi-ensuite" style="flex-wrap:wrap"><span class="pi-i" aria-hidden="true">→</span><div class="pi-t" style="flex:1 1 280px"><b>' + esc(titre) + "</b><small>" + esc(texte) + "</small></div>" + (bouton || "") + "</div>";
 
   function fiche(el, b) {
     const F = b.fournisseurs || {}, t = trois(b), f = franco(b), lignes = b.erp_bon_lignes || [], ici = b.statut === "recu_partiel" ? "recu" : b.statut;

@@ -30,7 +30,16 @@
         reseaux: p.reseaux, prevue_le: p.prevue_le, contenu_ia: p.contenu_ia === true, controles: Array.isArray(p.controles) ? p.controles.map(String).slice(0, 10) : [], etat: "a_valider" }; });
     return { pb, lignes };
   }
-  A.publier = { lireLot, GESTES };   // lu par tests/publier.test.js
+  // Réseaux sans accès officiel (LinkedIn, TikTok, YouTube) — COMMUNICATION/MODULE-COM/5-RESEAUX-SANS-API.md : une publication validée y attend
+  // d'être posée à la main dans le planificateur du réseau, puis on note ici « programmée » ou « erreur ». Une ligne par publication et par réseau.
+  // « Tout suspendre » vide cette file aussi. État gardé dans com_publications.a_la_main : { linkedin: { etat, le, lien, motif } }.
+  const VALIDE = ["validee", "programmee", "publiee"];
+  function fileMain(pubs, suspendu) {
+    if (suspendu) return [];
+    return pubs.filter((p) => VALIDE.includes(p.etat)).flatMap((p) => (p.reseaux || []).filter((x) => !AUTO.includes(x)).map((x) => ({ p, reseau: x, fait: (p.a_la_main || {})[x] || null })))
+      .filter((l) => !l.fait || l.fait.etat !== "programmee");
+  }
+  A.publier = { lireLot, GESTES, fileMain };   // lu par tests/publier.test.js
 
   const absente = (e) => /does not exist|Could not find the table|schema cache|404/.test(e.message);
   async function lire() {
@@ -68,17 +77,29 @@
   const cleTxt = (c) => { if (!c) return badge("clé Meta : pas encore posée", "gray"); if (!c.ok) return badge("clé Meta : " + (c.erreur || "refusée"), "red");
     const j = c.expire_le ? Math.floor((Date.parse(c.expire_le) - Date.now()) / 864e5) : null;
     return badge(j === null ? "clé Meta en place" : "clé Meta en place, " + j + " jours restants", j !== null && j < 10 ? "orange" : "green"); };
+  function carteMain(l) {
+    const p = l.p, ko = l.fait && l.fait.etat === "erreur";
+    return '<article class="card pb-c" data-id="' + esc(p.id) + '" data-r="' + esc(l.reseau) + '"><div class="pb-h">' + badge(RESEAUX[l.reseau] || l.reseau, ko ? "red" : "orange") + "<span>" + esc(OUTILS[p.outil] || p.outil) + '</span><span class="sp"></span><span class="mut">' + esc(quand(p.prevue_le)) + "</span></div>" +
+      '<div class="pb-m">' + (p.medias || []).map((m, i) => '<a href="' + esc(m.url) + '" download target="_blank" rel="noopener" title="Télécharger l\'image ' + (i + 1) + '"><img src="' + esc(m.url) + '" alt="' + esc(m.alt || "Visuel de la publication") + '" loading="lazy"></a>').join("") + "</div>" +
+      '<p class="pb-l">' + esc(p.legende) + "</p>" + (p.hashtags ? '<p class="pb-s">' + esc(p.hashtags) + "</p>" : "") + (p.contenu_ia ? '<p class="pb-s">Contenu fait avec l\'IA : cocher l\'étiquette du réseau.</p>' : "") +
+      (ko ? '<p class="pb-e">' + esc(l.fait.motif || "Erreur signalée") + "</p>" : "") +
+      '<div class="pb-a"><button type="button" class="btn sm pri" data-m="programmee">Marquer comme programmée</button><button type="button" class="btn sm" data-m="erreur">Signaler une erreur</button></div></article>';
+  }
   let filtre = "a_valider";
   function dessiner(E) {
     const el = $("sec-compub"), n = (k) => E.pubs.filter((p) => p.etat === k).length, F = [["a_valider", "À valider"], ["validee", "Validées"], ["publiee", "Publiées"], ["erreur", "En erreur"], ["refusee", "Refusées"], ["", "Toutes"]];
-    const vus = E.pubs.filter((p) => !filtre || p.etat === filtre || (filtre === "validee" && p.etat === "programmee"));
+    const vus = E.pubs.filter((p) => !filtre || p.etat === filtre || (filtre === "validee" && p.etat === "programmee")), file = fileMain(E.pubs, E.suspendu);
     el.innerHTML = '<div class="pb-top"><b>' + n("a_valider") + " à valider</b>" + (E.suspendu ? badge("tout est suspendu : rien ne part", "red") : "") + cleTxt(E.cle) + '<span class="sp"></span>' +
       '<label class="btn sm">Importer un lot<input type="file" accept="application/json,.json" hidden aria-label="Importer un lot de publications"></label>' +
       '<button type="button" class="pb-stop' + (E.suspendu ? " on" : "") + '" data-stop>' + (E.suspendu ? "Reprendre les publications" : "Tout suspendre") + "</button></div>" +
-      '<div class="filtres">' + F.map(([k, l]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + (k ? " (" + n(k) + ")" : "") + "</button>").join("") + "</div>" +
-      (vus.length ? '<div class="pb-g">' + vus.map(carte).join("") + "</div>" : '<p class="mut">' + (E.pubs.length ? "Aucune publication dans cet état." : "Aucune publication pour l'instant. Importe le lot préparé pour ce mois.") + "</p>");
+      '<div class="filtres">' + F.map(([k, l]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + (k ? " (" + n(k) + ")" : "") + "</button>").join("") + '<button type="button" data-f="main" class="' + (filtre === "main" ? "on" : "") + '">À programmer à la main (' + file.length + ")</button></div>" +
+      (filtre === "main" ? (file.length ? '<div class="pb-top"><span class="mut">LinkedIn, TikTok et YouTube : à poser dans le planificateur du réseau, puis à marquer ici.</span><span class="sp"></span><button type="button" class="btn sm" data-export>Exporter la file</button></div><div class="pb-g">' + file.map(carteMain).join("") + "</div>"
+        : '<p class="mut">' + (E.suspendu ? "Tout est suspendu : la file est vide tant que tu n'as pas repris." : "Rien à programmer à la main.") + "</p>")
+      : vus.length ? '<div class="pb-g">' + vus.map(carte).join("") + "</div>" : '<p class="mut">' + (E.pubs.length ? "Aucune publication dans cet état." : "Aucune publication pour l'instant. Importe le lot préparé pour ce mois.") + "</p>");
     el.querySelector("input[type=file]").onchange = (ev) => importer(ev.target.files[0]).catch(erreur);
-    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop]"); if (!t) return;
+    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop], [data-m], [data-export]"); if (!t) return;
+      if (t.dataset.export !== undefined) return exporter(file);
+      if (t.dataset.m) { const c = t.closest(".pb-c"); return marquer(E.pubs.find((p) => String(p.id) === c.dataset.id), c.dataset.r, t.dataset.m).catch(erreur); }
       if (t.dataset.f !== undefined) { filtre = t.dataset.f; dessiner(E); }
       else if (t.dataset.stop !== undefined) suspendre(E).catch(erreur);
       else geste(E.pubs.find((p) => String(p.id) === t.closest(".pb-c").dataset.id), t.dataset.g).catch(erreur); };
@@ -100,6 +121,21 @@
       await noter(p.id, "commenter", txt); toast("Commentaire enregistré", "ok"); return;
     }
     await noter(p.id, g); toast("Publication validée", "ok"); await A.rendus.compub(true);
+  }
+  // Le geste fait dans le planificateur du réseau est noté ici : programmée (avec le lien si le réseau en donne un) ou erreur (avec le motif).
+  async function marquer(p, reseau, etat) {
+    if (!p) return;
+    const txt = etat === "programmee" ? await A.saisir("Programmée sur " + RESEAUX[reseau], "Colle le lien de la publication si le réseau en donne un. Sinon laisse vide.", "Lien (facultatif)", (v) => (v && !/^https:\/\//.test(v) ? "Un lien qui commence par https://" : null), "Marquer")
+      : await A.saisir("Erreur sur " + RESEAUX[reseau], "Dis en une phrase ce qui a bloqué.", "Ce qui a bloqué", (v) => (v.length < 5 ? "Une phrase d'explication" : null), "Signaler");
+    if (txt === null) return;
+    const fait = Object.assign({ etat, le: new Date().toISOString() }, etat === "programmee" ? { lien: txt || null } : { motif: txt });
+    await A.sbRest("com_publications?id=eq." + encodeURIComponent(p.id), "PATCH", { a_la_main: Object.assign({}, p.a_la_main, { [reseau]: fait }), maj_le: new Date().toISOString() });
+    await noter(p.id, etat === "programmee" ? "programmer" : "erreur", RESEAUX[reseau] + (txt ? " : " + txt : "")); toast(RESEAUX[reseau] + " : " + (etat === "programmee" ? "noté comme programmé" : "erreur notée"), "ok"); await A.rendus.compub(true);
+  }
+  // La file au format du lot, une entrée par publication et par réseau, pour la session qui fait le geste.
+  function exporter(file) {
+    const o = { lot: "a-programmer", publications: file.map((l) => ({ id: l.p.id, reseau: l.reseau, outil: l.p.outil, format: l.p.format, medias: l.p.medias, legende: l.p.legende, hashtags: l.p.hashtags, prevue_le: l.p.prevue_le, contenu_ia: l.p.contenu_ia })) };
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: "application/json" })); a.download = "a-programmer.json"; a.click(); URL.revokeObjectURL(a.href);
   }
   async function suspendre(E) {
     const v = !E.suspendu;

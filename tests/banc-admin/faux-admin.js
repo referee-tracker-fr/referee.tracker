@@ -611,3 +611,16 @@
     return rendre({ ok: true, envoye_le: ENV[x.id], a: to });
   };
 })();
+
+/* Réassort (24/12/2026), EN AJOUT : le banc répond à « erp.reassort.preparer » avec une proposition INVENTÉE, puis « crée » un bon. */
+(function () {
+  "use strict";
+  const suivant = window.fetch; let cree = false;
+  window.fetch = async function (url, init) {
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || corps.action !== "erp.reassort.preparer") return suivant(url, init);
+    const p = cree ? { bons: [], sans_fournisseur: [] } : { bons: [{ fournisseur_id: 2, fournisseur: "Totalsport <b>à échapper</b>", lignes: [{ variante_id: 200, article: "Fox 40 Classic", variante: "noir", qte: 2, seuil: 5, en_commande: 0, a_commander: 8 }] }], sans_fournisseur: [] };
+    if (corps.creer === true && !cree) { cree = true; p.crees = [{ id: 7, numero: "ACH-2026-0008", fournisseur: "Totalsport" }]; }
+    return new Response(JSON.stringify(Object.assign({ ok: true }, p)), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+})();

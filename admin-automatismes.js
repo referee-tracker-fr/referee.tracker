@@ -132,8 +132,8 @@
       d: "Fait partir les publications que tu as validées, une seule fois chacune. « Tout suspendre » l'arrête d'un clic. Elle n'écrit à aucun arbitre." },
     // À créer (propositions de l'état des lieux du 24/12 : aucune n'existe sur le serveur)
     
-    { id: "x_essai", n: "Relance après un essai terminé sans abonnement", p: ["cpt"], c: "mail", a: "anciens essais", q: "après la fin de l'essai", fixe: "creer" },
-    { id: "x_refuse", n: "Rappels suivants après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "tant que le paiement ne passe pas", fixe: "creer" },
+    { id: "a_relance", n: "Relance après un essai terminé", p: ["cpt"], c: "mail", a: "anciens essais qui acceptent les offres", q: "3 jours après la fin de l'essai, une fois", fixe: "attente", note: "écrite, pas déployée", page: "abos", d: "Un seul mail, sans remise ni urgence, avec le lien pour ne plus en recevoir." },
+    { id: "a_stripe", n: "Nouvelles tentatives et rappels après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "8 tentatives en 2 semaines, un mail à chaque échec", fixe: "attente", note: "réglé chez Stripe en mode test", page: "abos", d: "Fait par Stripe : nouvelles tentatives, mail avec le lien pour changer de carte, avis de carte qui expire. À refaire côté production." },
     { id: "x_anniv", n: "Mail d'anniversaire", p: ["cpt"], c: "mail", a: "inscrits", q: "le jour de l'anniversaire", fixe: "creer", d: "La date de naissance n'est demandée nulle part aujourd'hui." },
     { id: "x_panier", n: "Relance de panier abandonné", p: ["bq"], c: "mail", a: "client", q: "après un panier laissé", fixe: "creer" },
     { id: "t_ticket_ia", n: "Réponse aux tickets préparée par l'IA", p: ["toi"], c: "tache", a: "toi", q: "dès qu'un ticket arrive", fixe: "attente", note: "écrite, pas déployée", page: "tickets", d: "Le brouillon t'attend quand tu ouvres le ticket. Rien ne part sans ton clic ; jamais pour une demande sur les données personnelles." },

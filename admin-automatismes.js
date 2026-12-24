@@ -128,7 +128,7 @@
     { id: "t_support", n: "Brouillon de réponse aux mails du support", p: ["toi"], c: "tache", a: "toi", q: "à chaque mail reçu", d: "L'IA prépare la réponse dans la boîte du projet. Rien ne part sans toi." },
     { id: "t_compta", n: "Factures de charges lues dans la boîte", p: ["toi"], c: "tache", a: "toi", q: "toutes les 15 min", robot: 1, page: "charges", d: "Le robot range chaque facture reçue et l'ajoute aux charges. Il attend ton clic d'installation." },
     { id: "t_sauvegarde", n: "Sauvegarde de la base", p: ["toi"], c: "tache", q: "chaque nuit, 3 h 30", fixe: "attente", note: "espace de stockage et secrets à poser", page: "sante" },
-    { id: "t_publier", n: "Publication sur Instagram et Facebook", p: ["toi"], c: "tache", q: "à l'heure prévue, après ta validation", fixe: "attente", note: "écrite, pas déployée", page: "compub",
+    { id: "t_publier", n: "Publication sur Instagram", p: ["toi"], c: "tache", q: "à l'heure prévue, après ta validation", tache: "com-publier", page: "compub",
       d: "Fait partir les publications que tu as validées, une seule fois chacune. « Tout suspendre » l'arrête d'un clic. Elle n'écrit à aucun arbitre." },
     // À créer (propositions de l'état des lieux du 24/12 : aucune n'existe sur le serveur)
     

@@ -132,6 +132,7 @@
 
   // ---------- Autres dépenses (outils, hébergement, matériel…) : table compta_depenses, par la fonction « admin » ----------
   const CATS = ["Outils et logiciels", "Hébergement", "Intelligence artificielle", "Matériel", "Emballage", "Publicité", "Banque et Stripe", "Assurance", "Autre"];
+  A.compta.CATS = CATS;   // b274 : l'ajout rapide de la page Charges propose les mêmes catégories
   // b234 (D34/D35) : une dépense compte dans les totaux si elle a un montant et n'est pas un justificatif (TopTex, Boxtal, Stripe : déjà comptés ailleurs).
   const compte = (d) => !!d && d.montant != null && !d.justificatif;
   A.compta.compte = compte;

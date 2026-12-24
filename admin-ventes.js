@@ -37,9 +37,29 @@
         "<tr><td><b>Colis jamais arrivé</b></td><td>Rien à renvoyer</td><td>Réclamation au transporteur, puis renvoi ou remboursement</td></tr>" +
       '</tbody></table><p class="mut tiny">Chaque remboursement crée un avoir chez Stripe. Les gestes (rembourser, étiquette de retour, échange) se font depuis la commande ou la demande du client.</p></details>' +
       (R.length ? R.map((r) => '<div class="card rt-ret"><div class="card-head"><h3>' + esc(r.type) + " · " + esc(bq.refCmd(r.c.session)) + " · " + esc(r.c.nom || r.c.email || "") + '</h3><span class="sub">' + esc(fmtD(r.le)) + (r.quoi ? " · " + esc(r.quoi) : "") + (r.montant ? " · remboursé " + esc(bq.eurC(r.montant)) : "") + "</span></div>" +
-        fleches(ETR, r.etape) + '<div class="row"><button class="btn sm" data-s="' + esc(r.c.session) + '">Ouvrir la commande</button>' + (r.s ? '<a class="btn sm" href="#bqsav">Ouvrir la demande SAV-' + esc(r.s.id) + "</a>" : "") + (r.etape === 0 ? '<span class="mut tiny">Et maintenant : ouvre la commande et clique « Rembourser » (ou envoie une étiquette retour depuis la demande).</span>' : r.etape === 1 ? '<span class="mut tiny">Et maintenant : attends le colis ; Boxtal préviendra à son arrivée.</span>' : r.etape === 2 ? '<span class="mut tiny">Et maintenant : vérifie l\'article puis rembourse ou lance l\'échange.</span>' : "") + "</div></div>").join("")
+        fleches(ETR, r.etape) + '<div class="row"><button class="btn sm" data-s="' + esc(r.c.session) + '">Ouvrir la commande</button>' + (r.etape >= 2 ? '<button class="btn sm" data-rs="' + esc(r.c.session) + '">Remettre en stock…</button>' : "") + (r.s ? '<a class="btn sm" href="#bqsav">Ouvrir la demande SAV-' + esc(r.s.id) + "</a>" : "") + (r.etape === 0 ? '<span class="mut tiny">Et maintenant : ouvre la commande et clique « Rembourser » (ou envoie une étiquette retour depuis la demande).</span>' : r.etape === 1 ? '<span class="mut tiny">Et maintenant : attends le colis ; Boxtal préviendra à son arrivée.</span>' : r.etape === 2 ? '<span class="mut tiny">Et maintenant : vérifie l\'article puis rembourse ou lance l\'échange.</span>' : "") + "</div></div>").join("")
         : '<div class="card"><p class="mut">Aucun retour, aucune rétractation pour l\'instant.</p></div>');
     el.querySelectorAll("button[data-s]").forEach((b) => (b.onclick = () => { location.hash = "#boutique"; bq.ouvrir(b.dataset.s); }));
+    // b274 — remise en stock d'un article revenu : jamais toute seule, il faut l'avoir regardé (demande de la session Automatismes, 24/12).
+    // Seuls les articles tenus en stock (sifflets, accessoires, produits finis) reviennent dans l'inventaire ; une pièce floquée n'est pas
+    // un textile vierge, elle n'y retourne donc pas. Un article déjà remis en stock pour cette commande n'est pas proposé deux fois.
+    el.querySelectorAll("button[data-rs]").forEach((b) => (b.onclick = async () => {
+      const c = (d.commandes || []).find((x) => x.session === b.dataset.rs), ref = bq.refCmd(b.dataset.rs); if (!c) return;
+      let V, M; try { [V, M] = await Promise.all([A.admin("erp.stock.liste").then((r) => r.data || []), A.admin("erp.mouvements.liste", { limite: 300 }).then((r) => r.data || [], () => [])]); }
+      catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) return A.erreur(e); return A.toast(/ERP|erp_|pas encore installé/i.test(e.message) ? "L'inventaire n'est pas encore installé sur le serveur." : e.message, "err"); }
+      const L = (c.lignes || []).map((l, i) => { const v = V.find((x) => x.article_id === l.id && (x.couleur || "") === (l.couleur || "") && (x.taille || "") === (l.taille || "")) || V.find((x) => x.article_id === l.id && (x.couleur || "") === (l.couleur || "") && !x.taille);
+        return { i, l, v, textile: !!v && (v.erp_articles || {}).type === "textile", deja: !!v && M.some((m) => m.type === "retour_client" && m.doc === ref && (m.erp_variantes || {}).code === v.code) }; });
+      A.dialogue("Remettre en stock · " + ref, '<p class="mut tiny">Coche seulement ce que tu as eu en main et qui peut être revendu tel quel.</p><table class="dense"><tbody>' + L.map((x) => "<tr><td>" + (x.v && !x.textile && !x.deja ? '<input type="checkbox" data-rl="' + x.i + '" aria-label="Remettre en stock">' : "") + "</td><td><b>" + esc(bq.ligneTxt ? bq.ligneTxt(x.l) : (x.l.qte || 1) + " × " + (x.l.nom || x.l.id)) + '</b><br><span class="mut tiny">' +
+          (!x.v ? "pas dans l'inventaire" : x.textile ? "pièce floquée : elle ne retourne pas dans le textile vierge" : x.deja ? "déjà remis en stock pour cette commande" : esc(x.v.code) + " · " + esc(x.v.qte) + " en stock") + "</span></td></tr>").join("") +
+        '</tbody></table><div class="dlg-actions"><button class="btn" id="rsNon">Fermer</button><button class="btn pri" id="rsOui">Remettre en stock</button></div>', (z) => {
+        z.querySelector("#rsNon").onclick = A.fermerDlg;
+        z.querySelector("#rsOui").onclick = async () => { const choix = [...z.querySelectorAll("[data-rl]:checked")].map((x) => L[Number(x.dataset.rl)]); if (!choix.length) return A.toast("Coche au moins un article", "err");
+          z.querySelector("#rsOui").disabled = true;
+          try { for (const x of choix) await A.admin("erp.mouvement.ajouter", { variante_id: x.v.id, qte: Number(x.l.qte) || 1, type: "retour_client", note: "Retour de la commande " + ref + ", article vérifié", doc: ref });
+            A.fermerDlg(); A.toast(choix.length + " article(s) remis en stock ✓", "ok"); }
+          catch (e) { z.querySelector("#rsOui").disabled = false; A.toast(e.message, "err"); } };
+      });
+    }));
   };
 
   A.rendus.factures = async function (force) {

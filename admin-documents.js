@@ -33,6 +33,31 @@
   // Date d'une pièce au jour de Paris : une vente le 1er janvier à 0 h 30 est de la nouvelle année (audit 13/12).
   const jourParis = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? String(d) : d ? new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }) : "");
   A.docs = { pieces, jourParis };
+  // b274 (retour du 24/12 : « dans Documents, je veux que ça me génère le PDF, avec une mise en page par défaut ») — un vrai fichier PDF,
+  // fait avec jsPDF déjà présent dans vendor/ (chargé seulement au premier clic). Montants écrits à la main : la police du PDF ne connaît
+  // pas les espaces fines que met toLocaleString.
+  const euroPdf = (c) => (c < 0 ? "-" : "") + (Math.abs(c) / 100).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " €";
+  // o : { titre, sous, emetteur, le, entetes: [...], lignes: [[...]], droite: [colonnes alignées à droite], pied: [ligne de total] }
+  const mettreEnPage = (jsPDF, o) => {
+    const doc = new jsPDF({ unit: "mm", format: "a4", orientation: o.entetes.length > 6 ? "landscape" : "portrait" }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    doc.autoTable({ head: [o.entetes], body: o.lignes, foot: o.pied ? [o.pied] : undefined, showFoot: "lastPage", startY: 43, margin: { top: 43, left: 12, right: 12, bottom: 16 },
+      styles: { font: "helvetica", fontSize: 8.5, cellPadding: 1.8, textColor: [17, 24, 39], lineColor: [226, 232, 240], lineWidth: 0.1, overflow: "linebreak" },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontStyle: "bold" }, footStyles: { fillColor: [243, 246, 251], textColor: [11, 31, 59], fontStyle: "bold" }, alternateRowStyles: { fillColor: [248, 250, 252] },
+      didParseCell: (d) => { if ((o.droite || []).includes(d.column.index)) d.cell.styles.halign = "right"; },
+      didDrawPage: () => { doc.setFillColor(11, 31, 59); doc.rect(0, 0, W, 20, "F"); doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("REFEREE TRACKER", 12, 12.5);
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.text(String(o.emetteur || ""), W - 12, 12.5, { align: "right", maxWidth: W - 90 });
+        doc.setTextColor(11, 31, 59); doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.text(o.titre, 12, 31); doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(91, 107, 130); doc.text(String(o.sous || ""), 12, 37);
+        doc.setFontSize(8); doc.setTextColor(120); doc.text("Édité le " + o.le, 12, H - 8); doc.text("Page " + doc.internal.getNumberOfPages(), W - 12, H - 8, { align: "right" }); } });
+    return doc;
+  };
+  const charger1 = (src) => new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => ko(new Error("Le générateur de PDF n'a pas pu se charger")); document.head.appendChild(sc); });
+  A.docs.euroPdf = euroPdf; A.docs.mettreEnPage = mettreEnPage;
+  A.docs.pdf = async (o) => {
+    if (!(window.jspdf && window.jspdf.jsPDF)) await charger1("./vendor/jspdf.umd.min.js");
+    if (!window.jspdf.jsPDF.API.autoTable) await charger1("./vendor/jspdf.plugin.autotable.min.js");
+    let emetteur = "LUMIVEL"; try { const c = A.cache.config || (A.cache.config = await A.admin("config.get")), v = (((c.data || []).find((r) => r.cle === "pub.boutique") || {}).valeur || {}).vendeur; if (v) emetteur = v; } catch (e) { /* réglages illisibles : le nom commercial suffit */ }
+    mettreEnPage(window.jspdf.jsPDF, Object.assign({ emetteur, le: new Date().toLocaleDateString("fr-FR") }, o)).save(o.nom + ".pdf");
+  };
 
   // ---------- Historique : dates de la pièce + gestes de l'admin trouvés dans le journal (300 dernières lignes de la boutique) ----------
   const GESTES = { "boutique.statut": "Statut ou note changé", "boutique.ligne": "Pièce mise à jour (atelier)", "boutique.achat.creer": "Achat créé", "boutique.achat.maj": "Achat modifié", "boutique.achat.recu": "Achat reçu",
@@ -103,6 +128,7 @@
     el.innerHTML = '<div class="card"><div class="card-head"><h3>Pour l\'expert-comptable</h3><span class="sub">chaque document s\'ouvre ou se télécharge</span></div><div class="choix">' +
         [["recettes", "Livre des recettes", "chaque facture et avoir, export CSV ou PDF"], ["finance", "Grand livre", "toutes les écritures, par compte"], ["xlsx", "Dossier Excel complet", "le classeur de l'année, prêt à envoyer"], ["achats", "Registre des achats", "ce que tu as acheté, avec les pièces"], ["plafonds", "Plafonds de l'année", "micro-entreprise et franchise de TVA"], ["pieces", "Registre des pièces", "la liste ci-dessous : ventes, avoirs, achats, dépenses"]]
           .map(([k, t, d]) => '<a href="#' + ({ recettes: "recettes", finance: "finance", xlsx: "finance", achats: "compta", plafonds: "compta", pieces: "docs" })[k] + '" data-xc="' + k + '"><span class="choix-i" aria-hidden="true">▤</span><b>' + esc(t) + "</b><span>" + esc(d) + "</span></a>").join("") + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Générer en PDF</h3><span class="sub">année ' + esc(an) + ' · mise en page prête à envoyer</span></div><div class="row doc-pdf">' + [["recettes", "Livre des recettes"], ["achats", "Registre des achats"], ["pieces", "Registre des pièces"], ["plafonds", "Plafonds de l\'année"]].map(([k, t]) => '<button class="btn" data-pdf="' + k + '">⬇ ' + t + "</button>").join("") + "</div></div>" +
       '<div class="toolbar doc-t"><select id="docType" aria-label="Type de pièce"><option value="">Toutes les pièces</option>' + Object.keys(TYPES).map((k) => '<option value="' + k + '"' + (k === filtre ? " selected" : "") + ">" + esc(PLURIEL[k]) + "</option>").join("") +
       '</select><select id="docAn" aria-label="Année">' + ans.map((a) => '<option' + (a === an ? " selected" : "") + ">" + esc(a) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="docCsv">Exporter (CSV)</button></div>' +
       (manque.length ? '<p class="mut tiny">Pas encore installé sur le serveur : ' + esc(manque.join(", ")) + ".</p>" : "") +
@@ -114,6 +140,20 @@
     $("docAn").onchange = (e) => { an = e.target.value; A.rendus.docs(false).catch(A.erreur); };
     // les autres cartes sont de vrais liens ; ces deux-là déclenchent un téléchargement sur leur page ; « Registre des pièces » descend à la liste
     el.querySelectorAll("[data-xc]").forEach((a) => (a.onclick = (ev) => { const k = a.dataset.xc; if (k === "xlsx") { ev.preventDefault(); aller("#finance", "#fiXlsx", "clic"); } else if (k === "achats") { ev.preventDefault(); aller("#compta", "#cpAch", "clic"); } else if (k === "pieces") { ev.preventDefault(); el.querySelector(".doc-t").scrollIntoView({ block: "start" }); } }));
+    // Les PDF : mêmes pièces que la liste, pour toute l'année choisie (le filtre de type ne s'y applique pas).
+    const AN = R.L.filter((x) => jourParis(x.le).startsWith(an)).slice().sort((x, y) => String(x.le).localeCompare(String(y.le))), mt = (x) => (x.montant == null ? "" : A.docs.euroPdf(x.montant)), som = (T) => T.reduce((t, x) => t + (x.montant || 0), 0);
+    el.querySelectorAll("[data-pdf]").forEach((b) => (b.onclick = async () => { const k = b.dataset.pdf; b.disabled = true;
+      try {
+        if (k === "plafonds") { const r = await A.compta.resume(an), M = r.mois || [], ca = M.reduce((t, x) => t + (x.boutique || 0) + (x.abonnements || 0), 0), sv = M.reduce((t, x) => t + (x.abonnements || 0), 0), e2 = (v) => A.docs.euroPdf(Math.round(v * 100));
+          await A.docs.pdf({ nom: "plafonds-" + an, titre: "Plafonds de l'année " + an, sous: "Micro-entreprise et franchise de TVA · source : " + r.source, entetes: ["Plafond", "Encaissé", "Plafond", "Utilisé"], droite: [1, 2, 3],
+            lignes: (r.plafonds || []).map((pl) => { const v = /services/.test(pl.nom) ? sv : ca; return [pl.nom, e2(v), e2(pl.euros), (pl.euros ? Math.round((v / pl.euros) * 100) : 0) + " %"]; }) }); }
+        else { const T = AN.filter((x) => (k === "recettes" ? x.t === "CMD" || x.t === "AV" : k === "achats" ? x.t === "ACH" || x.t === "DEP" : true)), compte = T.filter((x) => x.montant != null);
+          if (!T.length) return toast("Aucune pièce en " + an, "err");
+          await A.docs.pdf(k === "recettes" ? { nom: "livre-des-recettes-" + an, titre: "Livre des recettes " + an, sous: T.length + " pièce(s) · ventes et avoirs, par date", entetes: ["Date", "N°", "Client", "Nature", "Référence", "Montant"], droite: [5], lignes: T.map((x) => [jour(x.le), x.n, x.tiers, x.t === "AV" ? "Avoir (remboursement)" : "Vente", x.ref || "", mt(x)]), pied: ["", "", "", "", "Total encaissé", A.docs.euroPdf(som(compte))] }
+            : k === "achats" ? { nom: "registre-des-achats-" + an, titre: "Registre des achats " + an, sous: T.length + " pièce(s) · achats fournisseurs et dépenses, par date", entetes: ["Date", "N°", "Fournisseur ou objet", "Nature", "Référence", "Montant"], droite: [5], lignes: T.map((x) => [jour(x.le), x.n, x.tiers, x.t === "ACH" ? "Achat fournisseur" : x.statut, x.ref || "", x.montant == null ? "" : A.docs.euroPdf(-x.montant)]), pied: ["", "", "", "", "Total", A.docs.euroPdf(-som(compte))] }
+            : { nom: "registre-des-pieces-" + an, titre: "Registre des pièces " + an, sous: T.length + " pièce(s) · ventes, avoirs, achats, dépenses, service client, tickets", entetes: ["Date", "N°", "Type", "Client, fournisseur ou objet", "Montant", "État", "Référence"], droite: [4], lignes: T.map((x) => [jour(x.le), x.n, TYPES[x.t], x.tiers, mt(x), x.statut, x.ref || ""]) }); }
+        toast("PDF téléchargé", "ok");
+      } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) A.erreur(e); else toast(e.message, "err"); } finally { b.disabled = false; } }));
     $("docCsv").onclick = () => A.csv([["N°", "Date", "Type", "Tiers", "Montant (€)", "État", "Référence"]].concat(L.map((x) => [x.n, jour(x.le), TYPES[x.t], x.tiers, x.montant == null ? "" : (x.montant / 100).toFixed(2).replace(".", ","), x.statut, x.ref])), "registre-documents-" + an + ".csv");
     el.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => ouvrir(L[Number(b.dataset.doc)]).catch(A.erreur)));
   };

@@ -557,3 +557,27 @@
     return r;
   };
 })();
+
+/* ---------- Publications à valider (24/12/2026), EN AJOUT : tables com_* INVENTÉES pour la page #compub.
+   ?com=absent = tables pas encore posées ; ?com=vide = aucune publication ; ?com=stop = tout est suspendu. Rien n'est publié nulle part. ---------- */
+(function () {
+  "use strict";
+  const COM = new URLSearchParams(location.search).get("com") || "", J = 864e5, now = Date.now(), img = (n) => ({ url: location.origin + "/img/logo-icon.png?" + n, alt: "Visuel inventé " + n });
+  const pub = (id, outil, format, n, legende, jours, etat, plus) => Object.assign({ id: "00000000-0000-4000-8000-0000000c0m" + id, lot: "2027-01", outil, format, medias: Array.from({ length: n }, (_, i) => img(id + "-" + i)), legende,
+    hashtags: "#arbitre #basketball", reseaux: ["instagram", "facebook"], prevue_le: new Date(now + jours * J).toISOString(), contenu_ia: false, controles: ["exactitude", "droits"], etat, motif_refus: null, erreur: null }, plus);
+  let pubs = COM === "vide" ? [] : [pub(1, "referee-tracker", "image", 1, "Ta convocation arrive. Ton match est déjà dans l'app. <b>à échapper</b>", 2, "a_valider"),
+    pub(2, "otm-tracker", "carrousel", 4, "Feuille de marque : les 5 erreurs à éviter.", 4, "a_valider", { reseaux: ["instagram", "facebook", "linkedin"] }), pub(3, "ref-clips", "image", 1, "Découpe tes actions en deux clics.", 6, "validee", { contenu_ia: true }),
+    pub(4, "marque", "image", 1, "Trois outils, un seul compte.", -3, "publiee"), pub(5, "referee-tracker", "image", 1, "Règlement 2026.", -1, "erreur", { erreur: "Instagram a refusé l'image : format non pris en charge" }), pub(6, "otm-tracker", "image", 1, "Brouillon refusé.", 9, "refusee", { motif_refus: "Le visuel est trop chargé" })];
+  let suspendu = COM === "stop"; const journal = [], suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    const u = String(url && url.url ? url.url : url), m = /\/rest\/v1\/(com_[a-z]+)(\?.*)?$/.exec(u); if (!m) return suivant(url, init);
+    const methode = ((init && init.method) || "GET").toUpperCase(), q = new URLSearchParams((m[2] || "").slice(1)), rendre = (o, st) => new Response(o === null ? null : JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
+    let corps = null; try { corps = init && init.body ? JSON.parse(init.body) : null; } catch (e) {}
+    if (COM === "absent") return rendre({ message: "Could not find the table 'public." + m[1] + "' in the schema cache" }, 404);
+    if (m[1] === "com_reglages") { if (methode === "PATCH") { suspendu = corps.valeur === true; return rendre(null, 204); } return rendre([{ cle: "suspendu", valeur: suspendu }]); }
+    if (m[1] === "com_journal") { journal.push(corps); (window.__banc.com = journal); return rendre(null, 201); }
+    if (methode === "POST") { [].concat(corps).forEach((x, i) => pubs.push(Object.assign({ id: "00000000-0000-4000-8000-00000000i" + pubs.length + i, motif_refus: null, erreur: null }, x))); return rendre(null, 201); }
+    if (methode === "PATCH") { const id = (q.get("id") || "").replace("eq.", ""), et = (q.get("etat") || "").replace("eq.", ""); pubs.filter((p) => p.id === id && (!et || p.etat === et)).forEach((p) => Object.assign(p, corps)); return rendre(null, 204); }
+    return rendre(pubs.slice().sort((a, b) => a.prevue_le.localeCompare(b.prevue_le)));
+  };
+})();

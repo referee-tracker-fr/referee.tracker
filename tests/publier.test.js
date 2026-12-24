@@ -1,0 +1,24 @@
+/* Publications à valider (admin) : lecture d'un lot et gestes permis selon l'état, sans navigateur. Données inventées. */
+"use strict";
+const assert = require("assert"), fs = require("fs"), path = require("path");
+global.window = { RT_ADMIN_PAGES: [] };
+(0, eval)(fs.readFileSync(path.join(__dirname, "..", "admin-publier.js"), "utf8"));
+const A = { esc: String, SECTIONS: {}, rendus: {}, cache: {} }; window.RT_ADMIN_PAGES.forEach((f) => f(A));
+const { lireLot, GESTES } = A.publier;
+const p = (o) => Object.assign({ outil: "otm-tracker", format: "image", medias: [{ url: "https://exemple.test/a.jpg", alt: "Une image" }], legende: "Texte", reseaux: ["instagram", "facebook"], prevue_le: "2027-01-12T11:00:00Z" }, o);
+const lot = (L) => lireLot({ lot: "2027-01", publications: L });
+let r = lot([p({}), p({ outil: "marque", contenu_ia: true, hashtags: " #basket " })]);
+assert.deepStrictEqual(r.pb, []); assert.strictEqual(r.lignes.length, 2);
+assert.ok(r.lignes.every((x) => x.etat === "a_valider" && x.lot === "2027-01"), "tout arrive « à valider », jamais validé d'office");
+assert.strictEqual(r.lignes[1].contenu_ia, true); assert.strictEqual(r.lignes[1].hashtags, "#basket");
+const refus = (o, mot) => assert.ok(lot([p(o)]).pb.some((x) => x.includes(mot)), "devait être refusé : " + mot);
+refus({ outil: "autre" }, "outil"); refus({ format: "gif" }, "format"); refus({ medias: [] }, "adresse https"); refus({ medias: [{ url: "http://x/a.jpg", alt: "a" }] }, "adresse https");
+refus({ medias: [{ url: "https://x/a.jpg" }] }, "texte alternatif"); refus({ legende: " " }, "légende"); refus({ reseaux: ["snapchat"] }, "réseau"); refus({ prevue_le: "bientôt" }, "date");
+refus({ hashtags: "#FFBB" }, "fédération"); refus({ legende: "Arbitres ffbb" }, "fédération");
+assert.ok(lireLot({ publications: [p({})] }).pb.some((x) => x.includes("nom du lot")));
+assert.ok(lireLot({ lot: "x", publications: [] }).pb.length && lireLot(null).pb.length);
+// Jamais deux fois : une publication partie ou en cours d'envoi n'offre plus aucun geste ; « tout valider » n'existe pas.
+assert.deepStrictEqual(GESTES.publiee, []); assert.deepStrictEqual(GESTES.programmee, []);
+assert.ok(GESTES.a_valider.includes("valider") && GESTES.erreur.includes("valider") && !GESTES.validee.includes("valider"));
+assert.ok(!/tout valider/i.test(fs.readFileSync(path.join(__dirname, "..", "admin-publier.js"), "utf8").replace(/Pas de « tout valider »/, "")), "pas de bouton « tout valider »");
+console.log("publier : OK (lot lu, 11 refus, gestes par état)");

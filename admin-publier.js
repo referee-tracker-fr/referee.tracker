@@ -39,13 +39,13 @@
     return pubs.filter((p) => VALIDE.includes(p.etat)).flatMap((p) => (p.reseaux || []).filter((x) => !AUTO.includes(x)).map((x) => ({ p, reseau: x, fait: (p.a_la_main || {})[x] || null })))
       .filter((l) => !l.fait || l.fait.etat !== "programmee");
   }
-  A.publier = { lireLot, GESTES, fileMain, lireChiffres: (v) => lireChiffres(v), chiffresTxt: (p) => chiffresTxt(p) };   // lu par tests/publier.test.js
+  A.publier = { lireLot, GESTES, fileMain, aRenouveler: (c, n) => aRenouveler(c, n), lireChiffres: (v) => lireChiffres(v), chiffresTxt: (p) => chiffresTxt(p) };   // lu par tests/publier.test.js
 
   const absente = (e) => /does not exist|Could not find the table|schema cache|404/.test(e.message);
   async function lire() {
     const [P, R] = await Promise.all([A.sbRest("com_publications?select=*&order=prevue_le.asc&limit=500"), A.sbRest("com_reglages?select=cle,valeur")]);
     const r = Object.fromEntries((R || []).map((x) => [x.cle, x.valeur]));
-    return { pubs: P || [], suspendu: r.suspendu === true, cle: r.cle_meta || null };
+    return { pubs: P || [], suspendu: r.suspendu === true, cles: { Meta: r.cle_meta || null, LinkedIn: r.cle_linkedin || null, TikTok: r.cle_tiktok || null } };
   }
   const noter = (id, action, detail) => A.sbRest("com_journal", "POST", { publication: id, action, detail: detail || null });
   const quand = (d) => new Date(d).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -80,9 +80,11 @@
       '<div class="pb-a">' + (VALIDE.includes(p.etat) ? main.filter((x) => ((p.a_la_main || {})[x] || {}).etat === "programmee").map((x) => '<button type="button" class="btn sm" data-c="' + x + '">Chiffres ' + esc(RESEAUX[x]) + "</button>").join("") : "") + (GESTES[p.etat] || []).map((g) => (g === "valider" && p.etat === "erreur" ? b.valider.replace("Valider", "Réessayer") : b[g])).join("") + "</div></article>";
   }
   // État de la clé Meta, écrit par le serveur à chaque passage (jamais la clé elle-même). Alerte 10 jours avant sa fin.
-  const cleTxt = (c) => { if (!c) return badge("clé Meta : pas encore posée", "gray"); if (!c.ok) return badge("clé Meta : " + (c.erreur || "refusée"), "red");
+  // Une connexion qui a une date de fin se refait à la main : rappel à partir de 14 jours avant, puis tant qu'elle est dépassée.
+  const aRenouveler = (cles, now) => Object.keys(cles || {}).map((nom) => ({ nom, j: cles[nom] && cles[nom].expire_le ? Math.floor((Date.parse(cles[nom].expire_le) - now) / 864e5) : null })).filter((x) => x.j !== null && x.j <= 14);
+  const cleTxt = (nom, c) => { if (!c) return nom === "Meta" ? badge("clé Meta : pas encore posée", "gray") : ""; if (!c.ok) return badge("clé " + nom + " : " + (c.erreur || "refusée"), "red");
     const j = c.expire_le ? Math.floor((Date.parse(c.expire_le) - Date.now()) / 864e5) : null;
-    return badge(j === null ? "clé Meta en place" : "clé Meta en place, " + j + " jours restants", j !== null && j < 10 ? "orange" : "green"); };
+    return badge(j === null ? "clé " + nom + " en place" : j < 0 ? "clé " + nom + " dépassée : à reconnecter" : "clé " + nom + " en place, " + j + " jours restants", j !== null && j < 0 ? "red" : j !== null && j <= 14 ? "orange" : "green"); };
   function carteMain(l) {
     const p = l.p, ko = l.fait && l.fait.etat === "erreur";
     return '<article class="card pb-c" data-id="' + esc(p.id) + '" data-r="' + esc(l.reseau) + '"><div class="pb-h">' + badge(RESEAUX[l.reseau] || l.reseau, ko ? "red" : "orange") + "<span>" + esc(OUTILS[p.outil] || p.outil) + '</span><span class="sp"></span><span class="mut">' + esc(quand(p.prevue_le)) + "</span></div>" +
@@ -95,7 +97,7 @@
   function dessiner(E) {
     const el = $("sec-compub"), n = (k) => E.pubs.filter((p) => p.etat === k).length, F = [["a_valider", "À valider"], ["validee", "Validées"], ["publiee", "Publiées"], ["erreur", "En erreur"], ["refusee", "Refusées"], ["", "Toutes"]];
     const vus = E.pubs.filter((p) => !filtre || p.etat === filtre || (filtre === "validee" && p.etat === "programmee")), file = fileMain(E.pubs, E.suspendu);
-    el.innerHTML = '<div class="pb-top"><b>' + n("a_valider") + " à valider</b>" + (E.suspendu ? badge("tout est suspendu : rien ne part", "red") : "") + cleTxt(E.cle) + '<span class="sp"></span>' +
+    el.innerHTML = '<div class="pb-top"><b>' + n("a_valider") + " à valider</b>" + (E.suspendu ? badge("tout est suspendu : rien ne part", "red") : "") + Object.keys(E.cles).map((k) => cleTxt(k, E.cles[k])).join("") + '<span class="sp"></span>' +
       '<label class="btn sm">Importer un lot<input type="file" accept="application/json,.json" hidden aria-label="Importer un lot de publications"></label>' +
       '<button type="button" class="pb-stop' + (E.suspendu ? " on" : "") + '" data-stop>' + (E.suspendu ? "Reprendre les publications" : "Tout suspendre") + "</button></div>" +
       '<div class="filtres">' + F.map(([k, l]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + (k ? " (" + n(k) + ")" : "") + "</button>").join("") + '<button type="button" data-f="main" class="' + (filtre === "main" ? "on" : "") + '">À programmer à la main (' + file.length + ")</button></div>" +
@@ -176,5 +178,6 @@
   // Dans la liste « À faire » : ce qui attend ta validation, et ce qui est en erreur.
   if (A.aFaire) A.aFaire.ajouter({ id: "compub", nom: "Publications", lire: async (force) => { let E; try { E = force || !A.cache.compub ? (A.cache.compub = await lire()) : A.cache.compub; } catch (e) { if (absente(e)) return []; throw e; }
     const n = E.pubs.filter((p) => p.etat === "a_valider").length, k = E.pubs.filter((p) => p.etat === "erreur").length;
-    return [n ? { cle: "a_valider|" + n, s: 3, t: n + " publication" + (n > 1 ? "s" : "") + " à valider", d: "rien ne part sans ta validation", l: "#compub" } : null, k ? { cle: "erreur|" + k, s: 2, t: k + " publication" + (k > 1 ? "s" : "") + " en erreur", d: "le réseau a refusé l'envoi", l: "#compub" } : null].filter(Boolean); } });
+    return [n ? { cle: "a_valider|" + n, s: 3, t: n + " publication" + (n > 1 ? "s" : "") + " à valider", d: "rien ne part sans ta validation", l: "#compub" } : null, k ? { cle: "erreur|" + k, s: 2, t: k + " publication" + (k > 1 ? "s" : "") + " en erreur", d: "le réseau a refusé l'envoi", l: "#compub" } : null]
+      .concat(aRenouveler(E.cles, Date.now()).map((x) => ({ cle: "renouveler|" + x.nom + "|" + (x.j < 0 ? "fin" : x.j <= 3 ? "3" : "14"), s: x.j <= 3 ? 3 : 2, t: "Connexion " + x.nom + " à refaire", d: x.j < 0 ? "dépassée : les publications " + x.nom + " sont à faire à la main" : "dans " + x.j + " jour" + (x.j > 1 ? "s" : "") + ", sinon les publications repassent à la main", l: "#compub" }))).filter(Boolean); } });
 });

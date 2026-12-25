@@ -31,4 +31,8 @@ assert.deepStrictEqual(A.publier.lireChiffres("1200 45 12"), { vues: 1200, react
 for (const faux of ["", "12 3", "a b c", "1 2 3 4", "-1 2 3", "1.5 2 3"]) assert.strictEqual(A.publier.lireChiffres(faux), null, "refusé : " + faux);
 assert.deepStrictEqual(A.publier.chiffresTxt({ chiffres: { instagram: { le: "x", vues: 1240, jaime: 85 }, linkedin: { vues: 300, reactions: 4, clics: 0 } } }).map((t) => t.replace(/\s/g, " ")), ["Instagram : 1 240 vues · 85 j'aime", "LinkedIn : 300 vues · 4 réactions · 0 clics"]);
 assert.deepStrictEqual(A.publier.chiffresTxt({}), []);
+// rappels de renouvellement : rien sans date de fin ni à plus de 14 jours ; rappel à 14 jours et quand c'est dépassé
+{ const n = Date.parse("2027-02-10T00:00:00Z"), d = (j) => ({ ok: true, expire_le: new Date(n + j * 864e5).toISOString() });
+  assert.deepStrictEqual(A.publier.aRenouveler({ Meta: { ok: true, expire_le: null }, LinkedIn: d(13), TikTok: d(40), Autre: null }, n), [{ nom: "LinkedIn", j: 13 }]);
+  assert.deepStrictEqual(A.publier.aRenouveler({ LinkedIn: d(-2) }, n), [{ nom: "LinkedIn", j: -2 }]); assert.deepStrictEqual(A.publier.aRenouveler(null, n), []); }
 console.log("publier : OK (lot lu, 11 refus, gestes par état, file à la main, chiffres)");

@@ -33,7 +33,7 @@
     async recettes(du, au) {
       try {
         const j = await A.livreJson(du, au);
-        const L = Array.isArray(j.detail) ? j.detail.map((x) => ({ jour: jourFr(x.date), ref: x.reference || "", client: x.client || "", nature: x.nature || "", v: Math.round(Number(x.montant) * 100) || 0 }))
+        const L = Array.isArray(j.detail) ? j.detail.map((x) => ({ jour: jourFr(x.date), ref: x.reference || "", client: x.client || "", nature: x.nature || "", mode: x.mode || "", v: Math.round(Number(x.montant) * 100) || 0 }))
           : A.finance.lignesLivre(j.csv).map((x) => ({ jour: x.le, ref: x.ref, client: x.tiers, nature: x.nature, v: x.v }));
         return { L, stripe: true, apple: j.apple === true };   // b249 : la fonction paiement dit si la vue des ventes Apple est branchée
       } catch (e) {
@@ -44,19 +44,18 @@
     },
     abonnes: () => A.lireAbos(),
   };
-  // Source Pennylane (D32) : lue par la fonction admin (clé rangée en secret du serveur, jamais dans le navigateur). Tant que le secret manque
-  // (ou que le serveur n'a pas l'action), la fonction répond « inactive » et la page reste sur Stripe. Une panne de Pennylane : Stripe, et la page le dit.
+  // b276 (audit de l'argent du 25/12, défauts 5 et 6) — Stripe RESTE la source du livre des recettes et de l'URSSAF. Poser la clé Pennylane
+  // ne change plus rien tout seul (avant : la page basculait d'un coup et affichait 0 € tant que Pennylane était vide). Pennylane ne sert
+  // qu'à comparer, et seulement si le réglage « Comparer avec Pennylane » est coché : ses lignes reviennent à part, dans « comparaison ».
   const sourcePennylane = {
     nom: "Stripe (fonction paiement) et base", actif: null,
     async recettes(du, au) {
-      if (this.actif !== false) {
-        let j = null, panne = "";
-        try { j = await A.admin("compta.pennylane", { du, au }); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; if (/Action inconnue/.test(e.message)) j = { actif: false }; else panne = e.message; }
-        if (j) this.actif = j.actif === true;
-        if (j && j.actif) { this.nom = "Pennylane (plateforme agréée)"; return { stripe: true, pennylane: true, L: (j.lignes || []).map((x) => ({ jour: jourFr(x.date), ref: x.reference || "", client: x.client || "", nature: x.nature || "", v: Math.round(Number(x.montant) * 100) || 0, pdf: x.pdf || null })) }; }
-        if (panne) { const R = await sourceStripe.recettes(du, au); return Object.assign(R, { panne }); }
-      }
-      this.nom = sourceStripe.nom; return sourceStripe.recettes(du, au);
+      const R = await sourceStripe.recettes(du, au); this.nom = sourceStripe.nom;
+      if (((A.regle && A.regle("admin.compta")) || {}).comparer_pennylane !== true || this.actif === false) return R;
+      try { const j = await A.admin("compta.pennylane", { du, au }); this.actif = j.actif === true;
+        if (j.actif) R.comparaison = { nom: "Pennylane", total: (j.lignes || []).reduce((t, x) => t + (Math.round(Number(x.montant) * 100) || 0), 0), n: (j.lignes || []).length }; }
+      catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; if (/Action inconnue/.test(e.message)) this.actif = false; else R.panne = e.message; }
+      return R;
     },
     abonnes: () => A.lireAbos(),
   };
@@ -133,7 +132,7 @@
     const cel = (v) => '<td class="num right">' + (v ? esc(eur(v)) : '<span class="mut">—</span>') + "</td>";
 
     el.innerHTML = '<div class="toolbar"><label class="chk">Période <select id="caP">' + CHOIX.map((p) => '<option value="' + p.cle + '"' + (p.cle === choix ? " selected" : "") + ">" + esc(p.nom) + "</option>").join("") + '</select></label><button class="btn pri sm" id="caDep" type="button">+ Noter une dépense</button><span class="sp"></span><span class="mut tiny">Source : '  + esc(A.comptaSource.nom) + ". Lecture seule.</span></div>" +
-      '<p class="fi-etat">' + (R.stripe ? '<span class="badge green">Stripe relié</span>' : '<span class="badge red">Stripe pas branché : boutique seule</span>') + (R.panne ? ' <span class="badge red">Pennylane en panne</span>' : R.pennylane ? ' <span class="badge green">Pennylane relié</span>' : ' <span class="badge">Pennylane : pas encore branché</span>') + (R.apple ? ' <span class="badge green">App Store relié</span>' : ' <span class="badge">App Store : pas encore branché</span>') + (U ? "" : ' <span class="badge">abonnés : base de la vente pas installée</span>') + "</p>" +
+      '<p class="fi-etat">' + (R.stripe ? '<span class="badge green">Stripe relié</span>' : '<span class="badge red">Stripe pas branché : boutique seule</span>') + (R.panne ? ' <span class="badge red">Pennylane en panne</span>' : R.comparaison ? (() => { const livre = R.L.reduce((t, x) => t + x.v, 0), ec = R.comparaison.total - livre; return ' <span class="badge ' + (ec ? "orange" : "green") + '">Pennylane : ' + (ec ? "écart de " + esc(eur(Math.abs(ec))) + " avec le livre" : "même total que le livre") + "</span>"; })() : ' <span class="badge">Pennylane : pas comparé</span>') + (R.apple ? ' <span class="badge green">App Store relié</span>' : ' <span class="badge">App Store : pas encore branché</span>') + (U ? "" : ' <span class="badge">abonnés : base de la vente pas installée</span>') + "</p>" +
       '<div data-fi="ca">' + (E.dans <= 30 ? '<div class="ensuite' + (E.dans <= 10 ? " urg" : "") + '"><div><b>Et maintenant : ' + esc(E.quoi) + ".</b><span>Avant le " + esc(E.le.toLocaleDateString("fr-FR")) + " · services " + esc(eur(g.s)) + " · marchandises " + esc(eur(g.m)) + " · cotisations estimées " + esc(eur(coti)) + '</span></div><a class="btn pri" href="#compta">Déclarer ›</a></div>' : "") +
       (() => { const abo = (r) => r.essentiel + r.pro + r.elite + r.fondateur + r.soutien, ben = tot.total - totCh;
         return VZ.kpis([

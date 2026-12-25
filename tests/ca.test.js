@@ -41,22 +41,25 @@ const a = abonnes(U, "2026-09-01", "2027-08-31", now);
 assert.deepStrictEqual([a.payes, a.essais, a.resiliations, a.retractations], [3, 1, 1, 1]);
 assert.deepStrictEqual(a.parFormule.filter((x) => x[1]).map((x) => x[0]), ["Essentiel", "Pro", "Fondateur"]);
 
-// Source Pennylane (D32), réponses SIMULÉES de la fonction admin : active, sans clé, serveur ancien, panne → Stripe.
+// b276 (audit de l'argent) — Stripe reste la source ; Pennylane ne sert qu'à comparer, sur réglage. Réponses SIMULÉES de la fonction admin.
 (async () => {
-  let reponse; const appels = [];
-  Object.assign(A, { lireAbos: async () => null, livreJson: async () => ({ csv: "x" }), finance: { lignesLivre: () => [{ le: "2027-01-02", ref: "in_1", tiers: "S", nature: "Referee Tracker Pro", v: 3999 }] },
+  let reponse, reglage = {}; const appels = [];
+  Object.assign(A, { regle: () => reglage, lireAbos: async () => null, livreJson: async () => ({ csv: "x" }), finance: { lignesLivre: () => [{ le: "2027-01-02", ref: "in_1", tiers: "S", nature: "Referee Tracker Pro", v: 3999 }] },
     admin: async (action, b) => { appels.push([action, b]); if (reponse instanceof Error) throw reponse; return reponse; } });
   const P = A.comptaSources.pennylane;
-  reponse = { ok: true, actif: true, lignes: [{ date: "05/01/2027", reference: "F-1", client: "Alex", nature: "Referee Tracker Élite", montant: 7.99, pdf: "https://app.pennylane.com/f.pdf" }, { date: "06/01/2027", reference: "AV-1", client: "Alex", nature: "Avoir", montant: -2.5, pdf: null }] };
+  reponse = { ok: true, actif: true, lignes: [{ date: "05/01/2027", reference: "F-1", client: "Alex", nature: "Referee Tracker Élite", montant: 7.99 }, { date: "06/01/2027", reference: "AV-1", client: "Alex", nature: "Avoir", montant: -2.5 }] };
   let R = await P.recettes("2027-01-01", "2027-03-31");
-  assert.ok(R.pennylane && R.stripe); assert.deepStrictEqual(R.L.map((x) => [x.jour, x.v, x.pdf]), [["2027-01-05", 799, "https://app.pennylane.com/f.pdf"], ["2027-01-06", -250, null]]);
-  assert.deepStrictEqual(appels[0], ["compta.pennylane", { du: "2027-01-01", au: "2027-03-31" }]); assert.strictEqual(P.nom, "Pennylane (plateforme agréée)");
+  assert.ok(R.stripe && !R.comparaison && R.L[0].ref === "in_1" && appels.length === 0, "réglage décoché : la clé Pennylane ne change rien, Pennylane n'est même pas appelé");
+  reglage = { comparer_pennylane: true }; R = await P.recettes("2027-01-01", "2027-03-31");
+  assert.deepStrictEqual([R.L.length, R.L[0].ref, R.L[0].v, R.comparaison], [1, "in_1", 3999, { nom: "Pennylane", total: 549, n: 2 }], "réglage coché : le livre reste celui de Stripe, Pennylane à côté");
+  assert.deepStrictEqual(appels[0], ["compta.pennylane", { du: "2027-01-01", au: "2027-03-31" }]); assert.ok(P.nom.startsWith("Stripe"));
+  reponse = { ok: true, actif: true, lignes: [] }; R = await P.recettes("2027-01-01", "2027-03-31"); assert.ok(R.L.length === 1 && R.comparaison.total === 0, "Pennylane vide : le livre n'est pas vidé");
   reponse = new Error("Erreur 502 PENNYLANE_429"); R = await P.recettes("2027-01-01", "2027-03-31");
-  assert.ok(!R.pennylane && R.panne && R.L[0].ref === "in_1", "panne : Stripe, et la page le dit");
+  assert.ok(R.panne && R.L[0].ref === "in_1", "panne de Pennylane : le livre reste là, et la page le dit");
   P.actif = null; reponse = { ok: true, actif: false }; R = await P.recettes("2027-01-01", "2027-03-31");
-  assert.ok(!R.pennylane && !R.panne && P.actif === false && P.nom.startsWith("Stripe"), "sans clé : Stripe");
+  assert.ok(!R.comparaison && !R.panne && P.actif === false, "sans clé : rien à comparer");
   const n = appels.length; await P.recettes("2027-01-01", "2027-03-31"); assert.strictEqual(appels.length, n, "sans clé : plus d'appel inutile");
-  P.actif = null; reponse = new Error("Action inconnue"); R = await P.recettes("2027-01-01", "2027-03-31"); assert.ok(P.actif === false && !R.panne, "serveur ancien : Stripe sans alerte");
+  P.actif = null; reponse = new Error("Action inconnue"); R = await P.recettes("2027-01-01", "2027-03-31"); assert.ok(P.actif === false && !R.panne, "serveur ancien : sans alerte");
   console.log("ca.test.js : OK (source Pennylane simulée)");
 })().catch((e) => { console.error(e); process.exit(1); });
 console.log("ca.test.js : OK");

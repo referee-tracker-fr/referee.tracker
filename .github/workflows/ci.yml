@@ -65,7 +65,7 @@ jobs:
       - name: QCM selon le niveau (haut niveau / autres championnats)
         run: node tests/qcm-niveau.test.js
       - name: Abonnements (pages ouvertes selon la formule)
-        run: node tests/abonnement.test.js && node tests/fiches-zone.test.js
+        run: node tests/abonnement.test.js && node tests/fiches-zone.test.js && node tests/arret.test.js
       - name: Barèmes des autres comités (ce que la carte Argent envoie)
         run: node tests/bareme.test.js
       - name: Adresse du moteur acceptée (moteur Google ou moteur central)

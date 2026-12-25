@@ -12,6 +12,17 @@
     async charger(force) { if (force || !L) { try { L = (await A.admin("fournisseurs.liste")).data || []; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; L = null; } } return L; },
     liste: () => L || [],
     parNom: (n) => (L || []).find((f) => cle(f.nom) === cle(n)) || null,
+    /** b275 — tient-il ses délais ? (indicateurs « fournisseur » de Business Central et NetSuite, ETUDES-2026-12-24/admin-v3, rang 3.)
+     *  attendus : bons commandés pas encore tous reçus ; retard : ceux dont la date limite ou le délai annoncé est dépassé ;
+     *  delai : jours réels moyens entre la commande et la réception ; aTemps : part des bons reçus dans le délai annoncé (null si rien à juger). */
+    suivi(f, bons, auj) {
+      const j = (a, b) => Math.round((Date.parse(String(b).slice(0, 10) + "T12:00:00Z") - Date.parse(String(a).slice(0, 10) + "T12:00:00Z")) / 864e5), B = (bons || []).filter((b) => b.fournisseur_id === f.id);
+      const attendus = B.filter((b) => b.statut === "commande" || b.statut === "recu_partiel");
+      const retard = attendus.filter((b) => (b.date_limite && String(b.date_limite).slice(0, 10) < auj) || (b.commande_le && f.delai_j != null && j(b.commande_le, auj) > f.delai_j));
+      const recus = B.filter((b) => b.commande_le && b.recu_le).map((b) => j(b.commande_le, b.recu_le)).filter((n) => n >= 0);
+      return { attendus: attendus.length, retard: retard.length, recus: recus.length, delai: recus.length ? Math.round(recus.reduce((t, n) => t + n, 0) / recus.length) : null,
+        aTemps: recus.length && f.delai_j != null ? Math.round((recus.filter((n) => n <= f.delai_j).length / recus.length) * 100) : null };
+    },
     cle,
     /** Franco d'un bon : total des articles (coût d'achat) comparé au franco du fournisseur. → { texte, couleur, ligne CSV } */
     franco(nom, total, inconnus) {
@@ -28,16 +39,19 @@
   A.SECTIONS.bqfourn = "Fournisseurs";
   A.rendus.bqfourn = async function (force) {
     const el = $("sec-bqfourn"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const [liste, cat] = await Promise.all([F.charger(force), bq.catalogue().catch(() => null)]);
+    const [liste, cat, bons] = await Promise.all([F.charger(force), bq.catalogue().catch(() => null), A.achats ? A.achats.charger(force).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return []; }) : []]);
     if (A.courant() !== "bqfourn") return;
     if (!liste) { el.innerHTML = '<div class="card"><p class="mut">Les fournisseurs ne sont pas encore installés sur le serveur (table « fournisseurs » et fonction « admin » à mettre à jour).</p></div>'; return; }
     const fiches = ((cat && cat.produits) || []).filter((p) => p.fiche), parF = {}, aRattacher = [];
     fiches.forEach((p) => { const n = (p.fiche.fournisseur || {}).nom || "", f = F.parNom(n); if (f) parF[f.id] = (parF[f.id] || 0) + 1; else aRattacher.push([p, n]); });
-    const e = (c) => (c == null ? "—" : bq.eurC(c));
+    const e = (c) => (c == null ? "—" : bq.eurC(c)), auj = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), S = new Map(liste.map((f) => [f.id, F.suivi(f, bons, auj)])), tot = (k) => [...S.values()].reduce((t, x) => t + x[k], 0);
+    const tuile = (v, l, cl, d) => '<div class="tile ' + (cl || "") + '"><b>' + v + "</b><span>" + l + "</span>" + (d ? "<small>" + d + "</small>" : "") + "</div>";
     el.innerHTML = '<div class="toolbar"><button class="btn pri sm" id="foNouv">+ Nouveau fournisseur</button><span class="sp"></span><span class="mut tiny">Choisi dans la fiche produit ; le bon de commande de l\'Atelier dit si le franco est atteint.</span></div>' +
-      '<div class="tbl"><table><thead><tr><th>Fournisseur</th><th>Commande</th><th>Compte client</th><th>Contact</th><th class="right">Franco</th><th class="right">Délai</th><th class="right">Fiches</th><th></th></tr></thead><tbody>' +
-      liste.map((f) => "<tr" + (f.actif ? "" : ' class="mut"') + "><td><b>" + esc(f.nom) + "</b>" + (f.site ? ' <a class="tiny" target="_blank" rel="noopener" href="' + esc(f.site) + '">site</a>' : "") + (f.actif ? "" : " " + badge("inactif", "gray")) + (f.note ? '<br><span class="mut tiny">' + esc(f.note) + "</span>" : "") + "</td><td>" + esc(MODES[f.mode_commande] || "—") + (f.mail_commande ? '<br><span class="tiny">' + esc(f.mail_commande) + "</span>" : "") + "</td><td>" + esc(f.compte_client || "—") + "</td><td>" + esc([f.contact, f.telephone].filter(Boolean).join(" · ") || "—") +
-        '</td><td class="num right">' + esc(e(f.franco)) + '</td><td class="num right">' + esc(f.delai_j == null ? "—" : f.delai_j + " j") + '</td><td class="num right">' + (parF[f.id] || 0) + '</td><td class="dp-act"><button class="btn sm" data-fo="' + f.id + '">Modifier</button><button class="btn sm" data-fx="' + f.id + '">Supprimer</button></td></tr>').join("") + "</tbody></table></div>" +
+      '<div class="tiles">' + tuile(liste.filter((f) => f.actif).length, "Fournisseurs actifs", "navy") + tuile(tot("attendus"), "Commandes en attente de livraison", "") + tuile(tot("retard"), "En retard", tot("retard") ? "red" : "green", tot("retard") ? "délai annoncé ou date limite dépassés" : "") + tuile(tot("recus"), "Commandes déjà reçues", "", "servent au délai réel") + "</div>" +
+      '<div class="tbl"><table><thead><tr><th>Fournisseur</th><th>Commande</th><th class="col-moyen">Compte client</th><th class="col-moyen">Contact</th><th class="right">Franco</th><th class="right">Délai annoncé</th><th class="right">Délai réel</th><th>En cours</th><th class="right">Fiches</th><th></th></tr></thead><tbody>' +
+      liste.map((f) => "<tr" + (f.actif ? "" : ' class="mut"') + "><td><b>" + esc(f.nom) + "</b>" + (f.site ? ' <a class="tiny" target="_blank" rel="noopener" href="' + esc(f.site) + '">site</a>' : "") + (f.actif ? "" : " " + badge("inactif", "gray")) + (f.note ? '<br><span class="mut tiny">' + esc(f.note) + "</span>" : "") + "</td><td>" + esc(MODES[f.mode_commande] || "—") + (f.mail_commande ? '<br><span class="tiny">' + esc(f.mail_commande) + "</span>" : "") + "</td><td class=\"col-moyen\">" + esc(f.compte_client || "—") + "</td><td class=\"col-moyen\">" + esc([f.contact, f.telephone].filter(Boolean).join(" · ") || "—") +
+        '</td><td class="num right">' + esc(e(f.franco)) + '</td><td class="num right">' + esc(f.delai_j == null ? "—" : f.delai_j + " j") + '</td><td class="num right">' + (() => { const x = S.get(f.id); return x.delai == null ? '<span class="mut" title="Aucune commande reçue pour l\'instant">—</span>' : "<b>" + x.delai + " j</b>" + (x.aTemps == null ? "" : ' <span class="mut tiny">' + x.aTemps + " % à temps</span>"); })() +
+        "</td><td>" + (() => { const x = S.get(f.id); return x.retard ? badge(x.retard + " en retard", "red") : x.attendus ? badge(x.attendus + " attendue(s)", "blue") : '<span class="mut">—</span>'; })() + '</td><td class="num right">' + (parF[f.id] || 0) + '</td><td class="dp-act"><button class="btn sm" data-fo="' + f.id + '">Modifier</button><button class="btn sm" data-fx="' + f.id + '">Supprimer</button></td></tr>').join("") + "</tbody></table></div>" +
       (aRattacher.length ? '<div class="card"><div class="card-head"><h3>Fiches à rattacher à un fournisseur</h3>' + badge(aRattacher.length, "orange") + '</div><p class="mut tiny">Leur texte ne correspond à aucun fournisseur de la liste (« À trouver », deux noms, ou nom à créer). Ouvre la fiche et choisis le fournisseur.</p><ul class="an-l">' +
         aRattacher.map(([p, n]) => '<li><a href="#catalogue/' + esc(p.id) + '">' + esc((p.fiche.nom || [p.id])[0]) + "</a> · <span class=\"mut\">" + esc(n || "aucun fournisseur") + "</span></li>").join("") + "</ul></div>" : '<p class="mut tiny">Toutes les fiches ont un fournisseur de la liste.</p>');
     el.querySelector("#foNouv").onclick = () => formulaire(null);

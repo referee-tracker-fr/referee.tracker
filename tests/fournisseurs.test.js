@@ -23,5 +23,12 @@ window.RT_ADMIN_PAGES.forEach((f) => f(A));
   assert.strictEqual(tr({ erp_bon_lignes: L2, total: 3000, factures: [{ montant: 3000 }] }).ecart, 0, "facture = payé");
   assert.strictEqual(tr({ erp_bon_lignes: L2, achat: { cout: 5240 }, factures: [{ montant: 5000 }, { montant: 3040 }] }).ecart, 2800, "payé lu sur l'achat de l'Atelier");
   assert.strictEqual(tr({ erp_bon_lignes: L2, factures: [{ montant: 2580 }] }).ecart, 0, "sans montant payé : comparé au bon");
-  console.log("fournisseurs : OK (franco, facture ↔ achat, rapprochement des bons)");
+  // b275 — suivi des délais : 1 bon en retard (commandé il y a 9 jours pour 3 annoncés), 1 attendu dans les temps, 2 reçus (2 j et 6 j → 4 j de moyenne, 1 sur 2 à temps).
+  const bons = [{ fournisseur_id: 1, statut: "commande", commande_le: "2027-06-06T10:00:00Z" }, { fournisseur_id: 1, statut: "recu_partiel", commande_le: "2027-06-14T10:00:00Z" },
+    { fournisseur_id: 1, statut: "recu", commande_le: "2027-05-01", recu_le: "2027-05-03" }, { fournisseur_id: 1, statut: "facture", commande_le: "2027-05-10", recu_le: "2027-05-16" },
+    { fournisseur_id: 1, statut: "a_commander" }, { fournisseur_id: 2, statut: "commande", date_limite: "2027-06-10" }];
+  assert.deepStrictEqual(F.suivi({ id: 1, delai_j: 3 }, bons, "2027-06-15"), { attendus: 2, retard: 1, recus: 2, delai: 4, aTemps: 50 });
+  assert.deepStrictEqual(F.suivi({ id: 2, delai_j: null }, bons, "2027-06-15"), { attendus: 1, retard: 1, recus: 0, delai: null, aTemps: null }, "sans délai annoncé : la date limite du bon fait foi");
+  assert.deepStrictEqual(F.suivi({ id: 3, delai_j: 5 }, bons, "2027-06-15"), { attendus: 0, retard: 0, recus: 0, delai: null, aTemps: null });
+  console.log("fournisseurs : OK (franco, facture ↔ achat, rapprochement des bons, suivi des délais)");
 })().catch((e) => { console.error(e); process.exit(1); });

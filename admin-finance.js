@@ -17,7 +17,7 @@
     String(texte || "").replace(/^﻿/, "").split(/\r?\n/).slice(1).forEach((l) => {
       const c = [...l.matchAll(/(?:^|;)(?:"((?:[^"]|"")*)"|([^;]*))/g)].map((m) => (m[1] != null ? m[1].replace(/""/g, '"') : m[2]));
       const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(c[0] || ""), iso = /^(\d{4}-\d{2}-\d{2})/.exec(c[0] || ""); if (!fr && !iso) return;
-      R.push({ le: fr ? fr[3] + "-" + fr[2] + "-" + fr[1] : iso[1], ref: c[1] || "", tiers: c[2] || "", compte: /marchandise/i.test(c[3] || "") ? 707 : 706, nature: c[3] || "", v: A.compta.montantLivre(c[4]) });
+      R.push({ le: fr ? fr[3] + "-" + fr[2] + "-" + fr[1] : iso[1], ref: c[1] || "", tiers: c[2] || "", compte: A.compta.estM(c[6], c[3]) ? 707 : 706, nature: c[3] || "", mode: c[5] || "", v: A.compta.montantLivre(c[4]) });
     });
     return R;
   }

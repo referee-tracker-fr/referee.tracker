@@ -7,11 +7,11 @@
   const { $, esc, badge, bq, VZ } = A, eur = (c) => bq.eurC(Math.round(Number(c) || 0));
   const COLS = [["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", "Élite"], ["clips", "REF CLIPS"], ["fondateur", "Fondateur"], ["soutien", "Soutien"], ["otm", "OTM Tracker"], ["boutique", "Boutique"], ["apple", "App Store"], ["retour", "Remboursements et avoirs"], ["autre", "Autre"]];
   // Nature d'une ligne du livre → colonne. L'ordre compte : « Élite (REF CLIPS inclus) » est Élite, « Pro + Option REF CLIPS » est Pro.
-  function categorie(nature, v) {
+  function categorie(nature, v, m) {
     const n = String(nature || "").toLowerCase();
     if (v < 0 || /contestation|litige/.test(n)) return "retour";
     if (/app store|apple/.test(n)) return "apple";   // b249 : ventes via l'App Store (prix TTC payé par le client)
-    if (/marchandise/.test(n)) return "boutique";
+    if (m === true || (m == null && /marchandise/.test(n))) return "boutique";   // b278 : m = l'activité dite par le livre (true = marchandise)
     if (/fondateur/.test(n)) return "fondateur";
     if (/élite|elite/.test(n)) return "elite";
     if (/(^|[^a-z])pro([^a-z]|$)/.test(n)) return "pro";
@@ -33,8 +33,8 @@
     async recettes(du, au) {
       try {
         const j = await A.livreJson(du, au);
-        const L = Array.isArray(j.detail) ? j.detail.map((x) => ({ jour: jourFr(x.date), ref: x.reference || "", client: x.client || "", nature: x.nature || "", mode: x.mode || "", v: Math.round(Number(x.montant) * 100) || 0 }))
-          : A.finance.lignesLivre(j.csv).map((x) => ({ jour: x.le, ref: x.ref, client: x.tiers, nature: x.nature, v: x.v }));
+        const L = Array.isArray(j.detail) ? j.detail.map((x) => ({ jour: jourFr(x.date), ref: x.reference || "", client: x.client || "", nature: x.nature || "", mode: x.mode || "", m: A.compta.estM(x.activite, x.nature), v: Math.round(Number(x.montant) * 100) || 0 }))
+          : A.finance.lignesLivre(j.csv).map((x) => ({ jour: x.le, ref: x.ref, client: x.tiers, nature: x.nature, mode: x.mode, m: x.compte === 707, v: x.v }));
         return { L, stripe: true, apple: j.apple === true };   // b249 : la fonction paiement dit si la vue des ventes Apple est branchée
       } catch (e) {
         if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e;
@@ -73,7 +73,7 @@
   function tableau(L, mois) {
     const T = mois.map((m) => Object.assign({ m, total: 0 }, Object.fromEntries(COLS.map((c) => [c[0], 0]))));
     let soutienMele = 0;
-    L.forEach((x) => { const r = T.find((t) => t.m === x.jour.slice(0, 7)); if (!r) return; const c = categorie(x.nature, x.v); r[c] += x.v; r.total += x.v; if (mele(x.nature)) soutienMele++; });
+    L.forEach((x) => { const r = T.find((t) => t.m === x.jour.slice(0, 7)); if (!r) return; const c = categorie(x.nature, x.v, x.m); r[c] += x.v; r.total += x.v; if (mele(x.nature)) soutienMele++; });
     const tot = Object.assign({ m: "Total", total: 0 }, Object.fromEntries(COLS.map((c) => [c[0], 0]))); T.forEach((r) => { COLS.forEach((c) => (tot[c[0]] += r[c[0]])); tot.total += r.total; });
     return { T, tot, soutienMele };
   }
@@ -126,7 +126,7 @@
       C.filter((c) => c.cout_envoi != null && moisDe(c.expediee_le || c.cree_le) === m).reduce((t, c) => t + Number(c.cout_envoi), 0) +
       ((b && b.achats) || []).filter((a) => a.statut !== "annule" && a.cout != null && moisDe(a.cree_le) === m).reduce((t, a) => t + Number(a.cout), 0) +
       (dep || []).filter((d) => String(d.le).slice(0, 7) === m && A.compta.compte(d)).reduce((t, d) => t + Number(d.montant), 0)));
-    const g = { m: 0, s: 0 }; Rd.L.forEach((x) => { g[/marchandise/i.test(x.nature) ? "m" : "s"] += x.v; });
+    const g = { m: 0, s: 0 }; Rd.L.forEach((x) => { g[(x.m != null ? x.m : /marchandise/i.test(x.nature)) ? "m" : "s"] += x.v; });
     const coti = A.compta.cotisations(g, iso(fin));
     const vues = R.L.filter((x) => (!type || (type === "f" ? x.v > 0 : x.v < 0)) && (!cherche || (x.client + " " + x.ref + " " + x.nature).toLowerCase().includes(cherche))).sort((x, y) => y.jour.localeCompare(x.jour));
     const cel = (v) => '<td class="num right">' + (v ? esc(eur(v)) : '<span class="mut">—</span>') + "</td>";

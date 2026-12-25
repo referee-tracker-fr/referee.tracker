@@ -7,8 +7,12 @@
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { $, esc, badge, toast, VZ, bq } = A;
   // Taux, plafonds et rythme : Paramètres › Comptabilité (valeurs 2026 par défaut).
-  const C0 = () => A.regle("admin.compta"), acreLe = (jour) => { const c = C0(); return c.acre && (!c.acre_fin || jour <= c.acre_fin); };
-  const taux = (genre, jour) => { const c = C0(), base = genre === "m" ? c.taux_m : c.taux_s; return (acreLe(jour || A.jourIso()) ? base * (1 - c.acre_pct / 100) : base) + (c.liberatoire ? (genre === "m" ? 1 : 1.7) : 0); };
+  // b278 (audit de l'argent) — sans date de fin, l'ACRE s'arrête à la fin du 3e trimestre civil qui suit celui de la création (règle des
+  // micro-entrepreneurs ; avant : appliquée sans fin). Sans date de création non plus : pas appliquée, la provision reste prudente.
+  const acreFin = () => { const c = C0(); if (c.acre_fin) return c.acre_fin; const m = /^(\d{4})-(\d{2})/.exec(c.creation || ""); return m ? new Date(Number(m[1]), Math.floor((Number(m[2]) - 1) / 3) * 3 + 12, 0, 12).toLocaleDateString("sv-SE") : ""; };
+  const C0 = () => A.regle("admin.compta"), acreLe = (jour) => { const f = acreFin(); return !!C0().acre && !!f && jour <= f; };
+  // Versement libératoire : 1 % sur les ventes ; sur les services 1,7 % (commerciales, le cas des abonnements) ou 2,2 % (activité libérale) : réglage lib_s.
+  const taux = (genre, jour) => { const c = C0(), base = genre === "m" ? c.taux_m : c.taux_s; return (acreLe(jour || A.jourIso()) ? base * (1 - c.acre_pct / 100) : base) + (c.liberatoire ? (genre === "m" ? 1 : c.lib_s != null && c.lib_s !== "" ? Number(c.lib_s) : 1.7) : 0); };
   // b271 — l'année de création, les seuils sont réduits au prorata des jours d'activité (URSSAF, impots.gouv.fr : sources dans ETUDES-2026-12-24/admin-v3, § 10).
   // debutAnnee(an) : premier jour compté (1er janvier, ou la date de création si elle tombe dans l'année) ; part = jours d'activité ÷ jours de l'année.
   // b277 (audit de l'argent, lot 3) — l'admin ne voit que la marque Referee Tracker, mais les plafonds valent pour TOUTE l'entreprise : ce que
@@ -86,13 +90,16 @@
   // Livre des recettes de la fonction « paiement » : date ; référence ; client ; nature ; montant ; mode (séparateur « ; », guillemets doublés).
   // « 12,90 », « 12,90 € », « 1 234,56 », « 1.234,56 », « -10,00 » → centimes (audit 13/12 : un symbole donnait 0 sans rien dire).
   const montantLivre = (x) => { let t = String(x == null ? "" : x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; };
+  // b278 (audit de l'argent) — services ou marchandises : le livre le dit lui-même (colonne « Activité » du CSV, champ « activite » du détail,
+  // posés par la fonction paiement). Le mot « marchandise » dans le libellé ne sert plus que pour un serveur pas encore à jour.
+  const estM = (activite, nature) => (activite ? /^marchandise/i.test(String(activite).trim()) : /marchandise/i.test(nature || ""));
   function recettesLivre(texte) {
     const R = [];
     String(texte || "").replace(/^﻿/, "").split(/\r?\n/).slice(1).forEach((l) => {
       const c = [...l.matchAll(/(?:^|;)(?:"((?:[^"]|"")*)"|([^;]*))/g)].map((m) => (m[1] != null ? m[1].replace(/""/g, '"') : m[2]));
       const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(c[0] || ""), iso = /^(\d{4})-(\d{2})-\d{2}/.exec(c[0] || "");
       if (!fr && !iso) return;   // ligne « Total » ou vide
-      R.push({ mois: fr ? fr[3] + "-" + fr[2] : iso[1] + "-" + iso[2], genre: /marchandise/i.test(c[3] || "") ? "m" : "s", v: montantLivre(c[4]) });
+      R.push({ mois: fr ? fr[3] + "-" + fr[2] : iso[1] + "-" + iso[2], genre: estM(c[6], c[3]) ? "m" : "s", v: montantLivre(c[4]) });
     });
     return R;
   }
@@ -141,7 +148,7 @@
     const jour = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     return periodes(new Date(jour.getFullYear() - 1, jour.getMonth(), jour.getDate()), new Date(jour.getTime() - 864e5)).filter((x) => !(faites || []).includes(x.quoi));
   }
-  A.compta = { taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, cotiser, echeance, enRetard };
+  A.compta = { estM, acreFin, taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, cotiser, echeance, enRetard };
   A.compta.plafonds = plafonds; A.compta.projection = projection; A.compta.partAnnee = partAnnee; A.compta.autres = autres;   // b271 : testés dans tests/gestion.test.js
   // b236 — essai d'un code promo dans l'admin : MÊME règle que le serveur (validerPromo, SUPABASE/boutique/boutique/logique.ts), sans consommer d'usage.
   // Garder les deux identiques : SUPABASE/boutique/boutique/promo-parite.test.ts les compare.

@@ -9,7 +9,7 @@ const pieces = { L: [{ t: "CMD", n: "CMD-0001", le: "2027-01-10T10:00:00Z", tier
 let livre = null;
 const jp = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? String(d) : new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }));
 const A = { esc: String, rendus: {}, regle: () => K, bq: { eurC: String }, docs: { pieces: async () => pieces, jourParis: jp }, livreRecettes: async () => { if (livre == null) throw new Error("Action inconnue"); return livre; },
-  compta: { montantLivre: (x) => { let t = String(x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; }, echeance: () => ({ le: new Date(2027, 3, 30) }), cotisations: (t) => Math.round(t.m * 0.124 + t.s * 0.214) } };
+  compta: { estM: (activite, nature) => (activite ? /^marchandise/i.test(activite) : /marchandise/i.test(nature || "")), montantLivre: (x) => { let t = String(x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; }, echeance: () => ({ le: new Date(2027, 3, 30) }), cotisations: (t) => Math.round(t.m * 0.124 + t.s * 0.214) } };
 window.RT_ADMIN_PAGES[0](A);
 (async () => {
   let { E } = await A.finance.ecritures(2027);

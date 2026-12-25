@@ -624,3 +624,21 @@
     return new Response(JSON.stringify(Object.assign({ ok: true }, p)), { status: 200, headers: { "Content-Type": "application/json" } });
   };
 })();
+
+/* Relance groupée (25/12/2026), EN AJOUT : avec « ?suivi=groupe », deux arbitres INVENTÉS du banc n'ont aucun téléphone enregistré,
+   et le banc répond à « suivi.relances » (personne de relancé). Sans ce paramètre, rien ne change. */
+(function () {
+  "use strict";
+  if (!/[?&]suivi=groupe/.test(location.search)) return;
+  const suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url))) return suivant(url, init);
+    const rep = (o) => new Response(JSON.stringify(Object.assign({ ok: true }, o)), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (corps.action === "suivi.relances") return rep({ data: {} });
+    if (corps.action !== "arbitres.liste") return suivant(url, init);
+    const j = await (await suivant(url, init)).json(); let n = 0;
+    (j.data || []).forEach((a) => { if (n < 2 && (a.profil || {}).statut === "actif" && !a.admin) { a.appareils = 0; n++; } });
+    return rep(j);
+  };
+})();

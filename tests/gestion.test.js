@@ -62,5 +62,13 @@ C0.creation = "";
 assert.deepStrictEqual(A.compta.projection(2027, 1000000, 3750000, "2027-06-30"), { fin: Math.round(1000000 / 181 * 365), le: null }, "10 000 € au 30 juin : environ 20 166 € au 31/12, seuil non atteint");
 assert.strictEqual(A.compta.projection(2027, 2000000, 3750000, "2027-06-30").le, "2027-12-06", "20 000 € au 30 juin : 37 500 € atteints début décembre");
 assert.strictEqual(A.compta.projection(2027, 0, 3750000, "2027-06-30"), null, "rien encaissé : pas de projection");
-console.log("gestion : OK (règle de prix D20, stock de sécurité, plafonds au prorata et projection)");
+// b277 (audit de l'argent, lots 2 et 3)
+{ const T = [{ m: 0, s: 10000 }, { m: 0, s: -5000 }, { m: 0, s: 0 }, { m: 0, s: -3000 }, { m: 0, s: 0 }, { m: 0, s: 0 }];
+  assert.strictEqual(A.compta.cotiser(T), 1070, "cotisations sur la période : 100 € puis 50 € remboursés = 10,70 €, et un trimestre négatif vaut 0");
+  assert.deepStrictEqual(T.map((x) => x.cot), [2140, -1070, 0, -642, 0, 0], "le mois d'un remboursement s'affiche en négatif");
+  C0.rythme = "mois"; assert.strictEqual(A.compta.cotiser(T.slice(0, 3)), 2140, "au mois : chaque mois est une période"); C0.rythme = "trimestre"; }
+assert.deepStrictEqual([{ montant: 2000 }, { montant: 2000, statut: "a_verifier" }, { montant: 2000, statut: "annule" }, { montant: 2000, justificatif: true }, { montant: null }].map(A.compta.compte), [true, false, false, false, false], "à vérifier, annulée, justificatif : hors totaux");
+{ const an = new Date().getFullYear(); C0.autres_m = 1000; C0.autres_s = 250.5;
+  assert.deepStrictEqual([A.compta.autres(an), A.compta.autres(an - 1)], [{ m: 100000, s: 25050 }, { m: 0, s: 0 }], "autres activités de l'entreprise : année en cours seulement, en centimes"); C0.autres_m = 0; C0.autres_s = 0; }
+console.log("gestion : OK (règle de prix D20, stock de sécurité, plafonds au prorata et projection, cotisations par période)");
 

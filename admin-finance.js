@@ -62,13 +62,15 @@
   function lireReleve(texte) {
     const L = String(texte || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim()), sep = [";", "\t", ","].map((s) => [s, (L[0] || "").split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
     const cellules = (l) => [...l.matchAll(new RegExp('(?:^|' + (sep === "\t" ? "\\t" : sep) + ')(?:"((?:[^"]|"")*)"|([^' + (sep === "\t" ? "\\t" : sep) + ']*))', "g"))].map((m) => (m[1] != null ? m[1].replace(/""/g, '"') : m[2] || "").trim());
-    const date = (t) => { let m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t); if (m) return m[3] + "-" + m[2] + "-" + m[1]; m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t); return m ? m[0] : null; };
+    // b277 (audit de l'argent, lot 2) : dates avec heure acceptées (« 05/01/2027 10:12 », « 05-01-2027 10:12:13 », ISO) ; la colonne « Solde » n'est plus lue comme un montant.
+    const date = (t) => { let m = /^(\d{2})[\/.-](\d{2})[\/.-](\d{4})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(t); if (m) return m[3] + "-" + m[2] + "-" + m[1]; m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{1,2}:\d{2}\S*)?$/.exec(t); return m ? m[1] + "-" + m[2] + "-" + m[3] : null; };
     const montant = (t) => { const x = String(t).replace(/[\s\u00a0€]/g, ""); if (!/^[-+]?\d[\d.,]*$/.test(x)) return null; const n = Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x); return Number.isFinite(n) ? Math.round(n * 100) : null; };
-    const tete = cellules(L[0] || "").map((x) => x.toLowerCase()), iD = tete.findIndex((x) => /d[ée]bit/.test(x)), iC = tete.findIndex((x) => /cr[ée]dit/.test(x));
+    const tete = cellules(L[0] || "").map((x) => x.toLowerCase()), iD = tete.findIndex((x) => /d[ée]bit/.test(x)), iC = tete.findIndex((x) => /cr[ée]dit/.test(x)), hors = tete.map((x) => /solde|balance/.test(x)), iM = tete.findIndex((x, k) => /montant|amount|somme/.test(x) && !hors[k]);
     const R = [];
     L.forEach((l) => { const c = cellules(l), j = c.map(date).findIndex(Boolean); if (j < 0) return;
       let v = null; if (iD >= 0 && iC >= 0) { const d = montant(c[iD] || ""), cr = montant(c[iC] || ""); v = (cr || 0) - Math.abs(d || 0); if (d == null && cr == null) v = null; }
-      else { const ms = c.map((x, k) => (k === j ? null : montant(x))).filter((x) => x != null); v = ms.length ? ms[ms.length - 1] : null; }
+      else if (iM >= 0) v = montant(c[iM] || "");
+      else { const ms = c.map((x, k) => (k === j || hors[k] ? null : montant(x))).filter((x) => x != null); v = ms.length ? ms[ms.length - 1] : null; }
       if (v == null) return; R.push({ le: date(c[j]), lib: c.filter((x, k) => k !== j && montant(x) == null).join(" ").slice(0, 120), v }); });
     return R;
   }

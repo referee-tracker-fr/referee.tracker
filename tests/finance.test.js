@@ -39,6 +39,9 @@ window.RT_ADMIN_PAGES[0](A);
   assert.deepStrictEqual(R1.map((x) => [x.le, x.v]), [["2027-03-02", 6430], ["2027-03-03", -420], ["2027-03-05", 1200]], "colonnes Débit / Crédit");
   const R2 = A.finance.lireReleve('date,label,amount\n2027-03-04,"STRIPE, payout",1234.50\n2027-03-04,Loyer,-500.00');
   assert.deepStrictEqual(R2.map((x) => [x.le, x.v]), [["2027-03-04", 123450], ["2027-03-04", -50000]], "virgule et montant signé");
+  // b277 (audit de l'argent) : le solde n'est pas un montant ; les dates avec heure sont lues
+  assert.deepStrictEqual(A.finance.lireReleve("Date d'operation;Libelle;Montant;Solde\n05/01/2027;STRIPE;7,07;1007,07").map((x) => x.v), [707], "colonne Solde ignorée");
+  assert.deepStrictEqual(A.finance.lireReleve("Date de valeur;Contrepartie;Montant total (TTC)\n05-01-2027 10:12:13;Stripe;7,07\n2027-01-06T08:00:00Z;Stripe;-1,00").map((x) => [x.le, x.v]), [["2027-01-05", 707], ["2027-01-06", -100]], "dates avec heure");
   const RA = A.finance.rapprocher([{ montant: 6430, arrivee: "2027-03-01" }, { montant: 999, arrivee: "2027-03-01" }], R1);
   assert.deepStrictEqual(RA.map((x) => [x.v && x.v.montant, x.ligne && x.ligne.le]), [[6430, "2027-03-02"], [999, null], [null, "2027-03-05"]], "trouvé à 1 jour près, absent, crédit Stripe sans virement");
   assert.strictEqual(A.finance.rapprocher([{ montant: 6430, arrivee: "2027-02-20" }], R1)[0].ligne, null, "plus de 4 jours d'écart : pas rapproché");

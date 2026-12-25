@@ -109,7 +109,7 @@
     const P = CHOIX.find((p) => p.cle === choix), voulu = choix, K = A.regle("admin.compta"), E = A.compta.echeance(new Date());
     // Période à déclarer : le trimestre (ou le mois) qui finit avant le mois de l'échéance.
     const n = K.rythme === "mois" ? 1 : 3, fin = new Date(E.le.getFullYear(), E.le.getMonth(), 0), deb = new Date(fin.getFullYear(), fin.getMonth() - n + 1, 1), iso = (d) => d.toLocaleDateString("sv-SE");
-    const [R, U, b, dep, Rd] = await Promise.all([lire(P.du, P.au, force), A.comptaSource.abonnes(), bq.charger(false).catch(() => null), A.cache.depenses ? Promise.resolve(A.cache.depenses) : A.admin("compta.depenses.liste").then((j) => (A.cache.depenses = j.data || []), () => null), lire(iso(deb), iso(fin), false)]);
+    const [R, U, b, dep, Rd, PL] = await Promise.all([lire(P.du, P.au, force), A.comptaSource.abonnes(), bq.charger(false).catch(() => null), A.cache.depenses ? Promise.resolve(A.cache.depenses) : A.admin("compta.depenses.liste").then((j) => (A.cache.depenses = j.data || []), () => null), lire(iso(deb), iso(fin), false), A.compta.etatPlafonds ? A.compta.etatPlafonds(new Date().getFullYear()).catch(() => []) : []]);
     if (A.courant() !== page || voulu !== choix) return;
     FI_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });
     const { T, tot, soutienMele } = tableau(R.L, P.mois), S = abonnes(U && U.liste, P.du, P.au), dansP = (d) => { const j = d ? A.docs.jourParis(d) : ""; return j >= P.du && j <= P.au; };
@@ -149,13 +149,13 @@
         return '<div class="card"><div class="card-head"><h3>Ce mois-ci</h3><span class="sub">' + esc(moisCourt(mc)) + ", face au mois d'avant</span></div>" + (a ? l("Recettes", ca0, ca1) + l("Charges", ch0, ch1, true) + l("Résultat", ca0 - ch0, ca1 == null ? null : ca1 - ch1) : '<p class="vide">Ce mois n\'est pas dans la période choisie.</p>') + "</div>"; })() + "</div>" +
       // Santé : activité, rentabilité, obligations (les trois familles d'un tableau de bord de direction financière), en chiffres seulement.
       (() => { const faits = T.filter((r) => r.m <= new Date().toISOString().slice(0, 7)), fort = faits.slice().sort((x, y) => y.total - x.total)[0], faible = faits.filter((r) => r.total > 0).sort((x, y) => x.total - y.total)[0], nbC = C.filter((c) => dansP(c.cree_le) && !["remboursee", "contestee"].includes(c.statut)).length;
-        const pl = K.pl_micro ? Math.round((Math.max(0, tot.total) / 100 / K.pl_micro) * 100) : null, moy = faits.length ? tot.total / faits.length : 0;
+        const pl0 = PL.find((x) => x.nom === "Plafond micro, total"), pl = pl0 ? pl0.p : null, moy = faits.length ? tot.total / faits.length : 0;
         const st = (v, l, d, cl) => '<div class="tile ' + (cl || "") + '"><b>' + esc(v) + "</b><span>" + esc(l) + "</span>" + (d ? "<small>" + esc(d) + "</small>" : "") + "</div>";
         return '<div class="card"><div class="card-head"><h3>Santé financière</h3><span class="sub">' + esc(P.nom) + '</span></div><div class="tiles">' +
           st(fort && fort.total > 0 ? moisCourt(fort.m) : "—", "Meilleur mois", fort && fort.total > 0 ? eur(fort.total) : "", "green") + st(faible ? moisCourt(faible.m) : "—", "Mois le plus faible", faible ? eur(faible.total) : "", "gold") +
           st(eur(moy), "Recettes par mois", "moyenne sur " + faits.length + " mois") + st(nbC ? eur(tot.boutique / nbC) : "—", "Panier moyen", nbC + " commande(s)") +
           st(U ? String(S.payes) : "—", "Abonnés payants", U ? S.essais + " essai(s) en cours" : "base des abonnements pas installée") +
-          st(pl == null ? "—" : pl + " %", "Plafond micro utilisé", pl == null ? "à régler dans Comptabilité" : "sur " + Number(K.pl_micro).toLocaleString("fr-FR") + " €", pl != null && pl >= (K.pl_alerte || 80) ? "red" : "") +
+          st(pl == null ? "—" : pl + " %", "Plafond micro utilisé", pl == null ? "à régler dans Comptabilité" : "année " + new Date().getFullYear() + " · " + eur(pl0.v) + " sur " + eur(pl0.max), pl != null && pl >= (K.pl_alerte || 80) ? "red" : "") +
           st(eur(coti), "Cotisations à prévoir", E.quoi + " · avant le " + E.le.toLocaleDateString("fr-FR"), E.dans <= 10 ? "red" : "") + "</div></div>"; })() + "</div>" +
       '<div class="card" data-fi="recettes"><div class="card-head"><h3>Mois par mois</h3><button class="btn sm" id="caCsv">Exporter (CSV)</button></div><div class="tbl"><table><thead><tr><th>Mois</th>' + colsVues.map((c) => '<th class="right">' + esc(c[1]) + "</th>").join("") + '<th class="right">Total</th></tr></thead><tbody>' +
       T.concat([tot]).map((r) => "<tr><td>" + (r === tot ? "<b>Total</b>" : esc(nomMois(r.m))) + "</td>" + colsVues.map((c) => cel(r[c[0]])).join("") + '<td class="num right"><b>' + esc(eur(r.total)) + "</b></td></tr>").join("") + "</tbody></table></div>" +
@@ -184,9 +184,9 @@
     $("caT").onchange = (e) => { type = e.target.value; relire(); };
     const n2 = (v) => (v / 100).toFixed(2).replace(".", ","), nomF = P.nom.replace(/\s+/g, "-");
     $("caCsv").onclick = () => A.csv([["Mois"].concat(colsVues.map((c) => c[1]), ["Total"])].concat(T.concat([tot]).map((r) => [r === tot ? "Total" : nomMois(r.m)].concat(colsVues.map((c) => n2(r[c[0]])), [n2(r.total)]))), "chiffre-affaires-" + nomF + ".csv");
-    const lignesLivre = [["Date d'encaissement", "Référence de la pièce", "Client", "Nature", "Montant (€)"]].concat(vues.slice().reverse().map((x) => [x.jour.split("-").reverse().join("/"), x.ref, x.client, x.nature, n2(x.v)]));
+    const lignesLivre = [["Date d'encaissement", "Référence de la pièce", "Client", "Nature", "Mode de règlement", "Montant (€)"]].concat(vues.slice().reverse().map((x) => [x.jour.split("-").reverse().join("/"), x.ref, x.client, x.nature, x.mode || "Carte bancaire", n2(x.v)]));   // b277 : mode de règlement (obligatoire dans le livre)
     $("caLCsv").onclick = () => A.csv(lignesLivre, "livre-des-recettes-" + nomF + ".csv");
     $("caLPdf").onclick = () => bq.imprimer("Livre des recettes, " + P.nom, "<h1>Livre des recettes, " + esc(P.nom) + '</h1><p class="mut">Édité le ' + esc(new Date().toLocaleDateString("fr-FR")) + " depuis " + esc(A.comptaSource.nom) + (cherche || type ? " · liste filtrée" : "") + ". Pour un fichier PDF : choisir « Enregistrer au format PDF » dans la fenêtre d'impression.</p><table><thead><tr>" + lignesLivre[0].map((h) => "<th>" + esc(h) + "</th>").join("") + "</tr></thead><tbody>" +
-      lignesLivre.slice(1).map((l) => "<tr>" + l.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("") + "<tr><td colspan=\"4\"><b>Total</b></td><td><b>" + esc(n2(vues.reduce((t, x) => t + x.v, 0))) + "</b></td></tr></tbody></table>");
+      lignesLivre.slice(1).map((l) => "<tr>" + l.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("") + "<tr><td colspan=\"5\"><b>Total</b></td><td><b>" + esc(n2(vues.reduce((t, x) => t + x.v, 0))) + "</b></td></tr></tbody></table>");
   };
 });

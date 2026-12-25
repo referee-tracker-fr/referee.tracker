@@ -24,7 +24,7 @@
     av.sort((x, y) => String(x.r.le).localeCompare(String(y.r.le))).forEach((x, i) => L.push({ t: "AV", n: "AV-" + pad(i + 1), cle: x.c.session + "#" + x.i, le: x.r.le, tiers: x.c.nom || x.c.email || "—", montant: -(Number(x.r.montant) || 0), statut: "remboursé", ref: nCmd.get(x.c.session) + " · " + bq.refCmd(x.c.session), o: x.c }));
     ((b && b.achats) || []).forEach((a) => L.push({ t: "ACH", n: "ACH-" + pad(a.id), cle: String(a.id), le: a.cree_le, tiers: a.fournisseur || "—", montant: a.cout == null || a.statut === "annule" ? null : -a.cout, statut: a.statut === "recu" ? "reçu" : a.statut === "annule" ? "annulé" : "commandé", ref: a.ref || "", o: a }));
     ((b && b.sav) || []).forEach((s) => L.push({ t: "SAV", n: "SAV-" + s.id, cle: String(s.id), le: s.cree_le, tiers: s.nom || s.email || "—", montant: null, statut: s.statut === "resolu" ? "résolu" : s.statut === "en_cours" ? "en cours" : "ouvert", ref: s.session ? nCmd.get(s.session) || bq.refCmd(s.session) : "", o: s }));
-    (dep || []).forEach((d) => L.push({ t: "DEP", n: "DEP-" + pad(d.id), cle: String(d.id), le: d.le, tiers: d.quoi, montant: d.montant == null ? null : -Number(d.montant), statut: d.cat + (d.justificatif ? " (justificatif)" : "") + (d.statut === "a_verifier" ? " · à vérifier" : ""), ref: d.piece || "", o: d }));   // b234 : lues par le robot RT Compta
+    (dep || []).forEach((d) => L.push({ t: "DEP", n: "DEP-" + pad(d.id), cle: String(d.id), le: d.le, tiers: d.quoi, montant: d.montant == null ? null : -Number(d.montant), statut: d.cat + (d.justificatif ? " (justificatif)" : "") + (d.statut === "a_verifier" ? " · à vérifier" : d.statut === "annule" ? " · annulée" : ""), ref: d.piece || "", o: d }));   // b234 : lues par le robot RT Compta
     const arb = (id) => { const a = (A.cache.arbitres || []).find((x) => x.id === id); return a ? A.nomDe(a.profil, a.email) : "arbitre"; };
     (tk || []).forEach((t) => L.push({ t: "TK", n: "TK-" + t.id, cle: String(t.id), le: t.created_at, tiers: arb(t.user_id), montant: null, statut: t.statut || "Ouvert", ref: t.categorie || "", o: t }));
     L.sort((x, y) => String(y.le).localeCompare(String(x.le)));
@@ -144,9 +144,10 @@
     const AN = R.L.filter((x) => jourParis(x.le).startsWith(an)).slice().sort((x, y) => String(x.le).localeCompare(String(y.le))), mt = (x) => (x.montant == null ? "" : A.docs.euroPdf(x.montant)), som = (T) => T.reduce((t, x) => t + (x.montant || 0), 0);
     el.querySelectorAll("[data-pdf]").forEach((b) => (b.onclick = async () => { const k = b.dataset.pdf; b.disabled = true;
       try {
-        if (k === "plafonds") { const r = await A.compta.resume(an), M = r.mois || [], ca = M.reduce((t, x) => t + (x.boutique || 0) + (x.abonnements || 0), 0), sv = M.reduce((t, x) => t + (x.abonnements || 0), 0), e2 = (v) => A.docs.euroPdf(Math.round(v * 100));
-          await A.docs.pdf({ nom: "plafonds-" + an, titre: "Plafonds de l'année " + an, sous: "Micro-entreprise et franchise de TVA · source : " + r.source, entetes: ["Plafond", "Encaissé", "Plafond", "Utilisé"], droite: [1, 2, 3],
-            lignes: (r.plafonds || []).map((pl) => { const v = /services/.test(pl.nom) ? sv : ca; return [pl.nom, e2(v), e2(pl.euros), (pl.euros ? Math.round((v / pl.euros) * 100) : 0) + " %"]; }) }); }
+        if (k === "plafonds") {   // b277 : même calcul que la page Comptabilité (A.compta.etatPlafonds), et le périmètre est écrit sur le PDF
+          const P = await A.compta.etatPlafonds(Number(an)), o = A.compta.autres(Number(an)), e2 = A.docs.euroPdf;
+          await A.docs.pdf({ nom: "plafonds-" + an, titre: "Plafonds de l'année " + an, sous: "Micro-entreprise et franchise de TVA · " + (o.m + o.s ? "Referee Tracker, plus " + e2(o.m + o.s) + " des autres activités de l'entreprise" : "Referee Tracker seulement : ajouter les autres activités de l'entreprise s'il y en a"), entetes: ["Plafond", "Encaissé", "Plafond", "Utilisé"], droite: [1, 2, 3],
+            lignes: P.map((x) => [x.nom, e2(x.v), e2(x.max), x.p + " %"]) }); }
         else if (k === "recettes") {
           // b276 (audit de l'argent, défaut 8) — le livre des recettes vient du VRAI livre (Stripe : abonnements et boutique, avec le numéro de
           // facture et le mode de règlement), plus de la liste des pièces de la boutique. Sans Stripe : la boutique seule, et le PDF le dit.
@@ -158,10 +159,12 @@
             entetes: ["Date", "N° de facture", "Client", "Nature", "Mode de règlement", "Montant"], droite: [5], lignes: L.map((l) => l.slice(0, 6)), pied: ["", "", "", "", "Total encaissé", A.docs.euroPdf(L.reduce((t, l) => t + l[6], 0))] }); }
         else if (k === "achats") {
           // b276 (défaut 9) — une facture « justificatif » double un achat déjà inscrit : elle reste dans le registre, mais hors du total.
-          const T = AN.filter((x) => x.t === "ACH" || x.t === "DEP"), just = (x) => x.t === "DEP" && x.o && x.o.justificatif === true;
+          const T = AN.filter((x) => x.t === "ACH" || x.t === "DEP"), just = (x) => x.t === "DEP" && x.o && (A.compta && A.compta.compte ? !A.compta.compte(x.o) : x.o.justificatif === true);
+          // b277 (lot 2) : mode de règlement de chaque ligne. Une dépense porte le sien ; un achat prend celui de sa facture rattachée ; sinon le mode habituel (réglage).
+          const habituel = ((A.regle && A.regle("admin.compta")) || {}).mode_defaut || "Carte bancaire", mode = (x) => (x.t === "DEP" ? x.o.mode : ((T.find((y) => y.t === "DEP" && y.o.achat_id === x.o.id && y.o.mode) || {}).o || {}).mode) || habituel;
           if (!T.length) return toast("Aucune pièce en " + an, "err");
-          await A.docs.pdf({ nom: "registre-des-achats-" + an, titre: "Registre des achats " + an, sous: T.length + " pièce(s) · achats fournisseurs et dépenses, par date" + (T.some(just) ? " · les justificatifs ne comptent pas dans le total" : ""), entetes: ["Date", "N°", "Fournisseur ou objet", "Nature", "Référence", "Montant"], droite: [5],
-            lignes: T.map((x) => [jour(x.le), x.n, x.tiers, x.t === "ACH" ? "Achat fournisseur" : x.statut, x.ref || "", x.montant == null ? "" : just(x) ? "(" + A.docs.euroPdf(-x.montant) + ")" : A.docs.euroPdf(-x.montant)]), pied: ["", "", "", "", "Total", A.docs.euroPdf(-som(T.filter((x) => x.montant != null && !just(x))))] }); }
+          await A.docs.pdf({ nom: "registre-des-achats-" + an, titre: "Registre des achats " + an, sous: T.length + " pièce(s) · achats fournisseurs et dépenses, par date" + (T.some(just) ? " · entre parenthèses : hors total (justificatif, à vérifier ou annulée)" : ""), entetes: ["Date", "N°", "Fournisseur ou objet", "Nature", "Référence", "Règlement", "Montant"], droite: [6],
+            lignes: T.map((x) => [jour(x.le), x.n, x.tiers, x.t === "ACH" ? "Achat fournisseur" : x.statut, x.ref || "", mode(x), x.montant == null ? "" : just(x) ? "(" + A.docs.euroPdf(-x.montant) + ")" : A.docs.euroPdf(-x.montant)]), pied: ["", "", "", "", "", "Total", A.docs.euroPdf(-som(T.filter((x) => x.montant != null && !just(x))))] }); }
         else { const T = AN;
           if (!T.length) return toast("Aucune pièce en " + an, "err");
           await A.docs.pdf({ nom: "registre-des-pieces-" + an, titre: "Registre des pièces " + an, sous: T.length + " pièce(s) · ventes, avoirs, achats, dépenses, service client, tickets", entetes: ["Date", "N°", "Type", "Client, fournisseur ou objet", "Montant", "État", "Référence"], droite: [4], lignes: T.map((x) => [jour(x.le), x.n, TYPES[x.t], x.tiers, mt(x), x.statut, x.ref || ""]) }); }

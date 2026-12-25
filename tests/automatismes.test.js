@@ -51,4 +51,9 @@ assert.strictEqual(k("t_compta", E({ reglages: { "admin.compta_robot": { passage
 assert.strictEqual(k("t_compta", E({ reglages: { "admin.compta_robot": { passage: il(3) } } })), "panne");
 assert.strictEqual(k("x_panier", E({})), "creer");
 assert.strictEqual(k("c_mdp", E({})), "on");
+// 26/12 — un réglage du serveur (pas seulement de Paramètres) : le mail « un an » suit pub.aide_inscription.un_an ; l'aide suit son interrupteur et son minuteur.
+{ const T = [tache("rt-aide-inscription")], r = (v) => E({ taches: T, reglages: { "pub.aide_inscription": v } });
+  assert.strictEqual(k("c_un_an", r({ actif: true, un_an: true })), "on"); assert.strictEqual(k("c_un_an", r({ actif: true })), "off");
+  assert.strictEqual(k("c_aide", r({ actif: true })), "on"); assert.strictEqual(k("c_aide", r({ actif: false })), "off"); assert.strictEqual(k("c_aide", E({ reglages: { "pub.aide_inscription": { actif: true } } })), "panne", "allumé sans minuteur");
+  assert.strictEqual(k("c_parrain", E({})), "attente"); assert.ok(!de("t_ticket_ia"), "doublon retiré"); }
 console.log("automatismes : OK (" + CATALOGUE.length + " automatismes, états allumé / éteint / en panne)");

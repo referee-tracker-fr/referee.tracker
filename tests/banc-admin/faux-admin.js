@@ -642,3 +642,16 @@
     return rep(j);
   };
 })();
+// 26/12/2026 (automatismes) : l'aide à l'inscription est en service, son minuteur, son réglage et sa trace existent sur le banc aussi.
+(function () {
+  const suivant = window.fetch, iso = (min) => new Date(Date.now() - min * 6e4).toISOString();
+  window.fetch = async function (url, init) {
+    const u = String(url && url.url ? url.url : url); if (!/\/rest\/v1\/rpc\/rt_automatismes$/.test(u)) return suivant(url, init);
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    const j = await (await suivant(url, init)).json(), veut = (L, x) => (L || []).includes(x);
+    j.taches = (j.taches || []).concat([{ nom: "rt-aide-inscription", horaire: "0 6,7 * * *", actif: true, dernier: iso(300), statut: "succeeded", message: "1 row" }]);
+    if (veut(corps.cles, "pub.aide_inscription")) (j.reglages = j.reglages || {})["pub.aide_inscription"] = { actif: true, un_an: true };
+    if (veut(corps.actions, "aide.passage")) (j.journal = j.journal || {})["aide.passage"] = { at: iso(300), details: { envoyes: 0, echecs: [] } };
+    return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+})();

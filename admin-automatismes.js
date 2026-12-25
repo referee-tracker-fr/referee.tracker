@@ -34,7 +34,7 @@
     // Referee Tracker et OTM Tracker (même app, mêmes moteurs) — serveur
     { id: "rappel_brief", n: "Rappel la veille d'un match", p: RT, c: "notif", a: "arbitres", q: "chaque soir, 18 h", tache: "rt-rappel-brief", cle: "pub.rappel_brief", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_brief.envoye"], r: "notif", trace: "rappel_brief.envoye", silence: 3, page: "agenda", d: "Une notification par match 5x5 du lendemain, avec le lien vers le brief. Chaque arbitre peut la couper dans Mon profil." },
-    { id: "bilan_mensuel", n: "Bilan du mois", p: RT, c: "mail", a: "arbitres", q: "le 1er, 8 h", cle: "pub.bilan_mensuel", tache: "rt-bilan-mensuel", sw: "bilan", ecrit: "aux arbitres",
+    { id: "bilan_mensuel", n: "Bilan du mois", p: RT, c: "mail", a: "arbitres", q: "le 1er à 8 h, puis les 2 et 3 pour ceux qui ne l'ont pas reçu", cle: "pub.bilan_mensuel", tache: "rt-bilan-mensuel", sw: "bilan", ecrit: "aux arbitres",
       j: ["bilan.envoye"], r: "bilan", trace: "bilan.envoye", silence: 40, page: "messages", d: "Matchs, indemnités, reçu et reste à percevoir du mois passé. L'arbitre peut l'arrêter en un clic." },
     { id: "rappel_convoc", n: "Rappel « aucune convocation »", p: RT, c: "mail", a: "arbitres", q: "lundi, 8 h", cle: "pub.rappel_convoc", tache: "rt-rappel-convocs", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_convoc.envoye"], r: "rappel", page: "analyses", d: "Après 21 jours sans convocation, pour faire vérifier le transfert des mails. Jamais en été." },
@@ -97,8 +97,12 @@
     { id: "c_pret", n: "Compte prêt, avec le code", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "quand son moteur est en marche", page: "inscriptions" },
     { id: "c_mdp", n: "Lien de mot de passe", p: ["cpt"], c: "mail", a: "arbitres", q: "mot de passe oublié", page: "sante", d: "Envoyé par Supabase à travers Resend (réglage vérifié le 24/12)." },
     { id: "c_supprime", n: "Compte supprimé", p: ["cpt"], c: "mail", a: "arbitres", q: "quand l'arbitre supprime son compte", page: "journal" },
-    { id: "c_aide", n: "Aide après l'inscription", p: ["cpt"], c: "mail", a: "nouveaux inscrits", q: "1, 3 et 7 jours après, si l'action n'est pas faite", fixe: "attente", note: "écrite, pas déployée", page: "inscriptions",
+    { id: "c_aide", n: "Aide après l'inscription", p: ["cpt"], c: "mail", a: "nouveaux inscrits", q: "1, 3 et 7 jours après, si l'action n'est pas faite", cle: "pub.aide_inscription", tache: "rt-aide-inscription", ecrit: "aux nouveaux inscrits", j: ["aide.passage"], trace: "aide.passage", silence: 3, page: "inscriptions",
       d: "Trois mails d'aide : faire arriver ses convocations, activer les notifications, le bilan du 1er. Chacun part une fois, et seulement si c'est utile." },
+    { id: "c_un_an", n: "Mail « un an avec nous »", p: ["cpt"], c: "mail", a: "comptes d'un an qui ont au moins un match", q: "une fois, la semaine des un an", reg: ["pub.aide_inscription", "un_an"], tache: "rt-aide-inscription", ecrit: true, page: "inscriptions",
+      d: "Un remerciement, une seule fois. Premier envoi vers fin octobre 2027." },
+    { id: "c_parrain", n: "Mails de parrainage", p: ["cpt"], c: "mail", a: "le parrain", q: "à l'inscription du collègue, puis quand le parrainage est validé", fixe: "attente", note: "en ligne, éteint : attend la base du parrainage et la remise sur facture", page: "inscriptions",
+      d: "« Ton collègue s'est inscrit », puis « parrainage validé ». Le mail « 1 mois offert » ne part que si la remise est réellement posée." },
     // Comptes — abonnement (partent à l'ouverture de la vente)
     { id: "a_confirme", n: "Abonnement confirmé", p: ["cpt"], c: "mail", a: "abonnés", q: "au paiement", vente: 1, page: "abos" },
     { id: "a_essai", n: "Fin d'essai", p: ["cpt"], c: "mail", a: "abonnés", q: "5 jours avant, puis la veille", vente: 1, page: "abos" },
@@ -122,6 +126,10 @@
     { id: "bq_sav_toi", n: "Demande d'un client", p: ["toi", "bq"], c: "mail", a: "toi", q: "à chaque demande au service client", boutique: 1, page: "bqsav" },
     { id: "t_paiement", n: "Alerte de paiement", p: ["toi"], c: "mail", a: "toi", q: "remboursement, litige, doublon", j: ["paiement.alerte"], r: "alerte", page: "abos", d: "Envoyée par le paiement, puis une seconde fois par les alertes : à regrouper." },
     { id: "t_supprime", n: "Compte supprimé par un arbitre", p: ["toi"], c: "mail", a: "toi", q: "à chaque suppression", page: "journal" },
+    { id: "t_supprime_j20", n: "Rappel : suppression de compte à finir", p: ["toi"], c: "mail", a: "toi", q: "20 jours après une suppression, une fois", tache: "rt-surveillance", page: "journal",
+      d: "Le mail de l'arbitre promet le classeur et les copies de sauvegarde effacés sous 30 jours : ce rappel te laisse 10 jours pour le faire." },
+    { id: "t_attente_48h", n: "Rappel : quelqu'un attend en liste d'attente", p: ["toi"], c: "mail", a: "toi", q: "après 48 h d'attente, une fois par personne", tache: "rt-surveillance", page: "inscriptions",
+      d: "On a écrit à la personne « on te prévient dès que ton compte est prêt » : ce rappel évite de l'oublier." },
     { id: "t_ticket", n: "Nouveau ticket", p: ["toi"], c: "mail", a: "toi", q: "à chaque ticket", page: "tickets", d: "Envoyé par le moteur de l'arbitre, en plus de l'alerte groupée." },
     { id: "t_audit", n: "Audit des moteurs", p: ["toi"], c: "mail", a: "toi", q: "lundi, 9 h, s'il y a un point", moteur: "AUDIT_HEBDO", page: "moteurs" },
     { id: "t_relais", n: "Copie de contact@ et des autres adresses", p: ["toi"], c: "mail", a: "toi", q: "à chaque mail reçu", d: "Tout mail reçu par une adresse du domaine arrive dans tes deux boîtes." },
@@ -140,12 +148,11 @@
     { id: "a_stripe", n: "Nouvelles tentatives et rappels après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "8 tentatives en 2 semaines, un mail à chaque échec", fixe: "attente", note: "réglé chez Stripe en mode test", page: "abos", d: "Fait par Stripe : nouvelles tentatives, mail avec le lien pour changer de carte, avis de carte qui expire. À refaire côté production." },
     { id: "x_anniv", n: "Mail d'anniversaire", p: ["cpt"], c: "mail", a: "inscrits", q: "le jour de l'anniversaire", fixe: "creer", d: "La date de naissance n'est demandée nulle part aujourd'hui." },
     { id: "x_panier", n: "Relance de panier abandonné", p: ["bq"], c: "mail", a: "client", q: "après un panier laissé", fixe: "creer" },
-    { id: "t_ticket_ia", n: "Réponse aux tickets préparée par l'IA", p: ["toi"], c: "tache", a: "toi", q: "dès qu'un ticket arrive", fixe: "attente", note: "écrite, pas déployée", page: "tickets", d: "Le brouillon t'attend quand tu ouvres le ticket. Rien ne part sans ton clic ; jamais pour une demande sur les données personnelles." },
     { id: "x_recap", n: "Un seul récapitulatif par jour", p: ["toi"], c: "mail", a: "toi", q: "le soir, seulement s'il y a quelque chose", fixe: "creer", d: "À la place des alertes séparées, sauf les vraies urgences." }
   ];
   const PRODUITS = [["rt", "Referee Tracker"], ["otm", "OTM Tracker"], ["clips", "REF CLIPS"], ["bq", "Boutique"], ["cpt", "Comptes"], ["toi", "Pour toi"]];
   const ACTIONS = [...new Set(CATALOGUE.flatMap((a) => a.j || []))];
-  const CLES = [...new Set(CATALOGUE.map((a) => a.cle).filter(Boolean).concat(["pub.boutique", "pub.paiement", "admin.compta_robot"]))];
+  const CLES = [...new Set(CATALOGUE.map((a) => a.cle || (a.reg && a.reg[0])).filter(Boolean).concat(["pub.boutique", "pub.paiement", "admin.compta_robot"]))];
 
   // ---- Ce qui manœuvre un interrupteur. Chaque action ne touche que son réglage.
   const ALLUMER = {
@@ -191,7 +198,7 @@
     if (a.fixe === "creer") return dit("creer");
     if (a.fixe) return dit(a.fixe, a.note);
     if (a.cle) s.on = !!(R[a.cle] && R[a.cle].actif === true);
-    else if (a.reg) s.on = ((A.REGLES || {})[a.reg[0]] || {})[a.reg[1]] === true;
+    else if (a.reg) s.on = ((A.REGLES || {})[a.reg[0]] || R[a.reg[0]] || {})[a.reg[1]] === true;   // réglage de Paramètres, sinon réglage du serveur
     else if (a.bq) s.on = ((R["pub.boutique"] || {}).auto || {})[a.bq] === true;
     if (a.vente && (R["pub.paiement"] || {}).actif !== true) return dit("off", "vente fermée");
     if (a.boutique && (R["pub.boutique"] || {}).actif !== true) return dit("off", "boutique fermée");

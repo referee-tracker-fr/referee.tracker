@@ -132,7 +132,7 @@
       d: "L'IA lit le ticket (sans le nom, l'e-mail ni le téléphone) et prépare ta réponse à partir du manuel. Jamais pour une demande sur les données personnelles. 20 par jour au plus." },
     { id: "m_ticket_auto", n: "Réponse automatique aux questions simples", p: ["rt"], c: "mail", a: "l'arbitre qui a écrit le ticket", q: "dans les 10 minutes, si l'IA juge la question simple", reg: ["admin.ticket_brouillon", "auto"], tache: "rt-ticket-brouillon", page: "tickets", ecrit: true,
       d: "Une question sur la façon d'utiliser l'app, dont la réponse est dans le manuel, reçoit sa réponse par mail et notification. Le mail dit qu'elle est automatique et que tu réponds toi-même si besoin. Tu reçois une copie. Jamais pour un bug, l'abonnement, le compte ou les données. 5 par jour au plus." },
-    { id: "t_publier", n: "Publication sur Instagram", p: ["toi"], c: "tache", q: "à l'heure prévue, après ta validation", tache: "com-publier", page: "compub",
+    { id: "t_publier", n: "Publication sur Instagram et Facebook", p: ["toi"], c: "tache", q: "à l'heure prévue, après ta validation", tache: "com-publier", page: "compub",
       d: "Fait partir les publications que tu as validées, une seule fois chacune. « Tout suspendre » l'arrête d'un clic. Elle n'écrit à aucun arbitre." },
     // À créer (propositions de l'état des lieux du 24/12 : aucune n'existe sur le serveur)
     

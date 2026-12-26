@@ -2222,6 +2222,7 @@
         '<p class="mut tiny">La loi demande de nommer l\'organisme qui reçoit le don. Tant qu\'il est vide, la fiche dit seulement « 1 € reversé à… » sans nom.</p>' +
         '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
       const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
+      if (cfg.actif !== true && OUTILS.pret) OUTILS.pret.garder(el.querySelector("#bqCfgActif"), "boutique");   // b283 : la case d'ouverture est grisée tant que « Prêt à vendre » dit non
       el.querySelector("#bqCfgOk").onclick = async (ev) => {
         const bt = ev.currentTarget;   // à lire avant tout await : currentTarget redevient null après
         const actif = el.querySelector("#bqCfgActif").checked, vendeur = el.querySelector("#bqCfgVend").value.trim();

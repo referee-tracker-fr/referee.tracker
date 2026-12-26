@@ -1576,5 +1576,5 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .pr-i:last-child { border-bottom: 0; }
 .pr-i.pr-red { border-left-color: #E0313C; } .pr-i.pr-orange { border-left-color: #EA580C; } .pr-i.pr-green { border-left-color: #16A34A; }
 .pr-e { display: flex; flex-wrap: wrap; gap: 6px; }
-.pr-i b { font-size: 14px; overflow-wrap: anywhere; } .pr-i p { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.pr-i b { font-size: 14px; overflow-wrap: anywhere; } .pr-i small { display: block; margin-top: 4px; font-size: 11.5px; } .pr-garde { margin: 6px 0 0; } .pr-i p { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
 @media (max-width: 700px) { .pr-i { grid-template-columns: 1fr; gap: 6px; } }

@@ -62,6 +62,7 @@
         lien("/", "Accueil") + lien("/application/", "Referee Tracker") + lien("/otm/", "OTM Tracker") + lien("/boutique/", "Boutique") + '<a class="btn sm" target="_blank" rel="noopener" href="https://clips.referee-tracker.fr/">REF CLIPS</a>' + lien("/en/", "Version anglaise") +
         '</div><div class="row"><a class="btn sm" href="#seo">Référencement (Google)</a></div></div>' +
       "</div>";
+    if (!ouverte && A.pret) A.pret.garder($("siBq"), "boutique");   // b283 : pas d'ouverture tant que « Prêt à vendre » dit non pour la boutique
     $("siBq").onclick = async () => {
       if (!confirm(ouverte ? "Remettre la boutique en préparation ? Les visiteurs verront la page floutée et ne pourront plus acheter." : "Ouvrir la vente sur le site ? Les visiteurs pourront acheter tout de suite.")) return;
       try { await A.admin("boutique.config.set", { actif: !ouverte }); A.cache.config = null; A.toast(ouverte ? "Boutique remise en préparation" : "Vente ouverte"); A.rendus.site(true); }

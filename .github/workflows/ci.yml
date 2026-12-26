@@ -88,6 +88,9 @@ jobs:
       - name: Retours du terrain (étiquette des coupes, témoin de fermeture anormale)
         run: node tests/retours.test.js
 
+      - name: Dossier fiscal (date d'encaissement, seuil, OTM à part)
+        run: node tests/dossier-fiscal.test.js
+
       - name: Première connexion (étapes déjà remplies sur le site)
         run: node tests/premiere-connexion.test.js
 

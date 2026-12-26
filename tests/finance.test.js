@@ -24,7 +24,7 @@ window.RT_ADMIN_PAGES[0](A);
   assert.strictEqual(P[0].coti, Math.round(6000 * 0.124) + Math.round(6000 * 0.214), "avril : cotisations du 1er trimestre");
   assert.strictEqual(P[1].coti, 0);
   // audit 13/12 : vente du 1er janvier 2027 à 0 h 30 (heure de Paris) = 2027, pas 2026
-  livre = null; pieces.L.push({ t: "CMD", n: "CMD-0009", le: "2026-12-31T23:30:00Z", tiers: "N", montant: 700, o: {} });
+  livre = null; A.cache = {}; pieces.L.push({ t: "CMD", n: "CMD-0009", le: "2026-12-31T23:30:00Z", tiers: "N", montant: 700, o: {} });
   assert.ok(!(await A.finance.ecritures(2026)).E.some((e) => e.piece === "CMD-0009")); assert.ok((await A.finance.ecritures(2027)).E.some((e) => e.piece === "CMD-0009" && e.le === "2027-01-01"));
   // étiquette d'une commande de décembre expédiée en janvier : rangée en janvier
   pieces.L.push({ t: "CMD", n: "CMD-0010", le: "2026-12-28T10:00:00Z", tiers: "E", montant: 100, o: { cout_envoi: 377, expediee_le: "2027-01-03T10:00:00Z" } });

@@ -17,13 +17,18 @@
   // 1. Le menu : chaque page d'un module a sa section, son titre (SECTIONS) et son rendu (rendus.x = …).
   const blocModules = (coeur.match(/const MODULES = \[([\s\S]*?)\n  \];/) || [])[1] || "";
   const modules = [...blocModules.matchAll(/\{ id: "([a-z]+)", ic: "[^"]+", nom: "([^"]+)", pages: \[([^\]]*)\](?:, caches: \[([^\]]*)\])? \}/g)].map((m) => ({ id: m[1], nom: m[2], pages: [...(m[3] + (m[4] ? "," + m[4] : "")).matchAll(/"([a-z]+)"/g)].map((p) => p[1]) }));   // caches : pages ouvertes par un bouton, pas montrées dans le menu
+  // Le menu Comptabilité est posé par admin-finance.js (lot du 26/12/2026) : ses pages, ses titres et ses deux sections neuves sont lus là.
+  const fin = await lire("admin-finance.js"), menuC = (fin.match(/m\.pages = \[([^\]]*)\]/) || [])[1], mc = modules.find((m) => m.id === "compta");
+  ok(!!menuC && !!mc, "menu Comptabilité introuvable dans admin-finance.js"); if (menuC && mc) mc.pages = [...menuC.matchAll(/"([a-z]+)"/g)].map((p) => p[1]);
   const liens = modules.flatMap((m) => m.pages);
   const sections = new Set([...html.matchAll(/<section id="sec-([a-z]+)"/g)].map((m) => m[1]));
   const rendus = new Set([...js.matchAll(/rendus\.([a-z]+) = /g)].map((m) => m[1]));
+  for (const m of ((fin.match(/\[((?:"[a-z]+",? ?)+)\]\.forEach\(\(id\) => \{ if \(\$\("sec-"/) || [])[1] || "").matchAll(/"([a-z]+)"/g)) sections.add(m[1]);
   const titres = new Set([...js.matchAll(/SECTIONS\.([a-z]+) = "/g)].map((m) => m[1]));
   for (const bloc of [...coeur.matchAll(/const SECTIONS = \{([\s\S]*?)\};/g), ...coeur.matchAll(/Object\.assign\(SECTIONS, \{([\s\S]*?)\}\)/g)])
     for (const m of bloc[1].matchAll(/([a-z]+): "/g)) titres.add(m[1]);
-  const onglets = new Set(); for (const m of ((coeur.match(/const ONGLETS = \{([\s\S]*?)\};/) || [])[1] || "").matchAll(/([a-z]+): "/g)) onglets.add(m[1]);
+  const onglets = new Set(); for (const [E, nom] of [[titres, "SECTIONS"], [onglets, "ONGLETS"]]) for (const m of ((fin.match(new RegExp("Object\\.assign\\(A\\." + nom + ".*?\\{ ([^}]*)\\}")) || [])[1] || "").matchAll(/([a-z]+): "/g)) E.add(m[1]);
+  for (const m of ((coeur.match(/const ONGLETS = \{([\s\S]*?)\};/) || [])[1] || "").matchAll(/([a-z]+): "/g)) onglets.add(m[1]);
   ok(modules.length >= 10 && liens.length >= 20, "menu introuvable ou presque vide (" + modules.length + " modules, " + liens.length + " pages)");
   for (const m of modules) {
     ok(m.pages.length > 0, "module « " + m.nom + " » sans page");

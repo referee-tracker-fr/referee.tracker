@@ -50,6 +50,24 @@
   const nomV = (v) => [(v.erp_articles || {}).nom || v.article_id, [v.couleur_fournisseur || v.couleur, v.taille].filter(Boolean).join(" · ")].filter(Boolean).join(" — ");
   const TYPES = { textile: "Textile vierge", consommable: "Consommable", fini: "Produit fini", accessoire: "Sifflet, accessoire" };
   const absent = (x) => /Action inconnue|pas encore installé/.test(x.message);
+  /** 24/12/2026 — réassort : pour chaque variante d'un article tenu en stock passée sous le seuil, de quoi remonter à 2 × le seuil, moins ce qui
+      attend déjà sur un bon ouvert (à commander, commandé). Un groupe par fournisseur ; sans fournisseur = listé à part, dans aucun bon.
+      Le serveur porte la même règle (action erp.reassort.preparer) : tests/reassort.test.js passe les mêmes cas aux deux. */
+  A.reassort = (variantes, bons) => {
+    const N = (x) => Number(x) || 0, attendu = new Map(), parF = new Map(), sans = [];
+    (bons || []).filter((b) => b.statut === "a_commander" || b.statut === "commande").forEach((b) => (b.erp_bon_lignes || []).forEach((l) => attendu.set(l.variante_id, (attendu.get(l.variante_id) || 0) + Math.max(0, N(l.qte) - N(l.recu)))));
+    (variantes || []).forEach((v) => {
+      const a = v.erp_articles || {}, qte = N(v.qte), en_commande = attendu.get(v.id) || 0;
+      if (a.a_la_commande || a.seuil == null || qte >= a.seuil) return;
+      const a_commander = 2 * a.seuil - qte - en_commande;
+      if (a_commander <= 0) return;
+      const l = { variante_id: v.id, article: a.nom || v.article_id, variante: [v.couleur_fournisseur || v.couleur, v.taille].filter(Boolean).join(" · "), qte, seuil: a.seuil, en_commande, a_commander };
+      if (a.fournisseur_id == null) { sans.push(l); return; }
+      const g = parF.get(a.fournisseur_id) || { fournisseur_id: a.fournisseur_id, fournisseur: (a.fournisseurs || {}).nom || "", lignes: [] };
+      g.lignes.push(l); parF.set(a.fournisseur_id, g);
+    });
+    return { bons: [...parF.values()], sans_fournisseur: sans };
+  };
   const pasPret = (el, x) => { el.innerHTML = '<div class="card"><p class="mut">' + esc(absent(x) ? "Le stock ERP n'est pas encore installé sur le serveur (erp-modele.sql et fonction « admin »)." : x.message) + "</p></div>"; };
 
   // ---------- Stock > Articles et variantes ----------
@@ -59,6 +77,7 @@
     let L; try { L = await charger(force); } catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; return pasPret(el, x); }
     // b261 — stock dormant : en stock, sans mouvement depuis 90 jours. shortcut: lu sur les 300 derniers mouvements, demander le calcul au serveur quand le journal dépassera ce volume
     const MV = await A.admin("erp.mouvements.liste", { limite: 300 }).then((r) => r.data || [], () => []);
+    const REA = A.reassort(L, A.achats ? await A.achats.charger(false).catch(() => []) : []), nRea = REA.bons.reduce((t, g) => t + g.lignes.length, 0) + REA.sans_fournisseur.length;
     if (A.courant() !== "articles") return;
     const bouge = new Set(MV.filter((m) => Date.now() - Date.parse(m.le) < 90 * 864e5).flatMap((m) => [m.variante_id, (m.erp_variantes || {}).code])), dormant = L.filter((v) => (Number(v.qte) || 0) > 0 && !bouge.has(v.id) && !bouge.has(v.code));
     const parA = new Map(); L.forEach((v) => { const a = v.erp_articles || { id: v.article_id }; const g = parA.get(a.id) || { a, v: [] }; g.v.push(v); parA.set(a.id, g); });
@@ -74,7 +93,7 @@
     el.innerHTML = (bas.length ? '<div class="ensuite urg"><div><b>Et maintenant : ' + bas.length + " article(s) sous le seuil.</b><span>" + esc(bas.map((g) => g.a.nom).join(", ")) + '</span></div><a class="btn pri" href="#bons">Commander ›</a></div>'
         : '<div class="ensuite ok"><div><b>Tout le stock est au-dessus des seuils.</b><span>Le textile est acheté à la commande ; seuls sifflets, cordons et consommables ont un stock.</span></div></div>') +
       '<div class="tiles"><div class="tile navy"><b>' + G.length + '</b><span>Articles suivis</span><small>' + L.length + ' variante(s)</small></div><div class="tile ' + (bas.length ? "red" : "green") + '"><b>' + bas.length + '</b><span>Sous le seuil</span></div><div class="tile gold"><b>' + stockTot + '</b><span>Pièces en stock</span></div><div class="tile"><b>' + esc(e(valeur)) + '</b><span>Valeur du stock</span><small>au coût moyen</small></div><div class="tile ' + (dormant.length ? "orange" : "green") + '"><b>' + dormant.length + '</b><span>Sans mouvement depuis 90 j</span><small>' + esc(e(dormant.reduce((t, v) => t + (Number(v.qte) || 0) * (Number(v.cmp) || 0), 0))) + ' immobilisés</small></div></div>' +
-      '<div class="barre-liste"><div class="filtres"><button type="button" class="on" data-t="">Tout</button>' + Object.entries(TYPES).map(([k, t]) => '<button type="button" data-t="' + k + '">' + esc(t) + "</button>").join("") + '</div><input id="stQ" type="search" class="filtre-txt" placeholder="Chercher un article ou un code ART-…" aria-label="Chercher"><button class="btn" id="stEt" disabled>Étiquettes (0)</button><a class="btn" href="#station">Scanner</a></div>' +
+      '<div class="barre-liste"><div class="filtres"><button type="button" class="on" data-t="">Tout</button>' + Object.entries(TYPES).map(([k, t]) => '<button type="button" data-t="' + k + '">' + esc(t) + "</button>").join("") + '</div><input id="stQ" type="search" class="filtre-txt" placeholder="Chercher un article ou un code ART-…" aria-label="Chercher">' + (nRea ? '<button class="btn pri" id="stRea">Préparer le réassort (' + nRea + ")</button>" : "") + '<button class="btn" id="stEt" disabled>Étiquettes (0)</button><a class="btn" href="#station">Scanner</a></div>' +
       '<div class="card sans"><table class="dense"><thead><tr><th><input type="checkbox" id="stTout" aria-label="Tout cocher"></th><th>Article</th><th>Type</th><th>Fournisseur</th><th class="num right">Stock</th><th class="num right">Tient encore</th><th class="num right">Seuil</th><th></th></tr></thead><tbody id="stB"></tbody></table></div>';
     const tb = el.querySelector("#stB"), coches = new Set();
     const dessiner = () => {
@@ -100,8 +119,28 @@
       if (t.dataset.reg) return reglages(parA.get(t.dataset.reg).a);
       const tr = t.closest("tr.st-a"); if (tr) { const g = parA.get(tr.dataset.a); g.ouvert = !g.ouvert; dessiner(); }
     };
+    if (nRea) el.querySelector("#stRea").onclick = reassortir;
     el.querySelector("#stEt").onclick = () => choisirPlanche(L.filter((v) => coches.has(v.id)).map((v) => ({ code: v.code, l1: (v.erp_articles || {}).nom || v.article_id, l2: [v.couleur, v.taille].filter(Boolean).join(" ") })));
   };
+  // 24/12/2026 — réassort : le serveur calcule la proposition, l'écran la montre ; les bons ne naissent qu'après confirmation. Rien ne part au fournisseur.
+  async function reassortir() {
+    let p; try { p = await A.admin("erp.reassort.preparer"); } catch (x) { return toast(absent(x) ? "Le réassort n'est pas encore installé sur le serveur (fonction « admin »)." : x.message, "err"); }
+    const bons = p.bons || [], sans = p.sans_fournisseur || [], n = bons.reduce((t, g) => t + g.lignes.length, 0);
+    const lig = (l, f) => "<tr><td>" + esc(l.article) + "</td><td>" + esc(l.variante || "taille unique") + '</td><td class="num right">' + l.qte + '</td><td class="num right">' + l.seuil + '</td><td class="num right"><b>' + l.a_commander + "</b>" + (l.en_commande ? ' <span class="mut tiny">(' + l.en_commande + " déjà en commande)</span>" : "") + "</td><td>" + esc(f) + "</td></tr>";
+    const tableau = '<div class="tbl"><table class="dense"><thead><tr><th>Article</th><th>Variante</th><th class="num right">En stock</th><th class="num right">Seuil</th><th class="num right">À commander</th><th>Fournisseur</th></tr></thead><tbody>' +
+      bons.map((g) => g.lignes.map((l) => lig(l, g.fournisseur)).join("")).join("") + sans.map((l) => lig(l, "sans fournisseur")).join("") + "</tbody></table></div>" +
+      (sans.length ? '<p class="tiny">' + sans.length + " ligne(s) sans fournisseur : elles n'entrent dans aucun bon. Choisis le fournisseur sur la fiche produit, puis reviens ici.</p>" : "");
+    if (!n && !sans.length) { toast("Rien à réassortir : tout est déjà sur un bon ouvert", "ok"); if (A.achats) await A.achats.charger(true).catch(() => null); return A.rendus.articles(true); }
+    if (!n) return A.dialogue("Réassort : aucun bon à créer", tableau);
+    if (!(await A.confirmer("Préparer le réassort", "Un bon « à commander » par fournisseur, pour remonter à deux fois le seuil. Rien ne part au fournisseur : tu commandes toi-même depuis le bon." + tableau, "Créer " + bons.length + " bon(s)"))) return;
+    try {
+      const C = (await A.admin("erp.reassort.preparer", { creer: true })).crees || [];
+      if (A.achats) await A.achats.charger(true).catch(() => null);
+      A.rendus.articles(false);
+      A.dialogue("Réassort préparé", "<p>" + (C.length ? "Bon(s) créé(s) : <b>" + esc(C.map((c) => c.numero + " (" + c.fournisseur + ")").join(", ")) + "</b>. Rien n'est parti au fournisseur." : "Rien à créer : tout est déjà sur un bon ouvert.") +
+        '</p><div class="dlg-actions"><a class="btn pri" id="reaV" href="#bons' + (C.length === 1 ? "/" + C[0].id : "") + '">Voir les bons</a></div>', (z) => { z.querySelector("#reaV").onclick = A.fermerDlg; });
+    } catch (x) { toast(x.message, "err"); }
+  }
   function corriger(v) {
     A.dialogue("Corriger le stock : " + v.code, '<form class="dlg-f" id="mvF"><p>' + esc(nomV(v)) + " · en stock : <b>" + v.qte + '</b></p><label>Mouvement <select name="t"><option value="inventaire">Inventaire (comptage)</option><option value="ajustement">Ajustement</option><option value="rebut">Rebut (pièce perdue ou abîmée)</option><option value="retour_client">Retour client remis en stock</option></select></label>' +
       '<label>Quantité (+ entrée, − sortie) <input name="q" type="number" required step="1" min="-10000" max="10000"></label><label>Pourquoi (gardé dans le journal) <input name="n" required maxlength="300"></label><p class="mut tiny">Le journal ne s\'efface pas : une erreur se corrige par un nouveau mouvement.</p><div class="row"><button class="btn pri">Enregistrer</button></div></form>', (z) => {

@@ -529,3 +529,131 @@
     return repondre({ message: "Adresse inconnue du banc : " + u }, 404);
   };
 })();
+
+/* ---------- Automatismes refaits (24/12/2026), EN AJOUT : le banc répond comme la vraie base pour la page #auto et #mails.
+   Déclencheurs réels des moteurs, minuteurs de la surveillance, du paiement et du moteur central, interrupteurs de la boutique.
+   ?auto=moteur = un déclencheur manque sur deux moteurs (ligne en panne) ; ?auto=matin = la tâche du matin de la boutique est posée. ---------- */
+(function () {
+  "use strict";
+  const P = new URLSearchParams(location.search), AUTO = P.get("auto") || "", now = Date.now(), iso = (min) => new Date(now - min * 6e4).toISOString();
+  const DECL = ["testMailInstant", "SB_SYNC_TOUT", "majPrixCarburant", "majClassementsFFBB", "relanceContactCollegue", "RECALCULER_PAIEMENTS", "NOTIF_PAYE_SUR_PLACE", "NOTIF_ECHEANCE_DEPASSEE",
+    "NOTIF_RAPPEL_MATCH", "NOTIF_RAPPEL_MATCH", "PURGER_ALERTES_OBSOLETES", "SAUVEGARDE_DONNEES", "AUDIT_HEBDO", "envoiRecapMensuelRT_", "PURGE_RGPD"];
+  const bqAuto = {}, suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    const u = String(url && url.url ? url.url : url); let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    const r = await suivant(url, init), rendre = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (!r.ok) return r;
+    if (/\/functions\/v1\/admin$/.test(u) && corps.action === "boutique.auto.set") { Object.assign(bqAuto, corps.auto || {}); return r; }
+    if (/\/functions\/v1\/admin$/.test(u) && corps.action === "moteurs.liste") { const j = await r.json();
+      (j.data || []).forEach((m, i) => { if (m.etat && m.etat.publie) m.etat.declencheurs = DECL.filter((d) => !(AUTO === "moteur" && i < 2 && d === "NOTIF_RAPPEL_MATCH")); });
+      return rendre(j); }
+    if (/\/rest\/v1\/rpc\/rt_automatismes$/.test(u)) { const j = await r.json(), veut = (L, x) => (L || []).includes(x);
+      const t = (nom, horaire, min) => ({ nom, horaire, actif: true, dernier: iso(min), statut: "succeeded", message: "1 row" });
+      j.taches = (j.taches || []).concat([t("rt-surveillance", "*/5 * * * *", 3), t("rt-paiement-quotidien", "0 6,7 * * *", 300), t("rt-essais-licences-menage", "0 4 * * 1", 4000), t("mc-commandes", "*/5 * * * *", 2), t("mc-taches", "2 * * * *", 40)],
+        AUTO === "matin" ? [t("boutique-matin", "0 6 * * *", 400)] : []);
+      const journal = { "surveillance.soir": { at: iso(200), details: { n: 0 } }, "surveillance.alerte": { at: iso(900), details: { texte: "Moteur muet : Lou, dernier passage <b>hier</b>", niveau: "immediat" } }, "paiement.alerte": { at: iso(2000), details: { objet: "Remboursement complet de 7,48 €" } } };
+      Object.keys(journal).forEach((a) => { if (veut(corps.actions, a)) j.journal[a] = journal[a]; });
+      if (veut(corps.cles, "pub.boutique")) j.reglages["pub.boutique"] = { actif: false, auto: Object.assign({}, bqAuto) };
+      if (veut(corps.cles, "pub.paiement")) j.reglages["pub.paiement"] = { actif: P.get("abos") === "oui" };
+      return rendre(j); }
+    return r;
+  };
+})();
+
+/* ---------- Publications à valider (24/12/2026), EN AJOUT : tables com_* INVENTÉES pour la page #compub.
+   ?com=absent = tables pas encore posées ; ?com=vide = aucune publication ; ?com=stop = tout est suspendu. Rien n'est publié nulle part. ---------- */
+(function () {
+  "use strict";
+  const COM = new URLSearchParams(location.search).get("com") || "", J = 864e5, now = Date.now(), img = (n) => ({ url: location.origin + "/img/logo-icon.png?" + n, alt: "Visuel inventé " + n });
+  const pub = (id, outil, format, n, legende, jours, etat, plus) => Object.assign({ id: "00000000-0000-4000-8000-0000000c0m" + id, lot: "2027-01", outil, format, medias: Array.from({ length: n }, (_, i) => img(id + "-" + i)), legende,
+    hashtags: "#arbitre #basketball", reseaux: ["instagram", "facebook"], prevue_le: new Date(now + jours * J).toISOString(), contenu_ia: false, controles: ["exactitude", "droits"], etat, motif_refus: null, erreur: null }, plus);
+  let pubs = COM === "vide" ? [] : [pub(1, "referee-tracker", "image", 1, "Ta convocation arrive. Ton match est déjà dans l'app. <b>à échapper</b>", 2, "a_valider"),
+    pub(2, "otm-tracker", "carrousel", 4, "Feuille de marque : les 5 erreurs à éviter.", 4, "a_valider", { reseaux: ["instagram", "facebook", "linkedin"] }), pub(3, "ref-clips", "image", 1, "Découpe tes actions en deux clics.", 6, "validee", { contenu_ia: true, reseaux: ["instagram", "linkedin", "tiktok"], a_la_main: { tiktok: { etat: "erreur", motif: "Le studio a refusé le fichier" } } }),
+    pub(4, "marque", "image", 1, "Trois outils, un seul compte.", -3, "publiee", { reseaux: ["instagram", "facebook", "linkedin"], a_la_main: { linkedin: { etat: "programmee" } }, chiffres: { instagram: { vues: 1240, jaime: 85, partages: 12, enregistrements: 30 } } }), pub(5, "referee-tracker", "image", 1, "Règlement 2026.", -1, "erreur", { erreur: "Instagram a refusé l'image : format non pris en charge" }), pub(6, "otm-tracker", "image", 1, "Brouillon refusé.", 9, "refusee", { motif_refus: "Le visuel est trop chargé" })];
+  let suspendu = COM === "stop"; const journal = [], suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    const u = String(url && url.url ? url.url : url), m = /\/rest\/v1\/(com_[a-z]+)(\?.*)?$/.exec(u); if (!m) return suivant(url, init);
+    const methode = ((init && init.method) || "GET").toUpperCase(), q = new URLSearchParams((m[2] || "").slice(1)), rendre = (o, st) => new Response(o === null ? null : JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
+    let corps = null; try { corps = init && init.body ? JSON.parse(init.body) : null; } catch (e) {}
+    if (COM === "absent") return rendre({ message: "Could not find the table 'public." + m[1] + "' in the schema cache" }, 404);
+    if (m[1] === "com_reglages") { if (methode === "PATCH") { suspendu = corps.valeur === true; return rendre(null, 204); } return rendre([{ cle: "suspendu", valeur: suspendu }, { cle: "cle_meta", valeur: COM === "cle" ? { ok: false, erreur: "clé expirée" } : { ok: true, expire_le: new Date(now + 41 * J).toISOString() } }, { cle: "cle_linkedin", valeur: { ok: true, expire_le: new Date(now + 9 * J).toISOString() } }, { cle: "cle_tiktok", valeur: { ok: true, expire_le: new Date(now + 180 * J).toISOString() } }]); }
+    if (m[1] === "com_journal") { journal.push(corps); (window.__banc.com = journal); return rendre(null, 201); }
+    if (methode === "POST") { [].concat(corps).forEach((x, i) => pubs.push(Object.assign({ id: "00000000-0000-4000-8000-00000000i" + pubs.length + i, motif_refus: null, erreur: null }, x))); return rendre(null, 201); }
+    if (methode === "PATCH") { const id = (q.get("id") || "").replace("eq.", ""), et = (q.get("etat") || "").replace("eq.", ""); pubs.filter((p) => p.id === id && (!et || p.etat === et)).forEach((p) => Object.assign(p, corps)); return rendre(null, 204); }
+    return rendre(pubs.slice().sort((a, b) => a.prevue_le.localeCompare(b.prevue_le)));
+  };
+})();
+
+/* Brouillon de l'IA sur les tickets (24/12/2026), EN AJOUT : le premier ticket ouvert du banc arrive avec un brouillon tout prêt. */
+(function () {
+  "use strict";
+  const suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    const r = await suivant(url, init); let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!r.ok || !/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || corps.action !== "tickets.liste") return r;
+    const j = await r.json(); const t = (j.data || []).find((x) => x.statut === "Ouvert" && !x.reponse); if (t) t.brouillon_ia = "Merci pour ton message. Peux-tu me dire sur quel match le virement ne s'enregistre pas ? <b>à échapper</b>";
+    return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+})();
+
+/* Bon envoyé au fournisseur par mail (24/12/2026), EN AJOUT : la liste porte envoye_le, « erp.bon.envoyer » refuse comme le vrai serveur. Rien ne part. */
+(function () {
+  "use strict";
+  const suivant = window.fetch, ENV = {}; let vus = [];
+  const rendre = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
+  window.fetch = async function (url, init) {
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || !["erp.bons.liste", "erp.bon.envoyer"].includes(corps.action)) return suivant(url, init);
+    if (corps.action === "erp.bons.liste") { const r = await suivant(url, init); if (!r.ok) return r;
+      const j = await r.json(); vus = j.data || []; vus.forEach((x) => (x.envoye_le = ENV[x.id] || null)); return rendre(j); }
+    const x = vus.find((y) => y.id === corps.id), to = x && (x.fournisseurs || {}).mail_commande;
+    const refus = !x ? "Bon introuvable" : x.statut !== "a_commander" ? "Le bon " + x.numero + " n'est pas à commander : rien n'est parti" : ENV[x.id] && corps.encore !== true ? "Bon déjà envoyé : rien n'est reparti" : !to ? "Pas d'adresse de commande valide sur la fiche du fournisseur" : "";
+    if (refus) return rendre({ ok: false, error: refus }, x ? 400 : 404);
+    ENV[x.id] = new Date().toISOString(); (window.__banc.envois = window.__banc.envois || []).push({ bon: x.numero, a: to });
+    return rendre({ ok: true, envoye_le: ENV[x.id], a: to });
+  };
+})();
+
+/* Réassort (24/12/2026), EN AJOUT : le banc répond à « erp.reassort.preparer » avec une proposition INVENTÉE, puis « crée » un bon. */
+(function () {
+  "use strict";
+  const suivant = window.fetch; let cree = false;
+  window.fetch = async function (url, init) {
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || corps.action !== "erp.reassort.preparer") return suivant(url, init);
+    const p = cree ? { bons: [], sans_fournisseur: [] } : { bons: [{ fournisseur_id: 2, fournisseur: "Totalsport <b>à échapper</b>", lignes: [{ variante_id: 200, article: "Fox 40 Classic", variante: "noir", qte: 2, seuil: 5, en_commande: 0, a_commander: 8 }] }], sans_fournisseur: [] };
+    if (corps.creer === true && !cree) { cree = true; p.crees = [{ id: 7, numero: "ACH-2026-0008", fournisseur: "Totalsport" }]; }
+    return new Response(JSON.stringify(Object.assign({ ok: true }, p)), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+})();
+
+/* Relance groupée (25/12/2026), EN AJOUT : avec « ?suivi=groupe », deux arbitres INVENTÉS du banc n'ont aucun téléphone enregistré,
+   et le banc répond à « suivi.relances » (personne de relancé). Sans ce paramètre, rien ne change. */
+(function () {
+  "use strict";
+  if (!/[?&]suivi=groupe/.test(location.search)) return;
+  const suivant = window.fetch;
+  window.fetch = async function (url, init) {
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url))) return suivant(url, init);
+    const rep = (o) => new Response(JSON.stringify(Object.assign({ ok: true }, o)), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (corps.action === "suivi.relances") return rep({ data: {} });
+    if (corps.action !== "arbitres.liste") return suivant(url, init);
+    const j = await (await suivant(url, init)).json(); let n = 0;
+    (j.data || []).forEach((a) => { if (n < 2 && (a.profil || {}).statut === "actif" && !a.admin) { a.appareils = 0; n++; } });
+    return rep(j);
+  };
+})();
+// 26/12/2026 (automatismes) : l'aide à l'inscription est en service, son minuteur, son réglage et sa trace existent sur le banc aussi.
+(function () {
+  const suivant = window.fetch, iso = (min) => new Date(Date.now() - min * 6e4).toISOString();
+  window.fetch = async function (url, init) {
+    const u = String(url && url.url ? url.url : url); if (!/\/rest\/v1\/rpc\/rt_automatismes$/.test(u)) return suivant(url, init);
+    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
+    const j = await (await suivant(url, init)).json(), veut = (L, x) => (L || []).includes(x);
+    j.taches = (j.taches || []).concat([{ nom: "rt-aide-inscription", horaire: "0 6,7 * * *", actif: true, dernier: iso(300), statut: "succeeded", message: "1 row" }]);
+    if (veut(corps.cles, "pub.aide_inscription")) (j.reglages = j.reglages || {})["pub.aide_inscription"] = { actif: true, un_an: true };
+    if (veut(corps.actions, "aide.passage")) (j.journal = j.journal || {})["aide.passage"] = { at: iso(300), details: { envoyes: 0, echecs: [] } };
+    return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+})();

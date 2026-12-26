@@ -1,7 +1,8 @@
 /* Achats > Commandes fournisseurs (b241, D38). Un bon ACH-AAAA-NNNN passe par : préparé → à commander → commandé → reçu → facturé.
    L'admin prépare le bon (PDF, CSV, franco, date limite) ; Clément commande TOUJOURS lui-même sur le site du fournisseur (L3),
    puis clique « J'ai commandé » : l'achat de l'Atelier est enregistré (les commandes clients passent « chez le fournisseur »).
-   Données : erp_bons + erp_bon_lignes (fonction admin : erp.bons.liste, erp.bon.preparer, erp.bon.maj). */
+   24/12/2026 : si la fiche du fournisseur porte un mail de commande, le bon peut aussi lui partir par mail, sur un clic confirmé.
+   Données : erp_bons + erp_bon_lignes (fonction admin : erp.bons.liste, erp.bon.preparer, erp.bon.maj, erp.bon.envoyer). */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { $, esc, badge, toast, bq } = A;
@@ -16,6 +17,8 @@
   const trois = (b) => { const bon = totalLignes(b), paye = b.total ?? (b.achat && b.achat.cout), fac = (b.factures || []).length ? facture(b) : null, ref = paye ?? bon;
     return { bon, paye, fac, ecart: fac == null || ref == null ? null : fac - ref }; };
   const franco = (b) => (A.fournisseurs && b.fournisseurs ? A.fournisseurs.franco(b.fournisseurs.nom, totalLignes(b), sansPrix(b)) : null);
+  /** Le bouton d'envoi : bon à commander, jamais envoyé (null ; undefined = colonne envoye_le pas installée), fournisseur avec un mail de commande. */
+  const peutEnvoyer = (b) => b.statut === "a_commander" && b.envoye_le === null && /\S+@\S+/.test((b.fournisseurs || {}).mail_commande || "");
   let L = null;
   const charger = async (force) => { if (force || !L) L = (await A.admin("erp.bons.liste")).data || []; return L; };
 
@@ -51,7 +54,7 @@
         : '<tr><td colspan="7" class="mut">Aucun bon pour l\'instant.</td></tr>') + "</tbody></table></div>";
     el.querySelectorAll("tr[data-b]").forEach((tr) => (tr.onclick = () => (location.hash = "#bons/" + tr.dataset.b)));
   };
-  const ensuite = (titre, texte, bouton) => '<div class="pi-ensuite"><span class="pi-i" aria-hidden="true">→</span><div class="pi-t"><b>' + esc(titre) + "</b><small>" + esc(texte) + "</small></div>" + (bouton || "") + "</div>";
+  const ensuite = (titre, texte, bouton) => '<div class="pi-ensuite" style="flex-wrap:wrap"><span class="pi-i" aria-hidden="true">→</span><div class="pi-t" style="flex:1 1 280px"><b>' + esc(titre) + "</b><small>" + esc(texte) + "</small></div>" + (bouton || "") + "</div>";
 
   function fiche(el, b) {
     const F = b.fournisseurs || {}, t = trois(b), f = franco(b), lignes = b.erp_bon_lignes || [], ici = b.statut === "recu_partiel" ? "recu" : b.statut;
@@ -59,8 +62,9 @@
     const etapes = b.statut === "abandonne" ? '<p>' + badge("abandonné", "gray") + "</p>" : '<ol class="bon-et">' + ETAPES.map(([s, l], i) => '<li class="' + (i < k ? "fait" : i === k ? "ici" : "") + '">' + esc(l) + "</li>").join("") + "</ol>";
     const msg = {
       a_commander: ensuite("Commande ces articles toi-même sur le site " + (F.nom || "du fournisseur") + (b.date_limite ? ", avant le " + A.fmtD(b.date_limite) : "") + ".",
-        "1. Ouvre son site" + (F.compte_client ? " (compte client " + F.compte_client + ")" : "") + " · 2. Ajoute les lignes (le CSV aide) · 3. Paie chez lui · 4. Clique « J'ai commandé » avec son numéro de commande. Rien n'est envoyé au fournisseur par l'admin.",
-        (F.site ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(F.site) + '">Site ' + esc(F.nom) + " ↗</a>" : "") + '<button class="btn pri" id="bonCmd">J\'ai commandé…</button>'),
+        "1. Ouvre son site" + (F.compte_client ? " (compte client " + F.compte_client + ")" : "") + " · 2. Ajoute les lignes (le CSV aide) · 3. Paie chez lui · 4. Clique « J'ai commandé » avec son numéro de commande. " +
+          (b.envoye_le ? "Bon envoyé par mail à " + F.mail_commande + " le " + A.fmtD(b.envoye_le) + "." : peutEnvoyer(b) ? "Ou envoie-lui le bon par mail : rien ne part sans ton clic." : "Rien n'est envoyé au fournisseur par l'admin."),
+        (peutEnvoyer(b) ? '<button class="btn" id="bonEnv">Valider et envoyer au fournisseur</button>' : "") + (F.site ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(F.site) + '">Site ' + esc(F.nom) + " ↗</a>" : "") + '<button class="btn pri" id="bonCmd">J\'ai commandé…</button>'),
       commande: ensuite("Commande passée" + (b.ref_fournisseur ? " (n° " + b.ref_fournisseur + ")" : "") + " : attends le colis.", "À l'arrivée : « Tout est reçu » ici, dans l'Atelier, ou le scan du colis. Les trois mettent à jour le stock et les commandes des clients.", '<button class="btn" id="bonRecu">Tout est reçu</button>'),
       recu: ensuite("Reçu. Il reste la facture.", (b.factures || []).length ? "La facture est rattachée : vérifie le montant puis marque le bon facturé." : "Quand le robot range la facture (Finance > Dépenses), rattache-la à l'achat ; elle apparaîtra ici.", (b.factures || []).length ? '<button class="btn pri" id="bonFac">Marquer facturé</button>' : ""),
       facture: ensuite("Bon terminé.", t.ecart ? "Attention : écart de " + e(t.ecart) + " entre la facture et le montant payé." : "Commande, réception et facture concordent.", ""),
@@ -84,6 +88,9 @@
       "<table><thead><tr><th>Réf.</th><th>Article</th><th>Qté</th><th>Prix</th></tr></thead><tbody>" + lignes.map((l) => "<tr><td>" + esc(((l.erp_variantes || {}).erp_articles || {}).ref_fournisseur || "") + "</td><td>" + esc(nomArt(l)) + "</td><td>" + l.qte + "</td><td>" + esc(e(l.prix_unitaire)) + "</td></tr>").join("") + "</tbody></table>" +
       "<p>Total articles : <b>" + esc(e(t.bon)) + "</b>" + (f ? " · " + esc(f.csv) : "") + "</p><p><small>Préparé par l'admin Referee Tracker ; commande passée à la main sur le site du fournisseur.</small></p>");
     if (q("#bonAb")) q("#bonAb").onclick = async () => { if (await A.confirmer("Abandonner " + esc(b.numero), "Le bon est gardé dans l'historique ; les besoins d'achat restent dans l'Atelier.", "Abandonner", true)) maj({ statut: "abandonne" }, "Bon abandonné"); };
+    if (q("#bonEnv")) q("#bonEnv").onclick = async () => {
+      if (!(await A.confirmer("Envoyer " + esc(b.numero) + " à " + esc(F.nom || "ton fournisseur"), "Un mail part tout de suite à <b>" + esc(F.mail_commande) + "</b>, avec les " + lignes.length + " ligne(s) du bon et une copie dans la boîte contact de la boutique. Une fois parti, il ne se rattrape pas.", "Envoyer le mail"))) return;
+      try { const r = await A.admin("erp.bon.envoyer", { id: b.id }); toast("Bon envoyé à " + r.a + " ✓", "ok"); await recharge(); } catch (x) { toast(x.message, "err"); } };
     if (q("#bonRecu")) q("#bonRecu").onclick = () => maj({ statut: "recu" }, "Bon reçu ✓");
     if (q("#bonFac")) q("#bonFac").onclick = () => maj({ statut: "facture" }, "Bon facturé ✓");
     if (q("#bonCmd")) q("#bonCmd").onclick = () => A.dialogue("J'ai commandé " + b.numero, '<form class="dlg-f" id="bcF"><p class="tiny">Tu as passé la commande toi-même sur le site de ' + esc(F.nom || "ton fournisseur") + ". Les commandes clients concernées passent « chez le fournisseur ».</p>" +
@@ -100,5 +107,5 @@
         } catch (x) { toast(x.message, "err"); } };
     });
   }
-  A.achats = { charger, trois };
+  A.achats = { charger, trois, peutEnvoyer };
 });

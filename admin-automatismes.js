@@ -1,194 +1,343 @@
-/* Page « Automatismes » de l'admin (b203) — tout ce qui tourne tout seul, au même endroit :
-   ce que fait chaque tâche, quand, à qui elle écrit, si elle est allumée, son dernier passage et son résultat.
-   Chargé avant admin.js, qui lui passe ses outils (voir RT_ADMIN_PAGES à la fin de admin.js).
-   Règle : rien ne s'allume sans une confirmation ; une tâche qui écrit aux arbitres le dit en toutes lettres. */
+/* Pages « Automatismes » et « Mails automatiques » de l'admin (b203, refaites le 24/12/2026 : « trop de texte, trop compliqué »,
+   « que j'y aille le moins possible »). Une seule liste (CATALOGUE), deux vues : Automatismes = tout ce qui tourne tout seul ;
+   Mails automatiques = les mêmes lignes, mails seulement. Une ligne = un point de couleur (vert allumé, gris éteint, rouge en panne),
+   le nom, à qui et quand, le dernier passage, un interrupteur. Le détail (une phrase, les boutons) s'ouvre au clic sur le nom.
+   Règle : rien ne s'allume sans une confirmation ; ce qui écrit aux arbitres ou aux clients le dit en toutes lettres.
+   Relevé d'où vient la liste : ETUDES-2026-12-24/automatismes/ETAT-DES-LIEUX.md (dossier général, hors dépôt).
+   Chargé avant admin.js, qui lui passe ses outils (voir RT_ADMIN_PAGES à la fin de admin.js). */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
-  const { $, esc, badge, fmt, depuis, toast, erreur, confirmer, VZ } = A;
+  const { $, esc, fmt, depuis, toast, erreur, confirmer } = A;
+  const AUTH = /AUTH_REQUIRED|MFA_REQUIRED/, J = 864e5;
   const nb = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
-  const h59 = (h) => String(h).padStart(2, "0") + " h 59";
   const ech = (d) => (Array.isArray(d.echecs) ? d.echecs.length : Number(d.echecs) || 0);   // les échecs sont notés en liste de prénoms ou en nombre, selon la tâche
 
-  // ---- Le catalogue. tache = nom du minuteur sur le serveur ; journal = actions écrites dans le journal d'audit ;
-  //      cle = réglage qui porte l'interrupteur « actif » ; arbitres = la tâche écrit aux arbitres (confirmation renforcée).
-  const AUTOS = [
-    { id: "rapport_ia", ic: "✦", nom: "Rapport de l'assistant", module: "Assistant IA", page: "synthese", pour: "toi",
-      desc: "Le rapport du jour par e-mail : ce qui s'est passé, ce qui ne va pas, ce qu'il y a à faire demain. L'IA ne reçoit aucun nom.",
-      quand: (r) => "chaque soir à " + h59(r && Number.isInteger(r.heure) ? r.heure : 23), tache: "rt-rapport-ia", cle: "admin.rapport_ia",
-      journal: ["rapport_ia.envoye", "rapport_ia.sans_ia", "rapport_ia.echec"],
-      allumer: (v) => A.rapportApi("regler", { actif: v }), lancer: () => A.rapportApi("lancer", {}),
-      resultat: (x) => { const d = x.details || {}; return x.action === "rapport_ia.echec" ? ["red", "échec : " + (d.erreur || d.erreur_mail || "raison inconnue")]
-        : x.action === "rapport_ia.sans_ia" ? ["orange", "envoyé avec les chiffres seuls (IA : " + (d.erreur_ia || "indisponible") + ")"] : ["green", (d.envoye_a ? "envoyé à " + d.envoye_a : "fait sans envoi") + (d.titre ? " · " + d.titre : "")]; } },
-    { id: "envois", ic: "✉", nom: "Envois programmés", module: "Échanges", page: "messages", pour: "les arbitres que tu as choisis", arbitres: true,
-      desc: "Fait partir à l'heure prévue les mails que tu as programmés (nouveautés, offres). Sans envoi programmé, il ne fait rien.",
-      quand: () => "toutes les 10 minutes", tache: "rt-envois-programmes", journal: ["nouveautes.envoyer"],
-      resultat: (x) => { const d = x.details || {}; return [ech(d) ? "orange" : "green", nb(Number(d.envoyes) || 0, "mail") + " envoyé" + (d.envoyes > 1 ? "s" : "") + (d.sujet ? " · « " + d.sujet + " »" : "") + (ech(d) ? " · " + nb(ech(d), "échec") : "")]; } },
-    { id: "bilan_mensuel", ic: "€", nom: "Bilan mensuel des arbitres", module: "Échanges", page: "messages", pour: "les arbitres actifs", arbitres: true,
-      desc: "Chaque arbitre qui a eu de l'activité reçoit le bilan de son mois : matchs, indemnités, reçu, reste à percevoir. Il peut l'arrêter en un clic.",
-      quand: () => "le 1er du mois à 8 h", tache: "rt-bilan-mensuel", cle: "pub.bilan_mensuel", journal: ["bilan.envoye"],
-      allumer: (v) => A.bilanApi("activer", { actif: v }),
-      resultat: (x) => { const d = x.details || {}; return [ech(d) ? "orange" : "green", nb(Number(d.envoyes) || 0, "bilan") + " envoyé" + (d.envoyes > 1 ? "s" : "") + (d.mois ? " pour " + d.mois : "") + (ech(d) ? " · " + nb(ech(d), "échec") : "")]; } },
-    { id: "rappel_convoc", ic: "▦", nom: "Rappel « aucune convocation »", module: "Matchs & argent", page: "analyses", pour: "les arbitres concernés", arbitres: true,
-      desc: "Écrit à un arbitre qui n'a reçu aucune convocation depuis 21 jours, pour qu'il vérifie le transfert de ses mails. Jamais pendant l'été, un rappel au plus toutes les 3 semaines.",
-      quand: () => "le lundi à 8 h", tache: "rt-rappel-convocs", cle: "pub.rappel_convoc", journal: ["rappel_convoc.envoye"],
-      allumer: (v) => A.admin("auto.regler", { id: "rappel_convoc", actif: v }),
-      resultat: (x) => { const d = x.details || {}; return [ech(d) ? "orange" : "green", nb(Number(d.envoyes) || 0, "rappel") + " envoyé" + (d.envoyes > 1 ? "s" : "") + (ech(d) ? " · " + nb(ech(d), "échec") : "")]; } },
-    { id: "rappel_brief", ic: "◷", nom: "Rappel la veille d'un match", module: "Matchs & argent", page: "agenda", pour: "les arbitres qui ont un match 5x5 le lendemain, par notification", arbitres: true,
-      desc: "Envoie une notification sur le téléphone : l'affiche, l'heure du match et le lien vers le brief. Chaque arbitre peut le couper dans Mon profil.",
-      quand: () => "chaque soir à 18 h", tache: "rt-rappel-brief", cle: "pub.rappel_brief", journal: ["rappel_brief.envoye"],
-      allumer: (v) => A.admin("auto.regler", { id: "rappel_brief", actif: v }),
-      resultat: (x) => { const d = x.details || {}, n = Number(d.envoyes) || 0, sans = Number(d.sans_appareil) || 0; return [ech(d) ? "orange" : "green", nb(n, "notification") + " envoyée" + (n > 1 ? "s" : "") + " pour " + nb(Number(d.matchs) || 0, "match") + (sans ? " · " + sans + " sans appareil" : "") + (ech(d) ? " · " + nb(ech(d), "échec") : "")]; } },
-    { id: "surveillance", ic: "♥", nom: "Surveillance des moteurs", module: "Technique", page: "moteurs", pour: "toi",
-      desc: "Te prévient par e-mail quand le moteur d'un arbitre ne donne plus de nouvelles depuis 2 h 30 (une alerte par moteur et par jour).",
-      quand: () => "chaque heure", tache: "rt-surveillance", journal: ["surveillance.moteur_muet"],
-      resultat: () => ["orange", "un moteur muet signalé"] }
+  // ---- Ce que dit le journal du dernier passage : [couleur, texte court]. Rouge = en panne ; orange = fait, avec des échecs.
+  const envoi = (mot) => (x) => { const d = x.details || {}, e = ech(d); return [e ? "orange" : "green", nb(Number(d.envoyes) || 0, mot) + (e ? " · " + nb(e, "échec") : "")]; };
+  const RES = {
+    notif: envoi("notification"), bilan: envoi("bilan"), rappel: envoi("rappel"), mail: envoi("mail"),
+    ia: (x) => { const d = x.details || {}; return x.action === "rapport_ia.echec" ? ["red", "échec : " + (d.erreur || d.erreur_mail || "raison inconnue")] : x.action === "rapport_ia.sans_ia" ? ["orange", "chiffres seuls, sans l'IA"] : ["green", "faite"]; },
+    alerte: (x) => { const d = x.details || {}; return x.action === "surveillance.envoi_impossible" ? ["red", "envoi impossible"] : x.action === "surveillance.soir" ? ["green", "résumé du soir"]
+      : x.action === "surveillance.heure" ? ["green", nb(Number(d.n) || 0, "point") + " de l'heure"] : ["green", String(d.texte || d.objet || "alerte").slice(0, 60)]; }
+  };
+
+  // ---- Le catalogue : une entrée = un automatisme. p = produits (le premier donne le groupe de la vue « Tous ») ; c = mail, notif ou tache ;
+  //      a = à qui ; q = quand ; d = la phrase du détail ; page = où le régler ou le voir. D'où vient l'état :
+  //        cle (réglage { actif }) · reg ([réglage, champ] de Paramètres) · bq (interrupteur de la boutique) · tache (minuteur du serveur) ·
+  //        moteur (déclencheur publié par les moteurs Google ; un = un seul moteur le porte) · vente / boutique (suit l'ouverture) ·
+  //        robot (dernier passage du robot des factures) · fixe : "creer" (à créer), "attente" (prêt, pas en service), "verifier" (illisible d'ici).
+  //      Rien de tout ça = toujours actif, lié à une action. sw = ce qui manœuvre l'interrupteur (ALLUMER) ; lancer = bouton « Lancer maintenant » ;
+  //      j = lignes du journal d'audit, r = leur lecture (RES) ; trace + silence = ligne attendue à chaque passage, en jours (au-delà : en panne) ;
+  //      ecrit = à qui ça écrit tout seul (confirmation renforcée). Les états « fixe » sont notés à la main : les corriger ici quand ils changent.
+  const RT = ["rt", "otm"], MATIN = "boutique-matin";
+  const CATALOGUE = [
+    // Referee Tracker et OTM Tracker (même app, mêmes moteurs) — serveur
+    { id: "rappel_brief", n: "Rappel la veille d'un match", p: RT, c: "notif", a: "arbitres", q: "chaque soir, 18 h", tache: "rt-rappel-brief", cle: "pub.rappel_brief", sw: "auto", ecrit: "aux arbitres",
+      j: ["rappel_brief.envoye"], r: "notif", trace: "rappel_brief.envoye", silence: 3, page: "agenda", d: "Une notification par match 5x5 du lendemain, avec le lien vers le brief. Chaque arbitre peut la couper dans Mon profil." },
+    { id: "bilan_mensuel", n: "Bilan du mois", p: RT, c: "mail", a: "arbitres", q: "le 1er à 8 h, puis les 2 et 3 pour ceux qui ne l'ont pas reçu", cle: "pub.bilan_mensuel", tache: "rt-bilan-mensuel", sw: "bilan", ecrit: "aux arbitres",
+      j: ["bilan.envoye"], r: "bilan", trace: "bilan.envoye", silence: 40, page: "messages", d: "Matchs, indemnités, reçu et reste à percevoir du mois passé. L'arbitre peut l'arrêter en un clic." },
+    { id: "rappel_convoc", n: "Rappel « aucune convocation »", p: RT, c: "mail", a: "arbitres", q: "lundi, 8 h", cle: "pub.rappel_convoc", tache: "rt-rappel-convocs", sw: "auto", ecrit: "aux arbitres",
+      j: ["rappel_convoc.envoye"], r: "rappel", page: "analyses", d: "Après 21 jours sans convocation, pour faire vérifier le transfert des mails. Jamais en été." },
+    { id: "envois", n: "Mails que tu as programmés", p: RT, c: "mail", a: "arbitres choisis", q: "à l'heure choisie", tache: "rt-envois-programmes", j: ["nouveautes.envoyer"], r: "mail", page: "communication",
+      d: "Fait partir à l'heure prévue les nouveautés et les offres que tu as préparées. Sans mail programmé, il ne fait rien." },
+    // — moteurs Google : un déclencheur par arbitre
+    { id: "m_lecture", n: "Lecture des convocations", p: RT, c: "tache", q: "toutes les 15 min", moteur: "testMailInstant", page: "moteurs", d: "Chaque moteur lit les mails de son arbitre, range la convocation et met l'agenda à jour." },
+    { id: "m_synchro", n: "Synchronisation avec l'app", p: RT, c: "tache", q: "toutes les 30 min", moteur: "SB_SYNC_TOUT", page: "moteurs" },
+    { id: "m_rappel_match", n: "Rappel du jour du match", p: RT, c: "notif", a: "arbitres", q: "7 h, et la veille à 18 h pour le 3x3", moteur: "NOTIF_RAPPEL_MATCH", page: "moteurs", d: "La veille d'un 5x5 est faite par le rappel de la veille, pas par le moteur." },
+    { id: "m_retard", n: "Paiement en retard", p: RT, c: "notif", a: "arbitres", q: "chaque matin, 6 h", moteur: "RECALCULER_PAIEMENTS", page: "paiements", d: "Recalcule les échéances et prévient l'arbitre des nouveaux retards." },
+    { id: "m_echeance", n: "Échéance dépassée", p: RT, c: "notif", a: "arbitres", q: "chaque matin, 8 h", moteur: "NOTIF_ECHEANCE_DEPASSEE", page: "paiements" },
+    { id: "m_sur_place", n: "Payé sur place ?", p: RT, c: "notif", a: "arbitres", q: "8 h, après un match payé par le club", moteur: "NOTIF_PAYE_SUR_PLACE", page: "paiements" },
+    { id: "m_collegue", n: "Collègue pas encore contacté", p: ["rt"], c: "notif", a: "arbitres", q: "8 h, 5 et 2 jours avant le match", moteur: "relanceContactCollegue", page: "moteurs" },
+    { id: "m_recap", n: "Récap du mois envoyé par le moteur", p: RT, c: "mail", a: "arbitres", q: "le 1er, 8 h", moteur: "envoiRecapMensuelRT_", page: "moteurs", d: "Fait double emploi avec le bilan du mois : deux mails le même matin." },
+    { id: "m_carburant", n: "Prix du carburant", p: RT, c: "tache", q: "lundi, 6 h", moteur: "majPrixCarburant", page: "moteurs" },
+    { id: "m_classements", n: "Classements des équipes", p: RT, c: "tache", q: "lundi, 7 h", moteur: "majClassementsFFBB", page: "moteurs" },
+    { id: "m_sauvegarde", n: "Sauvegarde des données de chaque arbitre", p: RT, c: "tache", q: "chaque nuit, 3 h", moteur: "SAUVEGARDE_DONNEES", page: "moteurs" },
+    { id: "m_menage", n: "Ménage des vieilles alertes", p: RT, c: "tache", q: "chaque nuit, 4 h", moteur: "PURGER_ALERTES_OBSOLETES", page: "alertes" },
+    { id: "m_rgpd", n: "Effacement des anciens numéros de téléphone", p: RT, c: "tache", q: "chaque nuit", moteur: "PURGE_RGPD", page: "moteurs", d: "Efface les téléphones des autres personnes des saisons anciennes (RGPD)." },
+    // — moteurs Google : à chaque mail lu
+    { id: "n_nouveau", n: "Nouveau match ajouté", p: RT, c: "notif", a: "arbitres", q: "à chaque convocation lue" },
+    { id: "n_annule", n: "Match annulé, ou annulation à confirmer", p: RT, c: "notif", a: "arbitres", q: "à chaque annulation reçue" },
+    { id: "n_releve", n: "Relevé de paiement reçu", p: RT, c: "notif", a: "arbitres", q: "à chaque relevé" },
+    { id: "n_eval", n: "Évaluation importée", p: ["rt"], c: "notif", a: "arbitres", q: "à chaque fiche reçue" },
+    { id: "n_gmail", n: "Transfert Gmail à confirmer", p: RT, c: "mail", a: "arbitres", q: "à la demande de transfert", d: "Un mail avec le lien, et le code en notification." },
+    { id: "n_profil", n: "Modification du profil enregistrée", p: RT, c: "mail", a: "arbitres", q: "après un changement d'adresse, de véhicule ou de niveau" },
+    { id: "mc", n: "Moteur central : rappels et mails", p: RT, c: "tache", q: "chaque heure", fixe: "attente", note: "minuteur posé, interrupteurs du serveur éteints", page: "moteurs",
+      d: "Remplacera les moteurs Google. Il lit déjà en double les convocations de ta seule adresse, sans rien écrire. Ses rappels et ses mails restent éteints tant qu'aucun arbitre n'est basculé." },
+    // REF CLIPS
+    { id: "rc_maj", n: "Annonce d'une nouvelle version", p: ["clips"], c: "tache", a: "utilisateurs", q: "au lancement du logiciel", page: "rctech", d: "Le logiciel compare sa version à celle du site et propose le téléchargement." },
+    { id: "rc_signal", n: "Signalements reçus dans l'admin", p: ["clips"], c: "tache", q: "dès l'envoi depuis le logiciel", page: "rcsignal" },
+    // Boutique — mails au client liés à une action (partent dès que la boutique est ouverte)
+    { id: "bq_confirmee", n: "Commande confirmée", p: ["bq"], c: "mail", a: "client", q: "au paiement", boutique: 1, apercu: 1, page: "boutique" },
+    { id: "bq_route", n: "Commande en route, avec le suivi", p: ["bq"], c: "mail", a: "client", q: "quand tu l'expédies", boutique: 1, apercu: 1, page: "bqexped" },
+    { id: "bq_retract", n: "Rétractation reçue", p: ["bq"], c: "mail", a: "client", q: "à la demande du client", boutique: 1, apercu: 1, page: "retours" },
+    { id: "bq_sav", n: "Demande au service client reçue", p: ["bq"], c: "mail", a: "client", q: "à l'envoi du formulaire", boutique: 1, apercu: 1, page: "bqsav" },
+    { id: "bq_retour", n: "Étiquette de retour", p: ["bq"], c: "mail", a: "client", q: "quand tu la crées", boutique: 1, apercu: 1, page: "retours" },
+    { id: "bq_echange", n: "Échange lancé", p: ["bq"], c: "mail", a: "client", q: "quand tu le lances", boutique: 1, apercu: 1, page: "retours" },
+    { id: "bq_code", n: "Code de connexion du compte client", p: ["bq", "cpt"], c: "mail", a: "client", q: "à la création du compte ou au mot de passe oublié", boutique: 1, page: "clients" },
+    // Boutique — avec interrupteur (pub.boutique.auto) ; ceux qui ont « tache » partent avec la tâche du matin
+    { id: "bq_lancee", bq: "lancee", n: "Commande lancée", p: ["bq"], c: "mail", a: "client", q: "quand ses pièces sont commandées", sw: "bq", ecrit: "aux clients", apercu: 1, page: "atelier" },
+    { id: "bq_fabrication", bq: "fabrication", n: "Commande à l'atelier", p: ["bq"], c: "mail", a: "client", q: "quand ses pièces sont reçues", sw: "bq", ecrit: "aux clients", apercu: 1, page: "atelier" },
+    { id: "bq_relais", bq: "relais", n: "Colis au point relais", p: ["bq"], c: "mail", a: "client", q: "quand le transporteur le signale", sw: "bq", ecrit: "aux clients", apercu: 1, page: "colis" },
+    { id: "bq_livraison", bq: "livraison", n: "Commande livrée", p: ["bq"], c: "mail", a: "client", q: "à la livraison", sw: "bq", ecrit: "aux clients", apercu: 1, page: "colis" },
+    { id: "bq_remboursement", bq: "remboursement", n: "Remboursement en route", p: ["bq"], c: "mail", a: "client", q: "à chaque remboursement", sw: "bq", ecrit: "aux clients", apercu: 1, page: "retours" },
+    { id: "bq_annulation", bq: "annulation", n: "Annulation en ligne par le client", p: ["bq"], c: "mail", a: "client", q: "tant que rien n'est commandé", sw: "bq", ecrit: "aux clients", apercu: 1, page: "boutique", d: "Le client annule sur sa page de commande : remboursement intégral, et un mail de confirmation." },
+    { id: "bq_nouvelles", bq: "nouvelles", n: "Des nouvelles de la commande", p: ["bq"], c: "mail", a: "client", q: "7 jours après, si elle n'est pas partie", tache: MATIN, sw: "bq", ecrit: "aux clients", apercu: 1, page: "boutique" },
+    { id: "bq_retard", bq: "retard", n: "Petit retard", p: ["bq"], c: "mail", a: "client", q: "si la date promise est en danger", tache: MATIN, sw: "bq", ecrit: "aux clients", apercu: 1, page: "boutique" },
+    { id: "bq_avis", bq: "avis", n: "Demande d'avis", p: ["bq"], c: "mail", a: "client", q: "5 jours après la livraison", tache: MATIN, sw: "bq", ecrit: "aux clients", apercu: 1, page: "boutique" },
+    { id: "bq_incident", bq: "incident", n: "Incident de livraison", p: ["bq"], c: "mail", a: "client", q: "quand le transporteur le signale", sw: "bq", ecrit: "aux clients", apercu: 1, page: "colis", d: "Le client sait qu'on a vu l'incident et qu'on s'en occupe. Aucune promesse de date ni de remboursement." },
+    { id: "bq_relais_rappel", bq: "relais_rappel", n: "Colis toujours au point relais", p: ["bq"], c: "mail", a: "client", q: "3 jours après son arrivée", tache: MATIN, sw: "bq", ecrit: "aux clients", apercu: 1, page: "colis" },
+    { id: "bq_transporteur", bq: "transporteur", n: "Étiquettes et suivi des colis", p: ["bq"], c: "tache", q: "à chaque expédition", sw: "bq", page: "bqexped", d: "Étiquette en un clic, colis suivi, statut mis à jour tout seul. Demande un compte chez le transporteur." },
+    { id: "bq_etiquette", bq: "etiquette_auto", n: "Étiquette achetée toute seule", p: ["bq"], c: "tache", q: "quand la dernière pièce est floquée", sw: "bq", page: "bqexped" },
+    { id: "bq_matin", n: "Tâche du matin de la boutique", p: ["bq"], c: "tache", q: "chaque matin, vers 7 h", tache: MATIN, lancer: "matin", page: "bqreglages",
+      d: "Fait partir les retards, les nouvelles, les demandes d'avis, ton récap et ton bilan : seulement ceux qui sont allumés, jamais deux fois." },
+    // Comptes — inscription et connexion
+    { id: "c_attente", n: "Liste d'attente", p: ["cpt"], c: "mail", a: "futur inscrit", q: "à la demande, s'il n'y a plus de place", page: "inscriptions" },
+    { id: "c_recue", n: "Demande d'inscription reçue", p: ["cpt"], c: "mail", a: "futur inscrit", q: "dès la demande", page: "inscriptions" },
+    { id: "c_guides", n: "Guide de démarrage et manuel", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "à la création du compte", page: "inscriptions" },
+    { id: "c_pret", n: "Compte prêt, avec le code", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "quand son moteur est en marche", page: "inscriptions" },
+    { id: "c_mdp", n: "Lien de mot de passe", p: ["cpt"], c: "mail", a: "arbitres", q: "mot de passe oublié", page: "sante", d: "Envoyé par Supabase à travers Resend (réglage vérifié le 24/12)." },
+    { id: "c_supprime", n: "Compte supprimé", p: ["cpt"], c: "mail", a: "arbitres", q: "quand l'arbitre supprime son compte", page: "journal" },
+    { id: "c_aide", n: "Aide après l'inscription", p: ["cpt"], c: "mail", a: "nouveaux inscrits", q: "1, 3 et 7 jours après, si l'action n'est pas faite", cle: "pub.aide_inscription", tache: "rt-aide-inscription", ecrit: "aux nouveaux inscrits", j: ["aide.passage"], trace: "aide.passage", silence: 3, page: "inscriptions",
+      d: "Trois mails d'aide : faire arriver ses convocations, activer les notifications, le bilan du 1er. Chacun part une fois, et seulement si c'est utile." },
+    { id: "c_un_an", n: "Mail « un an avec nous »", p: ["cpt"], c: "mail", a: "comptes d'un an qui ont au moins un match", q: "une fois, la semaine des un an", reg: ["pub.aide_inscription", "un_an"], tache: "rt-aide-inscription", ecrit: true, page: "inscriptions",
+      d: "Un remerciement, une seule fois. Premier envoi vers fin octobre 2027." },
+    { id: "c_parrain", n: "Mails de parrainage", p: ["cpt"], c: "mail", a: "le parrain", q: "à l'inscription du collègue, puis quand le parrainage est validé", fixe: "attente", note: "en ligne, éteint : attend la base du parrainage et la remise sur facture", page: "inscriptions",
+      d: "« Ton collègue s'est inscrit », puis « parrainage validé ». Le mail « 1 mois offert » ne part que si la remise est réellement posée." },
+    // Comptes — abonnement (partent à l'ouverture de la vente)
+    { id: "a_confirme", n: "Abonnement confirmé", p: ["cpt"], c: "mail", a: "abonnés", q: "au paiement", vente: 1, page: "abos" },
+    { id: "a_essai", n: "Fin d'essai", p: ["cpt"], c: "mail", a: "abonnés", q: "5 jours avant, puis la veille", vente: 1, page: "abos" },
+    { id: "a_refuse", n: "Paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "au premier échec", vente: 1, page: "abos", d: "Un seul mail ; les nouvelles tentatives sont faites par Stripe." },
+    { id: "a_septembre", n: "Reprise de septembre", p: ["cpt"], c: "mail", a: "abonnés", q: "à partir du 1er août", vente: 1, page: "abos" },
+    { id: "a_saison", n: "Fin de saison", p: ["cpt"], c: "mail", a: "abonnés", q: "à partir du 1er juillet", vente: 1, page: "abos" },
+    { id: "a_resiliation", n: "Résiliation confirmée", p: ["cpt"], c: "mail", a: "abonnés", q: "à la résiliation", vente: 1, page: "abos" },
+    { id: "a_retract", n: "Rétractation enregistrée", p: ["cpt"], c: "mail", a: "abonnés", q: "à la demande", vente: 1, page: "abos" },
+    { id: "a_passage", n: "Passage quotidien des abonnements", p: ["cpt"], c: "tache", q: "chaque matin, 8 h", tache: "rt-paiement-quotidien", page: "abos", d: "Rappels de fin d'essai, pause d'été, archive comptable du mois, contrôle avec Stripe." },
+    { id: "a_licences", n: "Effacement des essais de plus de 3 ans", p: ["cpt"], c: "tache", q: "lundi matin", tache: "rt-essais-licences-menage", page: "abos" },
+    // Pour toi
+    { id: "t_alertes", n: "Alertes par mail", p: ["toi"], c: "mail", a: "toi", q: "tout de suite, chaque heure, et un résumé à 21 h", reg: ["admin.alertes", "mail"], tache: "rt-surveillance", sw: "reg",
+      j: ["surveillance.soir", "surveillance.alerte", "surveillance.heure", "surveillance.envoi_impossible"], r: "alerte", trace: "surveillance.soir", silence: 3, lien: "config/admin.alertes",
+      d: "Commande, paiement, moteur muet, ticket, inscription. Le résumé du soir part même quand il n'y a rien." },
+    { id: "t_tel", n: "Alertes sur ton téléphone", p: ["toi"], c: "notif", a: "toi", q: "tout de suite, sauf la nuit", reg: ["admin.alertes", "push"], besoin: "push_user", tache: "rt-surveillance", sw: "reg", lien: "config/admin.alertes" },
+    { id: "rapport_ia", n: "Synthèse du jour par l'IA", p: ["toi"], c: "tache", a: "toi", q: "chaque soir, 23 h 59", cle: "admin.rapport_ia", tache: "rt-rapport-ia", sw: "ia", lancer: "ia",
+      j: ["rapport_ia.envoye", "rapport_ia.sans_ia", "rapport_ia.echec"], r: "ia", page: "synthese", d: "Ce qui s'est passé, ce qui ne va pas, ce qu'il y a à faire demain. L'IA ne reçoit aucun nom." },
+    { id: "bq_recap", bq: "recap", n: "Récap du matin de la boutique", p: ["toi", "bq"], c: "mail", a: "toi", q: "vers 7 h, s'il y a quelque chose à faire", tache: MATIN, sw: "bq", page: "boutique" },
+    { id: "bq_compta", bq: "compta", n: "Bilan du mois de la boutique", p: ["toi", "bq"], c: "mail", a: "toi", q: "le 1er du mois", tache: MATIN, sw: "bq", page: "compta", d: "Chiffre d'affaires à déclarer, livre des recettes et registre des achats en pièces jointes." },
+    { id: "bq_alertes", n: "Alertes de la boutique", p: ["toi", "bq"], c: "mail", a: "toi", q: "nouvelle commande, litige, colis, étiquette", boutique: 1, page: "boutique", d: "Envoyées par la boutique, puis une seconde fois par les alertes : à regrouper." },
+    { id: "bq_sav_toi", n: "Demande d'un client", p: ["toi", "bq"], c: "mail", a: "toi", q: "à chaque demande au service client", boutique: 1, page: "bqsav" },
+    { id: "t_paiement", n: "Alerte de paiement", p: ["toi"], c: "mail", a: "toi", q: "remboursement, litige, doublon", j: ["paiement.alerte"], r: "alerte", page: "abos", d: "Envoyée par le paiement, puis une seconde fois par les alertes : à regrouper." },
+    { id: "t_supprime", n: "Compte supprimé par un arbitre", p: ["toi"], c: "mail", a: "toi", q: "à chaque suppression", page: "journal" },
+    { id: "t_supprime_j20", n: "Rappel : suppression de compte à finir", p: ["toi"], c: "mail", a: "toi", q: "20 jours après une suppression, une fois", tache: "rt-surveillance", page: "journal",
+      d: "Le mail de l'arbitre promet le classeur et les copies de sauvegarde effacés sous 30 jours : ce rappel te laisse 10 jours pour le faire." },
+    { id: "t_attente_48h", n: "Rappel : quelqu'un attend en liste d'attente", p: ["toi"], c: "mail", a: "toi", q: "après 48 h d'attente, une fois par personne", tache: "rt-surveillance", page: "inscriptions",
+      d: "On a écrit à la personne « on te prévient dès que ton compte est prêt » : ce rappel évite de l'oublier." },
+    { id: "t_ticket", n: "Nouveau ticket", p: ["toi"], c: "mail", a: "toi", q: "à chaque ticket", page: "tickets", d: "Envoyé par le moteur de l'arbitre, en plus de l'alerte groupée." },
+    { id: "t_audit", n: "Audit des moteurs", p: ["toi"], c: "mail", a: "toi", q: "lundi, 9 h, s'il y a un point", moteur: "AUDIT_HEBDO", page: "moteurs" },
+    { id: "t_relais", n: "Copie de contact@ et des autres adresses", p: ["toi"], c: "mail", a: "toi", q: "à chaque mail reçu", d: "Tout mail reçu par une adresse du domaine arrive dans tes deux boîtes." },
+    { id: "t_support", n: "Brouillon de réponse aux mails du support", p: ["toi"], c: "tache", a: "toi", q: "à chaque mail reçu", d: "L'IA prépare la réponse dans la boîte du projet. Rien ne part sans toi." },
+    { id: "t_compta", n: "Factures de charges lues dans la boîte", p: ["toi"], c: "tache", a: "toi", q: "toutes les 15 min", robot: 1, page: "charges", d: "Le robot range chaque facture reçue et l'ajoute aux charges. Il attend ton clic d'installation." },
+    { id: "t_sauvegarde", n: "Sauvegarde de la base", p: ["toi"], c: "tache", q: "chaque nuit, 3 h 30", fixe: "attente", note: "espace de stockage et secrets à poser", page: "sante" },
+    { id: "t_ticket_brouillon", n: "Brouillon de réponse aux tickets", p: ["toi"], c: "tache", q: "dans les 10 minutes après un ticket", reg: ["admin.ticket_brouillon", "actif"], tache: "rt-ticket-brouillon", page: "tickets",
+      d: "L'IA lit le ticket (sans le nom, l'e-mail ni le téléphone) et prépare ta réponse à partir du manuel. Jamais pour une demande sur les données personnelles. 20 par jour au plus." },
+    { id: "m_ticket_auto", n: "Réponse automatique aux questions simples", p: ["rt"], c: "mail", a: "l'arbitre qui a écrit le ticket", q: "dans les 10 minutes, si l'IA juge la question simple", reg: ["admin.ticket_brouillon", "auto"], tache: "rt-ticket-brouillon", page: "tickets", ecrit: true,
+      d: "Une question sur la façon d'utiliser l'app, dont la réponse est dans le manuel, reçoit sa réponse par mail et notification. Le mail dit qu'elle est automatique et que tu réponds toi-même si besoin. Tu reçois une copie. Jamais pour un bug, l'abonnement, le compte ou les données. 5 par jour au plus." },
+    { id: "t_publier", n: "Publication sur Instagram et Facebook", p: ["toi"], c: "tache", q: "à l'heure prévue, après ta validation", tache: "com-publier", page: "compub",
+      d: "Fait partir les publications que tu as validées, une seule fois chacune. « Tout suspendre » l'arrête d'un clic. Elle n'écrit à aucun arbitre." },
+    // À créer (propositions de l'état des lieux du 24/12 : aucune n'existe sur le serveur)
+    
+    { id: "a_relance", n: "Relance après un essai terminé", p: ["cpt"], c: "mail", a: "anciens essais qui acceptent les offres", q: "3 jours après la fin de l'essai, une fois", fixe: "attente", note: "écrite, pas déployée", page: "abos", d: "Un seul mail, sans remise ni urgence, avec le lien pour ne plus en recevoir." },
+    { id: "a_stripe", n: "Nouvelles tentatives et rappels après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "8 tentatives en 2 semaines, un mail à chaque échec", fixe: "attente", note: "réglé chez Stripe en mode test", page: "abos", d: "Fait par Stripe : nouvelles tentatives, mail avec le lien pour changer de carte, avis de carte qui expire. À refaire côté production." },
+    { id: "x_anniv", n: "Mail d'anniversaire", p: ["cpt"], c: "mail", a: "inscrits", q: "le jour de l'anniversaire", fixe: "creer", d: "La date de naissance n'est demandée nulle part aujourd'hui." },
+    { id: "x_panier", n: "Relance de panier abandonné", p: ["bq"], c: "mail", a: "client", q: "après un panier laissé", fixe: "creer" },
+    { id: "x_recap", n: "Un seul récapitulatif par jour", p: ["toi"], c: "mail", a: "toi", q: "le soir, seulement s'il y a quelque chose", fixe: "creer", d: "À la place des alertes séparées, sauf les vraies urgences." }
   ];
-  const ACTIONS = AUTOS.flatMap((a) => a.journal), CLES = AUTOS.map((a) => a.cle).filter(Boolean);
+  const PRODUITS = [["rt", "Referee Tracker"], ["otm", "OTM Tracker"], ["clips", "REF CLIPS"], ["bq", "Boutique"], ["cpt", "Comptes"], ["toi", "Pour toi"]];
+  const ACTIONS = [...new Set(CATALOGUE.flatMap((a) => a.j || []))];
+  const CLES = [...new Set(CATALOGUE.map((a) => a.cle || (a.reg && a.reg[0])).filter(Boolean).concat(["pub.boutique", "pub.paiement", "admin.compta_robot"]))];
 
-  // ---- État lu sur le serveur. Avant l'installation de la base (fonction rt_automatismes absente), on lit au moins
-  //      les interrupteurs ; les minuteurs et les derniers passages restent inconnus et la page le dit.
+  // ---- Ce qui manœuvre un interrupteur. Chaque action ne touche que son réglage.
+  const ALLUMER = {
+    auto: (a, v) => A.admin("auto.regler", { id: a.id, actif: v }),
+    bilan: (a, v) => A.bilanApi("activer", { actif: v }),
+    ia: (a, v) => A.rapportApi("regler", { actif: v }),
+    bq: (a, v) => A.admin("boutique.auto.set", { auto: { [a.bq]: v } }).then(() => { if (A.bq && A.bq.oublier) A.bq.oublier(); }),
+    reg: async (a, v) => { const val = Object.assign({}, A.REGLES[a.reg[0]], { [a.reg[1]]: v }); await A.admin("config.set", { cle: a.reg[0], valeur: val }); if (A.reglages && A.reglages.appliquer) A.reglages.appliquer(a.reg[0], val); }
+  };
+  // Fonction « boutique » : aperçu des textes et tâche du matin (mêmes appels que l'ancienne carte des réglages de la boutique).
+  const bqFn = async (action) => { const r = await fetch(A.SB_URL + "/functions/v1/boutique", { method: "POST", headers: { apikey: A.SB_KEY, Authorization: "Bearer " + (await A.jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+    const j = await r.json().catch(() => ({})); if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED"); if (!r.ok || j.ok === false) throw new Error(j.error || "Erreur " + r.status); return j; };
+  const LANCER = {
+    ia: async () => { const j = await A.rapportApi("lancer", {}); if (j && j.ok === false) throw new Error(j.erreur || j.erreur_mail || "échec"); A.cache.acSynth = null; return "faite"; },
+    matin: async () => { const x = (await bqFn("admin.tache")).resultat || {}; return "retards prévenus : " + (x.retard || 0) + " · nouvelles : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""); }
+  };
+
+  // ---- État lu sur le serveur : minuteurs, dernières lignes du journal, réglages (une lecture), déclencheurs des moteurs (une autre).
+  //      Si la première manque, on lit au moins les interrupteurs ; les minuteurs restent inconnus et la page le dit.
   async function lire() {
-    try { const e = await A.rpcAdmin("rt_automatismes", { actions: ACTIONS, cles: CLES }); if (e && Array.isArray(e.taches)) return { complet: true, taches: e.taches, journal: e.journal || {}, reglages: e.reglages || {} }; throw new Error("réponse inattendue"); }
-    catch (e) {
-      if (/AUTH_REQUIRED/.test(e.message)) throw e;
-      let reglages = {};
-      try { ((await A.sbRest("config_globale?select=cle,valeur&cle=in.(" + CLES.map(encodeURIComponent).join(",") + ")")) || []).forEach((c) => { reglages[c.cle] = c.valeur; }); } catch (e2) { if (/AUTH_REQUIRED/.test(e2.message)) throw e2; }
-      return { complet: false, taches: [], journal: {}, reglages };
-    }
-  }
-  // Un automatisme → son état : [couleur, libellé], dernier travail, minuteur.
-  function etatDe(a, E) {
-    const r = a.cle ? E.reglages[a.cle] : null, T = a.tache ? E.taches.find((t) => t.nom === a.tache) : null;
-    const allume = a.cle ? !!(r && r.actif === true) : true, installe = a.tache ? !!(T && T.actif) : true;
-    const dernier = a.journal.map((k) => (E.journal[k] ? Object.assign({ action: k }, E.journal[k]) : null)).filter(Boolean).sort((x, y) => new Date(y.at) - new Date(x.at))[0] || null;
-    const res = dernier ? a.resultat(dernier) : null;
-    let etat;
-    if (a.tache && !E.complet) etat = ["gray", "état inconnu", "inconnu"];
-    else if (!installe) etat = allume && a.cle ? ["orange", "allumé, minuteur absent", "absent"] : ["gray", "pas installé", "absent"];
-    else if (!allume) etat = ["gray", "éteint", "eteint"];
-    else if (res && res[0] === "red") etat = ["red", "dernier passage en échec", "echec"];
-    else etat = ["green", "en marche", "marche"];
-    return { r, T, allume, installe, dernier, res, etat };
-  }
-  function carteAuto(a, E) {
-    const s = etatDe(a, E), peutRegler = !!a.allumer && (E.complet || !!a.cle);
-    return '<article class="card au" data-auto="' + esc(a.id) + '"><div class="au-h"><span class="au-ic" aria-hidden="true">' + esc(a.ic) + "</span><div><h3>" + esc(a.nom) + '</h3><span class="mut tiny">' + esc(a.module) + "</span></div>" + badge(s.etat[1], s.etat[0]) + "</div>" +
-      '<p class="au-d">' + esc(a.desc) + "</p>" +
-      '<dl class="au-f"><div><dt>Quand</dt><dd>' + esc(a.quand(s.r)) + "</dd></div><div><dt>Écrit à</dt><dd>" + esc(a.pour) + "</dd></div>" +
-      "<div><dt>Dernier travail</dt><dd>" + (s.dernier ? esc(fmt(s.dernier.at)) + " · " + '<span class="au-r au-' + s.res[0] + '">' + esc(s.res[1]) + "</span>" : E.complet ? "aucun pour l'instant" : "inconnu") + "</dd></div>" +
-      (a.tache ? "<div><dt>Minuteur</dt><dd>" + (!E.complet ? "inconnu" : !s.T ? "pas installé sur le serveur" : !s.T.actif ? "installé mais arrêté" : s.T.dernier ? "dernier passage " + esc(depuis(s.T.dernier)) + (s.T.statut === "failed" ? ' · <span class="au-r au-red">en erreur</span>' : "") : "installé, pas encore passé") + "</dd></div>" : "") + "</dl>" +
-      '<div class="au-a">' + (peutRegler ? '<button class="btn sm ' + (s.allume ? "bd-off" : "pri") + '" data-act="' + (s.allume ? "eteindre" : "allumer") + '">' + (s.allume ? "Éteindre" : "Allumer") + "</button>" : "") +
-      (a.lancer && s.installe && E.complet ? '<button class="btn sm" data-act="lancer">Lancer maintenant</button>' : "") +
-      '<a class="btn sm" href="#' + esc(a.page) + '">Ouvrir ' + esc(A.SECTIONS[a.page] || a.module) + " ›</a></div></article>";
+    const base = (async () => {
+      try { const e = await A.rpcAdmin("rt_automatismes", { actions: ACTIONS, cles: CLES }); if (e && Array.isArray(e.taches)) return { complet: true, taches: e.taches, journal: e.journal || {}, reglages: e.reglages || {} }; throw new Error("réponse inattendue"); }
+      catch (e) {
+        if (AUTH.test(e.message)) throw e;
+        const reglages = {};
+        try { ((await A.sbRest("config_globale?select=cle,valeur&cle=in.(" + CLES.map(encodeURIComponent).join(",") + ")")) || []).forEach((c) => { reglages[c.cle] = c.valeur; }); } catch (e2) { if (AUTH.test(e2.message)) throw e2; }
+        return { complet: false, taches: [], journal: {}, reglages };
+      }
+    })();
+    const moteurs = A.admin("moteurs.liste").then((r) => (r.data || []).map((m) => (m.etat || {}).declencheurs).filter(Array.isArray), (e) => { if (AUTH.test(e.message)) throw e; return null; });
+    const [E, M] = await Promise.all([base, moteurs]);
+    E.moteurs = M; return E;
   }
 
-  // b205 — ce que les automatismes versent dans la liste « À faire » : un dernier passage raté, ou une tâche allumée
-  // dont le minuteur n'existe pas sur le serveur (elle ne partirait jamais). Tant que l'état n'est pas lisible : rien.
+  // ---- Un automatisme → son état. k : on (vert), off (gris), panne (rouge), creer / attente / verifier / inconnu (point vide).
+  //      on = position de l'interrupteur ; pq = pourquoi (court) ; d = dernier passage { at, c, t }.
+  function etatDe(a, E, now) {
+    const R = E.reglages || {}, T = a.tache ? (E.taches || []).find((t) => t.nom === a.tache) : null;
+    const der = (a.j || []).map((k) => ((E.journal || {})[k] ? Object.assign({ action: k }, E.journal[k]) : null)).filter(Boolean).sort((x, y) => new Date(y.at) - new Date(x.at))[0];
+    const res = der ? (RES[a.r] ? RES[a.r](der) : ["green", ""]) : null;
+    const s = { k: "on", on: true, pq: "", d: der ? { at: der.at, c: res[0], t: res[1] } : T && T.dernier ? { at: T.dernier, c: "", t: "" } : null };
+    const dit = (k, pq) => { s.k = k; s.pq = pq || ""; return s; };
+    if (a.fixe === "creer") return dit("creer");
+    if (a.fixe) return dit(a.fixe, a.note);
+    if (a.cle) s.on = !!(R[a.cle] && R[a.cle].actif === true);
+    else if (a.reg) s.on = ((A.REGLES || {})[a.reg[0]] || R[a.reg[0]] || {})[a.reg[1]] === true;   // réglage de Paramètres, sinon réglage du serveur
+    else if (a.bq) s.on = ((R["pub.boutique"] || {}).auto || {})[a.bq] === true;
+    if (a.vente && (R["pub.paiement"] || {}).actif !== true) return dit("off", "vente fermée");
+    if (a.boutique && (R["pub.boutique"] || {}).actif !== true) return dit("off", "boutique fermée");
+    const regle = !!(a.cle || a.reg || a.bq);   // il a un interrupteur
+    if (!s.on) return dit("off", a.tache && E.complet && !T ? "pas installé" : "");
+    if (a.tache) {
+      if (!E.complet) return dit("inconnu", "minuteur illisible");
+      if (!T) return regle ? dit("panne", "allumé, mais son minuteur n'est pas installé") : dit("attente", "pas installé");
+      if (!T.actif) return regle ? dit("panne", "allumé, mais son minuteur est arrêté") : dit("off", "arrêté sur le serveur");
+      if (T.statut === "failed") return dit("panne", "dernier passage du minuteur en erreur");
+    }
+    if (a.moteur) {
+      if (!E.moteurs) return dit("inconnu", "moteurs illisibles");
+      const tot = E.moteurs.length, n = E.moteurs.filter((L) => L.includes(a.moteur)).length;
+      if (!tot) return dit("inconnu", "aucun moteur");
+      s.d = { at: null, c: "", t: n + " moteur" + (n > 1 ? "s" : "") + " sur " + tot };
+      if (a.un ? !n : n < tot - 1) return dit("panne", "absent sur " + nb(tot - n, "moteur"));   // un moteur d'écart est toléré : le moteur principal n'a pas tous les déclencheurs
+    }
+    if (a.robot) {
+      const v = R["admin.compta_robot"];
+      if (!v || !v.passage) return dit("attente", "pas encore lancé");
+      s.d = { at: v.passage, c: "", t: "" };
+      if (now - Date.parse(v.passage) > 6 * 36e5) return dit("panne", "muet depuis " + depuis(v.passage).replace("il y a ", ""));
+      if (v.erreur_archive) return dit("panne", "archive en échec");
+    }
+    if (res && res[0] === "red") return dit("panne", res[1]);
+    const tr = a.trace && (E.journal || {})[a.trace];
+    if (tr && now - Date.parse(tr.at) > a.silence * J) return dit("panne", "aucune trace depuis " + Math.floor((now - Date.parse(tr.at)) / J) + " jours");
+    return s;
+  }
+  // Peut-on manœuvrer l'interrupteur ? Pas tant qu'il n'existe pas sur le serveur.
+  const reglable = (a, s) => !!a.sw && !["creer", "attente", "verifier"].includes(s.k);
+  A.autos = { CATALOGUE, PRODUITS, ALLUMER, etatDe };   // lu par tests/automatismes.test.js
+
+  // ---- Ce que les automatismes versent dans la liste « À faire » : tout ce qui est en panne. Tant que l'état n'est pas lisible : rien.
+  const charger = async (force) => { if (force || !A.cache.auto) A.cache.auto = await lire(); return A.cache.auto; };
   if (A.aFaire) A.aFaire.ajouter({ id: "auto", nom: "Automatismes", lire: async (force) => {
-    if (force || !A.cache.auto) A.cache.auto = await lire();
-    const E = A.cache.auto; if (!E.complet) return [];
-    return AUTOS.map((a) => { const s = etatDe(a, E);
-      return s.etat[2] === "echec" ? { cle: a.id + "|echec|" + (s.dernier ? s.dernier.at : ""), s: 2, t: a.nom + " : dernier passage en échec", d: s.res[1], l: "#auto" }
-        : s.etat[2] === "absent" && s.allume && a.cle ? { cle: a.id + "|absent", s: 3, t: a.nom + " : allumé, mais son minuteur n'est pas installé", d: "il ne partira pas tant que le serveur n'est pas mis à jour", l: "#auto" } : null; }).filter(Boolean);
+    const E = await charger(force), now = Date.now(); if (!E.complet) return [];
+    return CATALOGUE.map((a) => { const s = etatDe(a, E, now); return s.k === "panne" ? { cle: a.id + "|" + ((s.d && s.d.at) || s.pq), s: 2, t: a.n + " : en panne", d: s.pq, l: "#auto" } : null; }).filter(Boolean);
   } });
 
+  // ---- Affichage. Les styles propres à ces deux pages sont posés ici (admin.css est tenu par une autre session).
+  if (typeof document !== "undefined" && !document.getElementById("am-style")) {
+    const st = document.createElement("style"); st.id = "am-style";
+    st.textContent = ".am-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}" +
+      ".am-top button{font:inherit;text-align:left;color:var(--text);background:var(--surface);border:1px solid var(--line);border-left:4px solid #9AA5B8;border-radius:10px;padding:8px 10px;cursor:pointer;min-width:0}" +
+      ".am-top b{display:block;font:700 22px/1.1 var(--mono)}.am-top span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}" +
+      ".am-top .on{border-left-color:var(--green)}.am-top .panne.y{border-left-color:var(--danger)}.am-top .panne.y b{color:var(--danger)}.am-top button[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:-2px}" +
+      ".am-g{padding:0;overflow:hidden}.am-g>h3{margin:0;padding:10px 14px;font-size:14px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--line)}.am-g>h3 small{font-weight:600;font-size:12px;color:var(--muted)}" +
+      ".am-r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) auto;gap:4px 12px;align-items:center;padding:8px 14px 8px 11px;border-bottom:1px solid var(--line);border-left:3px solid transparent}" +
+      ".am-g>.am-r:last-child,.am-plus>.am-r:last-child{border-bottom:0}.am-r.am-red{border-left-color:var(--danger);background:var(--red-soft)}" +
+      ".am-n{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;display:grid;grid-template-columns:10px minmax(0,1fr);gap:2px 8px;align-items:center;min-width:0}" +
+      ".am-n i{width:10px;height:10px;border-radius:50%;box-sizing:border-box;border:2px dashed #9AA5B8}.am-green .am-n i{border:0;background:var(--green)}.am-red .am-n i{border:0;background:var(--danger)}.am-gray .am-n i{border:0;background:#9AA5B8}" +
+      ".am-n b{font-size:13.5px;overflow-wrap:anywhere}.am-n span{grid-column:2;font-size:12px;color:var(--muted);overflow-wrap:anywhere}" +
+      ".am-x{font-size:12px;color:var(--muted);text-align:right;overflow-wrap:anywhere;min-width:0}.am-x.am-red{color:var(--danger);font-weight:700}.am-x.am-orange{color:var(--orange)}" +
+      ".am-sw{position:relative;display:block;width:40px;height:24px;border-radius:999px;border:0;padding:0;background:#CBD2DC;cursor:pointer;transition:background .15s}" +
+      ".am-sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}" +
+      ".am-sw[aria-checked=true]{background:#16A34A}.am-sw[aria-checked=true]::after{left:19px}.am-sw:disabled{opacity:.5;cursor:default}" +
+      ".am-sw:focus-visible,.am-n:focus-visible,.am-top button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}" +
+      ".am-p{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}" +
+      ".am-d{grid-column:1/-1;font-size:13px;line-height:1.5;color:var(--muted);padding:2px 0 4px 18px}.am-d p{margin:0 0 8px}.am-d .row{display:flex;flex-wrap:wrap;gap:8px}" +
+      ".am-plus>summary{padding:8px 14px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer}.am-plus[open]>summary{border-bottom:1px solid var(--line)}" +
+      "@media (max-width:700px){.am-r{grid-template-columns:minmax(0,1fr) auto}.am-x{grid-column:1;grid-row:2;text-align:left;padding-left:18px}.am-x:empty{display:none}.am-s{grid-column:2;grid-row:1}}";
+    document.head.appendChild(st);
+  }
+  const COUL = { on: "green", off: "gray", panne: "red" };
+  const PASTILLE = { creer: "à créer", attente: "pas en service", verifier: "à vérifier", inconnu: "inconnu", panne: "en panne" };
+  function ligne(a, s) {
+    const txt = s.k === "panne" || (s.pq && s.k !== "on") ? s.pq : s.d ? [s.d.at ? depuis(s.d.at) : "", s.d.t].filter(Boolean).join(" · ") : "";
+    const cx = s.k === "panne" ? " am-red" : s.k === "on" && s.d && s.d.c === "orange" ? " am-orange" : "";
+    const droite = reglable(a, s) ? '<button type="button" class="am-sw" role="switch" aria-checked="' + (s.on ? "true" : "false") + '" aria-label="' + esc(a.n) + '"></button>'
+      : '<span class="am-p">' + (PASTILLE[s.k] || (s.k === "off" ? (a.vente ? "avec la vente" : a.boutique ? "avec la boutique" : "arrêté") : "toujours")) + "</span>";
+    const lien = a.lien || a.page, bout = (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn sm" data-act="lancer">Lancer maintenant</button>' : "") +
+      (a.apercu ? '<button type="button" class="btn sm" data-act="apercu">Voir les textes</button>' : "") + (lien ? '<a class="btn sm" href="#' + esc(lien) + '">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "");
+    return '<div class="am-r am-' + (COUL[s.k] || "vide") + '" data-id="' + esc(a.id) + '"><button type="button" class="am-n" aria-expanded="false"><i></i><b>' + esc(a.n) + "</b><span>" + esc([a.a, a.q].filter(Boolean).join(" · ")) + "</span></button>" +
+      '<span class="am-x' + cx + '"' + (s.d && s.d.at ? ' title="' + esc(fmt(s.d.at)) + '"' : "") + ">" + esc(txt) + '</span><span class="am-s">' + droite + "</span>" +
+      '<div class="am-d" hidden>' + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (bout ? '<div class="row">' + bout + "</div>" : "") + "</div></div>";
+  }
+  const F = { auto: { p: "", k: "" }, mails: { p: "", k: "" } };   // filtres de chaque page : produit, état
+  function dessiner(page) {
+    const el = $("sec-" + page), E = A.cache.auto, f = F[page], now = Date.now();
+    const S = new Map(CATALOGUE.map((a) => [a.id, etatDe(a, E, now)])), k = (a) => S.get(a.id).k;
+    const base = CATALOGUE.filter((a) => (page === "auto" || a.c === "mail") && (!f.p || a.p.includes(f.p)));
+    const n = (x) => base.filter((a) => k(a) === x).length, vus = base.filter((a) => !f.k || k(a) === f.k);
+    const rang = (a) => (k(a) === "panne" ? 0 : reglable(a, S.get(a.id)) ? 1 : k(a) === "on" ? 3 : 2);
+    const carte = (titre, L, plie) => {
+      if (!L.length) return "";
+      const T = L.slice().sort((x, y) => rang(x) - rang(y)), devant = plie ? T.filter((a) => rang(a) < 3) : T, replis = plie ? T.filter((a) => rang(a) === 3) : [];
+      const c = (x) => L.filter((a) => k(a) === x).length, resume = [c("panne") ? c("panne") + " en panne" : "", c("on") ? nb(c("on"), "allumé") : "", c("off") ? nb(c("off"), "éteint") : ""].filter(Boolean).join(" · ");
+      return '<section class="card am-g"><h3>' + esc(titre) + (resume ? " <small>" + esc(resume) + "</small>" : "") + "</h3>" + devant.map((a) => ligne(a, S.get(a.id))).join("") +
+        (replis.length ? '<details class="am-plus"><summary>' + nb(replis.length, "autre") + ", toujours actif" + (replis.length > 1 ? "s" : "") + "</summary>" + replis.map((a) => ligne(a, S.get(a.id))).join("") + "</details>" : "") + "</section>";
+    };
+    const faits = vus.filter((a) => k(a) !== "creer"), plie = page === "auto" && !f.k;
+    const groupes = f.p ? carte(PRODUITS.find((x) => x[0] === f.p)[1], faits, plie)
+      : PRODUITS.map(([id, nom]) => carte(id === "rt" ? "Referee Tracker et OTM Tracker" : nom, faits.filter((a) => a.p[0] === id), plie)).join("");
+    const tuile = (x, lib, cl) => '<button type="button" class="' + cl + (x === "panne" && n(x) ? " y" : "") + '" data-k="' + x + '" aria-pressed="' + (f.k === x ? "true" : "false") + '"><b>' + n(x) + "</b><span>" + lib + "</span></button>";
+    el.innerHTML = '<div class="am-top">' + tuile("on", "Allumés", "on") + tuile("off", "Éteints", "off") + tuile("panne", "En panne", "panne") + "</div>" +
+      '<div class="filtres">' + [["", "Tous"]].concat(PRODUITS).map(([id, nom]) => '<button type="button" data-p="' + id + '" class="' + (f.p === id ? "on" : "") + '">' + nom + "</button>").join("") +
+      '<span class="sp"></span><button type="button" class="btn sm" data-act="relire" aria-label="Relire l\'état">↻</button></div>' +
+      (E.complet ? "" : '<div class="card au-note">L\'état des minuteurs n\'est pas lisible pour l\'instant. Les interrupteurs, eux, sont justes.</div>') +
+      (groupes + carte("À créer", vus.filter((a) => k(a) === "creer"), false) || '<p class="mut">Rien ici pour l\'instant.</p>');
+    el.onclick = (ev) => { const t = ev.target.closest("[data-p], [data-k], .am-n, .am-sw, [data-act]"); if (!t || !el.contains(t)) return;
+      const r = t.closest(".am-r"), a = r && CATALOGUE.find((x) => x.id === r.dataset.id);
+      if (t.dataset.p !== undefined) { f.p = t.dataset.p; dessiner(page); }
+      else if (t.dataset.k) { f.k = f.k === t.dataset.k ? "" : t.dataset.k; dessiner(page); }
+      else if (t.classList.contains("am-n")) { const d = r.querySelector(".am-d"); d.hidden = !d.hidden; t.setAttribute("aria-expanded", String(!d.hidden)); }
+      else if (t.dataset.act === "relire") A.rendus[page](true).catch(erreur);
+      else if (a) agir(page, a, t.classList.contains("am-sw") ? "regler" : t.dataset.act, t).catch(erreur);
+    };
+  }
+  let occupe = false;
+  async function agir(page, a, act, b) {
+    if (occupe) return;
+    const s = etatDe(a, A.cache.auto, Date.now()), v = !s.on, serveur = (m) => (/Action inconnue|pas encore installé|injoignable|NOT_FOUND|introuvable/i.test(m) ? "Pas encore possible : la partie serveur n'est pas installée" : m);
+    if (act === "apercu") { occupe = true; try { const r = await bqFn("admin.apercu");
+      A.dialogue("Mails au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") || '<p class="mut">Aucun texte reçu.</p>'); }
+      catch (e) { if (AUTH.test(e.message)) throw e; toast(serveur(e.message), "err"); } finally { occupe = false; } return; }
+    if (act === "regler" && a.besoin && v && !((A.REGLES || {})[a.reg[0]] || {})[a.besoin]) { toast("Choisis d'abord ton téléphone dans « Alertes pour toi »", "err"); location.hash = "#" + a.lien; return; }
+    const txt = act === "lancer" ? "« " + esc(a.n) + " » part tout de suite. Compte une à deux minutes. Lancer ?"
+      : !v ? "« " + esc(a.n) + " » ne partira plus tant que tu ne le rallumes pas. Éteindre ?"
+      : a.ecrit ? "« " + esc(a.n) + " » <strong>écrira tout seul " + esc(a.ecrit) + "</strong> (" + esc(a.q) + "), sans validation de ta part. Allumer ?" : "« " + esc(a.n) + " » partira tout seul (" + esc(a.q) + "). Allumer ?";
+    const verbe = act === "lancer" ? "Lancer" : v ? "Allumer" : "Éteindre";
+    if (!(await confirmer(verbe + " : " + a.n, txt, verbe))) return;
+    occupe = true; b.disabled = true;
+    try {
+      if (act === "lancer") toast(a.n + " : " + (await LANCER[a.lancer]()), "ok");
+      else { await ALLUMER[a.sw](a, v); toast(a.n + " : " + (v ? "allumé" : "éteint"), "ok"); }
+      A.cache.journal = null; A.cache.config = null;
+    } catch (e) { if (AUTH.test(e.message)) throw e; toast(a.n + " : " + serveur(e.message), "err"); }
+    finally { occupe = false; }
+    await A.rendus[page](true);
+  }
+  const rendu = (page) => async function (force) {
+    const el = $("sec-" + page);
+    if (force || !A.cache.auto) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Lecture des automatismes…</p>'; await charger(true); }
+    if (A.courant() === page) dessiner(page);
+  };
   A.SECTIONS.auto = "Automatismes";
-  let filtreA = "";
-  A.rendus.auto = async function (force) {
-    const el = $("sec-auto");
-    if (force || !A.cache.auto) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Lecture des automatismes…</p>'; A.cache.auto = await lire(); }
-    if (A.courant() !== "auto") return;
-    const E = A.cache.auto, S = AUTOS.map((a) => etatDe(a, E).etat[2]), n = (k) => S.filter((x) => x === k).length;
-    el.innerHTML = '<div class="toolbar"><span class="mut tiny">Tout ce qui tourne tout seul. Rien ne s\'allume sans ta confirmation.</span><span class="sp"></span><button class="btn sm" id="auRelire">↻ Relire</button></div>' +
-      (E.complet ? "" : '<div class="card au-note"><b>État des minuteurs pas encore lisible.</b> La base n\'a pas reçu sa mise à jour (elle se fait avec ton accord, en même temps que l\'installation du rapport automatique). Les interrupteurs ci-dessous sont justes ; les derniers passages s\'afficheront ensuite.</div>') +
-      VZ.hero([
-        { v: VZ.n(n("marche")), l: "En marche", s: "allumés et installés", c: "green", ic: "✓" },
-        { v: VZ.n(n("eteint")), l: "Éteints", s: "installés, à allumer quand tu veux", c: "navy", ic: "◼" },
-        { v: VZ.n(n("absent") + n("inconnu")), l: E.complet ? "Pas installés" : "État inconnu", s: E.complet ? "prêts, à installer avec ton accord" : "en attente de la mise à jour de la base", c: "gold", ic: "⏳" },
-        { v: VZ.n(n("echec")), l: "En échec", s: n("echec") ? "dernier passage raté : voir la carte" : "aucun passage raté", c: n("echec") ? "red" : "cyan", ic: n("echec") ? "!" : "♥" }]) +
-      // b264 — filtres par produit ; la boutique a son bloc ici (plus dans ses réglages) ; les mails toujours actifs sont listés dans Mails automatiques.
-      '<div class="filtres">' + [["", "Tous"], ["rt", "Referee Tracker et OTM Tracker"], ["bq", "Boutique"], ["toi", "Pour toi"]].map(([k, l]) => '<button type="button" data-fa="' + k + '" class="' + (filtreA === k ? "on" : "") + '">' + l + "</button>").join("") + '<span class="sp"></span><a class="btn sm" href="#mails">Mails automatiques ›</a></div>' +
-      '<div class="au-g">' + AUTOS.filter((a) => !filtreA || filtreA === (a.arbitres ? "rt" : "toi")).map((a) => carteAuto(a, E)).join("") + "</div>" +
-      (!filtreA || filtreA === "bq" ? '<div class="card"><div class="card-head"><h3>Boutique</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois, étiquettes</span></div><div id="auBq"><p class="mut tiny">Lecture…</p></div></div>' : "");
-    el.querySelectorAll("[data-fa]").forEach((b) => (b.onclick = () => { filtreA = b.dataset.fa; A.rendus.auto(false).catch(erreur); }));
-    const zb = el.querySelector("#auBq"); if (zb && A.bq && A.bq.autos) A.bq.autos(zb, () => A.rendus.auto(false).catch(erreur)).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) return erreur(e); zb.innerHTML = '<p class="mut tiny">' + esc(A.bq.absente && A.bq.absente(e) ? "La boutique n\'est pas encore installée sur le serveur." : e.message) + "</p>"; });
-    $("auRelire").onclick = () => A.rendus.auto(true).catch(erreur);
-    let occupe = false;
-    el.querySelectorAll(".au [data-act]").forEach((b) => (b.onclick = async () => {
-      const a = AUTOS.find((x) => x.id === b.closest(".au").dataset.auto), act = b.dataset.act;
-      if (occupe || !a) return;
-      const txt = act === "allumer" ? (a.arbitres ? "Cette tâche <strong>écrit aux arbitres</strong> (" + esc(a.pour) + "), " + esc(a.quand(etatDe(a, E).r)) + ", sans validation de ta part. Allumer ?" : "« " + esc(a.nom) + " » partira tout seul, " + esc(a.quand(etatDe(a, E).r)) + ". Allumer ?")
-        : act === "eteindre" ? "« " + esc(a.nom) + " » ne partira plus tout seul tant que tu ne le rallumes pas. Éteindre ?"
-        : "« " + esc(a.nom) + " » va partir tout de suite (écrit à : " + esc(a.pour) + "). Compte 1 à 2 minutes. Lancer ?";
-      if (!(await confirmer((act === "allumer" ? "Allumer : " : act === "eteindre" ? "Éteindre : " : "Lancer : ") + a.nom, txt, act === "allumer" ? "Allumer" : act === "eteindre" ? "Éteindre" : "Lancer"))) return;
-      occupe = true; el.querySelectorAll(".au button").forEach((x) => (x.disabled = true)); if (act === "lancer") b.textContent = "En cours…";
-      try {
-        if (act === "lancer") { const j = await a.lancer(); toast(j && j.ok === false ? a.nom + " : échec (" + (j.erreur || j.erreur_mail || "raison inconnue") + ")" : a.nom + " : fait", j && j.ok === false ? "err" : "ok"); A.cache.acSynth = null; }
-        else { await a.allumer(act === "allumer"); toast(a.nom + " : " + (act === "allumer" ? "allumé" : "éteint"), "ok"); }
-        A.cache.journal = null; A.cache.config = null;
-      } catch (e) {
-        if (/AUTH_REQUIRED/.test(e.message)) { erreur(e); return; }
-        toast(/Action inconnue|pas encore installé|injoignable/.test(e.message) ? "Pas encore possible : la partie serveur n'est pas installée" : e.message, "err");
-      } finally { occupe = false; }
-      A.rendus.auto(true).catch(erreur);
-    }));
-  };
-});
-
-/* Page « Mails automatiques » (b257, retour de Clément : « les mails automatiques sont trop pauvres ») — en fait ils existent, mais
-   rien ne les montrait. Ici : chaque mail que le serveur envoie tout seul, à qui, quand, et où on l'allume ou l'éteint.
-   Les textes sont dans la fonction serveur « boutique » (français et anglais selon le client) : pour en changer un, demander à Claude. */
-(window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
-  const { $, esc } = A;
+  A.rendus.auto = rendu("auto");
   A.SECTIONS.mails = "Mails automatiques";
-  // [groupe, mail, qui le reçoit, quand il part, réglage]
-  const MAILS = [
-    ["Boutique · commande", "Commande reçue", "le client", "dès le paiement Stripe", "toujours"],
-    ["Boutique · commande", "Commande lancée chez le fournisseur", "le client", "quand le bon de commande part (Atelier)", "toujours"],
-    ["Boutique · commande", "En fabrication (flocage)", "le client", "quand les pièces sont reçues et floquées", "toujours"],
-    ["Boutique · commande", "Expédiée, numéro de suivi", "le client", "quand tu passes la commande en « expédiée » avec un n° de suivi", "toujours"],
-    ["Boutique · commande", "Colis au point relais", "le client", "quand le transporteur signale l'arrivée", "toujours"],
-    ["Boutique · commande", "Livrée", "le client", "à la livraison", "toujours"],
-    ["Boutique · commande", "Petit retard", "le client", "le matin, si la date promise est en danger", "#bqreglages|Automatisations › retard"],
-    ["Boutique · commande", "Demande d'avis", "le client", "3 jours après la livraison", "#bqreglages|Automatisations › avis"],
-    ["Boutique · commande", "Remboursement effectué", "le client", "à chaque remboursement Stripe (avoir)", "toujours"],
-    ["Boutique · commande", "Commande annulée", "le client", "à l'annulation", "toujours"],
-    ["Boutique · retours", "Rétractation reçue", "le client", "bouton « Je me rétracte » du site ou saisie dans la commande", "toujours"],
-    ["Boutique · retours", "Étiquette de retour", "le client", "quand tu cliques « Étiquette retour » dans la demande", "toujours"],
-    ["Boutique · retours", "Échange lancé", "le client", "quand tu cliques « Lancer l'échange »", "toujours"],
-    ["Boutique · service client", "Accusé de réception", "le client", "dès l'envoi du formulaire « Service client » du site", "toujours"],
-    ["Boutique · service client", "Réponse", "le client", "quand tu envoies la réponse depuis la demande", "toi"],
-    ["Boutique · compte", "Code de connexion ou de création", "le client", "espace client du site", "toujours"],
-    ["Boutique · compte", "Compte déjà existant", "le client", "inscription avec un mail connu", "toujours"],
-    ["Boutique · pour toi", "Récap du matin", "toi", "chaque matin vers 7 h", "#bqreglages|Automatisations › récap"],
-    ["Boutique · pour toi", "Bilan du mois + livre des recettes et registre des achats (CSV)", "toi", "le 1er du mois", "#bqreglages|Automatisations › compta"],
-    ["Boutique · pour toi", "Alerte boutique", "toi", "paiement en échec, stock à zéro, erreur d'envoi", "toujours"],
-    ["App des arbitres", "Rapport du soir (IA)", "toi", "chaque soir à 23 h 59", "#auto|Automatismes"],
-    ["App des arbitres", "Bilan mensuel des arbitres", "les arbitres actifs", "le 1er du mois à 8 h", "#auto|Automatismes"],
-    ["App des arbitres", "Rappel « aucune convocation »", "les arbitres concernés", "le lundi à 8 h, après 21 jours sans convocation", "#auto|Automatismes"],
-    ["App des arbitres", "Rappel la veille d'un match", "les arbitres concernés", "la veille à 18 h", "#auto|Automatismes"],
-    ["App des arbitres", "Envois programmés (nouveautés, offres)", "les arbitres choisis", "à l'heure prévue", "#communication|Dans l'app"],
-    ["App des arbitres", "Message ciblé", "un arbitre ou un groupe", "quand tu l'envoies", "#messages|Envois aux arbitres"],
-    // b268 (retour du 23/12 : « il manque les mails de création de compte, l'anniversaire… ») — ceux qui existent déjà, puis ceux qui restent à créer.
-    ["Comptes · inscription", "Liste d'attente", "le futur arbitre", "à la demande d'inscription, s'il n'y a plus de place", "#config|Textes dans le Centre de contrôle"],
-    ["Comptes · inscription", "Demande reçue", "le futur arbitre", "dès la demande d'inscription", "#config|Textes dans le Centre de contrôle"],
-    ["Comptes · inscription", "Guide et manuel", "le nouvel arbitre", "à la création du compte", "#config|Textes dans le Centre de contrôle"],
-    ["Comptes · inscription", "Compte prêt", "le nouvel arbitre", "quand son moteur est en marche", "#config|Textes dans le Centre de contrôle"],
-    ["Comptes · connexion", "Lien de mot de passe", "l'arbitre", "mot de passe oublié, ou bouton « Lien mot de passe » de sa fiche", "toujours"],
-    ["À créer", "Anniversaire avec un code de 10 %", "l'arbitre ou le client", "le jour de son anniversaire", "absent|la date de naissance n'est demandée nulle part aujourd'hui"],
-    ["À créer", "Suite de mails après l'inscription (prise en main)", "le nouvel arbitre", "J+1, J+3, J+7 après la création du compte", "absent|à écrire, puis à valider par toi avant tout envoi"],
-  ];
-  let filtreM = "";   // b261 : Tous, Boutique, Arbitres, Pour toi
-  const gardeM = (m) => !filtreM || (filtreM === "toi" ? m[2] === "toi" : m[0].startsWith(filtreM));
-  A.rendus.mails = function () {
-    const el = $("sec-mails"), V = MAILS.filter(gardeM), G = [...new Set(V.map((m) => m[0]))];
-    const existe = (m) => !/^absent/.test(m[4]), EX = MAILS.filter(existe);
-    const regle = (r) => (r === "toujours" ? '<span class="badge green">toujours</span>' : /^absent/.test(r) ? '<span class="badge orange">pas encore créé</span><br><span class="mut tiny">' + esc(r.split("|")[1] || "") + "</span>" : r === "toi" ? '<span class="badge gray">à ta main</span>' : '<a href="' + esc(r.split("|")[0]) + '">' + esc(r.split("|")[1]) + "</a>");
-    el.innerHTML = '<div class="ensuite ok"><div><b>' + EX.length + " mails partent tout seuls.</b><span>" + (MAILS.length - EX.length) + " restent à créer. Les interrupteurs sont dans Automatismes.</span></div></div>" +
-      '<div class="tiles"><div class="tile green"><b>' + MAILS.filter((m) => m[4] === "toujours").length + '</b><span>Toujours actifs</span><small>liés à une action</small></div><div class="tile gold"><b>' + MAILS.filter((m) => /^#/.test(m[4])).length + '</b><span>Avec interrupteur</span><small>à allumer ou éteindre</small></div><div class="tile"><b>' + MAILS.filter((m) => m[2] === "toi").length + '</b><span>Pour toi</span><small>récap, bilan, alertes, rapport</small></div><div class="tile ' + (MAILS.length - EX.length ? "orange" : "") + '"><b>' + (MAILS.length - EX.length) + '</b><span>À créer</span><small>demandés, pas encore faits</small></div></div>' +
-      '<div class="filtres">' + [["", "Tous"], ["Boutique", "Boutique"], ["App des arbitres", "Referee Tracker et OTM Tracker"], ["Comptes", "Comptes"], ["toi", "Pour toi"], ["À créer", "À créer"]].map(([k, l]) => '<button type="button" data-fm="' + k + '" class="' + (filtreM === k ? "on" : "") + '">' + l + " (" + MAILS.filter((m) => !k || (k === "toi" ? m[2] === "toi" : m[0].startsWith(k))).length + ")</button>").join("") + "</div>" +
-      G.map((g) => '<div class="card sans"><div class="card-head"><h3>' + esc(g) + '</h3></div><table class="dense"><thead><tr><th>Mail</th><th>Qui le reçoit</th><th>Quand il part</th><th>Réglage</th></tr></thead><tbody>' +
-        V.filter((m) => m[0] === g).map((m) => "<tr><td><b>" + esc(m[1]) + "</b></td><td>" + esc(m[2]) + "</td><td>" + esc(m[3]) + "</td><td>" + regle(m[4]) + "</td></tr>").join("") + "</tbody></table></div>").join("");
-    el.querySelectorAll("[data-fm]").forEach((b) => (b.onclick = () => { filtreM = b.dataset.fm; A.rendus.mails(); }));
-  };
+  A.rendus.mails = rendu("mails");
 });

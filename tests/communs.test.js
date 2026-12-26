@@ -1,0 +1,16 @@
+/* Pièces communes de l'admin (admin-communs.js) : recherche tolérante, comparaisons, étiquettes. node tests/communs.test.js */
+"use strict";
+const assert = require("node:assert"); global.window = {}; require("../admin-communs.js");
+const { correspond, fautes, evolution, mesure, etiquettes, replier } = window.RT_COMMUNS;
+assert.equal(fautes("rebholz", "rehbolz", 2), 1);   // deux lettres inversées = une faute
+for (const q of ["rebholz", "Rehbolz", "rebolz", "REBHO", "clément reb", "clemnt"]) assert.ok(correspond("Clément Rebholz clement@example.com", q), q);
+for (const q of ["dupont", "xyz", "clément dupont"]) assert.ok(!correspond("Clément Rebholz clement@example.com", q), q);
+assert.ok(!correspond("TT-A1B2 67000", "67100"), "un numéro ne tolère pas de faute"); assert.ok(correspond("n'importe quoi", ""));
+assert.equal(evolution(60, 50, "le mois d'avant"), "10 de plus que le mois d'avant (+20 %)");
+assert.equal(evolution(40, 50, "le mois d'avant"), "10 de moins que le mois d'avant (−20 %)");
+assert.equal(evolution(3, 0, "hier"), "3 de plus que hier"); assert.equal(evolution(3, null, "hier"), "pas encore de comparaison");
+assert.match(mesure(null), /pas encore mesuré/); assert.equal(mesure(0), "0");
+assert.equal(etiquettes(["<b>a</b>", "", null, "<b>b</b>"]), '<span class="etqs"><b>a</b><b>b</b></span>');
+assert.ok(!/<details[^>]* open/.test(replier({ titre: "Arbitres", resume: "17", corps: "" })), "replié par défaut");
+assert.ok(replier({ titre: "<x>", corps: "" }).includes("&lt;x&gt;"));
+console.log("OK communs.test.js");

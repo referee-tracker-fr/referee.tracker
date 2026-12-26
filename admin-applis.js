@@ -224,18 +224,6 @@
     A.tableau(el.querySelector("#oaD"), [colNom, { t: "Rôle", k: (a) => A.officielDe(a) || "", r: (a) => badge(A.officielDe(a) === "otm" ? "OTM seul" : "arbitre et OTM", A.officielDe(a) === "otm" ? "blue" : "gray") }, colVu], S.dormants, { vide: "Personne : tout le monde est passé dans l'app ce mois-ci.", clic: ouvrirA });
   };
 
-  A.SECTIONS.otmniv = "OTM Tracker : niveaux et rôles";
-  A.rendus.otmniv = async function (force) {
-    const el = $("sec-otmniv"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const [L, OS] = await Promise.all([arbitres(force), sur(A.admin("otm.stats"))]); if (A.courant() !== "otmniv") return;
-    const o = (OS && OS.officiels) || {}, N = Object.entries((OS && OS.niveaux_otm) || {}).sort((x, y) => y[1] - x[1]), max = Math.max(1, ...N.map((x) => x[1]));
-    const aCompleter = L.filter((a) => (Number(a.matchs_otm) || 0) > 0 && !(a.profil || {}).officiel);
-    el.innerHTML = '<div class="tiles">' + tuile("", OS ? (o.otm || 0) + (o["les-deux"] || 0) : "—", "Rôle OTM déclaré", "dans le profil") + tuile("", OS ? o["les-deux"] || 0 : "—", "Arbitres et OTM", "les deux rôles") + tuile(aCompleter.length ? "gold" : "green", aCompleter.length, "À compléter", "des matchs OTM, pas de rôle déclaré") + tuile("", OS ? o.sans_role || 0 : "—", "Sans rôle déclaré", "tous comptes") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Niveaux OTM</h3><span class="sub">déclarés dans le profil</span></div>' + (!OS ? '<p class="mut tiny">Le serveur ne donne pas encore ces chiffres (action otm.stats).</p>' : N.length ? '<div class="cp-p">' + N.map(([k, n]) => "<div><span>" + esc(k) + "</span><b>" + n + '</b><i class="cp-j"><em style="width:' + Math.round((n * 100) / max) + '%"></em></i></div>').join("") + "</div>" : '<p class="vide">Aucun niveau OTM déclaré.</p>') + "</div>" +
-      '<div class="card sans"><div class="card-head"><h3>Rôle à déclarer</h3><span class="sub">ils tiennent des matchs OTM mais leur profil ne le dit pas</span></div><div id="onT"></div><p class="mut tiny">Ouvre la fiche et coche le rôle : l\'officiel verra l\'app aux couleurs OTM Tracker.</p></div>';
-    A.tableau(el.querySelector("#onT"), [{ t: "Officiel", k: nomA, r: (a) => "<strong>" + esc(nomA(a)) + "</strong>" }, { t: "Matchs OTM", k: (a) => Number(a.matchs_otm) || 0, r: (a) => String(Number(a.matchs_otm) || 0), num: true }, { t: "", r: () => '<span class="btn sm">Ouvrir la fiche</span>' }], aCompleter, { tri: "Matchs OTM", sens: -1, vide: "Rien à compléter : chaque officiel a son rôle.", clic: ouvrirA });
-  };
-
   A.SECTIONS.otmabo = "OTM Tracker : abonnements";
   A.rendus.otmabo = async function (force) {
     const el = $("sec-otmabo"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -250,18 +238,6 @@
       { t: "État", k: (x) => String(x.etat || ""), r: (x) => badge(x.etat === "essai" ? "essai" : x.pack === "lecture_seule" ? "lecture seule" : "abonné", x.etat === "essai" ? "orange" : x.pack === "lecture_seule" ? "gray" : "green") },
       { t: "Jusqu'au", k: (x) => String(x.etat === "essai" ? x.essai_fin || "" : x.payee_jusqu_au || ""), r: (x) => { const d = x.etat === "essai" ? x.essai_fin : x.payee_jusqu_au; return d ? esc(A.fmtD(d)) : '<span class="mut">—</span>'; } }],
       LA, { vide: abo ? "Aucun officiel n'a encore de ligne d'abonnement." : "Pas encore de données.", clic: (x) => { const a = de(x); if (a) ouvrirA(a); } });
-  };
-
-  A.SECTIONS.otmsav = "OTM Tracker : tickets";
-  A.rendus.otmsav = async function (force) {
-    const el = $("sec-otmsav"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const [L, T] = await Promise.all([arbitres(force), sur(force || !A.cache.tickets ? A.admin("tickets.liste").then((j) => (A.cache.tickets = j.data || [])) : Promise.resolve(A.cache.tickets))]); if (A.courant() !== "otmsav") return;
-    const O = L.filter(estOtm), ids = new Set(O.map((a) => a.id)), TK = (T || []).filter((t) => ids.has(t.user_id)), ouverts = TK.filter((t) => !/ferm/i.test(String(t.statut || "")));
-    el.innerHTML = '<div class="tiles">' + tuile(ouverts.length ? "gold" : "green", T ? ouverts.length : "—", "Tickets ouverts", "écrits par des officiels de table") + tuile("", T ? TK.length : "—", "Tickets au total") + tuile(ouverts.some((t) => /bloquant/i.test(String(t.gravite || ""))) ? "red" : "", T ? ouverts.filter((t) => /bloquant/i.test(String(t.gravite || ""))).length : "—", "Bloquants") + "</div>" +
-      '<div class="card sans"><div class="card-head"><h3>Tickets des officiels de table</h3><a class="btn sm" href="#tickets">Tous les tickets ›</a></div><div id="osT"></div></div>';
-    A.tableau(el.querySelector("#osT"), [{ t: "Date", k: (t) => String(t.created_at || ""), r: (t) => esc(A.fmtD(t.created_at)) }, { t: "Officiel", k: (t) => { const a = L.find((x) => x.id === t.user_id); return a ? nomA(a) : ""; }, r: (t) => { const a = L.find((x) => x.id === t.user_id); return esc(a ? nomA(a) : "compte inconnu"); } },
-      { t: "Sujet", k: (t) => String(t.titre || ""), r: (t) => "<strong>" + esc(t.titre || "") + "</strong>" }, { t: "Gravité", k: (t) => String(t.gravite || ""), r: (t) => badge(t.gravite || "—", /bloquant/i.test(String(t.gravite || "")) ? "red" : "gray") },
-      { t: "État", k: (t) => String(t.statut || ""), r: (t) => badge(t.statut || "—", /ferm/i.test(String(t.statut || "")) ? "gray" : "orange") }], TK, { tri: "Date", sens: -1, vide: T ? "Aucun ticket écrit par un officiel de table." : "Tickets illisibles pour l'instant.", clic: () => (location.hash = "#tickets") });
   };
 
   // Chiffre d'affaires de la boutique sur une période : ventes, moins les remboursements à leur date (sans date : date de la vente).

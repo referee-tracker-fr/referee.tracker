@@ -206,26 +206,8 @@
   const estCentral = (x) => { const p = (x && x.profil) || x || {}, e = p.etat || p.moteur_etat || {}; return e.moteur === "central" || p.central === true || p.api_url === MC_URL; };
   const RECEP_RE = /^[a-z0-9._-]+@referee-tracker\.fr$/;
 
-  // Tableau triable + filtrable. cols: [{t: titre, k: clé de tri (fn ou nom), r: rendu(row) → html, cl}] ; rows: objets ; recherche sur texte(row).
-  function tableau(cible, cols, rows, opts) {
-    opts = opts || {}; let tri = opts.tri || null, sens = opts.sens || 1;
-    const texte = opts.texte || ((r) => JSON.stringify(r).toLowerCase());
-    const val = (r, c) => (typeof c.k === "function" ? c.k(r) : r[c.k]);
-    function rendre() {
-      const q = (opts.recherche ? opts.recherche() : "").toLowerCase().trim();
-      let l = rows.filter((r) => !q || texte(r).includes(q));
-      if (opts.filtre) l = l.filter(opts.filtre);
-      if (tri) { const c = cols.find((x) => x.t === tri); if (c) l.sort((a, b) => { const x = val(a, c), y = val(b, c); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "fr")) * sens; }); }
-      cible.innerHTML = '<div class="tbl"><table><thead><tr>' + cols.map((c) => '<th data-tri="' + esc(c.t) + '" class="' + (c.cl || "") + (tri === c.t ? (sens > 0 ? " asc" : " desc") : "") + '">' + esc(c.t) + "</th>").join("") + "</tr></thead><tbody>" +
-        (l.length ? l.map((r, i) => '<tr data-i="' + rows.indexOf(r) + '"' + (opts.clic ? ' class="clic"' : "") + ">" + cols.map((c) => '<td class="' + (c.cl || "") + '">' + c.r(r) + "</td>").join("") + "</tr>").join("") : '<tr><td colspan="' + cols.length + '" class="vide">' + esc(opts.vide || "Aucun résultat") + "</td></tr>") +
-        "</tbody></table></div>" + '<p class="mut tiny tbl-foot">' + l.length + " / " + rows.length + " ligne(s)</p>";
-      cible.querySelectorAll("th[data-tri]").forEach((th) => th.addEventListener("click", () => { if (tri === th.dataset.tri) sens = -sens; else { tri = th.dataset.tri; sens = 1; } rendre(); }));
-      if (opts.clic) cible.querySelectorAll("tr.clic").forEach((tr) => tr.addEventListener("click", (ev) => { if (ev.target.closest("button,a,input,label")) return; opts.clic(rows[Number(tr.dataset.i)]); }));
-      if (opts.action) cible.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => opts.action(b.dataset.act, rows[Number(b.closest("tr").dataset.i)], b)));
-    }
-    rendre(); const t = { rendre, cible }; tablesVues.add(t); return t;
-  }
-  const tablesVues = new Set();   // b200 — tous les tableaux dessinés : la recherche filtre ceux de la page affichée
+  // b289 — tableau, repli, étiquettes, encadrés, phrases : dans admin-communs.js.
+  const { tableau, tableaux: tablesVues, replier, etiquettes, encadre, dit, mesure, evolution, correspond } = window.RT_COMMUNS;
   function barres(serie, cl) { // [{l: libellé, v: valeur}] → barres verticales CSS
     const max = Math.max(1, ...serie.map((s) => s.v));
     const dense = serie.length > 14, pas = Math.ceil(serie.length / 8);   // b268 : 31 barres avec chiffre et date chacune = illisible
@@ -238,72 +220,61 @@
 
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
-  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons solidaires", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
+  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons solidaires", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
     arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", bord: "Tableau de bord comparé", finance: "Finance : grand livre, trésorerie, objectif", apps: "Applications", rapports: "Rapports de la semaine et du mois",
     boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
-  // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
-  // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
+  // b203 — MENU PAR MODULES : une entrée du menu = un module ; ses pages se déplient dessous. Les adresses ne changent pas : le module se déduit de la page.
   const MODULES = [
-    // b246 (D39, prototype ETUDES-2026-12-20/admin-v2 validé par Clément) : 9 groupes, une entrée par métier, façon Shopify.
-    // Les adresses des pages ne changent pas ; seuls leur rangement et les noms changent. Les icônes sont dessinées par ICONES (clé ou couleur « # »).
-    // b261 (retours de Clément du 23/12) — pas de titre de groupe au-dessus de l'accueil ; KPI et Assistant IA en haut ; « Boutique » au lieu de « Ventes » ;
-    // l'Atelier n'est plus un sous-menu du flocage ; les tickets ont leur propre entrée pour ne pas être oubliés.
+    // b289 (revue de Clément du 26/12, INBOX/RETOURS-ADMIN-2026-12-26) — moins d'entrées, plus d'air : { g } = titre discret d'un groupe, « caches » = pages
+    // qu'on ouvre depuis un bouton (réglage d'un appareil, secours) et qui n'ont pas leur ligne dans le menu.
     { id: "accueil", ic: "accueil", nom: "Accueil", pages: ["accueil"] },
-    // b269 (retours du 24/12) — Activité et Temps d'écran réunis (le second est un sous-menu du premier) ; le tableau des arbitres part dans
-    // Referee Tracker ; « Rapports » (jour, semaine, mois, Excel et PowerPoint) arrive ici, à la place de « Semaine et mois » de l'assistant.
     { id: "kpi", ic: "analyses", nom: "KPI et analyses", pages: ["bord", "cockpit", "analyses", "appstats", "usage", "rapports"] },
     { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["synthese", "assistant"] },
-    { g: "Boutique" },
-    { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique"] },
-    { id: "clients", ic: "abonnes", nom: "Clients", pages: ["clients"] },
-    { id: "factures", ic: "facture", nom: "Factures clients", pages: ["factures"] },
-    { id: "sav", ic: "mails", nom: "Service client", pages: ["bqsav", "retours"] },
-    { id: "promos", ic: "promos", nom: "Codes promo", pages: ["bqpromos"] },
-    { id: "expedition", ic: "expedition", nom: "Expédition", pages: ["colis", "bqexped"] },
-    { g: "Catalogue et stock" },
-    { id: "catalogue", ic: "catalogue", nom: "Catalogue", pages: ["catalogue", "bqstock"] },
-    { id: "stock", ic: "inventaire", nom: "Inventaire", pages: ["articles", "mouvements"] },
-    { id: "codes", ic: "codes", nom: "Scanner et étiquettes", pages: ["station", "materiel"] },
-    { g: "Production et achats" },
-    { id: "production", ic: "production", nom: "Atelier", pages: ["atelier", "of"] },
-    { id: "achats", ic: "achats", nom: "Fournisseurs", pages: ["bqfourn", "bons"] },
-    { g: "Logiciels" },
-    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "fiches", "userstats", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "messages"] },
-    { id: "otm", ic: "#0FB5AE", nom: "OTM Tracker", pages: ["otm", "otmoff", "otmact", "otmniv", "otmabo", "otmsav"] },
-    { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
+    { g: "Boutique" },
+    { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique", "atelier", "of", "bons", "colis"], caches: ["station", "materiel", "bqexped"] },
+    { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "bqstock", "articles", "mouvements", "bqpromos"] },
+    { id: "clients", ic: "clients", nom: "Clients", pages: ["clients", "bqsav", "retours", "factures"] },
+    { id: "achats", ic: "expedition", nom: "Fournisseurs", pages: ["bqfourn"] },
+    { g: "Logiciels" },
+    { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "userstats", "inscriptions", "abos", "suivi", "agenda", "paiements", "messages", "fiches"], caches: ["alertes"] },
+    { id: "otm", ic: "table", nom: "OTM Tracker", pages: ["otm", "otmoff", "otmact", "otmabo"] },
+    { id: "clips", ic: "video", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rctech"] },
     { g: "Argent" },
-    // b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — une seule rubrique, rangée comme les logiciels de comptabilité
-    // (Pennylane, QuickBooks, Indy) : tableau de bord, recettes, dépenses, déclarations, trésorerie, documents. Avant : deux modules qui se recoupaient.
     { id: "compta", ic: "finance", nom: "Comptabilité", pages: ["ca", "recettes", "charges", "services", "compta", "cloture", "finance", "docs", "dons"] },
-    { id: "pret", ic: "controle", nom: "Prêt à vendre", pages: ["pret"] },   // b283 : l'état de la bascule vers la vraie vente, donné par le serveur
-    { g: "Site web" },
-    { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo"] },
-    // b268 — la communication est un thème à elle seule (retour du 23/12). b281 (retour du 26/12) : UN seul planning, qui montre tout avec une
-    // couleur par type ; les pages qui n'étaient que ce planning filtré (réseaux, e-mails prévus, WhatsApp et SMS) sont retirées.
     { g: "Communication" },
-    { id: "comm", ic: "communication", nom: "Planning", pages: ["comm"] },
-    { id: "reseaux", ic: "abonnes", nom: "Publications à valider", pages: ["compub"] },
-    { id: "pubs", ic: "promos", nom: "Ads (publicités)", pages: ["compubs"] },
+    { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo"] },
+    { id: "comm", ic: "planning", nom: "Réseaux et pubs", pages: ["comm", "compub", "compubs"] },
     { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["commails", "communication"] },
-    { id: "clubs", ic: "catalogue", nom: "Clubs", pages: ["comclubs"] },
-    { g: "Contrôle" },
-    { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages"] },
-    { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
+    { id: "clubs", ic: "clubs", nom: "Clubs", pages: ["comclubs"] },
+    { g: "Réglages" },
+    { id: "config", ic: "reglages", nom: "Centre de contrôle", pages: ["config", "pret", "auto", "bqreglages"] },
+    { id: "tech", ic: "tech", nom: "Santé technique", pages: ["moteurs", "qualite", "tech", "journal"] }
   ];
-  // b246 — icônes du menu (traits simples, même style que le prototype) ; une clé inconnue affiche la clé telle quelle.
+  // Anciennes adresses (favoris, notifications, liens dans les mails) : elles ouvrent la page qui les remplace.
+  const ANCIENNES = { sante: "moteurs", otmniv: "otm", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips" };
+  // b289 — icônes pleines d'une même famille (Material Symbols, licence Apache 2.0), toujours suivies d'un mot.
   const ICONES = {
-    accueil: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", communication: "M4 5h16v10H9l-5 4zM8 9h8M8 12h5", tickets: "M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM10 7v12", analyses: "M4 20V11M10 20V5M16 20v-6M22 20H2",
-    commandes: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", expedition: "M2 6h11v10H2zM13 10h4l4 3v3h-8M5 19a1.6 1.6 0 1 0 .1 0M17 19a1.6 1.6 0 1 0 .1 0",
-    achats: "M3 4h2l2.5 11h11L21 7H6.5M9 20h.1M18 20h.1", inventaire: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10",
-    codes: "M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14", finance: "M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9",
-    declarer: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8", controle: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4",
-    mails: "M3 5h18v14H3zM3 6l9 7 9-7", abonnes: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6",
-    catalogue: "M3 12V4h8l10 10-8 8zM7.5 8h.1", promos: "M19 5L5 19M7 7h.1M17 17h.1", production: "M4 20h16M6 20V10h12v10M9 10V6h6v4M12 3v3",
-    facture: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", ia: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z", site: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", tech: "M3 12h4l3-7 4 14 3-7h4",
+    accueil: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+    analyses: "M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z",
+    ia: "M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25zM11.5 9.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25z",
+    tickets: "M22 10V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v4a2 2 0 0 1 0 4v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4a2 2 0 0 1 0-4zm-9 7.5h-2v-2h2zm0-4.5h-2v-2h2zm0-4.5h-2v-2h2z",
+    commandes: "M18 6h-2a4 4 0 0 0-8 0H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-8 4a1 1 0 0 1-2 0V8h2zm2-6a2 2 0 0 1 2 2h-4a2 2 0 0 1 2-2zm4 6a1 1 0 0 1-2 0V8h2z",
+    stock: "M20 2H4a2 2 0 0 0-2 2v3c0 .7.4 1.3 1 1.7V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.7c.6-.4 1-1 1-1.7V4a2 2 0 0 0-2-2zm-5 12H9v-2h6zm5-7H4V4h16z",
+    clients: "M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05A4.22 4.22 0 0 1 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
+    expedition: "M20 8h-3V4H3a2 2 0 0 0-2 2v11h2a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h2v-5zM6 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM19.5 9.5l1.96 2.5H17V9.5zM18 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
+    sifflet: "M22 6H11.2a6 6 0 0 0-4.3 1.8A2.5 2.5 0 1 0 5.1 11 6.5 6.5 0 1 0 17.8 11c0-.6.5-1 1-1H22zM4.5 9a.5.5 0 1 1 0-1 .5.5 0 0 1 0 1zm6.8 6.5a3 3 0 1 1 0-6 3 3 0 0 1 0 6z",
+    table: "M19 3h-4.2a3 3 0 0 0-5.6 0H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm2 14H7v-2h7zm3-4H7v-2h10zm0-4H7V7h10z",
+    video: "M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z",
+    finance: "M21 18v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2zm-9-2h10V8H12zm4-2.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
+    site: "M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-5 14H4v-4h11zm0-5H4V9h11zm5 5h-4V9h4z",
+    planning: "M17 12h-5v5h5zM16 1v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1zm3 18H5V8h14z",
+    mails: "M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4l-8 5-8-5V6l8 5 8-5z",
+    clubs: "M12 12.75c1.63 0 3.07.39 4.24.9A3 3 0 0 1 18 16.39V18H6v-1.61a3 3 0 0 1 1.76-2.73A10.6 10.6 0 0 1 12 12.75zM4 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm1.13 1.1A7 7 0 0 0 1.22 14.58 2 2 0 0 0 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm4 3.43a2 2 0 0 0-1.22-1.85 7 7 0 0 0-3.91-.48c.4.68.63 1.46.63 2.29V18H24zM12 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6z",
+    reglages: "M3 17v2h6v-2zM3 5v2h10V5zm10 16v-2h8v-2h-8v-2h-2v6zM7 9v2H3v2h4v2h2V9zm14 4v-2H11v2zm-6-4h2V7h4V5h-4V3h-2z",
+    tech: "M20 13H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1zM7 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zM20 3H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1zM7 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4z",
   };
-  const icone = (k) => k && k[0] === "#" ? '<i class="nav-pt" style="background:' + esc(k) + '" aria-hidden="true"></i>'
-    : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
+  const icone = (k) => '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (ICONES[k] || ICONES.table) + '"/></svg>';
 
   // b261 — une ligne sous le titre pour les pages dont Clément a demandé « c'est quoi ? » (jamais plus d'une phrase ou deux).
   const AIDE = {
@@ -329,55 +300,53 @@
     docs: "Les pièces et les exports pour l'expert-comptable.",
     moteurs: "Chaque arbitre a un moteur qui lit ses convocations toutes les 5 minutes. Vert : à l'heure. Orange : en retard. Rouge : arrêté.",
     bord: "Les chiffres de la marque, période contre période : chiffre d'affaires, abonnements, boutique, charges, résultat.",
-    tickets: "Les problèmes et idées envoyés par les arbitres depuis l'app.",
+    tickets: "Tout ce que les gens t'écrivent, au même endroit : l'app, OTM Tracker, REF CLIPS, la boutique et les abonnements.",
     sante: "Un moteur par arbitre lit ses convocations : ici, lesquels tournent et lesquels sont en retard.",
     tech: "Chiffres techniques de toute la plateforme (Referee Tracker et OTM Tracker) : moteurs, base, erreurs, coût de l'IA.",
     journal: "Chaque action faite dans l'admin, par qui et quand. Rien ne s'efface.",
     rapports: "Les chiffres du jour, de la semaine ou du mois, comparés à la période d'avant. À télécharger en Excel ou en PowerPoint.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { fiches: "Fiches par zone", compub: "À valider", commails: "E-mails", recettes: "Recettes", charges: "Dépenses", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture du mois", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
+  const ONGLETS = { factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "E-mails", recettes: "Recettes", charges: "Dépenses", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture du mois", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons solidaires",
-    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcvideos: "Vidéos et exports", rctech: "Versions et erreurs", rcsignal: "Signalements", otm: "Vue d'ensemble", otmoff: "Officiels de table", otmact: "Activité", otmniv: "Niveaux et rôles", otmabo: "Abonnements", otmsav: "Tickets" };
-  // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
-  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], appstats: ["usage"], arbitres: ["inscriptions"], colis: ["bqexped"], station: ["materiel"], charges: ["services"] };
-  const parentDe = (p) => Object.keys(SOUS_PAGES).find((k) => SOUS_PAGES[k].includes(p));
-  const liensPages = (mod, sec, span) => { const ouvert = parentDe(sec) || sec, lien = (p, cls) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '" class="' + cls + (p === sec ? " active" : "") + (p === ouvert && p !== sec ? " ouvert" : "") + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + (span ? "<span>" : "") + esc(ONGLETS[p] || SECTIONS[p]) + (span ? "</span>" : "") + '<b class="nav-count"></b></a>';
-    return mod.pages.filter((p) => !parentDe(p)).map((p) => lien(p, "") + (p === ouvert ? (SOUS_PAGES[p] || []).map((q) => lien(q, "sous2")).join("") : "")).join(""); };
+    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rctech: "Versions et erreurs", otm: "Vue d'ensemble", otmoff: "Officiels de table", otmact: "Activité", otmniv: "Niveaux et rôles", otmabo: "Abonnements", otmsav: "Tickets" };
+  const liensPages = (mod, sec) => mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + "><span>" + esc(ONGLETS[p] || SECTIONS[p]) + '</span><b class="nav-count"></b></a>').join("");
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
-  const moduleDe = (sec) => MODULES.find((m) => m.pages && m.pages.includes(sec)) || MODULES.find((m) => m.pages);
+  const moduleDe = (sec) => MODULES.find((m) => m.pages && (m.pages.includes(sec) || (m.caches || []).includes(sec))) || MODULES.find((m) => m.pages);
   // Pastilles du menu : ce qui attend une action, page par page. Le module affiche le total de ses pages.
   // « arbitres » est un simple effectif : il reste sur son onglet et ne gonfle pas la pastille du module.
   const compteurs = {}, COMPTE_INFO = { arbitres: true };
   function compter(page, n) { compteurs[page] = n || ""; majCompteurs(); }
   function majCompteurs() {
-    MODULES.forEach((m) => { if (!m.pages) return; const b = document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (!b) return;
-      b.textContent = m.pages.reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : Number(compteurs[p]) || 0), 0) || ""; });
-    // b255 — un sujet replié porte aussi les compteurs de ses sous-pages (ex. Abonnements : les abonnés à relancer)
-    document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { const p = a.dataset.page; let n = Number(compteurs[p]) || 0;
-      if (SOUS_PAGES[p] && !a.parentElement.querySelector('a.sous2[data-page="' + SOUS_PAGES[p][0] + '"]')) n += SOUS_PAGES[p].reduce((t, q) => t + (COMPTE_INFO[q] ? 0 : Number(compteurs[q]) || 0), 0);
-      a.querySelector(".nav-count").textContent = n || ""; });
-    // b281 : une rubrique pliée montre le total de ses modules, pour qu'aucune alerte ne soit cachée
-    document.querySelectorAll("#nav button.nav-g").forEach((b) => { b.querySelector(".nav-count").textContent = [...b.nextElementSibling.querySelectorAll("a[data-mod] > .nav-count")].reduce((t, x) => t + (Number(x.textContent) || 0), 0) || ""; });
+    const n = (p) => Number(compteurs[p]) || 0, total = (m) => m.pages.concat(m.caches || []).reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : n(p)), 0);
+    MODULES.forEach((m) => { const b = m.pages && document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (b) b.textContent = total(m) || ""; });
+    document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { const b = a.querySelector(".nav-count"); b.textContent = n(a.dataset.page) || ""; b.classList.toggle("info", !!COMPTE_INFO[a.dataset.page]); });
     document.dispatchEvent(new Event("rt-compteurs"));   // b216 : tuiles « Mes activités » de l'accueil
   }
+  const menuOuverts = () => { try { const L = JSON.parse(localStorage.getItem("rt_admin_menu2") || "[]"); return Array.isArray(L) ? L : []; } catch (e) { return []; } };
   function dessinerMenu() {
     const caches = regle("admin.interface").masques || [], vus = MODULES.filter((m) => m.g || m.id === "accueil" || m.id === "config" || !caches.includes(m.id));   // b213 : modules masqués par réglage
-    // b281 (retour de Clément du 26/12) — chaque rubrique est un bouton qui se plie : les 8 rubriques tiennent à l'écran sans défiler.
-    // Ouverte : la rubrique de la page affichée (naviguer) et celles que Clément a ouvertes (gardées dans ce navigateur). Pliée, elle porte le total de ses compteurs.
-    const lien = (m) => '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '">' + icone(m.ic) + "<span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>';
-    const G = [{ g: "", L: [] }]; vus.forEach((m) => { if (m.g) G.push({ g: m.g, L: [] }); else G[G.length - 1].L.push(m); });
-    let ouvertes = []; try { ouvertes = JSON.parse(localStorage.getItem("rt_admin_menu") || "[]"); } catch (e) { ouvertes = []; }
-    $("nav").innerHTML = G.filter((x) => x.L.length).map((x) => (!x.g ? x.L.map(lien).join("")
-      : '<button type="button" class="nav-g" data-g="' + esc(x.g) + '" aria-expanded="' + ouvertes.includes(x.g) + '"><span>' + esc(x.g) + '</span><b class="nav-count"></b><i class="nav-chev" aria-hidden="true"></i></button><div class="nav-bloc' + (ouvertes.includes(x.g) ? "" : " plie") + '" data-g="' + esc(x.g) + '">' + x.L.map(lien).join("") + "</div>")).join("");
-    $("nav").querySelectorAll("button.nav-g").forEach((b) => (b.onclick = () => plierRubrique(b.dataset.g)));
+    // Un titre de groupe n'est jamais seul. Un module à plusieurs pages se déplie : celui de la page affichée, et ceux que Clément a ouverts (gardés dans ce navigateur).
+    $("nav").innerHTML = vus.filter((m, i) => !m.g || (vus[i + 1] && !vus[i + 1].g)).map((m) => { if (m.g) return '<p class="nav-g">' + esc(m.g) + "</p>";
+      const n = m.pages.length > 1, id = "navS" + m.id;
+      return '<div class="nav-m"><div class="nav-l"><a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '">' + icone(m.ic) + "<span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>' +
+        (n ? '<button type="button" class="nav-plier" data-plier="' + esc(m.id) + '" aria-controls="' + id + '" aria-label="Pages de ' + esc(m.nom) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' : "") + "</div>" +
+        (n ? '<div class="nav-sous" id="' + id + '">' + liensPages(m, courant) + "</div>" : "") + "</div>"; }).join("");
+    $("nav").querySelectorAll("[data-plier]").forEach((b) => (b.onclick = () => plierModule(b.dataset.plier)));
+    allumerMenu();
   }
-  // ouvrir = true / false ; absent = inverser. La mémoire ne garde que les rubriques ouvertes à la main.
-  function plierRubrique(g, ouvrir, memoriser) {
-    const b = [...document.querySelectorAll("#nav button.nav-g")].find((x) => x.dataset.g === g), bloc = b && b.nextElementSibling; if (!bloc) return;
-    const o = ouvrir == null ? bloc.classList.contains("plie") : ouvrir; bloc.classList.toggle("plie", !o); b.setAttribute("aria-expanded", String(o));
-    if (memoriser === false) return;
-    try { const L = new Set(JSON.parse(localStorage.getItem("rt_admin_menu") || "[]")); if (o) L.add(g); else L.delete(g); localStorage.setItem("rt_admin_menu", JSON.stringify([...L])); } catch (e) { /* stockage refusé : le menu marche quand même */ }
+  function deplier(id, o) { const b = document.querySelector('#nav [data-plier="' + id + '"]'); if (!b) return; b.setAttribute("aria-expanded", String(o)); $("navS" + id).hidden = !o; }
+  function plierModule(id) {
+    const o = $("navS" + id).hidden, L = new Set(menuOuverts()); deplier(id, o); if (o) L.add(id); else L.delete(id);
+    try { localStorage.setItem("rt_admin_menu2", JSON.stringify([...L])); } catch (e) { /* stockage refusé : le menu marche quand même */ }
+  }
+  function allumerMenu() {
+    const mod = courant ? moduleDe(courant) : null, L = menuOuverts();
+    MODULES.forEach((m) => { if (m.pages) deplier(m.id, m === mod || L.includes(m.id)); });
+    document.querySelectorAll("#nav a").forEach((a) => { const page = a.dataset.page, on = page ? page === courant : !!mod && a.dataset.mod === mod.id;
+      a.classList.toggle("active", on); if (on && (page || mod.pages.length < 2)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    majCompteurs();
+    const ici = document.querySelector("#nav .nav-sous a.active") || document.querySelector("#nav a.active"); if (ici) ici.scrollIntoView({ block: "nearest" });
   }
   // b213 — réglages décrits dans admin-reglages.js, lus partout par regle("admin.atelier").stock_bas (valeurs d'origine si rien n'est enregistré).
   const REGLES = {}, regle = (cle) => REGLES[cle] || {};
@@ -390,25 +359,16 @@
   };
   const rendus = {};
   async function naviguer(force) {
+    const vieux = ANCIENNES[(location.hash || "").slice(1).split("/")[0]]; if (vieux) history.replaceState(null, "", "#" + vieux);   // page retirée : celle qui la remplace
     const h = (location.hash || "#accueil").slice(1).split("/"); const sec = estPage(h[0]) && rendus[h[0]] ? h[0] : "accueil";   // b203 : une adresse inconnue (« #toString »…) ramène à l'accueil
     const avant = courant; courant = sec; effacerMsg(); if (!$("drawer").classList.contains("hidden")) fermerDrawer();   // b86 : changer de section ferme la fiche
-    // b203 — le module de la page est allumé dans le menu ; ses pages s'affichent en onglets (rien si le module n'a qu'une page)
+    // Le module de la page est allumé et déplié dans le menu ; sur tablette et téléphone, ses pages sont aussi en onglets sous le titre.
     const mod = moduleDe(sec), sn = $("sousNav");
-    document.querySelectorAll("#nav a").forEach((a) => { const on = a.dataset.mod === mod.id; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    sn.innerHTML = mod.pages.length > 1 ? liensPages(mod, sec, false) : "";
+    sn.innerHTML = mod.pages.length > 1 ? liensPages(mod, sec) : "";
     sn.classList.toggle("hidden", mod.pages.length < 2);
-    // b245 (D38) — comme les logiciels de gestion (Shopify, Erplain, QuickBooks) : le module ouvert se déplie dans le menu de gauche
-    // avec ses pages ; sur grand écran, ce sous-menu remplace la rangée d'onglets (gardée sur tablette et téléphone).
-    document.querySelectorAll("#nav .nav-sous").forEach((x) => x.remove());
-    const lienMod = document.querySelector('#nav a[data-mod="' + mod.id + '"]');
-    // b281 : la rubrique de la page s'ouvre ; les autres se replient, sauf celles que Clément a ouvertes lui-même (gardées en mémoire)
-    { let gardees = []; try { gardees = JSON.parse(localStorage.getItem("rt_admin_menu") || "[]"); } catch (e) { gardees = []; }
-      const active = lienMod && lienMod.parentElement.classList.contains("nav-bloc") ? lienMod.parentElement.dataset.g : "";
-      document.querySelectorAll("#nav .nav-bloc").forEach((x) => plierRubrique(x.dataset.g, x.dataset.g === active || gardees.includes(x.dataset.g), false)); }
-    if (lienMod && mod.pages.length > 1) lienMod.insertAdjacentHTML("afterend", '<div class="nav-sous">' + liensPages(mod, sec, true) + "</div>");
+    allumerMenu();
     const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
-    majCompteurs();
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
     $("topTitre").textContent = mod.nom; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }   // b246 : toujours le nom court du module (la page est dans le sous-menu)
     $("recherche").value = recherches[sec] || "";
@@ -443,8 +403,14 @@
   const rechercheCourante = () => $("recherche").value;
 
   // thème
-  const initTheme = () => { try { const t = localStorage.getItem("rt_theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {} };
-  $("btnTheme").addEventListener("click", () => { const d = document.documentElement; const sombre = d.dataset.theme === "dark" || (!d.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches); d.dataset.theme = sombre ? "light" : "dark"; try { localStorage.setItem("rt_theme", d.dataset.theme); } catch (e) {} });
+  // b289 — le thème choisi est toujours écrit sur la page, même en « automatique » (qui suit l'ordinateur). Avant, chaque règle sombre devait être
+  // écrite deux fois et plusieurs l'étaient une seule : d'où le texte blanc sur encadré clair des « Bons passés ».
+  const MQ_SOMBRE = matchMedia("(prefers-color-scheme: dark)"); let themeRegle = "auto";
+  const themeChoisi = () => { try { return localStorage.getItem("rt_theme") || themeRegle; } catch (e) { return themeRegle; } };
+  const initTheme = () => { const t = themeChoisi(), b = $("btnTheme"); document.documentElement.dataset.theme = t === "light" || t === "dark" ? t : MQ_SOMBRE.matches ? "dark" : "light";
+    b.textContent = "Thème : " + ({ light: "clair", dark: "sombre" }[t] || "auto"); };
+  MQ_SOMBRE.addEventListener("change", initTheme);
+  $("btnTheme").addEventListener("click", () => { const L = ["auto", "light", "dark"]; try { localStorage.setItem("rt_theme", L[(L.indexOf(themeChoisi()) + 1) % 3]); } catch (e) { /* stockage refusé */ } initTheme(); });
 
   // panneau latéral
   function ouvrirDrawer(titre, html) { $("drawerTitre").textContent = titre; $("drawerBody").innerHTML = html; $("drawer").classList.remove("hidden"); $("voile").classList.remove("hidden"); $("drawer").setAttribute("aria-hidden", "false"); }
@@ -952,7 +918,7 @@
     if (F.inscriptions_attente) AL.push({ s: 2, d: "Inscriptions", m: F.inscriptions_attente + " demande(s) à traiter", o: "Inscriptions", l: "#inscriptions" });
     if (F.commandes_erreur_7j) AL.push({ s: 2, d: "Moteurs", m: F.commandes_erreur_7j + " commande(s) moteur en erreur (7 j)", o: "Commandes", l: "#moteurs" });
     if (F.commandes_attente > 3) AL.push({ s: 3, d: "Moteurs", m: F.commandes_attente + " commande(s) en attente", o: "Commandes", l: "#moteurs" });
-    if (F.push_echecs) AL.push({ s: 3, d: "Notifications", m: F.push_echecs + " appareil(s) push en échec répété", o: "Push", l: "#sante" });
+    if (F.push_echecs) AL.push({ s: 3, d: "Notifications", m: F.push_echecs + " appareil(s) push en échec répété", o: "Push", l: "#moteurs" });
     if (F.paiements_retard_30j) AL.push({ s: 2, d: "Paiements", m: F.paiements_retard_30j + " paiement(s) en retard de plus de 30 jours", o: F.paiements_retard + " en retard au total", l: "#paiements" });
     if (F.a_verifier) AL.push({ s: 3, d: "Paiements", m: F.a_verifier + " paiement(s) à vérifier", o: "", l: "#paiements" });
     if (F.warnings) AL.push({ s: 4, d: "Qualité", m: F.warnings + " avertissement(s) finance sur la saison", o: "", l: "#qualite" });
@@ -1005,7 +971,7 @@
         fTuile({ titre: "Avertissements", sous: "finance, saison", val: F.warnings ?? 0, etat: F.warnings ? "warn" : "ok", lien: "#qualite" }),
         fTuile({ titre: "Sans kilométrage", sous: "matchs saison", val: F.sans_km ?? 0, etat: F.sans_km ? "warn" : "ok", lien: "#qualite" }),
         fTuile({ titre: "Commandes moteur", sous: "en attente / erreur 7 j", val: (F.commandes_attente ?? 0) + " / " + (F.commandes_erreur_7j ?? 0), etat: F.commandes_erreur_7j ? "err" : "ok", lien: "#moteurs" }),
-        fTuile({ titre: "Push en échec", sous: "appareils", val: F.push_echecs ?? 0, etat: F.push_echecs ? "warn" : "ok", lien: "#sante" }),
+        fTuile({ titre: "Push en échec", sous: "appareils", val: F.push_echecs ?? 0, etat: F.push_echecs ? "warn" : "ok", lien: "#moteurs" }),
       ]) +
       '<details class="card ck-card pli"><summary class="card-head"><h2>Moniteur d\'alertes</h2>' + (AL.length ? Object.keys(SEV).map((k) => [k, AL.filter((x) => String(x.s) === String(k)).length]).filter((x) => x[1]).map(([k, n]) => badge(n + " " + SEV[k][0].toLowerCase(), SEV[k][1])).join(" ") : badge("aucune alerte", "green")) + '<span class="sub">clique pour déplier</span></summary><div id="ckAl"></div></details>' +
       '<div class="card ck-card"><div class="card-head"><h2>Vue système : moteurs</h2><span class="sub">bande = heures de la journée où le moteur a publié son état (heure de Paris)</span></div><div id="ckMo"></div></div>' +
@@ -3313,69 +3279,6 @@
   }
 
   // =====================================================================
-  // 5. TICKETS
-  // =====================================================================
-  let filtreTk = "", filtreTkUser = "";
-  rendus.tickets = async function (force, params) {
-    const el = $("sec-tickets");
-    if (params && params[0]) { filtreTkUser = params[0]; history.replaceState(null, "", "#tickets"); }
-    if (force || !cache.tickets) el.innerHTML = '<p class="mut">Chargement…</p>';
-    await Promise.all([   // b200 — ensemble
-      force || !cache.tickets ? admin("tickets.liste").then((j) => { cache.tickets = j.data || []; }) : null,
-      !cache.arbitres ? admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }, () => {}) : null,
-    ]);
-    const l = cache.tickets, arb = (id) => (cache.arbitres || []).find((a) => a.id === id);
-    compter("tickets", l.filter((t) => t.statut !== "Fermé").length || "");
-    // b265 — tickets mis en avant (retour de Clément) : ce qui attend, la gravité, et le rappel que l'IA prépare la réponse.
-    const ouverts = l.filter((t) => (t.statut || "Ouvert") === "Ouvert"), bloquants = ouverts.filter((t) => /bloquant|critique|haute/i.test(t.gravite || ""));
-    el.innerHTML = (ouverts.length ? '<div class="ensuite' + (bloquants.length ? " urg" : "") + '"><div><b>Et maintenant : ' + ouverts.length + " ticket(s) à lire" + (bloquants.length ? ", dont " + bloquants.length + " bloquant(s)" : "") + ".</b><span>Ouvre un ticket : le bouton « ✦ Préparer la réponse » demande un brouillon à l\'IA, tu relis et tu envoies.</span></div></div>" : '<div class="ensuite ok"><div><b>Aucun ticket en attente.</b><span>Les arbitres écrivent depuis l\'app, rubrique « Signaler un problème ».</span></div></div>') +
-      '<div class="tiles"><div class="tile ' + (ouverts.length ? "orange" : "green") + '"><b>' + ouverts.length + '</b><span>Ouverts</span></div><div class="tile ' + (bloquants.length ? "red" : "") + '"><b>' + bloquants.length + '</b><span>Bloquants</span><small>à traiter sous 24 h</small></div><div class="tile"><b>' + l.filter((t) => t.statut === "En cours").length + '</b><span>En cours</span></div><div class="tile green"><b>' + l.filter((t) => t.statut === "Fermé").length + '</b><span>Fermés</span></div></div>' +
-      '<div class="toolbar"><span class="pill' + (!filtreTk ? " on" : "") + '" data-f="">Tous (' + l.length + ")</span>" + ["Ouvert", "En cours", "Fermé"].map((s) => '<span class="pill' + (filtreTk === s ? " on" : "") + '" data-f="' + s + '">' + s + " (" + l.filter((t) => (t.statut || "Ouvert") === s).length + ")</span>").join("") +
-      '<select id="tkUser" aria-label="Arbitre concerné"><option value="">Tous les arbitres</option>' + (cache.arbitres || []).map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
-    el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreTk = p.dataset.f; rendus.tickets(false); }));
-    $("tkUser").addEventListener("change", (e) => { filtreTkUser = e.target.value; rendus.tickets(false); });
-    $("btnCsvTk").addEventListener("click", () => csv([["date", "arbitre", "categorie", "gravite", "onglet", "description", "statut", "reponse"]].concat(l.map((t) => { const a = arb(t.user_id); return [t.created_at, a ? nomDe(a.profil, a.email) : t.user_id, t.categorie, t.gravite, t.onglet, t.description, t.statut, t.reponse]; })), "tickets.csv"));
-    const grav = (g) => badge(g || "—", /bloquant|critique|haute/i.test(g || "") ? "red" : /moyen|gênant/i.test(g || "") ? "orange" : "");
-    // b236 — échéance : 24 h pour un bloquant, sinon le délai de Paramètres › Arbitres à relancer (« ticket en attente après », 48 h par défaut).
-    const echeance = (t) => (t.statut === "Fermé" ? Infinity : Date.parse(t.created_at) + (/bloquant|critique/i.test(t.gravite || "") ? 24 : regle("admin.suivi").ticket_h) * 36e5);
-    const echeanceHtml = (t) => { const e = echeance(t); if (e === Infinity) return '<span class="mut">—</span>'; const h = (e - Date.now()) / 36e5;
-      return badge(h < 0 ? "en retard de " + depuis(new Date(e).toISOString()).replace(/^il y a /, "") : "avant le " + new Date(e).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), h < 0 ? "red" : h < 12 ? "orange" : ""); };
-    tableau($("tblTk"), [
-      { t: "Date", k: "created_at", r: (t) => fmt(t.created_at) + (t.id_ref ? '<br><span class="mono mut tiny">' + esc(t.id_ref) + "</span>" : "") },
-      { t: "Arbitre", k: (t) => { const a = arb(t.user_id); return a ? nomDe(a.profil, a.email) : t.user_id; }, r: (t) => { const a = arb(t.user_id); return a ? '<a href="#arbitres/' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</a>" : '<span class="mono tiny">' + esc(t.user_id) + "</span>"; } },
-      { t: "Type", k: "categorie", r: (t) => esc(t.categorie || "—") + (t.onglet ? '<br><span class="mut tiny">' + esc(t.onglet) + "</span>" : "") },
-      { t: "Gravité", k: "gravite", r: (t) => grav(t.gravite) },
-      { t: "À traiter avant", k: echeance, r: echeanceHtml },
-      { t: "Description", r: (t) => "<div style=\"max-width:380px;white-space:pre-wrap\">" + esc(t.description || "") + "</div>" + (t.appareil ? '<span class="mut tiny">' + esc(appareilCourt(t.appareil)) + "</span>" : "") },
-      { t: "Réponse", r: (t) => (t.reponse ? '<div style="max-width:300px;white-space:pre-wrap"><i>' + esc(t.reponse) + "</i></div>" : '<span class="mut">—</span>') },
-      { t: "Statut", k: (t) => t.statut || "Ouvert", r: (t) => badgeStatut(t.statut || "Ouvert") },
-      { t: "", cl: "actions", r: (t) => '<button class="btn sm pri" data-act="rep">Répondre</button>' + (t.statut !== "Fermé" ? '<button class="btn sm" data-act="fermer">Fermer</button>' : '<button class="btn sm" data-act="rouvrir">Rouvrir</button>') },
-    ], l, { recherche: rechercheCourante, tri: "À traiter avant", sens: 1, filtre: (t) => (!filtreTk || (t.statut || "Ouvert") === filtreTk) && (!filtreTkUser || t.user_id === filtreTkUser), texte: (t) => { const a = arb(t.user_id); return [t.categorie, t.gravite, t.description, t.reponse, t.statut, a && nomDe(a.profil, a.email)].join(" ").toLowerCase(); },
-      action: async (act, t) => {
-        try {
-          if (act === "rep") {
-            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><div class="row tk-aide"><button class="btn sm" type="button" id="tkIa">✦ Préparer la réponse</button><select id="tkMod" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + '</select><span class="mut tiny" id="tkIaMsg" role="status">' + (t.reponse_auto ? "Réponse déjà envoyée automatiquement par l'IA. Relis-la, puis ferme le ticket." : !t.reponse && t.brouillon_ia ? "Proposition de l'IA, à relire avant d'enregistrer." : "") + '</span></div><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="7" style="font-family:inherit">' + esc(t.reponse || t.brouillon_ia || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif"' + (t.reponse ? "" : " checked") + '>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
-              b.querySelector("#tkNon").onclick = fermerDlg;
-              // b213 — l'IA propose un texte, rien n'est envoyé : il remplit la case, tu relis et tu enregistres. Nom, e-mail et téléphone sont masqués avant l'envoi à l'IA.
-              const poser = (x) => { const z = b.querySelector("#tkRep"); z.value = x; z.dispatchEvent(new Event("input", { bubbles: true })); z.focus(); };
-              b.querySelector("#tkMod").onchange = (e) => { const m = (regle("admin.modeles").liste || [])[Number(e.target.value)]; if (e.target.value !== "" && m) { const a = arb(t.user_id); poser(m.texte.replace(/\{prenom\}/g, ((a && a.profil) || {}).prenom || "")); } };
-              b.querySelector("#tkIa").onclick = async (e) => { const bt = e.currentTarget, ms = b.querySelector("#tkIaMsg"); bt.disabled = true; ms.textContent = "L'IA lit le ticket…";
-                try { poser(await OUTILS.ia.reponseTicket(t, b.querySelector("#tkRep").value.trim())); ms.textContent = "Proposition à relire avant d'enregistrer."; } catch (x) { ms.textContent = /AUTH_REQUIRED/.test(x.message) ? "Session expirée : reconnecte-toi." : "IA indisponible : " + x.message; }
-                bt.disabled = false; };
-              // b200 — « Prévenir » coché d'office seulement pour une 1re réponse ou quand le texte change ; bouton bloqué pendant l'envoi
-              b.querySelector("#tkRep").addEventListener("input", (e) => { b.querySelector("#tkNotif").checked = e.target.value.trim() !== String(t.reponse || "").trim(); });
-              b.querySelector("#tkOui").onclick = async (ev) => { const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true; try { const j = await admin("ticket.repondre", { id: t.id, reponse: b.querySelector("#tkRep").value.trim(), statut: b.querySelector("#tkSt").value, notifier: b.querySelector("#tkNotif").checked }); fermerDlg(); toast("Réponse enregistrée" + (j.prevenu && (j.prevenu.mail || j.prevenu.push) ? " · arbitre prévenu" + (j.prevenu.mail ? " par e-mail" : "") + (j.prevenu.push ? (j.prevenu.mail ? " et" : "") + " par notification" : "") : ""), "ok"); cache.tickets = null; cache.journal = null; rendus.tickets(true); } catch (e) { toast(e.message, "err"); bt.disabled = false; } };
-            });
-          } else if (act === "fermer" || act === "rouvrir") {
-            const st = act === "fermer" ? "Fermé" : "Ouvert";
-            if (!(await confirmer(act === "fermer" ? "Fermer le ticket" : "Rouvrir le ticket", "Passer le ticket #" + t.id + " en « " + st + " » ?", st))) return;
-            await admin("ticket.repondre", { id: t.id, statut: st }); toast("Ticket " + st.toLowerCase(), "ok"); cache.tickets = null; rendus.tickets(true);
-          }
-        } catch (e) { toast(e.message, "err"); }
-      } });
-  };
-
-  // =====================================================================
   // b77 — MESSAGES : écrire à un arbitre, aux actifs ou à tous (e-mail au design + notification)
   // =====================================================================
   // b77 — WhatsApp : lien wa.me (ouvre WhatsApp sur le PC ou le téléphone, message pré-rempli, tu n'as plus qu'à envoyer).
@@ -3566,54 +3469,6 @@
     });
   };
 
-  // =====================================================================
-  // 6. SANTÉ
-  // =====================================================================
-  const pings = {};
-  rendus.sante = async function (force) {
-    const el = $("sec-sante");
-    if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
-    const l = cache.arbitres;
-    // b252 (D39, retours de Clément) — 4 chiffres en tête : à quoi sert la page se voit tout de suite.
-    const avecMoteur = l.filter((u) => !!(u.profil || {}).api_url), enRetard = avecMoteur.filter((u) => heures(u.derniere_synchro) > 48), pushKo = l.filter((u) => u.push && u.push.echecs >= 5), sansConsent = l.filter((u) => !u.consentement);
-    el.innerHTML = '<div class="tiles"><div class="tile ' + (enRetard.length ? "orange" : "green") + '"><b>' + (avecMoteur.length - enRetard.length) + " / " + avecMoteur.length + '</b><span>Moteurs à jour</span><small>' + (enRetard.length ? enRetard.length + " sans nouvelles depuis 48 h" : "tous passés depuis moins de 48 h") + '</small></div>' +
-      '<div class="tile ' + (pushKo.length ? "red" : "green") + '"><b>' + pushKo.length + '</b><span>Notifications en panne</span><small>5 échecs de suite ou plus</small></div>' +
-      '<div class="tile ' + (sansConsent.length ? "gold" : "green") + '"><b>' + sansConsent.length + '</b><span>Sans consentement</span><small>CGU pas encore acceptées</small></div>' +
-      '<div class="tile navy"><b>' + l.length + '</b><span>Comptes</span><small>' + (l.length - avecMoteur.length) + " sans moteur</small></div></div>" +
-      '<div class="card"><div class="card-head"><h2>Moteurs</h2><span class="sub">un moteur par arbitre : il lit ses convocations</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
-      '<div class="card"><div class="card-head"><h2>Journal administrateur</h2><input id="jrnAct" placeholder="Filtrer par action (ex. profil.set)" style="width:220px"><select id="jrnUser" aria-label="Arbitre du journal"><option value="">Tous les arbitres</option>' + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><button class="btn sm" id="btnJournal">Afficher</button><button class="btn sm" id="btnJrnCsv">Export CSV</button></div><div id="jrn"><p class="mut tiny">Clique « Afficher » pour charger le journal (paginé par 100).</p></div></div>';
-    const moteur = (u) => !!(u.profil || {}).api_url;
-    const tblSante = tableau($("tblSante"), [
-      { t: "Arbitre", k: (u) => nomDe(u.profil, u.email), r: (u) => "<strong>" + esc(nomDe(u.profil, u.email)) + '</strong><br><span class="mut tiny">' + esc(u.email) + "</span>" },
-      { t: "Moteur", k: (u) => (moteur(u) ? 1 : 0), r: (u) => (moteur(u) ? (estCentral(u) ? badge("central", "blue") : '<span title="' + esc(u.profil.api_url) + '">' + badge("Google", "green") + "</span>") : badge("aucun", "gray")) },
-      { t: "Ping", k: (u) => (pings[u.id] ? pings[u.id].latence_ms : null), r: (u) => { const p = pings[u.id]; return (p ? (p.erreur ? badge(p.erreur, "red") : p.ping ? badge("OK · " + p.latence_ms + " ms", p.latence_ms > 5000 ? "orange" : "green") : badge("KO · HTTP " + (p.http || "—") + (p.detail ? " · " + p.detail : ""), "red")) : "") + (moteur(u) ? ' <button class="btn sm" data-act="ping">Tester</button>' : ""); } },
-      { t: "Dernière synchro", k: (u) => u.derniere_synchro || "", r: (u) => '<span class="' + (moteur(u) && heures(u.derniere_synchro) > 48 ? "err" : "") + '">' + fmt(u.derniere_synchro) + ' <span class="tiny">' + depuis(u.derniere_synchro) + "</span></span>" },
-      { t: "Dernier match reçu", k: (u) => u.dernier_match || "", r: (u) => fmt(u.dernier_match) },
-      { t: "Dernière activité", k: (u) => vuLe(u), r: (u) => vuTxt(vuLe(u)) },
-      { t: "Push", k: (u) => (u.push || {}).echecs || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " appareil(s)", "green") + " " + (u.push.echecs ? badge(u.push.echecs + " échec(s)", u.push.echecs >= 5 ? "red" : "orange") : "") + (u.push.last_ok ? ' <span class="mut tiny">ok ' + depuis(u.push.last_ok) + "</span>" : "") : badge("—", "gray")) },
-      { t: "Consentement", k: (u) => (u.consentement || {}).version || "", cl: "col-moyen", r: (u) => (u.consentement ? badge("v" + u.consentement.version, "green") + ' <span class="mut tiny">' + fmtD(u.consentement.accepte_le) + "</span>" : badge("aucun", "red")) },
-    ], l, { recherche: rechercheCourante, tri: "Dernière synchro", action: (a, u, b) => ping(u.id, b) });
-    // b200 — le tableau de CETTE page est redessiné (avant : la variable globale, qui change quand on change de page) ; tests par 5 en parallèle
-    async function ping(id, b) { if (b) b.disabled = true; try { pings[id] = await admin("sante.ping", { user_id: id }); } catch (e) { pings[id] = { erreur: e.message }; } if (tblSante.cible.isConnected) tblSante.rendre(); }
-    $("btnPingAll").addEventListener("click", async (ev) => { const bt = ev.currentTarget; if (bt.disabled) return; bt.disabled = true;
-      try { const L = l.filter(moteur); for (let i = 0; i < L.length; i += 5) await Promise.all(L.slice(i, i + 5).map((u) => ping(u.id))); toast("Tests terminés", "ok"); } finally { bt.disabled = false; } });
-    let page = 0;
-    async function journal(p) {
-      page = p || 0; $("jrn").innerHTML = '<p class="mut">Chargement…</p>';
-      try {
-        const j = await admin("journal.liste", { page, filtre_action: $("jrnAct").value.trim() || undefined, user_id: $("jrnUser").value || undefined });
-        const nom = (id) => { const a = l.find((x) => x.id === id); return a ? nomDe(a.profil, a.email) : id ? id.slice(0, 8) + "…" : ""; };
-        $("jrn").innerHTML = '<div class="tbl"><table><thead><tr><th>Date</th><th>Action</th><th>Cible</th><th>Détails</th></tr></thead><tbody>' + ((j.data || []).map((x) => "<tr><td>" + fmt(x.at) + '</td><td><span class="mono">' + esc(x.action) + "</span></td><td>" + esc(nom(x.cible_user)) + '</td><td class="mono tiny mut">' + esc(JSON.stringify(x.details || {}).slice(0, 200)) + "</td></tr>").join("") || '<tr><td colspan="4" class="vide">Aucune entrée</td></tr>') + "</tbody></table></div>" +
-          '<div class="row" style="margin-top:8px"><span class="mut tiny">' + (j.total || 0) + " entrée(s) · page " + (page + 1) + " / " + Math.max(1, Math.ceil((j.total || 0) / (j.taille || 100))) + '</span><span class="sp"></span><button class="btn sm" id="jrnPrev"' + (page ? "" : " disabled") + '>← Précédent</button><button class="btn sm" id="jrnNext"' + ((page + 1) * (j.taille || 100) < (j.total || 0) ? "" : " disabled") + ">Suivant →</button></div>";
-        $("jrnPrev").addEventListener("click", () => journal(page - 1)); $("jrnNext").addEventListener("click", () => journal(page + 1));
-        $("btnJrnCsv").onclick = () => csv([["date", "action", "cible", "details"]].concat((j.data || []).map((x) => [x.at, x.action, nom(x.cible_user), JSON.stringify(x.details || {})])), "admin_journal_p" + (page + 1) + ".csv");
-      } catch (e) { $("jrn").innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
-    }
-    $("btnJournal").addEventListener("click", () => journal(0));
-    $("btnJrnCsv").onclick = () => toast("Affiche d'abord le journal", "err");
-    $("jrnAct").addEventListener("keydown", (e) => { if (e.key === "Enter") journal(0); });
-  };
-
   // b121 — connexion directe à l'admin (e-mail + mot de passe), puis code à 6 chiffres comme avant.
   $("adminLoginForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -3654,9 +3509,8 @@
       Promise.allSettled([
         courant === "arbitres" ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; compter("arbitres", cache.arbitres.length); }),
         courant === "inscriptions" ? null : admin("inscriptions.liste").then((j) => { cache.inscriptions = j.data || []; compter("inscriptions", cache.inscriptions.filter((i) => i.statut === "recue" || i.statut === "erreur" || i.statut === "attente").length || ""); }),
-        courant === "tickets" ? null : admin("tickets.liste").then((j) => { cache.tickets = j.data || []; compter("tickets", cache.tickets.filter((t) => t.statut !== "Fermé").length || ""); }),
+        courant === "tickets" ? null : OUTILS.compterTickets(false),
         courant === "alertes" ? null : admin("alertes.global").then((j) => { cache.alertesG = j; const P = j.par_arbitre || []; compter("alertes", P.reduce((t, x) => t + x.regler + x.avant, 0) || ""); }),
-        courant === "rcsignal" ? null : rcCompteur(),
         courant === "moteurs" ? null : Promise.all([admin("moteurs.liste"), seuilsLire()]).then(([j]) => { cache.moteurs = moteursNorm(j.data); compter("moteurs", cache.moteurs.filter((x) => x.sante === "arrete" || x.sante === "lent").length || ""); }),
       ].filter(Boolean));
     } catch (e) {
@@ -4630,15 +4484,15 @@
       const vers = Object.entries((S.environnements || {}).version || {}).sort((a, b) => b[1] - a[1]), totV = vers.reduce((t, x) => t + x[1], 0);
       const etat = sigNew || T.echecs_export > 2 ? ["À regarder", "#EA580C"] : err.length ? ["Quelques erreurs", "#F2B705"] : ["Tout va bien", "#16A34A"];
       const todo = [];
-      if (sigNew) todo.push({ s: 1, t: sigNew + " signalement(s) à lire", d: "envoyés depuis REF CLIPS › Signaler un problème", l: "#rcsignal" });
-      if (T.echecs_export) todo.push({ s: 2, t: T.echecs_export + " export(s) en échec", d: "sur " + VZ.n(T.exports + T.echecs_export) + " tentatives", l: "#rcvideos" });
+      if (sigNew) todo.push({ s: 1, t: sigNew + " signalement(s) à lire", d: "envoyés depuis REF CLIPS › Signaler un problème", l: "#tickets/clips" });
+      if (T.echecs_export) todo.push({ s: 2, t: T.echecs_export + " export(s) en échec", d: "sur " + VZ.n(T.exports + T.echecs_export) + " tentatives", l: "#rcusage" });
       err.slice(0, 3).forEach((e) => todo.push({ s: 3, t: "Erreur : " + String(e.message || "inconnue").slice(0, 70), d: (e.n || 0) + " fois · " + (e.arbitres || 0) + " arbitre(s) · v" + (e.version || "?"), l: "#rctech" }));
       if (vers.length > 1) todo.push({ s: 4, t: (totV - vers[0][1]) + " arbitre(s) pas sur la version " + vers[0][0], d: "versions en circulation : " + vers.map((v) => v[0] + " (" + v[1] + ")").join(", "), l: "#rctech" });
       const SEVC = { 1: "#E0313C", 2: "#EA580C", 3: "#F2B705", 4: "#64748B" };
       const per = '<div class="rc-per-seg">' + [[7, "7 j"], [30, "30 j"], [90, "90 j"], [365, "12 mois"]].map(([n, l]) => '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + "</div>";
       return '<div class="ac-hero rc-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + ' <span class="ac-per">· ' + (rcJours === 365 ? "12 derniers mois" : rcJours + " derniers jours") + '</span></p><h2>REF CLIPS</h2>' +
         '<p class="ac-etat"><i style="background:' + etat[1] + '"></i><b>' + etat[0] + "</b> · " + VZ.n(T.arbitres) + " arbitre(s) actif(s) · " + VZ.n(T.clips) + " clips" + (vers.length ? " · version la plus utilisée : " + esc(vers[0][0]) : "") + "</p></div>" +
-        '<div class="ac-hero-b">' + per + '<a class="btn" href="#rcsignal">✉ Signalements' + (sigNew ? " (" + sigNew + ")" : "") + '</a><button class="btn pri" data-rcx="1">Exporter Excel</button></div></div>' +
+        '<div class="ac-hero-b">' + per + '<a class="btn" href="#tickets/clips">✉ Signalements' + (sigNew ? " (" + sigNew + ")" : "") + '</a><button class="btn pri" data-rcx="1">Exporter Excel</button></div></div>' +
         VZ.hero([
         { v: VZ.n(T.arbitres), l: "Arbitres actifs", s: VZ.n(T.nouveaux) + " nouveau(x) · " + VZ.n(T.arbitres_total) + " au total", c: "navy", ic: "◉" },
         { v: minutesTxt(T.minutes || 0), l: "Temps d'utilisation", s: T.arbitres ? minutesTxt(Math.round(T.minutes / T.arbitres)) + " par arbitre" : "", c: "blue", ic: "◷" },
@@ -4733,27 +4587,6 @@
     });
   };
 
-  // 5. Vidéos et exports
-  rendus.rcvideos = async function (force) {
-    if (force) cache.rc = {};
-    await rcPage("rcvideos", (S, T) => {
-      const c = S.compteurs || {}, P = S.perf || {}, vids = Number(c["video:ajout"]) || 0;
-      return VZ.hero([
-        { v: VZ.n(vids), l: "Vidéos ouvertes", s: minutesTxt(Number(c["video:minutes"]) || 0) + " de match au total", c: "navy", ic: "▶" },
-        { v: VZ.n(rcFam(S, "conversion").reduce((t, x) => t + x.v, 0)), l: "Conversions", s: "vidéos illisibles rendues lisibles", c: "violet", ic: "⇄" },
-        { v: VZ.n(T.exports), l: "Exports réussis", s: VZ.n(T.clips_exportes) + " clips", c: "green", ic: "⬇" },
-        { v: VZ.n(T.echecs_export), l: "Exports annulés ou ratés", s: pct(T.echecs_export, (T.exports || 0) + (T.echecs_export || 0)) + " des exports", c: T.echecs_export ? "red" : "gold", ic: "⚠" },
-        { v: rcMs(P.export_par_clip && P.export_par_clip.moyenne_ms), l: "Export, par clip", s: "en moyenne", c: "blue", ic: "⏱" }]) +
-        '<div class="vz-g2">' +
-        VZ.carte("Résolution des vidéos", "", rcBarres(S, "resolution")) +
-        VZ.carte("Formats des vidéos", "", rcBarres(S, "format")) +
-        "</div><div class=\"vz-g2\">" +
-        VZ.carte("Qualité d'export choisie", "", rcBarres(S, "qualite")) +
-        VZ.carte("Conversions et exports ratés", "", rcFam(S, "conversion").concat(rcFam(S, "export")).length ? VZ.barresH(rcFam(S, "conversion").map((x) => ({ l: "Conversion · " + rcLib("conversion", x.k), v: x.v })).concat(rcFam(S, "export").map((x) => ({ l: "Export · " + rcLib("export", x.k), v: x.v, c: "#E0313C" })))) : rcVide) +
-        "</div>" + VZ.carte("Exports par jour", "", (S.jours || []).length ? VZ.aire([{ nom: "Exports", v: rcSerie(S, "exports"), c: "#16A34A" }], rcLabels(S)) : rcVide);
-    });
-  };
-
   // 6. Technique
   rendus.rctech = async function (force) {
     if (force) cache.rc = {};
@@ -4778,40 +4611,7 @@
     else $("rcErr").innerHTML = '<p class="vide">Aucune erreur sur la période</p>';
   };
 
-  // 7. Signalements envoyés depuis REF CLIPS (bouton « Signaler un problème ») : lire, répondre par e-mail, marquer vu / réglé.
-  const RC_TYPE = { probleme: ["Problème", "red"], idee: ["Idée", "blue"], question: ["Question", "gold"] };
-  const RC_STATUT = { nouveau: ["Nouveau", "red"], vu: ["Vu", "orange"], regle: ["Réglé", "green"] };
-  let rcTous = false;
-  rendus.rcsignal = async function (force) {
-    const el = $("sec-rcsignal");
-    if (force || !cache.rcsignal) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.rcsignal = await rpcP("refclips_signalements_admin", {}); }
-    const L = cache.rcsignal || [], ouverts = L.filter((s) => s.statut !== "regle");
-    compter("rcsignal", L.filter((s) => s.statut === "nouveau").length || "");
-    el.innerHTML = '<div class="row tech-actions rc-ent"><div class="rc-per"><button class="btn sm' + (rcTous ? "" : " pri") + '" data-rcs="0">À traiter (' + ouverts.length + ')</button><button class="btn sm' + (rcTous ? " pri" : "") + '" data-rcs="1">Tous (' + L.length + ")</button></div>" +
-      '<span class="mut tiny">Messages envoyés depuis REF CLIPS › Signaler un problème · 12 derniers mois</span></div><div class="card"><div id="rcSigT"></div></div>';
-    el.querySelectorAll("[data-rcs]").forEach((b) => b.onclick = () => { rcTous = b.dataset.rcs === "1"; rendus.rcsignal(false); });
-    const ctx = (c) => Object.entries(c || {}).map(([k, v]) => esc(k.replace(/_/g, " ")) + " : " + esc(v)).join(" · ");
-    tableau($("rcSigT"), [
-      { t: "Reçu", k: "cree_le", r: (s) => fmt(s.cree_le) },
-      { t: "Arbitre", k: "nom", r: (s) => "<b>" + esc(nomSansDoublon(s.nom) || "—") + "</b>" + (mailSur(s.email) ? '<br><a class="tiny" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent("REF CLIPS — ton message") + '">' + esc(s.email) + "</a>" : "") },
-      { t: "Type", k: "type", r: (s) => badge(...(RC_TYPE[s.type] || [s.type])) },
-      { t: "Message", k: "message", r: (s) => '<div style="white-space:pre-wrap;max-width:520px">' + esc(s.message) + '</div><details><summary class="mut tiny">Infos techniques</summary><p class="mut tiny">' + (ctx(s.contexte) || "aucune") + "</p></details>" },
-      { t: "Statut", k: "statut", r: (s) => badge(...(RC_STATUT[s.statut] || [s.statut])) },
-      { t: "", k: "id", r: (s) => (s.statut === "nouveau" ? '<button class="btn sm" data-act="vu">Vu</button>' : "") + (s.statut !== "regle" ? '<button class="btn sm" data-act="regle">Réglé</button>' : '<button class="btn sm" data-act="nouveau">Rouvrir</button>') }],
-      rcTous ? L : ouverts, { recherche: rechercheCourante, action: async (act, s, b) => {
-        b.disabled = true;
-        try { await rpcP("refclips_signalement_statut", { p_id: s.id, p_statut: act }); s.statut = act; toast("Signalement : " + RC_STATUT[act][0].toLowerCase(), "ok"); }
-        catch (e) { erreur(e); }
-        rendus.rcsignal(false);
-      } });
-  };
-  function rcCompteur() {   // compteur « nouveaux » dans le menu, chargé après la connexion sans bloquer
-    const maj = (L) => { compter("rcsignal", (L || []).filter((s) => s.statut === "nouveau").length || ""); };
-    if (cache.rcsignal) { maj(cache.rcsignal); return Promise.resolve(); }   // b200 : déjà chargés par la page affichée (avant : chargés deux fois)
-    return rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; maj(L); });
-  }
-
-  Object.assign(SECTIONS, { rcsignal: "REF CLIPS · Signalements", rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rcvideos: "REF CLIPS · Vidéos et exports", rctech: "REF CLIPS · Technique" });
+  Object.assign(SECTIONS, { rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rctech: "REF CLIPS · Technique" });
 
   // b203 — PAGES ÉCRITES DANS LEUR PROPRE FICHIER (admin-*.js, chargé avant admin.js) : chaque fichier ajoute une fonction à
   // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
@@ -4825,7 +4625,7 @@
   const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
   const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
-  const OUTILS = { moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, tableau, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });
@@ -4838,9 +4638,9 @@
     OUTILS.aFaire.ajouter({ id: "baremes", nom: "Barèmes proposés", lire: async (force) => { if (force || !cache.bp) cache.bp = (await admin("baremes_proposes.liste")).data || [];
       const n = cache.bp.filter((x) => x.statut === "a_valider").length;
       return n ? [{ cle: "a_valider|" + n, s: 2, t: nbr(n, "barème proposé par un arbitre à valider", "barèmes proposés par des arbitres à valider"), d: "déjà utilisé par son moteur en attendant ta décision", l: "#config/pub.baremes", mod: "Matchs & argent" }] : []; } });
-    OUTILS.aFaire.ajouter({ id: "refclips", nom: "REF CLIPS", lire: async (force) => { if (force) cache.rcsignal = null; await rcCompteur();
+    OUTILS.aFaire.ajouter({ id: "refclips", nom: "REF CLIPS", lire: async (force) => { if (force || !cache.rcsignal) cache.rcsignal = await rpcP("refclips_signalements_admin", {});
       const n = (cache.rcsignal || []).filter((x) => x.statut === "nouveau").length;
-      return n ? [{ cle: "signalements|" + n, s: 2, t: nbr(n, "signalement REF CLIPS à lire", "signalements REF CLIPS à lire"), d: "envoyés depuis le logiciel (Signaler un problème)", l: "#rcsignal" }] : []; } });
+      return n ? [{ cle: "signalements|" + n, s: 2, t: nbr(n, "signalement REF CLIPS à lire", "signalements REF CLIPS à lire"), d: "envoyés depuis le logiciel (Signaler un problème)", l: "#tickets/clips" }] : []; } });
     // Le contrôle automatique du site vitrine publie sa fiche ; pas de fiche = rien à dire (la rubrique Référencement l'explique).
     OUTILS.aFaire.ajouter({ id: "site", nom: "Site vitrine", lire: async () => { const f = await seoFiche(); if (f.err) { if (f.err === "absente") return []; throw new Error(f.err); }
       const n = Number((f.s.resume || {}).problemes) || 0;
@@ -4853,12 +4653,11 @@
   // b213 — les réglages d'affichage s'appliquent tout de suite, sans recharger.
   OUTILS.reglages.surChangement((cle, v) => {
     if (cle !== "admin.interface") return;
-    const d = document.documentElement; let choisi = null; try { choisi = localStorage.getItem("rt_theme"); } catch (e) {}
-    const avant = OUTILS._theme; OUTILS._theme = v.theme;
-    if (v.theme !== "auto") { if (avant !== undefined && avant !== v.theme) { try { localStorage.removeItem("rt_theme"); } catch (e) {} choisi = null; } d.dataset.theme = choisi || v.theme; }
-    else if (!choisi) delete d.dataset.theme;
+    const d = document.documentElement;
+    if (OUTILS._theme !== undefined && OUTILS._theme !== v.theme) { try { localStorage.removeItem("rt_theme"); } catch (e) { /* stockage refusé */ } }   // le réglage vient de changer : il l'emporte sur le bouton
+    OUTILS._theme = themeRegle = v.theme || "auto"; initTheme();
     d.classList.toggle("compact", v.compact); d.classList.toggle("sans-anim", !v.animations); d.style.setProperty("--zoom", v.zoom / 100);
-    dessinerMenu(); if (courant) { document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.mod === moduleDe(courant).id)); majCompteurs(); }
+    dessinerMenu();
   });
   // Actualisation automatique : jamais pendant une saisie, une fenêtre ouverte ou un onglet caché.
   let derniereMaj = Date.now(); window.addEventListener("hashchange", () => { derniereMaj = Date.now(); });

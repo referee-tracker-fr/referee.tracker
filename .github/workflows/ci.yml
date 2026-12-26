@@ -84,7 +84,7 @@ jobs:
       - name: Adresse du moteur acceptée (moteur Google ou moteur central)
         run: node tests/moteur-adresse.test.js && node tests/session.test.js && node tests/hors-ligne.test.js && node tests/petits-defauts.test.js
       - name: Admin, essais ajoutés depuis la b262 (achats, automatismes, communication, moteur central, prêt à vendre, publications, rappels, réassort, pages du site, suivi)
-        run: node tests/achats.test.js && node tests/automatismes.test.js && node tests/comm.test.js && node tests/moteur-central.test.js && node tests/pret.test.js && node tests/publier.test.js && node tests/rappels.test.js && node tests/reassort.test.js && node tests/sitepages.test.js && node tests/suivi.test.js
+        run: node tests/achats.test.js && node tests/automatismes.test.js && node tests/comm.test.js && node tests/moteur-central.test.js && node tests/pret.test.js && node tests/publier.test.js && node tests/rappels.test.js && node tests/reassort.test.js && node tests/sitepages.test.js && node tests/suivi.test.js && node tests/communs.test.js && node tests/tickets.test.js
       - name: Retours du terrain (étiquette des coupes, témoin de fermeture anormale)
         run: node tests/retours.test.js
 

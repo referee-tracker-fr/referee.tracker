@@ -65,7 +65,7 @@
       d: "Le programme commun du serveur, qui remplace un moteur Google par arbitre : il lit chaque convocation à son arrivée et fait les rappels et les recalculs chaque heure, pour les arbitres qui y sont passés." },
     // REF CLIPS
     { id: "rc_maj", n: "Annonce d'une nouvelle version", p: ["clips"], c: "tache", a: "utilisateurs", q: "au lancement du logiciel", page: "rctech", d: "Le logiciel compare sa version à celle du site et propose le téléchargement." },
-    { id: "rc_signal", n: "Signalements reçus dans l'admin", p: ["clips"], c: "tache", q: "dès l'envoi depuis le logiciel", page: "rcsignal" },
+    { id: "rc_signal", n: "Signalements reçus dans l'admin", p: ["clips"], c: "tache", q: "dès l'envoi depuis le logiciel", page: "tickets" },
     // Boutique — mails au client liés à une action (partent dès que la boutique est ouverte)
     { id: "bq_confirmee", n: "Commande confirmée", p: ["bq"], c: "mail", a: "client", q: "au paiement", boutique: 1, apercu: 1, page: "boutique" },
     { id: "bq_route", n: "Commande en route, avec le suivi", p: ["bq"], c: "mail", a: "client", q: "quand tu l'expédies", boutique: 1, apercu: 1, page: "bqexped" },
@@ -95,7 +95,7 @@
     { id: "c_recue", n: "Demande d'inscription reçue", p: ["cpt"], c: "mail", a: "futur inscrit", q: "dès la demande", page: "inscriptions" },
     { id: "c_guides", n: "Guide de démarrage et manuel", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "à la création du compte", page: "inscriptions" },
     { id: "c_pret", n: "Compte prêt, avec le code", p: ["cpt"], c: "mail", a: "nouvel inscrit", q: "quand son moteur est en marche", page: "inscriptions" },
-    { id: "c_mdp", n: "Lien de mot de passe", p: ["cpt"], c: "mail", a: "arbitres", q: "mot de passe oublié", page: "sante", d: "Envoyé par Supabase à travers Resend (réglage vérifié le 24/12)." },
+    { id: "c_mdp", n: "Lien de mot de passe", p: ["cpt"], c: "mail", a: "arbitres", q: "mot de passe oublié", page: "tech", d: "Envoyé par Supabase à travers Resend (réglage vérifié le 24/12)." },
     { id: "c_supprime", n: "Compte supprimé", p: ["cpt"], c: "mail", a: "arbitres", q: "quand l'arbitre supprime son compte", page: "journal" },
     { id: "c_aide", n: "Aide après l'inscription", p: ["cpt"], c: "mail", a: "nouveaux inscrits", q: "1, 3 et 7 jours après, si l'action n'est pas faite", cle: "pub.aide_inscription", tache: "rt-aide-inscription", ecrit: "aux nouveaux inscrits", j: ["aide.passage"], trace: "aide.passage", silence: 3, page: "inscriptions",
       d: "Trois mails d'aide : faire arriver ses convocations, activer les notifications, le bilan du 1er. Chacun part une fois, et seulement si c'est utile." },
@@ -135,7 +135,7 @@
     { id: "t_relais", n: "Copie de contact@ et des autres adresses", p: ["toi"], c: "mail", a: "toi", q: "à chaque mail reçu", d: "Tout mail reçu par une adresse du domaine arrive dans tes deux boîtes." },
     { id: "t_support", n: "Brouillon de réponse aux mails du support", p: ["toi"], c: "tache", a: "toi", q: "à chaque mail reçu", d: "L'IA prépare la réponse dans la boîte du projet. Rien ne part sans toi." },
     { id: "t_compta", n: "Factures de charges lues dans la boîte", p: ["toi"], c: "tache", a: "toi", q: "toutes les 15 min", robot: 1, page: "charges", d: "Le robot range chaque facture reçue et l'ajoute aux charges. Il attend ton clic d'installation." },
-    { id: "t_sauvegarde", n: "Sauvegarde de la base", p: ["toi"], c: "tache", q: "chaque nuit, 3 h 30", fixe: "attente", note: "espace de stockage et secrets à poser", page: "sante" },
+    { id: "t_sauvegarde", n: "Sauvegarde de la base", p: ["toi"], c: "tache", q: "chaque nuit, 3 h 30", fixe: "attente", note: "espace de stockage et secrets à poser", page: "tech" },
     { id: "t_ticket_brouillon", n: "Brouillon de réponse aux tickets", p: ["toi"], c: "tache", q: "dans les 10 minutes après un ticket", reg: ["admin.ticket_brouillon", "actif"], tache: "rt-ticket-brouillon", page: "tickets",
       d: "L'IA lit le ticket (sans le nom, l'e-mail ni le téléphone) et prépare ta réponse à partir du manuel. Jamais pour une demande sur les données personnelles. 20 par jour au plus." },
     { id: "m_ticket_auto", n: "Réponse automatique aux questions simples", p: ["rt"], c: "mail", a: "l'arbitre qui a écrit le ticket", q: "dans les 10 minutes, si l'IA juge la question simple", reg: ["admin.ticket_brouillon", "auto"], tache: "rt-ticket-brouillon", page: "tickets", ecrit: true,

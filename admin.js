@@ -233,7 +233,7 @@
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Boutique" },
     { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["parcours", "boutique", "colis"], caches: ["atelier", "of", "bons", "station", "materiel", "bqexped"] },
-    { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "bqstock", "articles", "mouvements", "bqpromos"] },
+    { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "articles", "bqpromos"], caches: ["bqstock", "mouvements"] },
     { id: "clients", ic: "clients", nom: "Clients", pages: ["bqretours", "bqsav", "clients", "factures"], caches: ["retours"] },
     { id: "achats", ic: "expedition", nom: "Fournisseurs", pages: ["bqfourn"] },
     { g: "Logiciels" },
@@ -251,6 +251,8 @@
     { id: "config", ic: "reglages", nom: "Centre de contrôle", pages: ["config", "pret", "auto", "bqreglages"] },
     { id: "tech", ic: "tech", nom: "Santé technique", pages: ["moteurs", "qualite", "tech", "journal"] }
   ];
+  // Pages d'une même famille : une seule ligne dans le menu, des onglets en haut de la page.
+  const FAMILLES = [[["articles", "Stock réel"], ["bqstock", "En vente sur le site"], ["mouvements", "Mouvements"]]];
   // Anciennes adresses (favoris, notifications, liens dans les mails) : elles ouvrent la page qui les remplace.
   const ANCIENNES = { sante: "moteurs", otmniv: "otm", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips" };
   // b289 — icônes pleines d'une même famille (Material Symbols, licence Apache 2.0), toujours suivies d'un mot.
@@ -370,7 +372,8 @@
     const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = mod.nom; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }   // b246 : toujours le nom court du module (la page est dans le sous-menu)
+    $("topTitre").textContent = mod.nom; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }
+    { const n = $("famNav"), F = FAMILLES.find((f) => f.some((x) => x[0] === sec)); n.hidden = !F; n.innerHTML = F ? F.map(([p, t]) => '<a class="btn sm" href="#' + p + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + esc(t) + "</a>").join("") : ""; }   // b246 : toujours le nom court du module (la page est dans le sous-menu)
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
     if (avant !== sec && courant === sec) animerSection($("sec-" + sec));

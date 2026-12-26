@@ -49,13 +49,13 @@
       const { e, c } = x;
       if (e.k === "commander") return '<button class="btn sm pri" data-suite="' + esc(c.session) + '">Étape suivante : commander ' + e.pieces.length + " pièce(s)</button>";
       if (e.k === "attente") { const b0 = e.bons.map(bonDe).filter(Boolean)[0];
-        if (!b0) return '<span class="petit mut">Commandée (ancien achat) : la réception se pointe dans l\'Atelier.</span>';
+        if (!b0) return '<span class="petit mut">Commandée (ancien achat) : la réception se pointe à l\'atelier.</span> <a class="btn sm" href="#atelier">Ouvrir l\'atelier</a>';
         return b0.statut === "commande" || b0.statut === "recu_partiel" ? '<button class="btn sm pri" data-recu="' + b0.id + '">Étape suivante : tout est reçu (' + esc(b0.numero) + ")</button>"
           : '<button class="btn sm pri" data-commande="' + b0.id + '">Étape suivante : c\'est commandé (' + esc(b0.numero) + ')</button> <a class="btn sm" href="#bons/' + b0.id + '">Voir le bon</a>'; }
       if (e.k === "floquer") return '<button class="btn sm pri" data-floquer="' + esc(c.session) + '">Étape suivante : floquer ' + e.pieces.length + " pièce(s)</button>";
       return '<button class="btn sm pri" data-expedier="' + esc(c.session) + '">Étape suivante : expédier</button>';
     };
-    const carte = (x) => '<div class="of"><b>' + esc(bq.refCmd(x.c.session)) + " · " + esc(x.c.nom || "") + '</b><span class="petit">' + esc((x.c.lignes || []).map((l, i) => (x.L[i] && x.L[i].x ? "" : (l.qte || 1) + " × " + bq.ligneTxt(l))).filter(Boolean).join(" · ")) + "</span>" +
+    const carte = (x) => '<div class="of"><b>' + esc(bq.refCmd(x.c.session)) + " · " + esc(x.c.nom || "") + '</b><span class="petit">' + esc((x.c.lignes || []).map((l, i) => (x.L[i] && x.L[i].x ? "" : bq.ligneTxt(l))).filter(Boolean).join(" · ")) + "</span>" +
       '<span class="petit">' + bq.delai(x.c) + "</span>" + bouton(x) + "</div>";
     const total = cartes.length;
     el.innerHTML = (total ? '<div class="ensuite"><div><b>' + total + " commande(s) en cours" + (n("commander") ? ", " + n("commander") + " à commander" : "") + ".</b><span>Chaque carte a un seul bouton : il fait l'étape suivante. Les plus pressées sont en haut.</span></div></div>"

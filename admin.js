@@ -2594,7 +2594,7 @@
           '<path d="' + ligne + '" fill="none" stroke="' + c + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
           '<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s.v[n - 1]).toFixed(1) + '" r="4.5" fill="' + c + '" stroke="var(--surface, #fff)" stroke-width="2"/>'; });
       const grille = [0, 1, 2, 3, 4].map((k) => { const yy = (H - P - k / 4 * (H - 2 * P)).toFixed(1); return '<line x1="' + (P + 4) + '" x2="' + (W - P) + '" y1="' + yy + '" y2="' + yy + '" class="vz-grid"/><text x="' + P + '" y="' + (Number(yy) + 4) + '" class="vz-ax" text-anchor="end">' + VZ.n(Math.round(pasY * k * 10) / 10) + "</text>"; }).join("");
-      const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i === n - 1 || (i % pas === 0 && n - 1 - i >= pas * 0.6) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
+      const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i === n - 1 || (i % pas === 0 && n - 1 - i >= pas * 0.9) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
       const leg = series.length > 1 ? '<div class="vz-leg">' + series.map((s, k) => '<span><i style="background:' + (s.c || VZ.pal[k]) + '"></i>' + esc(s.nom) + "</span>").join("") + "</div>" : "";
       return '<svg class="vz-svg" viewBox="0 0 ' + W + " " + H + '" role="img"><defs>' + d + "</defs>" + grille + g + lab + "</svg>" + leg;
     },
@@ -3116,12 +3116,6 @@
   // 2. État technique : fiche publique /seo-etat.json écrite par le contrôle automatique du site (titres, descriptions, liens…).
   // =====================================================================
   const SITE_VITRINE = "https://www.referee-tracker.fr";
-  let seoJours = 28, seoForcer = false;
-  const seoPct = (x) => ((Number(x) || 0) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
-  const seoPos = (x) => (Number(x) ? Number(x).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—");
-  const seoChemin = (u) => String(u || "").replace(/^https?:\/\/[^/]+/i, "") || "/";
-  const seoLien = (u) => { const c = seoChemin(u); return /^\/[^\s"<>]*$/.test(c) ? '<a href="' + esc(SITE_VITRINE + c) + '" target="_blank" rel="noopener">' + esc(c) + "</a>" : esc(c); };
-  const seoNb = (v, unite) => VZ.n(v) + " " + unite + (Number(v) > 1 ? "s" : "");
   async function seoFiche() {   // fiche du contrôle automatique du site ; { err } si elle n'est pas (encore) publiée
     try {
       const r = await fetch(SITE_VITRINE + "/seo-etat.json?t=" + Date.now(), { cache: "no-store" });
@@ -3129,104 +3123,6 @@
       const j = await r.json().catch(() => null);
       return j && Array.isArray(j.pages) ? { s: j } : { err: "format inattendu" };
     } catch (e) { return { err: "injoignable" }; }
-  }
-  rendus.seo = async function (force) {
-    const el = $("sec-seo");
-    if (force || !cache.seo || !cache.seo.f) {   // b252 : la page Site web ne lit que les chiffres Google (f absent) ; ici on complète avec la fiche du site
-      el.innerHTML = '<p class="mut">Chargement…</p>';
-      const forcer = seoForcer; seoForcer = false;
-      const sur = (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { erreurAppel: e.message }; };
-      const [g, f, bg] = await Promise.all([admin("seo.google", forcer ? { forcer: true } : {}).catch(sur), seoFiche(), admin("seo.bing", forcer ? { forcer: true } : {}).catch(sur)]);   // b281 : + Bing
-      cache.seo = { g, f, bg };
-    }
-    if (courant !== "seo") return;
-    const { g, f } = cache.seo, D = g.donnees || null, S = f.s || null;
-    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Site vitrine <a href="' + SITE_VITRINE + '/" target="_blank" rel="noopener">www.referee-tracker.fr</a>' +
-      (D ? " · Google : relevé du " + fmt(D.genere) + ", chiffres jusqu'au " + fmtD(D.fenetre && D.fenetre.fin) : "") + (S ? " · contrôle du site : " + fmt(S.controle) : "") + "</span>" +
-      (D ? '<span class="rc-per">' + [[28, "28 jours"], [90, "90 jours"]].map(([n, l]) => '<button class="btn sm' + (n === seoJours ? " pri" : "") + '" data-seoj="' + n + '">' + l + "</button>").join("") + "</span>" : "") +
-      (g.configure ? '<button class="btn" id="seoRelire" title="Redemander les chiffres à Google (au plus toutes les 10 minutes)">↻ Relire Google</button>' : "") +
-      '<a class="btn" href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console ›</a><a class="btn" href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster ›</a></div>' +
-      seoGoogle(g) + seoBing(cache.seo.bg || { erreurAppel: "Action inconnue" }) + seoTechnique(f);
-    el.querySelectorAll("[data-seoj]").forEach((b) => b.onclick = () => { seoJours = Number(b.dataset.seoj); rendus.seo(false).catch(erreur); });
-    const rl = $("seoRelire"); if (rl) rl.onclick = () => { rl.disabled = true; seoForcer = true; rendus.seo(true).catch(erreur); };
-    if (D) {
-      const cols = (t1, r1) => [{ t: t1, k: "k", r: r1 },
-        { t: "Clics", k: "clics", cl: "num right", r: (x) => VZ.n(x.clics) }, { t: "Affichages", k: "impressions", cl: "num right", r: (x) => VZ.n(x.impressions) },
-        { t: "Taux de clic", k: "ctr", cl: "num right", r: (x) => seoPct(x.ctr) }, { t: "Position", k: "position", cl: "num right", r: (x) => seoPos(x.position) }];
-      tableau($("seoReq"), cols("Recherche dans Google", (x) => esc(x.k)), D.requetes || [], { tri: "Clics", sens: -1, recherche: rechercheCourante, vide: "Pas encore de recherche mesurée (Google masque les recherches trop rares)" });
-      tableau($("seoPag"), cols("Page du site", (x) => seoLien(x.k)), D.pages || [], { tri: "Clics", sens: -1, recherche: rechercheCourante, vide: "Aucune page vue dans Google sur la période" });
-    }
-    if (S) tableau($("seoTech"), [
-      { t: "Page", k: (p) => seoChemin(p.url), cl: "nw", r: (p) => seoLien(p.url) },
-      { t: "Langue", k: "langue", r: (p) => esc(String(p.langue || "—").toUpperCase()) },
-      { t: "Titre", k: "titre", r: (p) => esc(p.titre || "—") + ' <span class="mut tiny">(' + [...String(p.titre || "")].length + ")</span>" },
-      { t: "Description", k: "description", r: (p) => '<span class="ellip seo-desc" title="' + esc(p.description || "") + '">' + esc(p.description || "—") + '</span> <span class="mut tiny">(' + [...String(p.description || "")].length + ")</span>" },
-      { t: "Indexable", k: (p) => (p.indexable === false ? 0 : 1), r: (p) => (p.indexable == null ? "—" : ouiNon(p.indexable)) },
-      { t: "Plan du site", k: (p) => (p.dans_plan === false ? 0 : 1), r: (p) => (p.dans_plan == null ? "—" : ouiNon(p.dans_plan)) },
-      { t: "État", k: (p) => (p.problemes || []).length, r: (p) => { const l = Array.isArray(p.problemes) ? p.problemes : []; return l.length ? badge(seoNb(l.length, "problème"), "red") + '<ul class="seo-pb">' + l.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul>" : badge("OK", "green"); } }],
-      S.pages, { tri: "État", sens: -1, recherche: rechercheCourante, vide: "Aucune page dans la fiche" });
-  };
-  function seoGoogle(g) {
-    const titre = '<h2 class="seo-t">Dans Google</h2>';
-    if (g.erreurAppel) return titre + '<div class="card"><p>' + (/Action inconnue/i.test(g.erreurAppel) ? "La partie Google n'est pas encore en ligne côté serveur : la fonction « admin » doit être redéployée (avec ton accord)." : "Chiffres Google indisponibles : " + esc(g.erreurAppel)) + "</p></div>";
-    const D = g.donnees;
-    if (!g.configure && !D) return titre + '<div class="card seo-guide"><p><b>Pas encore relié à Google.</b> Une fois relié, tu verras ici les clics, les affichages, la position moyenne, les recherches et les pages qui amènent sur le site (relu une fois par jour). À faire une seule fois, toi-même :</p><ol>' +
-      "<li>Ouvre la <a href=\"https://search.google.com/search-console\" target=\"_blank\" rel=\"noopener\">Search Console</a> avec le compte Google du projet (pas ton compte perso, qui n'y a pas accès). S'il n'y a aucune propriété, ajoute une propriété « Domaine » <b>referee-tracker.fr</b> (Google donne un enregistrement à poser dans le DNS chez Cloudflare).</li>" +
-      "<li>Dans <a href=\"https://console.cloud.google.com\" target=\"_blank\" rel=\"noopener\">Google Cloud</a>, avec le même compte : crée un projet (gratuit), active « Google Search Console API », crée un <b>compte de service</b> (aucun rôle à donner), puis une <b>clé JSON</b> : un fichier se télécharge.</li>" +
-      "<li>Dans la Search Console : Paramètres › Utilisateurs et autorisations › Ajouter un utilisateur : l'adresse du compte de service (elle finit par <span class=\"mono\">iam.gserviceaccount.com</span>), autorisation <b>Restreint</b> (lecture seule).</li>" +
-      "<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class=\"mono\">GSC_COMPTE_SERVICE</span> et colle tout le contenu du fichier JSON. Range ensuite le fichier sur la clé USB « CLEMENT » et supprime-le de l'ordinateur. Ne le colle jamais dans le chat ni sur GitHub.</li>" +
-      "<li>Reviens ici : les chiffres s'affichent.</li></ol></div>";
-    const err = g.erreur ? '<p class="err">Google : ' + esc(g.erreur) + (D ? " Derniers chiffres connus ci-dessous (relevé du " + fmt(D.genere) + ")." : "") + "</p>" : "";
-    if (!D) return titre + err;
-    const T = D.total || {}, P = D.total_prec || {}, J = (D.jours || []).slice(-seoJours), lab = J.map((d) => jj(d.d + "T12:00:00"));
-    const ecart = (a, b) => (b ? (a >= b ? "+" : "") + Math.round((a - b) * 100 / b) + " % vs 28 j préc." : "");
-    const pts = T.ctr != null && P.impressions ? ((T.ctr - P.ctr) * 100 >= 0 ? "+" : "-") + Math.abs((T.ctr - P.ctr) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " pt" : "";
-    const gain = T.position && P.position ? P.position - T.position : null;   // position : plus petit = mieux, donc un gain est une baisse
-    const A = (D.appareils || []).map((x) => ({ l: { MOBILE: "Téléphone", DESKTOP: "Ordinateur", TABLET: "Tablette" }[String(x.k).toUpperCase()] || x.k, v: x.impressions || 0, c: { MOBILE: "#2563EB", DESKTOP: "#F2B705", TABLET: "#16A34A" }[String(x.k).toUpperCase()] }));
-    return titre + err + VZ.hero([
-      { v: VZ.n(T.clics), l: "Clics", s: "visites venues de Google, 28 jours", c: "green", ic: "↗", tr: ecart(T.clics || 0, P.clics || 0) },
-      { v: VZ.n(T.impressions), l: "Affichages", s: "fois où le site est apparu dans les résultats", c: "blue", ic: "◎", tr: ecart(T.impressions || 0, P.impressions || 0) },
-      { v: seoPct(T.ctr), l: "Taux de clic", s: "clics ÷ affichages", c: "gold", ic: "%", tr: pts },
-      { v: seoPos(T.position), l: "Position moyenne", s: "1 = premier résultat de Google", c: "violet", ic: "#", tr: gain == null || !Math.round(gain * 10) ? "" : (gain > 0 ? "+" : "-") + Math.abs(gain).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + (Math.abs(gain) >= 2 ? " places" : " place") }]) +
-      '<div class="vz-g2">' +
-      VZ.carte("Affichages dans Google", "par jour, " + seoJours + " jours", VZ.aire([{ nom: "Affichages", v: J.map((d) => d.impressions || 0) }], lab)) +
-      VZ.carte("Clics vers le site", "par jour, " + seoJours + " jours", VZ.aire([{ nom: "Clics", v: J.map((d) => d.clics || 0), c: "#16A34A" }], lab)) +
-      '</div><div class="vz-g2">' +
-      VZ.carte("Recherches qui font apparaître le site", "28 jours", '<div id="seoReq"></div>') +
-      VZ.carte("Appareils", "part des affichages, 28 jours", A.some((x) => x.v) ? VZ.anneau(A, VZ.n(T.impressions), "affichages") : '<p class="vide">Pas encore de données</p>') +
-      "</div>" + VZ.carte("Pages du site dans Google", "28 jours", '<div id="seoPag"></div>');
-  }
-  // b281 (retour de Clément du 26/12 : « la page référencement ne prend pas en compte celui de Bing ») — Bing Webmaster, en lecture seule :
-  // clics et affichages sur 28 jours face aux 28 d'avant, et les recherches qui amènent sur le site. Action serveur « seo.bing ».
-  function seoBing(b) {
-    const titre = '<h2 class="seo-t">Dans Bing</h2>', D = b.donnees;
-    if (b.erreurAppel && !/Action inconnue/i.test(b.erreurAppel)) return titre + '<div class="card"><p>Chiffres Bing indisponibles : ' + esc(b.erreurAppel) + "</p></div>";
-    if (!D) return titre + '<div class="card seo-guide"><p><b>Pas encore relié à Bing.</b> ' + (b.erreurAppel ? "La partie Bing du serveur n'est pas encore en ligne. " : "") + "Bing compte aussi pour les réponses de Copilot et de ChatGPT, qui s'appuient sur son index. À faire une seule fois, toi-même :</p><ol>" +
-      '<li>Ouvre <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> avec le compte du projet, puis « Importer depuis Google Search Console » : le site est ajouté et vérifié sans rien poser de plus.</li>' +
-      "<li>Dans Bing Webmaster Tools : Paramètres (la roue) › Accès à l'API › « Clé d'API » › Générer.</li>" +
-      '<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class="mono">BING_WEBMASTER_CLE</span> et colle la clé. Ne la colle jamais dans le chat ni sur GitHub.</li></ol></div>';
-    const J = D.jours || [], som = (L, k) => L.reduce((t, x) => t + (Number(x[k]) || 0), 0), A1 = J.slice(-28), A0 = J.slice(-56, -28);
-    const ev = (k) => { const a = som(A1, k), p = som(A0, k); return A0.length && p > 0 ? (a >= p ? "+ " : "− ") + Math.abs(Math.round(((a - p) / p) * 100)) + " % face aux 28 jours d'avant" : "28 derniers jours"; };
-    const clics = som(A1, "clics"), imp = som(A1, "impressions"), R = D.requetes || [];
-    return titre + (b.erreur ? '<p class="err">' + esc(b.erreur) + " Chiffres du dernier relevé réussi.</p>" : "") +
-      VZ.kpis([{ v: VZ.n(clics), l: "Clics Bing", pied: ev("clics"), c: "#0C8484" }, { v: VZ.n(imp), l: "Affichages", pied: ev("impressions"), c: "#257de0" }, { v: imp ? seoPct(clics / imp) : "—", l: "Taux de clic", c: "#F2B705" }, { v: VZ.n(R.length), l: "Recherches vues", pied: "relevé du " + fmt(D.genere), c: "#64748B" }]) +
-      '<div class="card sans"><div class="card-head"><h3>Recherches dans Bing</h3><span class="sub">les ' + R.length + ' premières</span></div>' + (R.length ? '<div class="tbl"><table class="dense"><thead><tr><th>Recherche</th><th class="right">Clics</th><th class="right">Affichages</th><th class="right">Position</th></tr></thead><tbody>' +
-        R.map((x) => "<tr><td>" + esc(x.k) + '</td><td class="num right">' + VZ.n(x.clics) + '</td><td class="num right">' + VZ.n(x.impressions) + '</td><td class="num right">' + seoPos(x.position) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Bing n\'a encore rien relevé pour ce site.</p>') + "</div>";
-  }
-  function seoTechnique(f) {
-    const titre = '<h2 class="seo-t">État technique du site</h2>';
-    if (!f.s) return titre + '<div class="card"><p>' + (f.err === "absente" ? "Le site ne publie pas encore la fiche de son contrôle automatique (seo-etat.json). Elle s'affichera ici dès sa mise en ligne." : "Fiche du contrôle du site illisible (" + esc(f.err) + ").") + "</p></div>";
-    const S = f.s, R = S.resume || {}, L = S.pages || [], V = Array.isArray(S.a_venir) ? S.a_venir : [];
-    const pb = R.problemes != null ? Number(R.problemes) || 0 : L.reduce((t, p) => t + (Array.isArray(p.problemes) ? p.problemes.length : 0), Array.isArray(S.problemes_site) ? S.problemes_site.length : 0);
-    const avenir = V.reduce((t, x) => t + (Number(x.pages) || 0), 0);   // la fiche est refaite à chaque mise à jour du site (contrôle obligatoire avant mise en ligne) : une date ancienne est normale
-    const PS = (Array.isArray(S.problemes_site) ? S.problemes_site : []).map((m) => (typeof m === "string" ? m : (m && m.message) || JSON.stringify(m)));   // problèmes de tout le site (plan du site, redirections…)
-    return titre +
-      (PS.length ? '<div class="card"><b>' + esc(seoNb(PS.length, "problème")) + ' sur tout le site</b><ul class="seo-pb">' + PS.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>" : "") + VZ.hero([
-      { v: VZ.n(R.pages != null ? R.pages : L.filter((p) => p.indexable !== false).length), l: "Pages à référencer", s: "vérifiées par le contrôle automatique", c: "navy", ic: "▤" },
-      { v: VZ.n(pb), l: "Problèmes", s: pb ? "à corriger côté site (détail ci-dessous)" : "titres, descriptions, liens, plan du site : tout est bon", c: pb ? "red" : "green", ic: pb ? "!" : "✓" },
-      { v: S.controle ? depuis(S.controle) : "—", l: "Dernier contrôle", s: "fait à la dernière mise à jour du site (" + fmtD(S.controle) + ")", c: "cyan", ic: "◷" }].concat(Array.isArray(S.a_venir) ? [   // seulement si le site la fournit
-      { v: VZ.n(avenir), l: "Pages prêtes, pas en ligne", s: V.length ? V.map((x) => esc(x.lot) + " " + VZ.n(x.pages)).join(" · ") : "aucune en attente", c: "gold", ic: "⏳" }] : [])) +
-      VZ.carte("Pages vérifiées", "titre et description : nombre de caractères entre parenthèses ; « indexable : non » = page volontairement hors de Google (ex. page d'erreur)", '<div id="seoTech"></div>');
   }
 
   // =====================================================================

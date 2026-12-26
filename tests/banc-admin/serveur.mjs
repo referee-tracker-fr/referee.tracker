@@ -16,7 +16,7 @@ createServer(async (req, res) => {
     if (chemin === "/" || chemin === "/banc-admin.html") {
       const page = await readFile(resolve(racine, "admin.html"), "utf8");
       if (!page.includes(garde)) throw new Error("rt-garde.js introuvable dans admin.html : le faux serveur ne serait pas chargé");
-      return rendre(200, page.replace(garde, '<script src="/__test/faux-boutique.js"></script><script src="/__test/faux-admin.js"></script><script src="/__test/faux-listes.js"></script><script src="/__test/controle.js"></script>\n  ' + garde), types[".html"]);
+      return rendre(200, page.replace(garde, '<script src="/__test/faux-boutique.js"></script><script src="/__test/faux-admin.js"></script><script src="/__test/faux-listes.js"></script><script src="/__test/faux-site.js"></script><script src="/__test/controle.js"></script>\n  ' + garde), types[".html"]);
     }
     const fichier = chemin.startsWith("/__test/") ? resolve(banc, chemin.slice(8)) : resolve(racine, "." + chemin);
     if (!fichier.startsWith(racine + sep)) return rendre(404, "introuvable");

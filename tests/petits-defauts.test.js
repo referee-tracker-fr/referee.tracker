@@ -23,4 +23,14 @@ lib.state.allRows = [13, 14, 15].map(j => ({ UID: "m" + j, _isActive: true, _for
 { const vus = new Set(); assert.strictEqual(lib.hotelWeekend_(new Date(2026, 10, 13), vus).brut + lib.hotelWeekend_(new Date(2026, 10, 14), vus).brut, 150); }
 // Analyse : un paiement partiel se partage entre « reçu » et « en attente ».
 assert.ok(/m\.recu \+= r\._encaisse \|\| 0; m\.du \+= r\._reste \|\| 0;/.test(src)); assert.ok(!/m\.recu \+= r\._brut/.test(src));
-console.log("petits défauts : OK");
+// « Tout marquer traité » : une réponse en retard ou en panne n'efface aucune alerte déjà traitée.
+(async () => {
+  const serveur = {}, erreurs = []; let n = 0;
+  const jsonp = (a, p) => new Promise((ok, ko) => { const rang = n++; setTimeout(() => { if (p.id === "b") return ko(new Error("panne")); serveur[p.id] = p.sig; ok({ success: true, data: { ...serveur } }); }, 20 - rang * 5); });
+  const al = new Function("jsonp", "setStatus", `const localStorage = { getItem: () => null, setItem() {} }, ALERTES_TRAITEES_KEY = "k", renderTabBadges_ = null; let ALERTES_MEM_ = {};
+    const alertesTraitees_ = () => ALERTES_MEM_; ${ligne("let ALERTES_FILE_")}\n${bloc("alertesSetTraitee_")}\nreturn { alertesSetTraitee_, mem: () => ALERTES_MEM_, reste: () => ALERTES_ENVOIS_ };`)(jsonp, m => erreurs.push(m));
+  ["a", "b", "c", "d"].forEach(id => al.alertesSetTraitee_(id, "s"));
+  await new Promise(r => setTimeout(r, 150));
+  assert.deepStrictEqual(al.mem(), { a: "s", c: "s", d: "s" }); assert.strictEqual(al.reste(), 0); assert.strictEqual(erreurs.length, 1);
+  console.log("petits défauts : OK");
+})().catch(e => { console.error(e); process.exit(1); });

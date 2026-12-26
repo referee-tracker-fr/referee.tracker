@@ -3537,7 +3537,7 @@ function renderPaymentClub_(row, cote, visible) {
   const suffix = cote === "recevant" ? "recevant" : "visiteur";
   const nom = cote === "recevant" ? (get(row, "Recevant") || "Club recevant") : (get(row, "Visiteur / événement") || "Club visiteur");
   const attendu = toNumber(get(row, `Attendu ${suffix}`));
-  const recu = get(row, `Reçu ${suffix}`);
+  const recuBrut = get(row, `Reçu ${suffix}`), recu = recuBrut === "" ? "" : toNumber(recuBrut);   // b283 — « 38,50 » vidait le champ
   const mode = get(row, `Mode ${suffix}`);
   const date = get(row, `Date reçu ${suffix}`);
   return `
@@ -3780,9 +3780,7 @@ function moisPaiementsData_() {
   const par = { cd: z(), ligue: z(), ffbb: z(), cfj: z(), club: z() }, tot = z();
   const det = { mois: [], ret: [], ancien: [] };
   let ancien = 0;
-  const moyC = k => par[k].delais.length ? par[k].delais.reduce((a, b) => a + b, 0) / par[k].delais.length : null;
-  let predMois = 0, predOk = false;
-  // b283 — délai réel de chaque payeur (jours entre le match et le virement), saison en cours : calculé avant la prévision qui s'en sert.
+  // b283 — délai réel de chaque payeur (jours entre le match et le virement), saison en cours.
   state.allRows.forEach(r => { if (r._isActive && r._format !== "Alerte" && !r._benevole && r._season === saison && r._date) paVersements_(r).forEach(v => { const j = Math.round((v.d - r._date) / 86400000); if (!v.estime && j >= 0 && j < 400) (par[payeurAffiche_(r)] || par.club).delais.push(j); }); });
   state.allRows.forEach(r => {
     if (!r._isActive || r._format === "Alerte" || r._benevole) return;
@@ -3791,8 +3789,6 @@ function moisPaiementsData_() {
     if (r._encaisse > 0) { c.recu += r._encaisse; tot.recu += r._encaisse; }
     if (!(r._reste > 0)) return;
     const att = parseFrDate(get(r, "Date attendue") || get(r, "Date paiement"));
-    const mc = moyC(par[cl] ? cl : "club");
-    if (att && r._date && mc !== null) { predOk = true; const pr = new Date(Math.max(att.getTime(), r._date.getTime() + mc * 86400000)); if (pr >= d0 && pr < d1) predMois += r._reste; }
     if (att) { const j = new Date(att.getFullYear(), att.getMonth(), att.getDate()).getTime(); c.ech[j] = (c.ech[j] || 0) + r._reste; }
     const tard = paiementEnRetard(r);   // b211 — une seule règle « en retard » pour tout l'app (Accueil, Argent, Analyse)
     [c, tot].forEach(o => {
@@ -3807,7 +3803,7 @@ function moisPaiementsData_() {
   });
   const tri = (a, b) => (a.att || 0) - (b.att || 0);
   det.mois.sort(tri); det.ret.sort(tri);
-  return { auj: new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), d0: d0.getTime(), d1: d1.getTime(), d2: d2.getTime(), predMois, predOk, par, tot, det, ancien, saison, mois: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), fin: new Date(d1 - 86400000) };
+  return { auj: new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), d0: d0.getTime(), d1: d1.getTime(), d2: d2.getTime(), par, tot, det, ancien, saison, mois: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), fin: new Date(d1 - 86400000) };
 }
 /* b165 — date prévue de chaque virement en attente (au lieu de « le mois prochain ») : 3 dates au plus, le reste regroupé. */
 function echJour_(t) { return new Date(Number(t)).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); }
@@ -3857,7 +3853,6 @@ function renderMoisPaiements_() {
         <summary><label>En retard</label><strong>${formatMoneyC(t.ret)}</strong><span class="sub">${t.nbRet} mission(s) dont l'échéance est dépassée · voir le détail</span></summary>
         ${liste(m.det.ret, true)}
       </details>` : ""}
-      ${m.predOk ? `<div class="mp-tuile mp-tuile--fixe"><label>Prévu ce mois (délais réels)</label><strong>${formatMoneyC(m.predMois)}</strong><span class="sub">d'après le délai moyen constaté de chaque payeur</span></div>` : ""}
     </div>
     <h3 class="mp-h">Qui te doit quoi</h3>
     <div class="mp-payeurs">${PAYEURS_ORDRE_.filter(k => m.par[k]).map(k => {
@@ -7327,14 +7322,17 @@ function alertesTraitees_() {
   if (ALERTES_MEM_) return ALERTES_MEM_;
   try { return JSON.parse(localStorage.getItem(ALERTES_TRAITEES_KEY) || "{}") || {}; } catch (e) { return {}; }
 }
+let ALERTES_FILE_ = Promise.resolve(), ALERTES_ENVOIS_ = 0;   // b283 — « Tout marquer traité » : un envoi après l'autre, sinon une réponse en retard faisait réapparaître des alertes
 function alertesSetTraitee_(id, sig) {
   const o = Object.assign({}, alertesTraitees_());
   if (sig === null) delete o[id]; else o[id] = sig;
   ALERTES_MEM_ = o;
   try { localStorage.setItem(ALERTES_TRAITEES_KEY, JSON.stringify(o)); } catch (e) { /* mémoire seule */ }
   // b20 — synchronisé sur le serveur : l'état suit sur tous tes appareils.
-  jsonp("alerte.traiter", { id, sig: sig === null ? "" : sig }).then(res => {
+  ALERTES_ENVOIS_++;
+  ALERTES_FILE_ = ALERTES_FILE_.then(() => jsonp("alerte.traiter", { id, sig: sig === null ? "" : sig })).finally(() => { ALERTES_ENVOIS_--; }).then(res => {
     if (!res || res.success === false || !res.data) throw new Error((res && res.error) || "Fonction indisponible pour le moment : réessaie plus tard");
+    if (ALERTES_ENVOIS_) return;   // d'autres envois suivent : seule la dernière réponse est complète
     ALERTES_MEM_ = res.data;
     try { localStorage.setItem(ALERTES_TRAITEES_KEY, JSON.stringify(res.data)); } catch (e) {}
     renderTabBadges_ && renderTabBadges_();

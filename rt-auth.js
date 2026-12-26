@@ -1066,6 +1066,7 @@ function showRecovery(type) {
   document.getElementById("rtResetSub").textContent = (type === "invite" || type === "signup")
     ? "Bienvenue sur " + rtMarque_().nom + " ! Choisis ton mot de passe (12 caractères minimum) pour activer ton compte."
     : "Choisis ton nouveau mot de passe.";
+  document.querySelector("#rtResetForm h1").textContent = "Ton mot de passe";   // b283 — un nouvel inscrit lisait « Mot de passe oublié »
   document.getElementById("rtResetStep1").style.display = "none";
   document.getElementById("rtResetStep2").style.display = "";
   document.getElementById("rtBackBtn").style.display = "none";

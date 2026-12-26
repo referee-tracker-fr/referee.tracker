@@ -42,16 +42,16 @@
       d: "Fait partir à l'heure prévue les nouveautés et les offres que tu as préparées. Sans mail programmé, il ne fait rien." },
     // — moteurs Google : un déclencheur par arbitre
     { id: "m_lecture", n: "Lecture des convocations", p: RT, c: "tache", q: "toutes les 15 min", moteur: "testMailInstant", page: "moteurs", d: "Chaque moteur lit les mails de son arbitre, range la convocation et met l'agenda à jour." },
-    { id: "m_synchro", n: "Synchronisation avec l'app", p: RT, c: "tache", q: "toutes les 30 min", moteur: "SB_SYNC_TOUT", page: "moteurs" },
+    { id: "m_synchro", horsCentral: "sans objet : la base est écrite directement", n: "Synchronisation avec l'app", p: RT, c: "tache", q: "toutes les 30 min", moteur: "SB_SYNC_TOUT", page: "moteurs" },
     { id: "m_rappel_match", n: "Rappel du jour du match", p: RT, c: "notif", a: "arbitres", q: "7 h, et la veille à 18 h pour le 3x3", moteur: "NOTIF_RAPPEL_MATCH", page: "moteurs", d: "La veille d'un 5x5 est faite par le rappel de la veille, pas par le moteur." },
     { id: "m_retard", n: "Paiement en retard", p: RT, c: "notif", a: "arbitres", q: "chaque matin, 6 h", moteur: "RECALCULER_PAIEMENTS", page: "paiements", d: "Recalcule les échéances et prévient l'arbitre des nouveaux retards." },
     { id: "m_echeance", n: "Échéance dépassée", p: RT, c: "notif", a: "arbitres", q: "chaque matin, 8 h", moteur: "NOTIF_ECHEANCE_DEPASSEE", page: "paiements" },
     { id: "m_sur_place", n: "Payé sur place ?", p: RT, c: "notif", a: "arbitres", q: "8 h, après un match payé par le club", moteur: "NOTIF_PAYE_SUR_PLACE", page: "paiements" },
     { id: "m_collegue", n: "Collègue pas encore contacté", p: ["rt"], c: "notif", a: "arbitres", q: "8 h, 5 et 2 jours avant le match", moteur: "relanceContactCollegue", page: "moteurs" },
-    { id: "m_recap", n: "Récap du mois envoyé par le moteur", p: RT, c: "mail", a: "arbitres", q: "le 1er, 8 h", moteur: "envoiRecapMensuelRT_", page: "moteurs", d: "Fait double emploi avec le bilan du mois : deux mails le même matin." },
+    { id: "m_recap", horsCentral: "coupé : le bilan du mois vient du serveur", n: "Récap du mois envoyé par le moteur", p: RT, c: "mail", a: "arbitres", q: "le 1er, 8 h", moteur: "envoiRecapMensuelRT_", page: "moteurs", d: "Fait double emploi avec le bilan du mois : deux mails le même matin." },
     { id: "m_carburant", n: "Prix du carburant", p: RT, c: "tache", q: "lundi, 6 h", moteur: "majPrixCarburant", page: "moteurs" },
-    { id: "m_classements", n: "Classements des équipes", p: RT, c: "tache", q: "lundi, 7 h", moteur: "majClassementsFFBB", page: "moteurs" },
-    { id: "m_sauvegarde", n: "Sauvegarde des données de chaque arbitre", p: RT, c: "tache", q: "chaque nuit, 3 h", moteur: "SAUVEGARDE_DONNEES", page: "moteurs" },
+    { id: "m_classements", horsCentral: "pas repris par le moteur central", n: "Classements des équipes", p: RT, c: "tache", q: "lundi, 7 h", moteur: "majClassementsFFBB", page: "moteurs" },
+    { id: "m_sauvegarde", horsCentral: "sans objet : les données sont dans la base", n: "Sauvegarde des données de chaque arbitre", p: RT, c: "tache", q: "chaque nuit, 3 h", moteur: "SAUVEGARDE_DONNEES", page: "moteurs" },
     { id: "m_menage", n: "Ménage des vieilles alertes", p: RT, c: "tache", q: "chaque nuit, 4 h", moteur: "PURGER_ALERTES_OBSOLETES", page: "alertes" },
     { id: "m_rgpd", n: "Effacement des anciens numéros de téléphone", p: RT, c: "tache", q: "chaque nuit", moteur: "PURGE_RGPD", page: "moteurs", d: "Efface les téléphones des autres personnes des saisons anciennes (RGPD)." },
     // — moteurs Google : à chaque mail lu
@@ -61,8 +61,8 @@
     { id: "n_eval", n: "Évaluation importée", p: ["rt"], c: "notif", a: "arbitres", q: "à chaque fiche reçue" },
     { id: "n_gmail", n: "Transfert Gmail à confirmer", p: RT, c: "mail", a: "arbitres", q: "à la demande de transfert", d: "Un mail avec le lien, et le code en notification." },
     { id: "n_profil", n: "Modification du profil enregistrée", p: RT, c: "mail", a: "arbitres", q: "après un changement d'adresse, de véhicule ou de niveau" },
-    { id: "mc", n: "Moteur central : rappels et mails", p: RT, c: "tache", q: "chaque heure", fixe: "attente", note: "minuteur posé, interrupteurs du serveur éteints", page: "moteurs",
-      d: "Remplacera les moteurs Google. Il lit déjà en double les convocations de ta seule adresse, sans rien écrire. Ses rappels et ses mails restent éteints tant qu'aucun arbitre n'est basculé." },
+    { id: "mc", n: "Moteur central : rappels et mails", p: RT, c: "tache", q: "chaque heure", tache: "mc-taches", mc: 1, page: "moteurs",
+      d: "Le programme commun du serveur, qui remplace un moteur Google par arbitre : il lit chaque convocation à son arrivée et fait les rappels et les recalculs chaque heure, pour les arbitres qui y sont passés." },
     // REF CLIPS
     { id: "rc_maj", n: "Annonce d'une nouvelle version", p: ["clips"], c: "tache", a: "utilisateurs", q: "au lancement du logiciel", page: "rctech", d: "Le logiciel compare sa version à celle du site et propose le téléchargement." },
     { id: "rc_signal", n: "Signalements reçus dans l'admin", p: ["clips"], c: "tache", q: "dès l'envoi depuis le logiciel", page: "rcsignal" },
@@ -131,7 +131,7 @@
     { id: "t_attente_48h", n: "Rappel : quelqu'un attend en liste d'attente", p: ["toi"], c: "mail", a: "toi", q: "après 48 h d'attente, une fois par personne", tache: "rt-surveillance", page: "inscriptions",
       d: "On a écrit à la personne « on te prévient dès que ton compte est prêt » : ce rappel évite de l'oublier." },
     { id: "t_ticket", n: "Nouveau ticket", p: ["toi"], c: "mail", a: "toi", q: "à chaque ticket", page: "tickets", d: "Envoyé par le moteur de l'arbitre, en plus de l'alerte groupée." },
-    { id: "t_audit", n: "Audit des moteurs", p: ["toi"], c: "mail", a: "toi", q: "lundi, 9 h, s'il y a un point", moteur: "AUDIT_HEBDO", page: "moteurs" },
+    { id: "t_audit", horsCentral: "pas repris par le moteur central", n: "Audit des moteurs", p: ["toi"], c: "mail", a: "toi", q: "lundi, 9 h, s'il y a un point", moteur: "AUDIT_HEBDO", page: "moteurs" },
     { id: "t_relais", n: "Copie de contact@ et des autres adresses", p: ["toi"], c: "mail", a: "toi", q: "à chaque mail reçu", d: "Tout mail reçu par une adresse du domaine arrive dans tes deux boîtes." },
     { id: "t_support", n: "Brouillon de réponse aux mails du support", p: ["toi"], c: "tache", a: "toi", q: "à chaque mail reçu", d: "L'IA prépare la réponse dans la boîte du projet. Rien ne part sans toi." },
     { id: "t_compta", n: "Factures de charges lues dans la boîte", p: ["toi"], c: "tache", a: "toi", q: "toutes les 15 min", robot: 1, page: "charges", d: "Le robot range chaque facture reçue et l'ajoute aux charges. Il attend ton clic d'installation." },
@@ -185,9 +185,10 @@
         return { complet: false, taches: [], journal: {}, reglages };
       }
     })();
-    const moteurs = A.admin("moteurs.liste").then((r) => (r.data || []).map((m) => (m.etat || {}).declencheurs).filter(Array.isArray), (e) => { if (AUTH.test(e.message)) throw e; return null; });
-    const [E, M] = await Promise.all([base, moteurs]);
-    E.moteurs = M; return E;
+    // b285 — un arbitre servi par le moteur central n'a pas de déclencheur : il est compté à part, sinon tout passerait en « absent sur N moteurs ».
+    const moteurs = A.admin("moteurs.liste").then((r) => r.data || [], (e) => { if (AUTH.test(e.message)) throw e; return null; });
+    const [E, M] = await Promise.all([base, moteurs]), mc = (A.moteurCentral || {}).est || (() => false);
+    E.moteurs = M && M.filter((m) => !mc(m)).map((m) => (m.etat || {}).declencheurs).filter(Array.isArray); E.centraux = M ? M.filter(mc).length : 0; return E;
   }
 
   // ---- Un automatisme → son état. k : on (vert), off (gris), panne (rouge), creer / attente / verifier / inconnu (point vide).
@@ -200,6 +201,8 @@
     const dit = (k, pq) => { s.k = k; s.pq = pq || ""; return s; };
     if (a.fixe === "creer") return dit("creer");
     if (a.fixe) return dit(a.fixe, a.note);
+    const nc = E.centraux || 0;
+    if (a.mc && E.moteurs && !nc) return dit("attente", "aucun arbitre sur le moteur central pour l'instant");
     if (a.cle) s.on = !!(R[a.cle] && R[a.cle].actif === true);
     else if (a.reg) s.on = ((A.REGLES || {})[a.reg[0]] || R[a.reg[0]] || {})[a.reg[1]] === true;   // réglage de Paramètres, sinon réglage du serveur
     else if (a.bq) s.on = ((R["pub.boutique"] || {}).auto || {})[a.bq] === true;
@@ -216,8 +219,9 @@
     if (a.moteur) {
       if (!E.moteurs) return dit("inconnu", "moteurs illisibles");
       const tot = E.moteurs.length, n = E.moteurs.filter((L) => L.includes(a.moteur)).length;
-      if (!tot) return dit("inconnu", "aucun moteur");
-      s.d = { at: null, c: "", t: n + " moteur" + (n > 1 ? "s" : "") + " sur " + tot };
+      if (!tot && !nc) return dit("inconnu", "aucun moteur");
+      if (!tot) { if (a.horsCentral) return dit("off", a.horsCentral); s.d = { at: null, c: "", t: "fait par le moteur central pour " + nb(nc, "arbitre") }; return s; }   // tout le monde a basculé
+      s.d = { at: null, c: "", t: n + " moteur" + (n > 1 ? "s" : "") + " Google sur " + tot + (nc ? " · " + nc + " sur le moteur central" : "") };
       if (a.un ? !n : n < tot - 1) return dit("panne", "absent sur " + nb(tot - n, "moteur"));   // un moteur d'écart est toléré : le moteur principal n'a pas tous les déclencheurs
     }
     if (a.robot) {

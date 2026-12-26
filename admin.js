@@ -199,6 +199,11 @@
     Ouvert: badge("Ouvert", "red"), "En cours": badge("En cours", "orange"), "Fermé": badge("Fermé", "green") }[s] || badge(s || "—"));
   const ouiNon = (v) => (v ? badge("oui", "green") : badge("non", "gray"));
   const API_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+  // b285 — MOTEUR CENTRAL (bascule annoncée par Clément le 26/12). Un arbitre servi par le programme commun du serveur a pour adresse de moteur
+  // celle de « mc-api », et son état publié porte moteur = "central" (MOTEUR-CENTRAL/base/43-etat.sql). L'admin acceptait seulement une adresse Google.
+  const MC_URL = SB_URL + "/functions/v1/mc-api", apiOk = (u) => API_RE.test(u) || u === MC_URL;
+  /** Vrai pour un moteur de la liste (x.etat), un profil (x.api_url, x.moteur_etat) ou un compte (x.profil). */
+  const estCentral = (x) => { const p = (x && x.profil) || x || {}, e = p.etat || p.moteur_etat || {}; return e.moteur === "central" || p.central === true || p.api_url === MC_URL; };
   const RECEP_RE = /^[a-z0-9._-]+@referee-tracker\.fr$/;
 
   // Tableau triable + filtrable. cols: [{t: titre, k: clé de tri (fn ou nom), r: rendu(row) → html, cl}] ; rows: objets ; recherche sur texte(row).
@@ -675,20 +680,22 @@
       let l = []; try { l = (await admin("commandes.liste", { user_id: userId })).data || []; } catch (e) { z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; }
       const resTxt = (c) => { if (c.action === "diagnostic" && c.statut === "ok") { try { const d = JSON.parse(c.resultat); return '<pre class="code tiny">' + esc(JSON.stringify(d, null, 1)) + "</pre>"; } catch (e) {} } return esc(c.resultat || ""); };
       const E = p.moteur_etat || null, A = (E && E.adresse) || {}, T = (E && E.tarifs) || {}, V = (E && E.vehicules) || [];
-      const bat = E && E.battement ? depuis(E.battement) : "inconnu";
+      const bat = E && E.battement ? depuis(E.battement) : "inconnu", central = estCentral(p);
       // b169 — temps de calcul du moteur (quota Google : 90 min de déclencheurs par jour ; alerte dès 60 min)
       const tempsMoteurHtml = (T) => { const mn = (x) => (x && isFinite(x.ms) ? Math.round(x.ms / 60000) : null), jr = (d) => String(d || "").split("-").reverse().slice(0, 2).join("/");
+        if (central) return "sans objet : le moteur central n'a pas la limite de 90 min de Google";
         if (!T || mn(T) == null) return "pas encore mesuré (moteur antérieur à b169)";
         return "aujourd'hui " + mn(T) + " min en " + esc(T.n) + " passage(s)" + (T.hier && mn(T.hier) != null ? " · le " + esc(jr(T.hier.d)) + " : " + mn(T.hier) + " min" : "") + " · limite Google : 90 min par jour" + (Math.max(mn(T), mn(T.hier) || 0) >= 60 ? " " + badge("à surveiller", "red") : ""); };
-      const etatHtml = '<div class="card-head"><h3>Qu\'est-ce que le moteur ?</h3></div><p class="mut tiny" style="margin-top:0">Le moteur est le programme (Google Apps Script) propre à cet arbitre : toutes les 10 minutes il lit les convocations reçues sur <b>' + esc(p.adresse_reception || "son adresse Referee Tracker") + '</b>, crée les matchs, calcule les km, les indemnités, le carburant, l\'agenda et les alertes, puis envoie tout à l\'app. Ses réglages (adresse de départ, véhicules, tarifs) vivent dans le moteur : ils s\'affichent ici dès qu\'il publie son état (1 fois par heure, ou tout de suite avec « Diagnostic complet »).</p>' +
+      const etatHtml = '<div class="card-head"><h3>Qu\'est-ce que le moteur ?</h3></div><p class="mut tiny" style="margin-top:0">' + (central ? badge("moteur central", "blue") + " Cet arbitre est servi par le moteur central, le programme commun du serveur : chaque convocation reçue sur <b>" + esc(p.adresse_reception || "son adresse Referee Tracker") + "</b> est lue dès son arrivée, puis le match, les km, les indemnités, l'agenda et les alertes sont écrits dans la base. Les rappels et les recalculs passent chaque heure. Son état s'affiche ici une fois par heure, ou tout de suite avec « Diagnostic complet »."
+          : 'Le moteur est le programme (Google Apps Script) propre à cet arbitre : toutes les 10 minutes il lit les convocations reçues sur <b>' + esc(p.adresse_reception || "son adresse Referee Tracker") + '</b>, crée les matchs, calcule les km, les indemnités, le carburant, l\'agenda et les alertes, puis envoie tout à l\'app. Ses réglages (adresse de départ, véhicules, tarifs) vivent dans le moteur : ils s\'affichent ici dès qu\'il publie son état (1 fois par heure, ou tout de suite avec « Diagnostic complet »).') + "</p>" +
         (E ? '<div class="subtab">État publié par le moteur</div><dl class="kv-mini"><dt>Version</dt><dd>' + esc(E.version || "?") + ' · publié ' + depuis(E.publie) + '</dd><dt>Dernier passage</dt><dd>' + esc(bat) + '</dd><dt>Temps de calcul</dt><dd>' + tempsMoteurHtml(E.temps) + '</dd><dt>Adresse de départ</dt><dd>' + (A.renseignee ? esc([A.code_postal, A.ville].filter(Boolean).join(" ")) + (A.localisee ? " " + badge("localisée", "green") : " " + badge("non localisée", "red")) : badge("non renseignée", "red")) + "</dd>" +
           '<dt>Tarifs</dt><dd>indemnité ' + esc(T.indemnite_km ?? "?") + ' €/km · usure ' + esc(T.usure_km ?? "?") + ' €/km</dd><dt>Carburant</dt><dd>' + (E.carburant ? esc(String(E.carburant.carburant || "").toUpperCase()) + " " + esc(E.carburant.prix) + " €/L (médiane de " + esc(E.carburant.n) + " station(s), " + esc(E.carburant.rayon_km) + " km)" : "aucun relevé") + "</dd>" +
-          '<dt>Déclencheurs</dt><dd>' + esc((E.declencheurs || []).join(", ") || "aucun") + '</dd><dt>Classeur</dt><dd>' + esc((E.compteurs || {}).matchs ?? "?") + " match(s) · " + esc((E.compteurs || {}).mails_traites ?? "?") + " mail(s) traité(s)</dd>" +
+          '<dt>Déclencheurs</dt><dd>' + (central ? "sans objet : les tâches sont faites par le serveur, chaque heure" : esc((E.declencheurs || []).join(", ") || "aucun")) + "</dd><dt>" + (central ? "Données" : "Classeur") + "</dt><dd>" + esc((E.compteurs || {}).matchs ?? "?") + " match(s) · " + esc((E.compteurs || {}).mails_traites ?? "?") + " mail(s) traité(s)</dd>" +
           (E.rattrapage_b84 ? '<dt>Rattrapage b84</dt><dd class="tiny mono">' + esc(String(E.rattrapage_b84).slice(0, 260)) + "</dd>" : "") + "</dl>" +
           '<div class="subtab">Véhicules du moteur</div>' + (V.length ? '<div class="tbl"><table><thead><tr><th>Véhicule</th><th>Conso</th><th>CV</th><th>Depuis</th><th>Carburant</th></tr></thead><tbody>' + V.map((v, i) => "<tr><td>" + esc(v.nom) + "</td><td>" + esc(v.conso) + (v.carburant === "electrique" ? " kWh" : " L") + "/100</td><td>" + esc(v.cv) + "</td><td>" + esc(v.depuis) + '</td><td><select data-vcarb="' + i + '">' + CARBS_ADM.map(([k, l]) => '<option value="' + k + '"' + ((v.carburant || "") === k ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select></td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun véhicule publié</p>')
           : '<p class="warn">Le moteur n\'a pas encore publié son état (version antérieure à b86 ou pas encore passé). Lance « Diagnostic complet » : le résultat s\'affiche dans l\'historique ci-dessous.</p>');
-      z.innerHTML = etatHtml + '<div class="card-head" style="margin-top:14px"><h3>Piloter le moteur</h3><span class="sub">exécuté au prochain passage du moteur (10 min au plus)</span></div>' +
-        '<div class="row" style="flex-wrap:wrap;gap:6px">' + ["synchro", "carburant", "diagnostic", "declencheurs"].map((k) => '<button class="btn sm" data-cmd="' + k + '">' + LIB_CMD[k] + "</button>").join("") + '<button class="btn sm" id="mtMaj">↻ Actualiser</button></div>' +
+      z.innerHTML = etatHtml + '<div class="card-head" style="margin-top:14px"><h3>Piloter le moteur</h3><span class="sub">exécuté au prochain passage du moteur (' + (central ? "5" : "10") + ' min au plus)</span></div>' +
+        '<div class="row" style="flex-wrap:wrap;gap:6px">' + ["synchro", "carburant", "diagnostic", "declencheurs"].map((k) => '<button class="btn sm" data-cmd="' + k + '"' + (central && SANS_OBJET_MC.includes(k) ? ' disabled title="Sans objet avec le moteur central : chaque mail est lu à son arrivée, il n\'y a pas de déclencheur"' : "") + ">" + LIB_CMD[k] + "</button>").join("") + '<button class="btn sm" id="mtMaj">↻ Actualiser</button></div>' +
         '<div class="subtab">Adresse de départ (calcul des km et du carburant)</div><div class="form-grid"><label class="f">Adresse<input id="mtAdr" maxlength="120"></label><label class="f">Code postal<input id="mtCp" maxlength="5" inputmode="numeric"></label><label class="f">Ville<input id="mtVille" maxlength="60"></label></div><button class="btn sm" data-cmd="adresse">Envoyer au moteur</button>' +
         '<div class="subtab">Tarifs de l\'arbitre</div><div class="form-grid"><label class="f">Indemnité km (€/km)<input id="mtIk" inputmode="decimal" placeholder="0,40"></label><label class="f">Usure (€/km)<input id="mtUs" inputmode="decimal" placeholder="0,19"></label></div><button class="btn sm" data-cmd="tarifs">Envoyer au moteur</button>' +
         '<div class="subtab">Nouveau véhicule (les matchs passés gardent l\'ancien)</div><div class="form-grid"><label class="f">Nom<input id="mtVn" maxlength="60" placeholder="Peugeot 208"></label><label class="f">Conso (L/100 km)<input id="mtVc" inputmode="decimal"></label><label class="f">CV fiscaux<input id="mtVcv" inputmode="numeric"></label><label class="f">Depuis (JJ/MM/AAAA)<input id="mtVd" placeholder="01/11/2026"></label><label class="f">Carburant<select id="mtVcarb">' + CARBS_ADM.filter((x) => x[0]).map(([k, l]) => '<option value="' + k + '">' + esc(l) + "</option>").join("") + '</select></label></div><button class="btn sm" data-cmd="vehicule">Envoyer au moteur</button>' +
@@ -748,7 +755,7 @@
     body.querySelector("#pSave").addEventListener("click", async () => {
       const v = (id) => body.querySelector("#" + id).value.trim(); const msg = body.querySelector("#pMsg");
       const api = v("pApi"), recep = v("pRecep").toLowerCase();
-      if (api && !API_RE.test(api)) { msg.textContent = "URL du moteur invalide (https://script.google.com/macros/s/…/exec)"; msg.className = "err"; return; }
+      if (api && !apiOk(api)) { msg.textContent = "Adresse du moteur invalide : celle d'un moteur Google (https://script.google.com/macros/s/…/exec) ou celle du moteur central"; msg.className = "err"; return; }
       if (recep && !RECEP_RE.test(recep)) { msg.textContent = "Adresse de réception invalide (…@referee-tracker.fr)"; msg.className = "err"; return; }
       const fonctions = {}; ["ia", "evaluations", "elicence", "classements"].forEach((k) => (fonctions[k] = body.querySelector("#fn_" + k).checked));
       if (body.querySelector("#pSave").disabled) return; body.querySelector("#pSave").disabled = true;   // b200 : pas de double enregistrement
@@ -850,7 +857,7 @@
             const json = JSON.stringify({ id: i.id, user_id: i.user_id, email: i.email, prenom: i.prenom, nom_ffbb: i.nom_ffbb, zones: i.zones, niveau: i.niveau, fournisseur_mail: i.fournisseur_mail, adresse_reception: i.adresse_reception, fichiers: i.fichiers });
             dialogue("Commande de provisionnement — " + i.email, '<p>Dans le terminal (dossier du script) :</p><pre class="code">zsh rt-beta.sh --file-attente</pre><p>Ligne d\'inscription :</p><pre class="code">' + esc(json) + '</pre><div class="dlg-actions"><button class="btn" id="cp1">Copier la commande</button><button class="btn pri" id="cp2">Copier le JSON</button></div>', (b) => { b.querySelector("#cp1").onclick = () => copier("zsh rt-beta.sh --file-attente"); b.querySelector("#cp2").onclick = () => copier(json); });
           } else if (act === "moteur") {
-            const api = await saisir("Marquer le moteur créé", "URL /exec du moteur Apps Script de <strong>" + esc(i.prenom || i.email) + "</strong> :", "https://script.google.com/macros/s/…/exec", (v) => (API_RE.test(v) ? null : "Format attendu : https://script.google.com/macros/s/<id>/exec"), "Enregistrer");
+            const api = await saisir("Marquer le moteur créé", "Adresse du moteur de <strong>" + esc(i.prenom || i.email) + '</strong>. Moteur central : colle <code class="tiny">' + esc(MC_URL) + "</code>. Moteur Google : son URL /exec.", "https://script.google.com/macros/s/…/exec", (v) => (apiOk(v) ? null : "Attendu : l'adresse du moteur central, ou https://script.google.com/macros/s/<id>/exec"), "Enregistrer");
             if (!api) return; await admin("inscription.moteur", { id: i.id, api_url: api }); toast("Moteur enregistré (profil moteur_pret)", "ok"); invalider();
           } else if (act === "code") {
             if (!(await confirmer("Envoyer le code", "Générer et envoyer le code de première connexion à <strong>" + esc(i.email) + "</strong> ? L'inscription passera en « prête ».", "Envoyer"))) return;
@@ -1550,6 +1557,7 @@
   const moteursNorm = (l) => { (l || []).forEach((x) => { x.sante = santeMoteur(x); }); return l || []; };
   // b236 — erreurs des moteurs (7 j, tous arbitres) avec le message du moteur ; « Relancer » renvoie la même commande.
   const RELANCABLES = ["synchro", "carburant", "diagnostic", "declencheurs", "adresse", "tarifs", "vehicule", "vehicule_set"];
+  const SANS_OBJET_MC = ["synchro", "declencheurs"];   // commandes sans objet pour un arbitre servi par le moteur central (il répond « sans objet »)
   async function erreursMoteurs(z, l, vMax, aMaj) {
     const maj = aMaj ? '<p class="tiny">' + badge(aMaj + " moteur(s) à mettre à jour", "orange") + " vers b" + vMax + ' : sur le Mac, <code>zsh rt-beta.sh --maj-tous</code> (avec ton accord de mise en ligne).</p>' : "";
     let L; try { L = (await admin("commandes.erreurs")).data || []; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; z.innerHTML = '<div class="card">' + maj + '<p class="mut tiny">' + (/Action inconnue/.test(e.message) ? "Détail des erreurs : la fonction « admin » doit être mise à jour." : esc(e.message)) + "</p></div>"; return; }
@@ -1560,40 +1568,65 @@
     z.querySelectorAll("[data-rel]").forEach((b) => (b.onclick = async () => { const c = L[Number(b.dataset.rel)]; b.disabled = true;
       try { await admin("commande.creer", { user_id: c.user_id, action_moteur: c.action, params: c.params || {} }); toast("Commande « " + c.action + " » renvoyée à " + nom(c.user_id) + " (sous 10 min)", "ok"); } catch (e) { b.disabled = false; toast(e.message, "err"); } }));
   }
+  /** Chiffres du moteur central → lignes [libellé, valeur, couleur]. Une source absente (pas encore posée) est simplement sautée. */
+  function centralLignes(j) {
+    const L = [], b = j.bilan, t = j.taches, a = j.agenda, m = j.modes || {}, n = (x) => Number(x) || 0;
+    L.push(["Arbitres servis", n(m.reel) + (n(m.ombre) ? " · " + n(m.ombre) + " en mode ombre (copie silencieuse, pour comparer)" : ""), n(m.reel) ? "green" : "gray"]);
+    if (b) { const blo = n(b.bloques), ab = n(b.abandonnes), cote = n(b.mis_de_cote);
+      L.push(["Mails reçus depuis 24 h", n(b.recus) + " reçu(s) · " + n(b.traites) + " traité(s)" + (n(b.en_attente) ? " · " + n(b.en_attente) + " en attente" : ""), ""]);
+      L.push(["Mails bloqués ou abandonnés", blo + ab ? blo + " bloqué(s) · " + ab + " abandonné(s)" : "aucun", blo + ab ? "red" : "green"]);
+      if (cote) L.push(["Mails mis de côté", cote + " (adresse inconnue ou douteuse)", "orange"]); }
+    if (t) L.push(["Tâches de l'heure", n(t.abandonnees) ? n(t.abandonnees) + " abandonnée(s)" : n(t.en_file) ? n(t.en_file) + " en file" : "à jour", n(t.abandonnees) ? "red" : "green"]);
+    if (a) L.push(["Agendas Google", n(a.en_attente) ? n(a.en_attente) + " en attente de création" : "à jour", n(a.en_attente) ? "orange" : "green"]);
+    return L;
+  }
+  async function centralCarte(z, nC, force) {
+    if (!z) return; let j = !force && cache.central;
+    if (!j) { try { j = cache.central = await admin("moteur.central"); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e;
+      z.innerHTML = nC ? '<div class="card"><div class="card-head"><h3>Moteur central</h3></div><p class="mut tiny">' + (/Action inconnue/.test(e.message) ? "Chiffres du moteur central : la fonction « admin » doit être mise à jour." : esc(e.message)) + "</p></div>" : ""; return; } }
+    if (courant !== "moteurs") return;
+    const L = centralLignes(j), alerte = L.some((x) => x[2] === "red");
+    z.innerHTML = '<details class="card pli"' + (alerte ? " open" : "") + '><summary class="card-head"><h3>Moteur central</h3>' + (alerte ? badge("à regarder", "red") : !(j.modes || {}).reel ? badge("aucun arbitre basculé", "gray") : badge("en service", "green")) +
+      '<span class="sub">le programme commun du serveur, qui remplace un moteur Google par arbitre</span></summary>' + L.map((x) => '<div class="mc-l"><span>' + esc(x[0]) + "</span><b>" + (x[2] === "red" ? badge("à regarder", "red") + " " : x[2] === "orange" ? badge("à voir", "orange") + " " : "") + esc(x[1]) + "</b></div>").join("") +
+      (j.manque && j.manque.length ? '<p class="mut tiny">Pas encore posé sur le serveur : ' + esc(j.manque.join(", ")) + ".</p>" : "") + "</details>";
+  }
   rendus.moteurs = async function (force) {
     const el = $("sec-moteurs");
     if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; const [j] = await Promise.all([admin("moteurs.liste"), seuilsLire()]); cache.moteurs = moteursNorm(j.data); }   // b205 : seuils lus avant de classer les moteurs
-    const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length;
+    const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length, nC = l.filter(estCentral).length, G = l.filter((x) => !estCentral(x));
     compter("moteurs", (n("arrete") + n("lent")) || "");
     // b265 (retour de Clément : « des pourcentages plutôt que 5, 4, 0, 1 ») — la part des moteurs à l'heure d'abord, le reste seulement s'il y en a.
     const pctOk = l.length ? Math.round((n("ok") * 100) / l.length) : 0, att = l.reduce((t, x) => t + x.commandes.attente, 0), errC = l.reduce((t, x) => t + x.commandes.erreur, 0);
     el.innerHTML = '<div class="tiles">' + tuileB(l.length ? pctOk + " %" : "—", "Moteurs à l'heure", pctOk === 100 ? "green" : pctOk >= 80 ? "orange" : "red", n("ok") + " sur " + l.length + " · nouvelles depuis moins de " + hm(SEUILS.moteur_retard_min)) +
         tuileB(n("lent"), "En retard", n("lent") ? "orange" : "", "moins de " + hm(SEUILS.moteur_arrete_min)) + tuileB(n("arrete"), "Arrêtés", n("arrete") ? "red" : "", "à relancer") + (n("inconnu") ? tuileB(n("inconnu"), "État inconnu", "", "moteur trop ancien") : "") +
+        tuileB(nC, "Sur le moteur central", "", nC ? G.length + " encore sur un moteur Google" : "aucun arbitre basculé") +
         tuileB(att, "Commandes en attente", "", "partent sous 10 min") + tuileB(errC, "Commandes en erreur", errC ? "red" : "", "sur 7 jours") + "</div>" +
-      '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button><button class="btn sm" id="moSync">Synchroniser tous les moteurs</button></div><div id="moT"></div><div id="moErr"></div>';
+      '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button>' + (G.length ? '<button class="btn sm" id="moSync">Synchroniser ' + (nC ? "les moteurs Google" : "tous les moteurs") + "</button>" : "") + '</div><div id="moMC"></div><div id="moT"></div><div id="moErr"></div>';
+    centralCarte(el.querySelector("#moMC"), nC, force).catch(erreur);
     // b200 — envoi en parallèle, boutons bloqués pendant l'envoi, échecs signalés (avant : un par un, échecs muets, message vert même à 0)
     const tous = async (act, lib) => { const bts = el.querySelectorAll("#moDiag, #moSync"); if ([...bts].some((b) => b.disabled)) return;
-      if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + l.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
+      const cibles = SANS_OBJET_MC.includes(act) ? G : l;   // le moteur central n'a rien à synchroniser
+      if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + cibles.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
       bts.forEach((b) => (b.disabled = true));
-      try { const res = await Promise.allSettled(l.map((m) => admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} })));
+      try { const res = await Promise.allSettled(cibles.map((m) => admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} })));
         const ok = res.filter((x) => x.status === "fulfilled").length, ko = res.length - ok;
         toast(ok + " commande(s) envoyée(s)" + (ko ? " · " + ko + " échec(s) : " + ((res.find((x) => x.status === "rejected").reason || {}).message || "") : ""), ko ? "err" : "ok"); }
       finally { bts.forEach((b) => (b.disabled = false)); }
       cache.journal = null; rendus.moteurs(true); };
     el.querySelector("#moDiag").onclick = () => tous("diagnostic", "Diagnostic complet");
-    el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
+    if (el.querySelector("#moSync")) el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
     const S = { ok: badge("en marche", "green"), lent: badge("en retard", "orange"), arrete: badge("arrêté", "red"), inconnu: badge("inconnu", "gray") };
     // b236 : version la plus récente parmi les moteurs (« b229 » → 229) ; plus ancienne = à mettre à jour (rt-beta.sh --maj-tous sur le Mac)
-    const numV = (v) => Number((/b(\d+)/i.exec(String(v || "")) || [])[1]) || 0, vMax = Math.max(0, ...l.map((x) => numV(x.etat.version)));
-    erreursMoteurs(el.querySelector("#moErr"), l, vMax, l.filter((x) => numV(x.etat.version) && numV(x.etat.version) < vMax).length).catch(erreur);
+    const numV = (v) => Number((/b(\d+)/i.exec(String(v || "")) || [])[1]) || 0, vMax = Math.max(0, ...G.map((x) => numV(x.etat.version)));   // b285 : seuls les moteurs Google se mettent à jour un par un
+    erreursMoteurs(el.querySelector("#moErr"), l, vMax, G.filter((x) => numV(x.etat.version) && numV(x.etat.version) < vMax).length).catch(erreur);
     tableau(el.querySelector("#moT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + '<br><span class="mut tiny mono">' + esc(x.reception || "") + "</span>" },
-      { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
-      { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") + (numV(x.etat.version) && numV(x.etat.version) < vMax ? " " + badge("à mettre à jour", "orange") : "") },
+      { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Moteur", k: (x) => (estCentral(x) ? 1 : 0), r: (x) => (estCentral(x) ? badge("central", "blue") : '<span class="mut">Google</span>') }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
+      { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") + (!estCentral(x) && numV(x.etat.version) && numV(x.etat.version) < vMax ? " " + badge("à mettre à jour", "orange") : "") },
       { t: "Départ", k: (x) => (x.etat.adresse || {}).ville || "", cl: "col-moyen", r: (x) => { const a = x.etat.adresse || {}; return a.renseignee ? esc([a.code_postal, a.ville].filter(Boolean).join(" ")) + (a.localisee ? "" : " " + badge("non localisée", "red")) : x.etat.publie ? badge("manquante", "red") : "—"; } },
       { t: "Véhicule", k: (x) => ((x.etat.vehicules || []).slice(-1)[0] || {}).nom || "", cl: "col-large", r: (x) => { const v = (x.etat.vehicules || []).slice(-1)[0]; return v ? esc(v.nom) + '<br><span class="tiny mut">' + esc(v.conso) + " · " + esc(v.carburant || "E10 par défaut") + "</span>" : "—"; } },
       { t: "Carburant relevé", k: (x) => (x.etat.carburant || {}).prix || 0, cl: "col-large", r: (x) => (x.etat.carburant ? esc(x.etat.carburant.prix) + " €/L" : "—") },
-      { t: "Déclencheurs", k: (x) => (x.etat.declencheurs || []).length, cl: "num right", r: (x) => esc((x.etat.declencheurs || []).length || (x.etat.publie ? "0 ⚠" : "—")) },
+      { t: "Déclencheurs", k: (x) => (x.etat.declencheurs || []).length, cl: "num right", r: (x) => (estCentral(x) ? '<span class="mut tiny" title="Tâches faites par le serveur, chaque heure">sans objet</span>' : esc((x.etat.declencheurs || []).length || (x.etat.publie ? "0 ⚠" : "—"))) },
       { t: "Convocations 30 j", k: "convocations_30j", cl: "num right", r: (x) => esc(x.convocations_30j) },
       { t: "Commandes", k: (x) => x.commandes.attente + x.commandes.erreur, r: (x) => (x.commandes.attente ? badge(x.commandes.attente + " en attente", "orange") : "") + (x.commandes.erreur ? badge(x.commandes.erreur + " erreur(s)", "red") : "") || '<span class="mut">—</span>' },
     ], l, { recherche: rechercheCourante, tri: "État", clic: (x) => ficheDe(x.user_id) });
@@ -3171,8 +3204,10 @@
         lireForm = () => ({ fiche_obligatoire: F.querySelector("#apFiche").checked, revalider_saison: F.querySelector("#apSaison").checked, fiche_revalider_avant: F.querySelector("#apFicheAvant").value || "", import_historique: F.querySelector("#apImp").checked,
           import_max: Math.max(1, Number(F.querySelector("#apImpMax").value) || 400), stock_seuil: Math.max(0, Number(F.querySelector("#apStock").value) || 0), accueil_observations: F.querySelector("#apObs").checked, support_ia: F.querySelector("#apSupport").value });
       } else if (cfgCle === "pub.beta") {
-        F.innerHTML = '<div class="form-grid">' + num("btMax", "Nombre maximal de testeurs", v.max ?? 10, "1") + '</div><div class="row">' + chk("btOuv", "Inscriptions ouvertes", v.ouvert) + "</div>";
-        lireForm = () => ({ max: Number(F.querySelector("#btMax").value) || 0, ouvert: F.querySelector("#btOuv").checked });
+        // b285 — « par_heure » (moteur central, 25/12) : comptes créés tout seuls par heure avant la liste d'attente ; 8 si vide. Avant, enregistrer ici l'effaçait.
+        F.innerHTML = '<div class="form-grid">' + num("btMax", "Nombre maximal de places", v.max ?? 10, "1") + num("btH", "Comptes créés tout seuls par heure (8 si vide)", v.par_heure ?? "", "1") + '</div><div class="row">' + chk("btOuv", "Inscriptions ouvertes", v.ouvert) + '</div><p class="mut tiny">Au-delà du nombre par heure, les demandes vont en liste d\'attente. Monte-le avant une ouverture à beaucoup d\'arbitres d\'un coup.</p>';
+        lireForm = () => { const o = Object.assign({}, v, { max: Number(F.querySelector("#btMax").value) || 0, ouvert: F.querySelector("#btOuv").checked }), h = Math.round(Number(F.querySelector("#btH").value));
+          if (h >= 1 && h <= 10000) o.par_heure = h; else delete o.par_heure; return o; };
       } else if (cfgCle === "pub.institutions") {
         // b204 — domaines officiels des autres ligues et comités, en plus des trois écrits dans le moteur. Jamais une messagerie grand public.
         const GP = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|orange|wanadoo|free|sfr|neuf|club-internet|laposte|bbox|icloud|me|mac|gmx|proton|protonmail|pm|aol|numericable|cegetel|aliceadsl|alice|tutanota|zoho|mail|yandex)\.[a-z]{2,4}(\.[a-z]{2})?$/i;
@@ -3550,7 +3585,7 @@
     const moteur = (u) => !!(u.profil || {}).api_url;
     const tblSante = tableau($("tblSante"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil, u.email), r: (u) => "<strong>" + esc(nomDe(u.profil, u.email)) + '</strong><br><span class="mut tiny">' + esc(u.email) + "</span>" },
-      { t: "Moteur", k: (u) => (moteur(u) ? 1 : 0), r: (u) => (moteur(u) ? '<span title="' + esc(u.profil.api_url) + '">' + badge("relié", "green") + "</span>" : badge("aucun", "gray")) },
+      { t: "Moteur", k: (u) => (moteur(u) ? 1 : 0), r: (u) => (moteur(u) ? (estCentral(u) ? badge("central", "blue") : '<span title="' + esc(u.profil.api_url) + '">' + badge("Google", "green") + "</span>") : badge("aucun", "gray")) },
       { t: "Ping", k: (u) => (pings[u.id] ? pings[u.id].latence_ms : null), r: (u) => { const p = pings[u.id]; return (p ? (p.erreur ? badge(p.erreur, "red") : p.ping ? badge("OK · " + p.latence_ms + " ms", p.latence_ms > 5000 ? "orange" : "green") : badge("KO · HTTP " + (p.http || "—") + (p.detail ? " · " + p.detail : ""), "red")) : "") + (moteur(u) ? ' <button class="btn sm" data-act="ping">Tester</button>' : ""); } },
       { t: "Dernière synchro", k: (u) => u.derniere_synchro || "", r: (u) => '<span class="' + (moteur(u) && heures(u.derniere_synchro) > 48 ? "err" : "") + '">' + fmt(u.derniere_synchro) + ' <span class="tiny">' + depuis(u.derniere_synchro) + "</span></span>" },
       { t: "Dernier match reçu", k: (u) => u.dernier_match || "", r: (u) => fmt(u.dernier_match) },
@@ -4790,7 +4825,7 @@
   const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
   const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
-  const OUTILS = { nvMail, statsMailsCarte, tableau, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, tableau, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

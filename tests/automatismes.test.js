@@ -45,6 +45,17 @@ assert.strictEqual(k("m_lecture", E({ moteurs: M(5) })), "on");
 assert.strictEqual(k("m_lecture", E({ moteurs: M(4) })), "on");
 assert.strictEqual(k("m_lecture", E({ moteurs: M(3) })), "panne");
 assert.strictEqual(k("m_lecture", E({ moteurs: null })), "inconnu");
+// b285 — moteur central : un arbitre basculé n'a pas de déclencheur ; il ne compte plus comme « absent »
+assert.strictEqual(k("m_lecture", E({ moteurs: [], centraux: 17 })), "on", "tout le monde sur le moteur central : fait par lui");
+assert.match(etatDe(de("m_lecture"), E({ moteurs: [], centraux: 17 }), now).d.t, /moteur central pour 17 arbitres/);
+assert.strictEqual(k("m_sauvegarde", E({ moteurs: [], centraux: 17 })), "off", "sauvegarde du classeur : sans objet");
+assert.match(etatDe(de("t_audit"), E({ moteurs: [], centraux: 3 }), now).pq, /pas repris/);
+assert.match(etatDe(de("m_lecture"), E({ moteurs: M(5), centraux: 2 }), now).d.t, /Google sur 5 · 2 sur le moteur central/);
+assert.strictEqual(k("m_lecture", E({ moteurs: [], centraux: 0 })), "inconnu", "aucun moteur du tout");
+{ const T = [{ nom: "mc-taches", actif: true, statut: "succeeded", dernier: new Date(now - 6e5).toISOString() }];
+  assert.strictEqual(k("mc", E({ taches: T, centraux: 0 })), "attente", "personne n'a basculé");
+  assert.strictEqual(k("mc", E({ taches: T, centraux: 1 })), "on");
+  assert.strictEqual(k("mc", E({ taches: [], centraux: 1 })), "attente", "minuteur pas installé"); }
 // Robot des factures, états notés à la main.
 assert.strictEqual(k("t_compta", E({})), "attente");
 assert.strictEqual(k("t_compta", E({ reglages: { "admin.compta_robot": { passage: il(0.01) } } })), "on");

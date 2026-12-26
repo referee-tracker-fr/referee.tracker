@@ -1586,3 +1586,7 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .fz-p li { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
 .tbl .fz-tab { min-width: 640px; }
 .fz-act .btn { margin: 2px 0; white-space: nowrap; }
+
+/* Moteur central (page Moteurs, b285) : libellé à gauche, valeur à droite, et l'un sous l'autre quand la place manque */
+.mc-l { display: flex; flex-wrap: wrap; gap: 2px 14px; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.mc-l > * { min-width: 0; overflow-wrap: anywhere; } .mc-l > span { color: var(--muted); } .mc-l > b { font-weight: 600; }

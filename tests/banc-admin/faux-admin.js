@@ -46,10 +46,13 @@
     const s = (l, k) => l.reduce((t, x) => t + x[k], 0), p7 = pj.filter((x) => x.jour >= jour(7));
     return { minutes_7j: s(p7, "minutes"), minutes_30j: s(pj, "minutes"), jours_actifs_30j: pj.length, jours_actifs_7j: p7.length, tel_30j: s(pj, "tel"), pc_30j: s(pj, "pc"), tab_30j: 0, tel_7j: s(p7, "tel"), pc_7j: s(p7, "pc"),
       moy_jour_actif: pj.length ? Math.round(s(pj, "minutes") / pj.length) : 0, derniere_activite: pj.length ? iso(now - 3 * 36e5 * (a.prenom.length)) : null, par_jour: pj }; };
-  const etatMoteur = (a, i) => a.moteur ? { publie: true, version: i === 3 ? "b169" : "b182", battement: iso(now - (i === 2 ? 400 : i * 9 + 4) * 6e4), compteurs: { mails_traites: 120 + i * 40, matchs: 30 + i }, declencheurs: ["sync", "mails", "bilan"],
+  // b285 — ?central=oui : les deux premiers arbitres qui ont un moteur sont servis par le moteur central ; ?central=tous ou panne : voir « moteur.central »
+  const MC_URL = "https://jlstedchnmdteazuqbly.supabase.co/functions/v1/mc-api", estMC = (a) => { const c = P.get("central"); return !!a.moteur && (c === "tous" || (!!c && A.filter((y) => y.moteur).indexOf(a) < 2)); };
+  const etatMoteur = (a, i) => (estMC(a) ? Object.assign(etatGoogle(a, i), { moteur: "central", version: "central b237", declencheurs: undefined }) : etatGoogle(a, i));
+  const etatGoogle = (a, i) => a.moteur ? { publie: true, version: i === 3 ? "b169" : "b182", battement: iso(now - (i === 2 ? 400 : i * 9 + 4) * 6e4), compteurs: { mails_traites: 120 + i * 40, matchs: 30 + i }, declencheurs: ["sync", "mails", "bilan"],
     ia_mois: { mois: jour(0).slice(0, 7), convocations: 0.12 * i, reglement: 0.3 }, quota: { minutes_jour: 20 + i * 6, minutes_hier: 22 + i * 5 }, filtre_mail: { ok: true }, fonctions_ia: { reglement: true } } : {};
   const profil = (a, i) => ({ user_id: a.id, prenom: a.prenom, nom_ffbb: a.nom, statut: a.statut, niveau: a.niveau, zones: { cd: a.cd, ligue: a.ligue, cf: a.cf }, telephone: "06000000" + (10 + i),
-    email_ffbb: a.prenom.toLowerCase() + "@club.example", adresse_reception: a.moteur ? a.prenom.toLowerCase() + "@recu.example" : null, api_url: a.moteur ? "https://script.google.com/macros/s/BANC_" + i + "/exec" : null,
+    email_ffbb: a.prenom.toLowerCase() + "@club.example", adresse_reception: a.moteur ? a.prenom.toLowerCase() + "@recu.example" : null, api_url: a.moteur ? (estMC(a) ? MC_URL : "https://script.google.com/macros/s/BANC_" + i + "/exec") : null,
     fonctions: { ia: i !== 1, rapprochement: true, evaluations: true, elicence: false, classements: true }, communications: { offres: i % 2 === 0, whatsapp: false, bilan: true, rappel: i !== 2 },
     moteur_etat: etatMoteur(a, i), onboarding_fait: a.statut === "actif", cree_le: iso(now - (40 - i * 5) * J), fournisseur_mail: "gmail", email_connexion: email(a) });
   const ARB = A.map((a, i) => { const m = mDe(a.id).filter((x) => x.format !== "Alerte");
@@ -233,8 +236,12 @@
       case "paiements.global": return paiementsGlobal();
       case "paiements.solder": return b.compter ? ok({ n: 3, total: 152.5 }) : ok({ n: 3 });
       case "matchs.avenir": return ok({ data: MATCHS.filter((m) => m.date_match >= jour(0) && m.date_match <= jour(-(b.jours || 14)) && !/annul/i.test(m.statut)).map((m) => Object.assign({ prenom: prenomDe(m.user_id) }, m)).sort((x, y) => x.date_match.localeCompare(y.date_match)) });
-      case "moteurs.liste": return ok({ data: A.filter((x) => x.moteur).map((x) => { const i = A.indexOf(x), e = etatMoteur(x, i), bat = Math.round((now - Date.parse(e.battement)) / 6e4);
-        return { user_id: x.id, prenom: x.prenom, nom: x.nom, statut: x.statut, reception: x.prenom.toLowerCase() + "@recu.example", etat: e, battement_min: bat, sante: bat <= 30 ? "ok" : bat <= 180 ? "lent" : "arrete", commandes: { attente: 0, erreur: i === 2 ? 1 : 0, ok: 5 }, convocations_30j: mDe(x.id).length }; }) });
+      // b285 — ?central=oui : les deux premiers arbitres sont servis par le moteur central ; ?central=tous : tout le monde ; ?central=panne : un mail bloqué
+      case "moteur.central": { const c = P.get("central"), nb = c === "tous" ? A.filter((x) => x.moteur).length : c ? 2 : 0;
+        return ok({ modes: { reel: nb, ombre: c ? 0 : 1 }, manque: c ? [] : ["mc_taches_bilan", "mc_agenda_etat"], bilan: { recus: c ? 14 : 3, traites: c ? 13 : 3, en_attente: c ? 1 : 0, bloques: c === "panne" ? 1 : 0, abandonnes: 0, mis_de_cote: c ? 2 : 0 },
+          taches: c ? { en_file: 0, abandonnees: 0 } : null, agenda: c ? { en_attente: c === "panne" ? 3 : 0 } : null }); }
+      case "moteurs.liste": return ok({ data: A.filter((x) => x.moteur).map((x) => { const i = A.indexOf(x), mc = estMC(x), e = etatMoteur(x, i), bat = Math.round((now - Date.parse(e.battement)) / 6e4);
+        return { central: !!mc, user_id: x.id, prenom: x.prenom, nom: x.nom, statut: x.statut, reception: x.prenom.toLowerCase() + "@recu.example", etat: e, battement_min: bat, sante: bat <= 30 ? "ok" : bat <= 180 ? "lent" : "arrete", commandes: { attente: 0, erreur: i === 2 ? 1 : 0, ok: 5 }, convocations_30j: mDe(x.id).length }; }) });
       case "usage.detail": { const jours = {}, par = {}, sem = [0, 0, 0, 0, 0, 0, 0];
         ARB.forEach((x) => x.usage.par_jour.forEach((p) => { const Jr = (jours[p.jour] = jours[p.jour] || { jour: p.jour, minutes: 0, tel: 0, pc: 0, tab: 0, utilisateurs: 0 }); Jr.minutes += p.minutes; Jr.tel += p.tel; Jr.pc += p.pc; Jr.utilisateurs++;
           const U = (par[x.id] = par[x.id] || { user_id: x.id, prenom: x.profil.prenom, minutes: 0, tel: 0, pc: 0, tab: 0, jours: 0, derniere: null }); U.minutes += p.minutes; U.tel += p.tel; U.pc += p.pc; U.jours++; U.derniere = iso(now - 5 * 36e5);

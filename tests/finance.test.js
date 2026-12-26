@@ -24,7 +24,7 @@ window.RT_ADMIN_PAGES[0](A);
   assert.strictEqual(P[0].coti, Math.round(6000 * 0.124) + Math.round(6000 * 0.214), "avril : cotisations du 1er trimestre");
   assert.strictEqual(P[1].coti, 0);
   // audit 13/12 : vente du 1er janvier 2027 à 0 h 30 (heure de Paris) = 2027, pas 2026
-  livre = null; pieces.L.push({ t: "CMD", n: "CMD-0009", le: "2026-12-31T23:30:00Z", tiers: "N", montant: 700, o: {} });
+  livre = null; A.cache = {}; pieces.L.push({ t: "CMD", n: "CMD-0009", le: "2026-12-31T23:30:00Z", tiers: "N", montant: 700, o: {} });
   assert.ok(!(await A.finance.ecritures(2026)).E.some((e) => e.piece === "CMD-0009")); assert.ok((await A.finance.ecritures(2027)).E.some((e) => e.piece === "CMD-0009" && e.le === "2027-01-01"));
   // étiquette d'une commande de décembre expédiée en janvier : rangée en janvier
   pieces.L.push({ t: "CMD", n: "CMD-0010", le: "2026-12-28T10:00:00Z", tiers: "E", montant: 100, o: { cout_envoi: 377, expediee_le: "2027-01-03T10:00:00Z" } });
@@ -45,5 +45,12 @@ window.RT_ADMIN_PAGES[0](A);
   const RA = A.finance.rapprocher([{ montant: 6430, arrivee: "2027-03-01" }, { montant: 999, arrivee: "2027-03-01" }], R1);
   assert.deepStrictEqual(RA.map((x) => [x.v && x.v.montant, x.ligne && x.ligne.le]), [[6430, "2027-03-02"], [999, null], [null, "2027-03-05"]], "trouvé à 1 jour près, absent, crédit Stripe sans virement");
   assert.strictEqual(A.finance.rapprocher([{ montant: 6430, arrivee: "2027-02-20" }], R1)[0].ligne, null, "plus de 4 jours d'écart : pas rapproché");
-console.log("finance : OK (grand livre sans double compte, trésorerie prévue)");
+  // 26/12 (lot 3) : échéances, budget et simulateur
+  const F = A.finance; assert.deepStrictEqual([F.suivante("2027-01-31", "mois"), F.suivante("2027-12-15", "mois"), F.suivante("2028-02-29", "an"), F.suivante("2027-01-31", "une"), F.suivante("", "mois")], ["2027-02-28", "2028-01-15", "2029-02-28", "", ""], "fin de mois, fin d'année, bissextile");
+  assert.deepStrictEqual(F.parPoste([{ poste: "Hébergement", rythme: "mois", montant: 2700, etat: "paye" }, { poste: "Hébergement", rythme: "an", montant: 1000, etat: "prevu" }, { poste: "Hébergement", rythme: "mois", montant: 9900, etat: "arrete" }, { poste: "Formalités", rythme: "une", montant: 500, etat: "prevu", prochaine: "2028-01-01" }], "2027"), { Hébergement: 33400 }, "12 mois, arrêté ignoré, dépense d'une autre année ignorée");
+  const B = F.lignesBudget({ Publicité: 10000 }, { L: [{ compte: 706, v: 20000 }, { compte: 623, poste: "Publicité", v: -3000 }, { compte: 628, poste: "Imprévu", v: -500 }], reste: 16500 }), pub = B.lignes.find((x) => x.poste === "Publicité");
+  assert.deepStrictEqual([pub.prevu, pub.fait, B.lignes.find((x) => x.poste === "Imprévu").fait], [10000, 3000, 500], "prévu, dépensé, et un poste non prévu reste visible");
+  A.compta.PRIX = { pro: { saison: 3999 } }; const cot = A.compta.cotisations; A.compta.cotisations = () => 856;
+  const Z = F.simuler(8000, "Publicité", B); assert.strictEqual(Z.restePoste, -1000, "dépassement du poste"); A.compta.cotisations = cot;
+console.log("finance : OK (grand livre sans double compte, trésorerie prévue, budget)");
 })().catch((e) => { console.error(e); process.exit(1); });

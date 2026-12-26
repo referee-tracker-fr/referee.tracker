@@ -381,6 +381,11 @@
       case "rt_admin_abonnements": return P.get("abos") === "oui" ? abonnements() : { _status: 404, message: "Could not find the function public.rt_admin_abonnements in the schema cache" };   // b176 — pas encore en base, comme en vrai
       case "rt_admin_offrir": offerts[corps.p_user] = corps; return { pack: corps.p_action === "offrir" ? corps.p_formule : corps.p_action === "essai" ? "elite" : "complet" };
       case "rt_campagne": return 77;
+      case "rt_admin_fiche_enregistrer": { const f = Object.assign({}, corps.p_fiche), v = FICHES.find((x) => x.id === f.id); if (f.telephone && !/^0\d{9}$/.test(f.telephone)) return { _status: 400, message: 'violates check constraint "fiches_zone_telephone_check"' };
+        if (f.verifiee) f.verifie_le = iso(now).slice(0, 10); if (v) Object.assign(v, f); else FICHES.push(Object.assign({ verifie_le: null }, f, { id: f.id = FICHES.length + 1 }));
+        const p = FICHES_P.find((x) => x.id === corps.p_proposition); if (p) p.statut = "acceptee"; return { ok: true, id: f.id }; }
+      case "rt_admin_fiche_refuser": FICHES_P.find((x) => x.id === corps.p_proposition).statut = "refusee"; return { ok: true };
+      case "rt_admin_fiches_verifier": FICHES.forEach((f) => { if (corps.p_ids.includes(f.id)) f.verifie_le = iso(now).slice(0, 10); }); return { ok: true };
       case "rt_campagne_etat": return { id: 77, statut: "ok", resultat: { envoyes: 2 }, traite: iso(now), params: {} };
       case "refclips_stats_admin": return refclips();
       case "refclips_signalements_admin": return SIGNAL;
@@ -481,6 +486,11 @@
     const fiche = (x, i) => ({ user_id: x.id, prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null, au_mois: i === 3 });
     return { paiement: { actif: VENTE_ABO.actif }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche).map((x) => { const o = offerts[x.user_id]; return o ? Object.assign(x, { formule: o.p_formule, pack: o.p_formule || "complet", etat: o.p_action === "offrir" ? "offert" : "a_decider", payee_jusqu_au: o.p_jusqu_au }) : x; }) };
   }
+  /* Fiches par zone INVENTÉES (?fiches=absent : tables pas encore posées). */
+  const FICHES = [["contact", "comite", ["cd67"], "repartition", "Répartition du comité", "0300000001", "comite@example.com", true, "2026-09-10"], ["contact", "ligue", ["lrgeb"], "discipline", "Commission de discipline", "", "discipline@example.com", true, "2026-03-02"],
+    ["procedure", "france", [], "medical", "Protocole commotion", "", "medical@example.com", false, null]].map((x, i) => ({ id: i + 1, genre: x[0], niveau: x[1], zones: x[2], fonction: x[3], titre: x[4], telephone: x[5], email: x[6], publiee: x[7], verifie_le: x[8], pour: "tous", contenu: "Texte de démonstration.", lien: "", importance: "Utile", source: "" }));
+  const FICHES_P = [{ id: 1, user_id: "x", fiche_id: 1, message: "Le numéro a changé", propose: { telephone: "0300000009" }, statut: "nouvelle", cree_le: iso(now - J) },
+    { id: 2, user_id: "x", fiche_id: null, message: "", propose: { genre: "contact", niveau: "comite", zone: "cd68", fonction: "repartition", titre: "Répartition du 68", email: "cd68@example.com" }, statut: "nouvelle", cree_le: iso(now - 2 * J) }];
   function rest(chemin, methode) {
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");
     if (methode !== "GET") return methode === "PATCH" || methode === "DELETE" ? { _status: 204 } : { _status: 201 };
@@ -488,6 +498,8 @@
       if (dans) { const L = dans[1].split(","), tout = Object.assign({ "admin.rapport_ia": raEtat.reglages }, autoReg); return L.filter((k) => tout[k]).map((k) => ({ cle: k, valeur: tout[k] })); }   // b203
       return CONFIG.filter((c) => !cle || c.cle === cle).map((c) => ({ valeur: c.valeur })); }
     if (table === "annonces") return ANNONCES;
+    if (table === "fiches_zone") return P.get("fiches") === "absent" ? { _status: 404 } : VIDE ? [] : FICHES;
+    if (table === "fiches_zone_propositions") return VIDE ? [] : FICHES_P.filter((p) => p.statut === "nouvelle");
     if (table === "admin_syntheses") return SYNTH;
     return [];
   }

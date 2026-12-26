@@ -1578,3 +1578,11 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .pr-e { display: flex; flex-wrap: wrap; gap: 6px; }
 .pr-i b { font-size: 14px; overflow-wrap: anywhere; } .pr-i small { display: block; margin-top: 4px; font-size: 11.5px; } .pr-garde { margin: 6px 0 0; } .pr-i p { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
 @media (max-width: 700px) { .pr-i { grid-template-columns: 1fr; gap: 6px; } }
+
+/* Fiches par zone (page de l'admin écrite par la session des fiches, intégrée en b284) */
+.fz-f { display: grid; gap: 10px; }
+.fz-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.fz-p { list-style: none; margin: 0; padding: 0; }
+.fz-p li { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.tbl .fz-tab { min-width: 640px; }
+.fz-act .btn { margin: 2px 0; white-space: nowrap; }

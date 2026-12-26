@@ -5,7 +5,7 @@ const src = fs.readFileSync(path.join(__dirname, "..", "rt-auth.js"), "utf8");
 const objet = nom => { const i = src.indexOf("\nconst " + nom + " = {"); assert.ok(i >= 0, nom + " introuvable"); return src.slice(i, src.indexOf("\n};", i) + 3).replace("const " + nom + " =", "return"); };
 const envois = [];
 const SB = { write: async (m, chemin, corps) => { envois.push([chemin, corps.p]); return { niveau: "NIVEAU RENDU", cf: false }; } };
-const jsonp = async (action, corps) => { envois.push([action, corps.profil]); };
+const jsonp = async (action, corps) => { envois.push([action, corps.profil]); return { success: true }; };
 const FICHE = globalThis.FICHE = new Function(objet("FICHE"))();   // FICHE se cite lui-même
 const ONBOARD = new Function("RT_TERRITOIRES_", "RT_NOM_LIGUE_", "SB", "jsonp", "FICHE", objet("ONBOARD"))([], {}, SB, jsonp, FICHE);
 ONBOARD.lire = ONBOARD.rendre = () => {};

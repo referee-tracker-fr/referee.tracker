@@ -1160,7 +1160,7 @@ async function reglFavBasculer_(i) {
       m.favId = f.id; state._reglFavs = [f].concat(state._reglFavs || []); toast("Gardée dans tes favoris.");
     }
     reglHistSave_(); renderReglement();
-  } catch (e) { toast(/favoris_plein/.test(e.message) ? "300 favoris au maximum : retires-en quelques-uns." : "Favori non enregistré, réessaie."); }
+  } catch (e) { toast(/favoris_plein/.test(e.message) ? "300 favoris au maximum : retires-en quelques-uns." : /formule/.test(e.message) ? e.message : "Favori non enregistré, réessaie.", true); }
 }
 async function reglFavRetirer_(id) {
   try {
@@ -1168,7 +1168,7 @@ async function reglFavRetirer_(id) {
     state._reglFavs = (state._reglFavs || []).filter(f => f.id !== id);
     (state._reglementHist || []).forEach(m => { if (m.favId === id) delete m.favId; });
     reglHistSave_(); renderReglement();
-  } catch (e) { toast("Impossible de retirer ce favori, réessaie."); }
+  } catch (e) { toast(/formule/.test(e.message) ? e.message : "Impossible de retirer ce favori, réessaie.", true); }
 }
 function reglHistSave_() {
   try { localStorage.setItem(reglCle_(), JSON.stringify((state._reglementHist || []).slice(-60))); } catch (e) { /* stockage indisponible */ }

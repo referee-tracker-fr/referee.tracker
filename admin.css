@@ -1622,3 +1622,4 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 /* Téléphone : deux chiffres par ligne, et le bouton d'un encadré sous son texte. */
 @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; } .tiles .tile { padding: 10px 12px; } .tiles .tile b { font-size: 21px; overflow-wrap: anywhere; } .tiles .tile span { overflow-wrap: anywhere; } .pi-ensuite { flex-wrap: wrap; } .pi-ensuite > .pi-t { flex: 1 1 200px; min-width: 0; } .pi-ensuite > .btn { flex: 1 1 100%; justify-content: center; } }
 @media (max-width: 700px) { .repli > summary { position: relative; padding-right: 44px; } .repli > summary svg { position: absolute; right: 14px; top: 16px; } .top h1 { font-size: 16px; } .top .btn { padding-left: 9px; padding-right: 9px; } }
+.cfg-bar { margin: 4px 0 16px; }

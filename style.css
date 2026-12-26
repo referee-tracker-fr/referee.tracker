@@ -6628,3 +6628,13 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .dec-voile button, .dec-fin button { min-height: 48px; border: 0; border-radius: 13px; background: #2F5CA3; color: #fff; font: 700 15px Montserrat, system-ui, sans-serif; cursor: pointer; }
 .dec-fin > div { max-width: 480px; margin: 0 auto; display: grid; gap: 16px; }
 @media (min-width: 768px) { .dec-voile { align-items: center; } .dec-voile > div { border-radius: 22px; } }
+/* Fiches par zone (Mon espace) */
+.fz { margin: 14px 0 22px; }
+.fz-t { margin: 18px 0 6px; font-size: 18px; }
+.fz .cc-card { margin: 0; }
+.fz-etat { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.fz-txt { white-space: pre-wrap; }
+.fz-vieux { color: #b45309; font-weight: 700; }
+:root[data-theme="dark"] .fz-vieux { color: #fbbf24; }
+.fz-lien { border: 0; background: none; padding: 0; min-height: 40px; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.fz [data-fz-proposer] { margin-top: 10px; }

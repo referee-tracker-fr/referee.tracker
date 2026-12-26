@@ -8,6 +8,8 @@
   try { navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); navigator.serviceWorker.register = () => Promise.reject(new Error("banc : pas de service worker")); } catch (e) {}
   // b204 — arbitre d'un autre comité : /banc.html?zone=CD35-BRE (comité-ligue). Sans paramètre : CD67 / LRGEB.
   const ZQ = (location.search.match(/[?&]zone=([A-Za-z0-9]{3,6})-([A-Za-z0-9]{2,8})\b/) || []), ZONES = { cd: (ZQ[1] || "CD67").toUpperCase(), ligue: (ZQ[2] || "LRGEB").toUpperCase(), cf: true };
+  // b279 — inscrit depuis le site, première connexion : /banc.html?premiere=arbitre ou ?premiere=otm
+  const PREMIERE = (location.search.match(/[?&]premiere=(arbitre|otm)\b/) || [])[1];
   const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
   const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
   const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", exp }) + ".banc";
@@ -16,7 +18,7 @@
     localStorage.setItem("rt_session_email", EMAIL);
     localStorage.setItem("rt_session_since", String(Date.now()));
     localStorage.setItem("rt_derniere_activite", String(Date.now()));
-    localStorage.setItem("rt_tour_fait", "1");
+    if (PREMIERE) { localStorage.removeItem("rt_tour_fait"); localStorage.setItem("rt_premiere_connexion", "1"); } else localStorage.setItem("rt_tour_fait", "1");
     localStorage.setItem("rt_avis_plus_tard", String(Date.now() + 30 * 864e5));
   } catch (e) {}
 
@@ -82,9 +84,17 @@
     hotels: [], contacts: [], procedures: [], niveaux: [], formations: [], elicence: [], annonces: [], confirmations: [], reglement_favoris: [],
     baremes_proposes: [], config_globale: [], push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
   };
+  if (PREMIERE) Object.assign(T.profils[0], { fiche_maj_le: null, officiel: PREMIERE, adresse_reception: "alex@referee-tracker.fr", fournisseur_mail: "gmail" }, PREMIERE === "otm" ? { niveau: null, niveau_otm: "Régional" } : {});
   window.__banc = { tables: T, appels: [], ecritures: [], rpc: [],
     parrainage: { actif: true, code: "RT7K3M9P", saison: "2026/2027", max: 3, comptes: 2, valides: 1, ambassadeur: false,
       filleuls: [{ prenom: "Marc", initiale: "D", etat: "paye" }, { prenom: "Julie", initiale: "L", etat: "valide" }] },
+    fiches: /[?&]sans_fiches\b/.test(location.search) ? null : { cd: ZONES.cd.toLowerCase(), ligue: ZONES.ligue.toLowerCase(), cf: true, fiches: ZONES.cd !== "CD67" ? [] : [
+      ["contact", "comite", "repartition", "Répartition du comité", "Pour toute question sur une désignation départementale.", "0300000001", "comite@example.com", "2026-09-10"],
+      ["contact", "ligue", "repartition", "Répartition de la ligue", "Désignations régionales. Prévenir par mail et par téléphone.", "", "ligue@example.com", "2026-09-12"],
+      ["contact", "ligue", "discipline", "Commission de discipline", "", "", "discipline@example.com", null],
+      ["contact", "france", "repartition", "Répartition du secteur Nord-Est", "Championnat de France, jeunes et seniors.", "0300000003", "france@example.com", "2026-09-12"],
+      ["procedure", "ligue", "discipline", "Rapport après une faute disqualifiante", "1. Prévenir la ligue le soir même.\n2. Envoyer le rapport sous 24 h.", "", "discipline@example.com", "2026-09-12"]
+    ].map((x, i) => ({ id: i + 1, genre: x[0], niveau: x[1], pour: "tous", fonction: x[2], titre: x[3], contenu: x[4], telephone: x[5], email: x[6], lien: "", importance: "Importante", verifie_le: x[7], a_verifier: !x[7], signalee: false })) },
     points: { actif: true, saison: "2026/2027", plafond: 1000, solde: 930, usage_saison: 530, mois_saison: 0, mouvements: [], recompenses: [] } };
   let favId = 100;
 
@@ -99,7 +109,10 @@
       if (F && table === "rpc/rt_mon_acces") return rep({ pack: F, formule: F === "lecture_seule" ? null : F, etat: "actif", paiement_actif: true, decouverte_ouverte: true, payee_jusqu_au: "2027-09-01T00:00:00Z", periode: "saison" });
       if (DEC && table === "rpc/rt_mon_acces") return rep({ pack: "decouverte", etat: /[?&]abonne=1/.test(location.search) ? "resilie" : "essai", paiement_actif: true, decouverte_ouverte: true, decouverte_depuis: FIN });
       if (DEC && table === "rpc/rt_decouverte") { const o = ouverts(); return rep({ reduits: M.filter(r => !o.has(r.uid)).map(r => ({ date: r.date_match, format: r.format, annule: r.statut !== "Actif" })), essai: M.filter(r => r.date_match < FIN.slice(0, 10)).map(r => r.uid) }); }
+      if (table === "rpc/rt_fiche_maj") { T.profils[0].fiche_maj_le = new Date().toISOString(); return rep({ ok: true, niveau: T.profils[0].niveau, cf: true }); }
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
+      // Fiches par zone : données inventées (le vrai choix est dans la base, SUPABASE/fiches-zone)
+      if (table === "rpc/rt_mes_fiches") return window.__banc.fiches ? rep(window.__banc.fiches) : rep({ message: "fonction absente" }, 404);
       // b200 — parrainage et points : données inventées (le vrai calcul est dans la base, SUPABASE/parrainage-points)
       if (table === "rpc/rt_mes_parrainages") return rep(window.__banc.parrainage);
       if (table === "rpc/rt_mes_points") return rep(window.__banc.points);

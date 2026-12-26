@@ -164,6 +164,9 @@
     if (inp) inp.addEventListener("change", async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
       ST.fichier = f;
+      const lu = id => { const c = root.querySelector("#" + id); return c ? c.value.trim() : ""; };   // b282 — ce qui est déjà tapé est gardé
+      const tape = { date: lu("eqDate"), fournisseur: lu("eqFour"), categorie: lu("eqCat"), libelle: lu("eqLib"), total: num(lu("eqMt").replace(",", ".")), port: num(lu("eqPort").replace(",", ".")), numero: lu("eqNum") };
+      ST.brouillon = Object.assign({}, ST.brouillon || {}, Object.fromEntries(Object.entries(tape).filter(([, v]) => v)));
       if (f.type === "application/pdf") {
         try {
           dire("Lecture de la facture…");
@@ -260,16 +263,21 @@
       && (r._date.getFullYear() + "-" + String(r._date.getMonth() + 1).padStart(2, "0")) === mois);
     if (!rows.length) throw new Error("Aucun match passé en voiture ce mois-ci");
     const km = rows.map(r => r._kmEff != null ? r._kmEff : r._km), tk = km.reduce((a, b) => a + b, 0);
-    const anciens = (ST.liste || []).filter(x => x.categorie === "telepeage" && String(x.date_achat).slice(0, 7) === mois);
-    for (const x of anciens) await SB.write("DELETE", "depenses?id=eq." + Number(x.id));
+    // b282 — nouvelles lignes créées d'un seul bloc, anciennes retirées ensuite : une coupure ne fait plus perdre le relevé.
+    const finMois = new Date(Number(mois.slice(0, 4)), Number(mois.slice(5)), 0).getDate();
+    const anciens = await SB.get("depenses?select=id&categorie=eq.telepeage&date_achat=gte." + mois + "-01&date_achat=lte." + mois + "-" + finMois);
+    const lignes = [];
     let reste = r2(total);
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i], part = i === rows.length - 1 ? reste : r2(total * km[i] / tk); reste = r2(reste - part);
       if (!(part > 0)) continue;
       const d = r._date;
-      await SB.write("POST", "depenses", { date_achat: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), categorie: "telepeage",
+      lignes.push({ date_achat: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), categorie: "telepeage",
         libelle: "Télépéage relevé " + mois.slice(5) + "/" + mois.slice(0, 4) + " (" + Math.round(km[i]) + " km sur " + Math.round(tk) + ")", montant_ttc: part, match_uid: get(r, "UID") });
     }
+    if (!lignes.length) throw new Error("Montant trop petit à répartir");
+    await SB.write("POST", "depenses", lignes);
+    if (anciens.length) await SB.write("DELETE", "depenses?id=in.(" + anciens.map(x => Number(x.id)).join(",") + ")");
     return rows.length;
   }
   document.addEventListener("click", async ev => {

@@ -67,6 +67,7 @@ function apiUrlUtilisateur_(pourEcriture) {
   let cache = null; try { cache = JSON.parse(localStorage.getItem(cle) || "null"); } catch (e) {}
   if (cache && cache.prenom) window.RT_AUTH.prenom = cache.prenom;
   const frais = SB.get("profils?select=api_url,prenom&limit=1").then(l => {
+    if (Array.isArray(l) && !l.length && MFA_U.incertain) throw rtErreurProfil_("Connexion trop lente : réessaie dans un instant.");   // b282 — code de sécurité pas encore demandé, la base cache la fiche
     if (Array.isArray(l) && !l.length) {   // b171 — aucune fiche d'arbitre (compte d'administration, par exemple) : pas d'accès à l'espace arbitre
       try { localStorage.removeItem(cle); } catch (e) {}
       rtCompteSansFiche_();
@@ -127,7 +128,7 @@ const Session = {
     try {
       [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt-fiches-zone", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
-        /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
+        /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
     } catch (e) {}
   }
@@ -204,7 +205,7 @@ function apiCall(action, extra = {}, withToken = true) {
 function _apiCallUnique(action, extra = {}, withToken = true) {
   const body = { action, ...extra };
   // b47 — le jeton d'accès Supabase (renouvelé si besoin) part dans le corps, jamais dans l'URL.
-  const jetonP = withToken ? SB.token().catch(() => { throw apiError("AUTH_REQUIRED", ""); }) : Promise.resolve("");
+  const jetonP = withToken ? SB.token().catch(e => { throw /AUTH_REQUIRED|absente/.test((e && e.message) || "") ? apiError("AUTH_REQUIRED", "") : e; }) : Promise.resolve("");
   const ecr = !(typeof LECTURES !== "undefined" && LECTURES[action]);
   return jetonP.then(t => { if (withToken) body.token = t; return (withToken ? apiUrlUtilisateur_(ecr) : Promise.resolve(APP_SCRIPT_URL)).then(url => _apiFetch_(action, body, url)); });
 }
@@ -333,7 +334,7 @@ async function rtEstAdmin_() {
     const t = await SB.token(); if (!t) return false;
     const r = await fetch(SB_URL + "/functions/v1/admin", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "ping" }) });
     let j = {}; try { j = await r.json(); } catch (e) {}
-    const oui = r.status !== 401 && !/réservé/i.test(String(j.error || ""));
+    const oui = r.status < 500 && r.status !== 401 && !/réservé/i.test(String(j.error || ""));
     try { sessionStorage.setItem("rt-est-admin", oui ? "1" : "0"); } catch (e) {}
     return oui;
   } catch (e) { return false; }
@@ -361,14 +362,14 @@ const SB = {
     catch (e) { if (e && e.name === "AbortError") throw new Error("Supabase ne répond pas (délai dépassé)"); throw e; }
     finally { if (minuteur) clearTimeout(minuteur); }
   },
-  async _auth(grant, body) {
+  async _auth(grant, body, garder) {
     const r = await this._fetch(SB_URL + "/auth/v1/token?grant_type=" + grant, { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) }, 15000);
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.msg || j.error_description || j.error || ("Supabase HTTP " + r.status));
-    this.save(j);
+    if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || j.error || ("Supabase HTTP " + r.status)), { status: r.status });
+    if (garder !== false) this.save(j);
     return j;
   },
-  login(email, password) { return this._auth("password", { email, password }); },
+  login(email, password, garder) { return this._auth("password", { email, password }, garder); },
   /* b47 (A14) — déconnexion côté Supabase : le refresh token est révoqué (scope global = tous les appareils). */
   async signOut(portee) {   // b171 — portee "local" : cette session seulement (les autres appareils et l'admin restent connectés)
     const s = this.session; if (!s || !s.access_token) return;
@@ -440,7 +441,7 @@ const SB = {
       .catch(err => {
         const actuelle = this.session;
         if (actuelle && actuelle.refresh_token && actuelle.refresh_token !== rt && actuelle.expires_at - Math.floor(Date.now() / 1000) > 60) return actuelle;   // un autre onglet a renouvelé
-        if (/délai|network|failed to fetch|load failed/i.test(err && err.message || "")) throw err;   // panne réseau : la session reste
+        if (!err || [400, 401, 403].indexOf(err.status) === -1) throw err;   // b282 — seul un vrai refus déconnecte : une panne (réseau, 429, 5xx) garde la session et les brouillons
         this.clear();
         throw new Error("AUTH_REQUIRED");
       })
@@ -578,6 +579,7 @@ async function sb_ecrire_(action, p = {}) {
       if (!sb_clean_(p.nom)) throw new Error("Nom requis");
       const row = { nom: sb_clean_(p.nom), role: sb_clean_(p.role), organisation_club: sb_clean_(p.organisation), telephone: sb_clean_(p.telephone), email: sb_clean_(p.email), notes: sb_clean_(p.notes), championnat: sb_clean_(p.championnat), situation: sb_clean_(p.situation) };
       const r = action === "addContact" ? await SB.write("POST", "contacts", row) : await SB.write("PATCH", "contacts?id=eq." + sb_id_(p.id), row);
+      if (!r.length) throw new Error("Ce contact n'existe plus. Recharge la page.");
       return ok({ id: r[0] && r[0].id, updated: true });
     }
     case "deleteContact": await SB.write("DELETE", "contacts?id=eq." + sb_id_(p.id)); return ok({ deleted: true });
@@ -585,6 +587,7 @@ async function sb_ecrire_(action, p = {}) {
       if (!sb_clean_(p.titre)) throw new Error("Titre requis");
       const row = { titre: sb_clean_(p.titre), categorie: sb_clean_(p.categorie), contenu: String(p.contenu == null ? "" : p.contenu).trim(), lien: sb_clean_(p.lien), mail: sb_clean_(p.mail), telephone: sb_clean_(p.telephone), personne: sb_clean_(p.personne), importance: sb_clean_(p.importance) };
       const r = action === "addProcedure" ? await SB.write("POST", "procedures", row) : await SB.write("PATCH", "procedures?id=eq." + sb_id_(p.id), row);
+      if (!r.length) throw new Error("Cette procédure n'existe plus. Recharge la page.");
       return ok({ id: r[0] && r[0].id, updated: true });
     }
     case "deleteProcedure": await SB.write("DELETE", "procedures?id=eq." + sb_id_(p.id)); return ok({ deleted: true });
@@ -1038,7 +1041,7 @@ function buildLoginOverlay() {
     b.disabled = true;
     msgReset("Vérification…");
     const nouveau = document.getElementById("rtResetPwd").value;
-    (nouveau.length < 12 ? Promise.reject(new Error("12 caractères minimum")) : SB.setPassword(nouveau))
+    (nouveau.length < 12 ? Promise.reject(new Error("12 caractères minimum")) : MFA_U.porte(true).then(() => SB.setPassword(nouveau)))
       .then(u => {
         Session.save("", (u && u.email) || SB.emailDuJeton() || "");
         msgReset("Mot de passe réinitialisé.");
@@ -1110,7 +1113,7 @@ async function logout() {
    roulait à cette date. Aucune modification n'est rétroactive. */
 
 var Profil = { email: "", config: null };
-var Couts = { prix: [], entretien: [] };   // carburant & entretien par périodes (serveur)
+var Couts = null;   // null tant que le serveur n'a pas répondu (b282 : un ajout avant la réponse effaçait l'historique) — carburant & entretien par périodes (serveur)
 
 function esc(v) {
   return String(v == null ? "" : v)
@@ -1625,9 +1628,11 @@ function saveProfil(corps) {
   // b229 — répartiteur gardé aussi sur l'appareil (le moteur ne l'enregistre pas encore), comme « Mes fonctions ».
   try { ["rt_rep_tel", "rt_rep_mail"].forEach((k, i) => { const v = i ? p.repartiteur_email : p.repartiteur_tel; if (v) localStorage.setItem(k, v); else if (v === "") localStorage.removeItem(k); }); } catch (e) {}
   try { if (p.officiel) localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
-  if ("repartiteur_tel" in p || "repartiteur_email" in p) { try { SB.write("POST", "rpc/rt_profil_repartiteur", { p_tel: p.repartiteur_tel || "", p_email: p.repartiteur_email || "" }).catch(() => {}); } catch (e) {} }   // b235 — répartiteur côté serveur
-  if (p.officiel) { try { SB.write("POST", "rpc/rt_profil_otm", { p_officiel: p.officiel, p_niveau_otm: p.niveau_otm || "" }).catch(() => {}); } catch (e) {} }   // b230 — trou 6
-  return envoyer("settings.profil", corps, "Profil enregistré.").then(res => { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} return res; });   // b191 : onglets et marque suivent « Mes fonctions »
+  const envois = [];   // b282 — un refus n'est plus caché derrière « Profil enregistré. »
+  if ("repartiteur_tel" in p || "repartiteur_email" in p) envois.push(SB.write("POST", "rpc/rt_profil_repartiteur", { p_tel: p.repartiteur_tel || "", p_email: p.repartiteur_email || "" }));   // b235 — répartiteur côté serveur
+  if (p.officiel) envois.push(SB.write("POST", "rpc/rt_profil_otm", { p_officiel: p.officiel, p_niveau_otm: p.niveau_otm || "" }));   // b230 — trou 6
+  const suite = Promise.all(envois).then(() => true, () => false);
+  return envoyer("settings.profil", corps, "Profil enregistré.").then(res => { suite.then(bon => { if (!bon) toast("Tes fonctions ou ton répartiteur n'ont pas été enregistrés. Réessaie.", true); }); try { if (typeof renderAll === "function") renderAll(); } catch (e) {} return res; });   // b191 : onglets et marque suivent « Mes fonctions »
 }
 
 function tarifsCorps_() { return { tarifs: { indemnite_km: val("pfIndem"), usure_km: val("pfUsure") } }; }
@@ -1664,6 +1669,7 @@ function coutsListe_(type) {
 }
 
 function saveCouts_(nouveau, msg) {
+  if (!Couts) { toast("Tes coûts ne sont pas encore chargés. Réessaie dans quelques secondes.", true); return Promise.resolve(); }
   return jsonp("couts.set", { donnees: JSON.stringify(nouveau) }).then(res => {
     if (!res || !res.success) throw new Error((res && res.error) || "Échec");
     Couts = res.couts || nouveau;
@@ -1728,8 +1734,10 @@ function changePassword() {
   if (!anc || !nouv) return toast("Remplis les deux champs.", true);
   if (nouv.length < 12) return toast("12 caractères minimum.", true);
   // b47 (A03) — l'ancien mot de passe est vérifié par une connexion Supabase, puis le nouveau est posé.
-  SB.login(Session.email, anc)
-    .catch(() => { throw new Error("Mot de passe actuel incorrect."); })
+  // b282 — double authentification : la session déjà validée par code est gardée (la base refuse tout à une session « mot de passe seul »).
+  SB.login(Session.email, anc, MFA_U.aal() !== "aal2")
+    .catch(e => { throw new Error(e && e.status === 400 ? "Mot de passe actuel incorrect." : "Le service ne répond pas. Réessaie dans un instant."); })
+    .then(() => MFA_U.porte(true))
     .then(() => SB.setPassword(nouv))
     .then(() => {
       document.getElementById("pwAnc").value = "";
@@ -2116,7 +2124,9 @@ function cablerPremiereConnexion_() {
       const r = await fetch(SB_URL + "/functions/v1/premiere-connexion", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, code }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok || !j.token_hash) throw new Error(j.error === "TROP_ESSAIS" ? "Trop d'essais : réessaie dans 15 minutes." : "Code refusé : vérifie l'e-mail et le code, ou demande un nouveau code à l'administrateur.");
+      const avant = String(window.__rtDernierEmail || window.__rtEmail || Session.email || "").toLowerCase();
       await SB.verifyOtp(j.token_hash, "recovery");
+      window.__rtAutreCompte = !!avant && avant !== email;   // b282
       Session.save("", email);
       try { localStorage.setItem("rt_premiere_connexion", "1"); } catch (e) {}
       document.getElementById("rtFirstStep1").style.display = "none"; document.getElementById("rtFirstStep2").style.display = "";
@@ -2134,7 +2144,7 @@ function cablerPremiereConnexion_() {
       const u = await SB.setPassword(p1);
       Session.save("", (u && u.email) || SB.emailDuJeton() || "");
       msg("Mot de passe créé. Bienvenue !");
-      setTimeout(() => { hideLogin(); startApp(); }, 600);
+      setTimeout(() => { if (window.__rtAutreCompte) { location.reload(); return; } hideLogin(); startApp(); }, 600);   // b282 — autre compte sur cet appareil : page neuve, comme à la connexion
     } catch (e) { msg(e.message || "Échec", true); b.disabled = false; }
   });
 }
@@ -2400,7 +2410,8 @@ const ONBOARD = {
       const r = await SB.write("POST", "rpc/rt_fiche_maj", { p: { niveau: FICHE.codeDe(p.niveau), parcours: par, telephone: p.telephone, cd: z.cd, cd_autre: z.cd_autre || "", ligue: z.ligue, nom_ffbb: p.nom_ffbb, email_ffbb: p.email_ffbb } });
       niveau = r.niveau; cf = cf || !!r.cf;   // Championnat de France coché sur le site : gardé
     }
-    await jsonp("settings.profil", { profil: { niveau: niveau || "", nom_ffbb: p.nom_ffbb, email_ffbb: p.email_ffbb, zones: { cd: z.cd, ligue: z.ligue, cf } } });
+    const res = await jsonp("settings.profil", { profil: { niveau: niveau || "", nom_ffbb: p.nom_ffbb, email_ffbb: p.email_ffbb, zones: { cd: z.cd, ligue: z.ligue, cf } } });
+    if (!res || res.success === false) throw new Error((res && res.error) || "Enregistrement impossible");
   },
   async suivant() {
     this.lire();
@@ -2409,7 +2420,7 @@ const ONBOARD = {
     if (this.etape < this.etapes[this.etapes.length - 1]) return this.aller(this.etape + 1);
     const bt = document.getElementById("rtOnbNext"); bt.disabled = true; msg.textContent = "Enregistrement…";
     if (this.etapes === this.COURTES) {
-      try { await this.validerFiche(); } catch (e) { /* la fenêtre « Mets ta fiche à jour » prendra le relais, comme avant */ }
+      try { await this.validerFiche(); } catch (e) { if (this.profil && this.profil.officiel === "otm") { bt.disabled = false; msg.textContent = "Enregistrement impossible. Vérifie ta connexion, puis réessaie."; return; } /* la fenêtre « Mets ta fiche à jour » prendra le relais, comme avant */ }
       document.getElementById("rtOnb").remove(); setTimeout(() => { try { TOUR.ouvrir(); } catch (e) {} }, 400);
       return;
     }
@@ -2748,7 +2759,7 @@ const MFA_U = {
   },
   aal() { try { const s = SB.session; const b = s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(b + "===".slice((b.length + 3) % 4))).aal || "aal1"; } catch (e) { return "aal1"; } },
   /* b78c : le code « Admin Referee Tracker » protège seulement la console admin ; l'app arbitre ne regarde que ses propres codes. */
-  async facteurs() { const u = await this.api("user"); return (u.factors || []).filter(f => f.factor_type === "totp" && !/^admin/i.test(f.friendly_name || "")); },
+  async facteurs(tous) { const u = await this.api("user"); return (u.factors || []).filter(f => f.factor_type === "totp" && (tous || !/^admin/i.test(f.friendly_name || ""))); },
   async verifier(idFacteur, code) {
     const ch = await this.api("factors/" + idFacteur + "/challenge", "POST", {});
     const s = await this.api("factors/" + idFacteur + "/verify", "POST", { challenge_id: ch.id, code });
@@ -2756,11 +2767,17 @@ const MFA_U = {
     return s;
   },
   /* Porte d'entrée : true = on peut démarrer. Session aal1 + facteur vérifié → on demande le code. */
-  async porte() {
+  /* tous : le code « Admin » compte aussi (Supabase l'exige pour changer le mot de passe). */
+  async porte(tous) {
     if (this.aal() === "aal2") return true;
     let ok = [];
-    try { ok = (await Promise.race([this.facteurs(), new Promise((_, ko) => setTimeout(() => ko(new Error("délai")), 6000))])).filter(f => f.status === "verified"); }
-    catch (e) { return true; }   // réseau lent : on démarre ; le serveur reste protégé
+    try { ok = (await Promise.race([this.facteurs(tous), new Promise((_, ko) => setTimeout(() => ko(new Error("délai")), 6000))])).filter(f => f.status === "verified"); }
+    catch (e) {   // réseau lent : on démarre ; le serveur reste protégé, et on redemande plus tard
+      this.incertain = true;
+      if (!tous) setTimeout(() => this.porte().then(() => { if (this.aal() === "aal2") loadData(); }), 30000);
+      return true;
+    }
+    this.incertain = false;
     if (!ok.length) return true;
     return new Promise(res => this.demander(ok[0].id, res));
   },
@@ -2842,8 +2859,22 @@ async function avisBeta_() {
   el.addEventListener("click", (ev) => { if (ev.target === el) fermer(); });
 }
 
+/* b282 — réglages d'appareil qui survivent à la déconnexion (notes de salle, fonction, visite faite, notifications coupées) :
+   rangés au nom du compte quand un AUTRE compte se connecte, et rendus à leur propriétaire quand il revient. */
+function rtReglagesDuCompte_(sub) {
+  const PERSO = /^(rt-note-salle:|rt_officiel$|rt_niveau_otm$|rt_tour_fait$|rt_push_off$)/;
+  try {
+    const avant = localStorage.getItem("rt_compte_appareil");
+    if (!sub || avant === sub) return;
+    if (avant) Object.keys(localStorage).filter(k => PERSO.test(k)).forEach(k => { localStorage.setItem("rt-range:" + avant + ":" + k, localStorage.getItem(k)); localStorage.removeItem(k); });
+    const p = "rt-range:" + sub + ":";
+    Object.keys(localStorage).filter(k => k.indexOf(p) === 0).forEach(k => { localStorage.setItem(k.slice(p.length), localStorage.getItem(k)); localStorage.removeItem(k); });
+    localStorage.setItem("rt_compte_appareil", sub);
+  } catch (e) {}
+}
 async function startApp() {
   marquerActivite_(true);   // b77
+  rtReglagesDuCompte_(rtSubDuJeton_());
   if (!(await MFA_U.porte())) return;   // b77 : code 2FA si activée
   setTimeout(() => { try { avisBeta_(); } catch (e) {} }, 5000);   // b140 — questionnaire bêta à partir du 01/12/2026
   setTimeout(() => { let o = ""; try { o = localStorage.getItem("rt-ouverture") || ""; } catch (e) {} const b = o && document.querySelector('[data-tab="' + o + '"]'); if (b && typeof state !== "undefined" && state.activeTab === "accueil") b.click(); }, 400);   // b152 — page d'ouverture choisie dans les réglages
@@ -2929,6 +2960,12 @@ function marquerActivite_(force) {
   const n = Date.now(); if (!force && n - _activiteT_ < 60000) return; _activiteT_ = n;
   try { if (SB.actif) localStorage.setItem(CLE_ACTIVITE_, String(n)); } catch (e) {}
 }
+/* b282 — deux onglets : déconnexion ou changement de compte dans l'un, l'autre repart d'une page neuve (un simple renouvellement ne change rien). */
+addEventListener("storage", e => {
+  if (e.key !== SB_STORE) return;
+  const qui = v => { try { return JSON.parse(atob(JSON.parse(v).access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub || ""; } catch (x) { return ""; } };
+  if (e.oldValue && qui(e.oldValue) !== qui(e.newValue)) location.reload();
+});
 ["click", "keydown", "touchstart"].forEach(ev => document.addEventListener(ev, () => marquerActivite_(false), { passive: true }));
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;

@@ -684,7 +684,7 @@ function loadData() {
         setStatus("Réponse serveur vide ignorée — données conservées.", "");
         return;
       }
-      state.allRows = lignes;
+      state.allRows = lignes; state._chargementRate = false; AN.statsCache = {};
       state._lastLoadTs = Date.now();
       const cacheInfo = window.RT_CACHE_INFO && window.RT_CACHE_INFO.matchs;
       if (cacheInfo && cacheInfo.stale) {
@@ -699,8 +699,7 @@ function loadData() {
       // l'écran. C'est l'inverse qui se produisait — une erreur dans
       // loadStats() sautait le rendu et laissait la page à zéro match.
       const premier = !state._dejaAnime; state._dejaAnime = true;   // b157 — animation au lancement de l'app, une seule fois
-      if (premier) fenetreAnimGraphes_();
-      renderAll();
+      if (premier) { fenetreAnimGraphes_(); renderAll(); } else renderAllSoon_();   // b282 — jamais de redessin pendant une saisie (le montant tapé disparaissait)
       if (premier) animerEntree_(document.getElementById(state.activeTab || "accueil"));
 
       // Chargements secondaires étalés : on évite 4 appels Apps Script
@@ -736,7 +735,6 @@ function verifierAffichageInitial() {
 function showApiError(err) {
   // b199 — message simple pour l'arbitre (plus d'instructions de déploiement ni de lien technique) ; le détail reste dans la console.
   const message = "Le service ne répond pas pour le moment.";
-  const hint = "Vérifie ta connexion, puis réessaie dans quelques minutes. Si ça continue, écris au support depuis Mon profil › Aide.";
   try { console.warn("[RefereeTracker] API :", err && err.message, err && err.hint); } catch (e) {}
   setStatus(message, "error");
 
@@ -745,14 +743,23 @@ function showApiError(err) {
     renderAll();
     return;
   }
-  const panel = document.getElementById("matchs");
-  if (!panel) return;
+  state._chargementRate = true;
+  renderTab_(state.activeTab || "accueil");
+}
+/* b282 — rien n'a pu être chargé : on le dit, au lieu d'afficher « 0 € » et « aucun match à venir ». */
+const PAGES_MATCHS_ = { accueil: 1, matchs: 1, troisx3: 1, paiements: 1, stats: 1, alertes: 1, export: 1 };
+function renderChargementRate_(tab) {
+  if (!state._chargementRate || state.allRows.length || !PAGES_MATCHS_[tab]) return false;
+  const panel = document.getElementById(tab === "stats" ? "statsFinancier" : tab);
+  if (!panel) return false;
   panel.innerHTML = `
     <div class="empty" style="text-align:left">
-      <div style="font-size:16px;color:var(--danger);margin-bottom:8px">Connexion impossible</div>
-      <div style="font-weight:600;margin-bottom:10px">${escapeHtml(message)}</div>
-      <div style="font-weight:500;line-height:1.5;color:var(--muted)">${escapeHtml(hint)}</div>
+      <div style="font-size:16px;color:var(--danger);margin-bottom:8px">Tes matchs n'ont pas pu être chargés</div>
+      <div style="font-weight:500;line-height:1.5;color:var(--muted);margin-bottom:12px">Vérifie ta connexion, puis réessaie. Si ça continue, écris au support depuis Mon profil › Aide.</div>
+      <button type="button" class="small-btn" data-recharger="1">Réessayer</button>
     </div>`;
+  panel.querySelector("[data-recharger]").addEventListener("click", loadData);
+  return true;
 }
 
 /* Prix E10 courant, tel que le serveur le voit. Les matchs à venir n'ont pas
@@ -988,12 +995,12 @@ function normalizeRows(rows) {
     r._benevole = cleanText(get(r, "Statut paiement")) === "Bénévole";
     r._amountTheorique = toNumber(get(r, "Indemnité totale"));
     r._amount = r._benevole ? 0 : r._amountTheorique;
-    const recuVentile = toNumber(get(r, "Reçu recevant")) + toNumber(get(r, "Reçu visiteur"));
+    const recuVentile = round2(toNumber(get(r, "Reçu recevant")) + toNumber(get(r, "Reçu visiteur")));   // b282 — 20,06 + 20,07 = 40,13 pile
     r._recu = recuVentile || toNumber(get(r, "Montant reçu"));
     r._statutPaie = cleanText(get(r, "Statut paiement"));
     if (r._statutPaie === "Reçu" && !r._recu) r._recu = r._amount;
     r._encaisse = r._benevole ? 0 : Math.max(0, Math.min(r._recu, r._amount));
-    r._reste = r._benevole ? 0 : Math.max(0, r._amount - r._encaisse);
+    r._reste = r._benevole ? 0 : Math.max(0, round2(r._amount - r._encaisse));
     r._km = toNumber(get(r, "Km A/R stats"));
     r._kmEff = r._km;   // km à compter (carburant/km parcourus) — ajusté pour les doublés
     r._format = get(r, "Format");
@@ -1192,6 +1199,7 @@ function renderReglement() {
   const hist = reglHistLoad_();
   const vueFav = state.reglVue === "fav", favs = reglFavsCat_();
   if (!state._reglFavs && !state._reglFavEnCours) { state._reglFavEnCours = true; reglFavCharger_().then(() => { state._reglFavEnCours = false; if (state.activeTab === "reglement") renderReglement(); }); }
+  const tape = (document.getElementById("reglInput") || {}).value || "";   // b282 — question en cours de frappe gardée
   const docsInfo = state._reglDocs;
   const nbDocs = docsInfo && docsInfo.docs ? docsInfo.docs.filter(d => d.lisible && /3\s*[x×]\s*3/i.test(String(d.nom || "")) === ((state.reglCat || "5x5") === "3x3")).length : null;
   root.innerHTML = `
@@ -1227,6 +1235,7 @@ function renderReglement() {
         <button type="submit" class="regl-send" id="reglSend"${state._reglEnCours ? " disabled" : ""} aria-label="Envoyer" title="Envoyer (Entrée)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
       </form>
     </div>`;
+  if (tape) document.getElementById("reglInput").value = tape;
   attachReglementListeners_(root);
   reglChargerDocs_();
   reglScrollBas_();
@@ -1586,6 +1595,7 @@ function renderTab_(tab) {
   const e = TAB_RENDERERS_[tab];
   if (!e) return;
   if (window.rtAbonnement && !window.rtAbonnement.permis(tab)) { window.rtAbonnement.verrou(tab); return; }   // b173 — page hors formule
+  if (renderChargementRate_(tab)) return;
   // b70 — page Analyse : la sous-vue affichée (zones masquées/visibles) est TOUJOURS resynchronisée,
   // y compris pour « Vue d'ensemble » (avant : Estimation restait visible après un retour sur Analyse).
   if (tab === "stats") { safeRender_(() => setStatsSubView_(state.statsSubView || "overview"), "stats", "Analyse"); return; }
@@ -3602,7 +3612,7 @@ function renderPaymentControl(row) {
   const status = get(row, "Statut paiement") || "À recevoir";
   const regime = paiementRegime_(row);
   const total = row._amount || toNumber(get(row, "Indemnité totale"));
-  const recuTotal = toNumber(get(row, "Reçu recevant")) + toNumber(get(row, "Reçu visiteur")) || toNumber(get(row, "Montant reçu"));
+  const recuTotal = round2(toNumber(get(row, "Reçu recevant")) + toNumber(get(row, "Reçu visiteur"))) || toNumber(get(row, "Montant reçu"));
   const due = get(row, "Date attendue") || get(row, "Date paiement");
   const aTrancher = get(row, "À trancher") === "Oui" || Boolean(get(row, "Raison à trancher"));
   const raison = get(row, "Raison à trancher");
@@ -4200,7 +4210,7 @@ function attachPaymentListeners(root) {
       renderAll();
       loadStats(true);
     } catch (err) {
-      if (sauvegarde) { try { const brut = state.allRows.map(rawOf_); brut[sauvegarde.i] = sauvegarde.row; state.allRows = normalizeRows(brut); renderAll(); } catch (e) {} }
+      if (sauvegarde) { try { const brut = state.allRows.map(rawOf_); const j = brut.findIndex(r => get(r, "UID") === params.uid); if (j >= 0) brut[j] = sauvegarde.row; state.allRows = normalizeRows(brut); renderAll(); } catch (e) {} }
 
       setStatus("Erreur paiement : " + err.message, "error");
       if (button) button.disabled = false;
@@ -7713,7 +7723,7 @@ function renderFranchise_(annee, total) {
       <div><span>${depasse ? "Dépassement" : "Il te reste"}</span><b class="${depasse ? "fr-rouge" : "fr-vert"}">${formatMoney(Math.abs(plafond - total))}</b></div>
     </div>
     <div class="franchise-bar"><i style="width:${part}%"></i></div>
-    <p class="card-sub fr-note">${depasse ? "Plafond dépassé : tes indemnités de l'année peuvent devenir soumises à cotisations et à l'impôt. Vérifie ta situation auprès de ton comité, de l'Urssaf ou des impôts." : `Tes indemnités sont exonérées de cotisations et d'impôt jusqu'à 14,5 % du plafond de la Sécurité sociale ${annee}.`} Information indicative.</p>
+    <p class="card-sub fr-note">${depasse ? "Plafond dépassé : tes indemnités de l'année peuvent devenir soumises à cotisations et à l'impôt. Vérifie ta situation auprès de ton comité, de l'Urssaf ou des impôts." : `Tes indemnités sont exonérées de cotisations et d'impôt jusqu'à 14,5 % du plafond de la Sécurité sociale ${PASS_ANNUEL_[annee] ? annee : "2026 (celui de " + annee + " n'est pas encore dans l'app)"}.`} Information indicative.</p>
     ${eq ? `<p class="card-sub fr-note">Équipement acheté en ${annee} : ${formatMoney(eq)} (suivi à part, non déduit).</p>` : ""}
   </div>`;
 }
@@ -8910,7 +8920,7 @@ function entretienKmClient_(date) {
   // sinon le coût d'usure du profil, sinon 0,15 €/km. Plus de valeurs du fondateur pour les autres arbitres.
   const PAR_VEH = { "Audi A3 35 TFSI": 0.1875, "Peugeot 108": 0.12 };
   let veh = "";
-  if (date && Array.isArray(state.vehicles)) { const iso0 = date.toISOString().slice(0, 10); const isoDe = d => { d = String(d || ""); let m = d.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0]; m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : ""; }; state.vehicles.forEach(x => { const dd = isoDe(x.depuis); if (dd && dd <= iso0) veh = x.name || x.nom || veh; }); }
+  if (date && Array.isArray(state.vehicles)) { const iso0 = isoLocal_(date); const isoDe = d => { d = String(d || ""); let m = d.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0]; m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : ""; }; state.vehicles.forEach(x => { const dd = isoDe(x.depuis); if (dd && dd <= iso0) veh = x.name || x.nom || veh; }); }
   const usure = Number(((typeof Profil !== "undefined" && Profil.config && Profil.config.tarifs) || {}).usure_km);
   const repli = PAR_VEH[veh] !== undefined ? PAR_VEH[veh] : (usure > 0 && usure < 2 ? usure : 0.15);
   if (!date || !l || !l.length) return repli;
@@ -9032,11 +9042,12 @@ function calculerEstimation_() {
   const perso = estimMoisParMois_(dts(faits), dts(avenir), [dts(prev), dts(prev2)], Y, auj);
   const mm = perso || estimProfilType_(dts(faits), dts(avenir), Y, auj);
   const ratio = mm.ratio, marge = mm.marge;
-  const restantCentral = Math.max(avenir.length, Math.round(mm.total - faits.length));
+  const finie = auj > fin;   // b282 — saison passée : plus rien à prévoir
+  const restantCentral = finie ? 0 : Math.max(avenir.length, Math.round(mm.total - faits.length));
   const methode = perso ? "calendrier connu + ton rythme mois par mois (saisons passées x" + ratio.toFixed(2).replace(".", ",") + ")"
     : "calendrier connu + répartition type d'une saison (pas de saison passée suffisante dans l'app)";
   // Fourchette : marge sur le NOMBRE de matchs (8 prévisions sur 10 des saisons rejouées restent dedans)…
-  const margeN = Math.round(marge * (faits.length + restantCentral));
+  const margeN = finie ? 0 : Math.round(marge * (faits.length + restantCentral));
   const extraC = Math.max(0, restantCentral - avenir.length);
   const extraH = extraC + margeN, extraB = Math.max(0, extraC - margeN);
 
@@ -11229,6 +11240,11 @@ function rfDonnees_(c, e, signaturePng) {
   return { champs, cases, description: e.description, signatureImage: signaturePng || null };
 }
 async function rfGenerer_(root, enregistrer) {
+  // b282 — l'onglet d'aperçu s'ouvre au moment de l'appui : l'iPhone bloque une fenêtre ouverte après une attente
+  const fen = enregistrer ? null : window.open("", "_blank");
+  try { return await rfGenererSuite_(root, enregistrer, fen); } catch (e) { if (fen) fen.close(); throw e; }
+}
+async function rfGenererSuite_(root, enregistrer, fen) {
   const e = rfEtat_(), c = RF_.cartes[e.id], msg = root.querySelector("#rfMsg");
   const dire = t => { if (msg) msg.textContent = t; };
   dire("Préparation…");
@@ -11242,7 +11258,7 @@ async function rfGenerer_(root, enregistrer) {
   const blob = new Blob([res.octets], { type: "application/pdf" });
   const r = (state.allRows || []).find(x => get(x, "UID") === e.uid);
   const nom = (c.id + "_" + (e.champs.date || "").replace(/\//g, "-") + "_" + (e.champs.equipe_a || "match").replace(/[^A-Za-z0-9]+/g, "-").slice(0, 30) + ".pdf").replace(/-+/g, "-");
-  if (!enregistrer) { window.open(URL.createObjectURL(blob), "_blank", "noopener"); dire("Aperçu ouvert dans un nouvel onglet."); return; }
+  if (!enregistrer) { if (fen) fen.location.href = URL.createObjectURL(blob); dire(fen ? "Aperçu ouvert dans un nouvel onglet." : "Aperçu bloqué par le navigateur : génère le PDF pour le voir."); return; }
   // 1. téléchargement immédiat
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   // 2. copie Supabase (bucket privé « rapports », dossier = ton identifiant)
@@ -11503,16 +11519,19 @@ function attachRapportAssistant_(root) {
 function initSignature_(root) {
   const cv = root.querySelector("#rappSign");
   if (!cv) return;
-  const g = cv.getContext("2d");
+  const g = cv.getContext("2d"), etat = state.rappForm;
+  // b282 — la signature survit à un redessin de la page (avant : le PDF sortait sans elle, sans avertir)
+  if (etat && etat.signature) { cv.dataset.signe = "1"; const im = new Image(); im.onload = () => g.drawImage(im, 0, 0); im.src = etat.signature; }
+  const garder = () => { if (etat) etat.signature = cv.dataset.signe === "1" ? cv.toDataURL("image/png") : ""; };
   g.lineWidth = 2; g.lineCap = "round"; g.strokeStyle = "#111";
   let dessine = false;
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
   cv.style.touchAction = "none";
   cv.addEventListener("pointerdown", e => { dessine = true; const p = pos(e); g.beginPath(); g.moveTo(p[0], p[1]); cv.dataset.signe = "1"; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", e => { if (!dessine) return; const p = pos(e); g.lineTo(p[0], p[1]); g.stroke(); });
-  ["pointerup", "pointercancel"].forEach(ev => cv.addEventListener(ev, () => { dessine = false; }));
+  ["pointerup", "pointercancel"].forEach(ev => cv.addEventListener(ev, () => { if (dessine) { dessine = false; garder(); } }));
   const eff = root.querySelector("#rappSignClear");
-  if (eff) eff.addEventListener("click", () => { g.clearRect(0, 0, cv.width, cv.height); cv.dataset.signe = ""; });
+  if (eff) eff.addEventListener("click", () => { g.clearRect(0, 0, cv.width, cv.height); cv.dataset.signe = ""; garder(); });
 }
 async function fichierRapport_(f) {
   if (!f) return null;
@@ -11568,7 +11587,6 @@ function attachPersoListeners_(root) {
   [dv, dm].forEach(b => { if (b) b.addEventListener("click", () => { const e = state.elicence || {}; if (e.doc) elicDocPleinEcran_(); else if (e.docUrl) window.open(safeUrl_(e.docUrl), "_blank", "noopener"); }); });
   const edf = root.querySelector("#elicDocFile");
   if (edf) edf.addEventListener("change", () => { const f = fichierDe_(edf); if (f) deposerDocElicence_(f, false); });
-  attachDropZones_(root);
   attachEmarque_(root);
   attachLicCarte_(root);
   const dd = root.querySelector("#elicDocDel");
@@ -11612,7 +11630,8 @@ function attachPersoListeners_(root) {
     rf.addEventListener("submit", async e => {
       e.preventDefault();
       const m = root.querySelector("#rappMsg");
-      const sel = root.querySelector("#rappMatch");
+      const sel = root.querySelector("#rappMatch"), go = rf.querySelector('[type="submit"]');
+      if (rf.dataset.envoi === "1") return; rf.dataset.envoi = "1"; if (go) go.disabled = true;   // b282 — pas de double envoi
       try {
         if (!sel || !sel.value) throw new Error("Choisis un match");
         if (!choisi) throw new Error("Ajoute un fichier ou une photo");
@@ -11626,6 +11645,7 @@ function attachPersoListeners_(root) {
         state.rapports = undefined; loadRapports(); rerenderPerso_();
         setStatus("Rapport enregistré", "ok");
       } catch (err) { if (m) m.textContent = "Erreur : " + err.message; }
+      finally { rf.dataset.envoi = ""; if (go) go.disabled = false; }
     });
   }
   const modele = id => RAPP_OFFICIELS_.concat(RAPP_MODELES_).find(x => x.id === id);
@@ -11958,6 +11978,7 @@ function renderClassementMatch_(row) {
         const enLigne = m && m[1], locale = window.RT_VERSION;
         if (!enLigne || !locale || enLigne === locale) return;
         let deja = ""; try { deja = sessionStorage.getItem("rt-maj-tentee") || ""; } catch (e) {}
+        if (saisieEnCours_() || state.qcmSession || (state.rappForm && state.rappForm.id) || state.rappAssist) return;   // b282 — rapport ou examen en cours : la mise à jour attend le prochain retour
         if (deja === enLigne) return;   // une seule tentative par version (pas de boucle)
         try { sessionStorage.setItem("rt-maj-tentee", enLigne); } catch (e) {}
         try { setStatus("Mise à jour de l'application…", ""); } catch (e) {}

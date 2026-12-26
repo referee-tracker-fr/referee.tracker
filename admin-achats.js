@@ -39,7 +39,7 @@
     // b248 (D39, retours de Clément) — « À commander » en tête : le textile des commandes payées pas encore acheté, et le flex ou les
     // consommables sous leur seuil. Un clic ouvre l'étape 1 de l'Atelier (textile) ou le stock (rouleaux), où le bon se prépare.
     let txt = 0, cmds = 0, bas = [];
-    try { const d = await A.bq.charger(false); (d.commandes || []).filter((c) => A.bq.ENCOURS.includes(c.statut)).forEach((c) => { const n = A.bq.lignesAt(c).filter((l) => !l.x && l.a == null).length; if (n) { txt += n; cmds++; } }); } catch (x) { /* boutique pas installée */ }
+    try { const d = await A.bq.charger(false); (d.commandes || []).filter((c) => A.bq.ENCOURS.includes(c.statut)).forEach((c) => { const n = A.bq.lignesAt(c).filter((l) => !l.x && l.a == null && l.b == null).length; if (n) { txt += n; cmds++; } }); } catch (x) { /* boutique pas installée */ }
     try { if (A.stock) { const V = await A.stock.charger(false), parA = new Map(); V.forEach((v) => { const ar = v.erp_articles || { id: v.article_id }; const g = parA.get(ar.id) || { a: ar, q: 0 }; g.q += Number(v.qte) || 0; parA.set(ar.id, g); });
       bas = [...parA.values()].filter((g) => g.a.seuil != null && g.q < g.a.seuil); } } catch (x) { /* stock pas installé */ }
     const aCmd = '<div class="card"><div class="card-head"><h3>À commander</h3><span class="sub">ce que les commandes et le stock réclament</span></div><div class="ach-besoins">' +

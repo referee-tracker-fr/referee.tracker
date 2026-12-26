@@ -32,5 +32,9 @@ A.docs.pieces(false).then((R) => {
 { const G = A.docs.grandLivre([{ le: "2027-01-05", compte: 706, lib: "Paiement A", piece: "RT-1", v: 799 }, { le: "2027-01-05", compte: 627, lib: "Frais Stripe", piece: "RT-1", v: -37 }, { le: "2027-01-08", compte: 628, lib: "Hébergement", piece: "DEP-0001", v: -2532 }], { 706: "Prestations de services (abonnements)" });
   assert.deepStrictEqual(G.lignes.map((l) => [l[0], l[1], l[4], l[5], l[6]]), [["05/01/2027", "706 Prestations de services", "7,99 €", "", "7,99 €"], ["05/01/2027", "627", "", "0,37 €", "7,62 €"], ["08/01/2027", "628", "", "25,32 €", "-17,70 €"]]);
   assert.deepStrictEqual([G.recettes, G.charges, G.solde], [799, 2569, -1770]); }
+// 26/12 (lot 3) — dons : 1 € par sifflet rose ou bleu, année au jour de Paris, commande remboursée exclue, partielle à vérifier
+{ const D = A.docs.calculDons([{ cree_le: "2026-12-31T23:30:00Z", statut: "payee", lignes: [{ id: "fox", couleur: "rose", qte: 2 }, { id: "tee", couleur: "rose", qte: 5 }] }, { cree_le: "2027-02-01T10:00:00Z", statut: "remboursee", lignes: [{ id: "fox", couleur: "rose", qte: 9 }] }, { cree_le: "2027-02-01T10:00:00Z", statut: "livree", rembourse: 990, lignes: [{ id: "fox", couleur: "bleu", qte: 1 }] }],
+    [{ cat: "Don cancer du sein", statut: "ok", le: "2027-03-01", montant: 100 }, { cat: "Don cancer du sein", statut: "a_verifier", le: "2027-03-02", montant: 900 }], (id) => id === "fox");
+  assert.deepStrictEqual(D.map((c) => [c.du, c.verse, c.averif]), [[200, 100, 0], [100, 0, 1]]); assert.deepStrictEqual(Object.keys(D[0].ans), ["2027"]); }
 console.log("documents : OK (numéros suivis des 6 types de pièces, avoirs non datés, achats annulés)"); });
 }).catch((e) => { console.error(e); process.exit(1); });

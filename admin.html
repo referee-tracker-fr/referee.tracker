@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' ; font-src 'self' ; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://www.referee-tracker.fr https://jlstedchnmdteazuqbly.supabase.co; connect-src https://jlstedchnmdteazuqbly.supabase.co https://www.referee-tracker.fr https://clips.referee-tracker.fr https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://www.referee-tracker.fr; font-src 'self' ; media-src blob: https://jlstedchnmdteazuqbly.supabase.co; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://www.referee-tracker.fr https://jlstedchnmdteazuqbly.supabase.co; connect-src https://jlstedchnmdteazuqbly.supabase.co https://www.referee-tracker.fr https://clips.referee-tracker.fr https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="no-referrer" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="color-scheme" content="light dark" />
@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="RT Admin" />
   <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./vendor/leaflet.css" />
-  <link rel="stylesheet" href="./admin.css?v=2026-12-26-b288" />
+  <link rel="stylesheet" href="./admin.css?v=2026-12-26-b289" />
 </head>
 <body>
   <!-- Écrans d'accès -->
@@ -55,13 +55,12 @@
   <!-- Application admin -->
   <div id="vAdmin" class="app hidden">
     <aside class="side">
-      <div class="brand"><img src="./apple-touch-icon.png" alt="" /><div><strong>Referee Tracker</strong><span>Super admin</span></div></div>
+      <a class="brand" href="#accueil"><img src="./apple-touch-icon.png" alt="" /><span><strong>Referee Tracker</strong><small>Console admin</small></span></a>
       <!-- b203 — le menu est dessiné par admin.js à partir de la liste des modules (MODULES) -->
-      <nav class="nav" id="nav" aria-label="Modules de l'administration"></nav>
+      <nav class="nav" id="nav" aria-label="Menu de l'administration"></nav>
       <div class="side-foot">
-        <span id="qui" class="mut"></span>
-        <div class="row"><a class="btn sm" href="./">App</a><button class="btn sm" id="btnTheme" title="Thème">◐</button><button class="btn sm" id="btnSortir" title="Se déconnecter de l'administration">Sortir</button></div>
-        <span class="mut tiny">Toutes les actions sont journalisées.</span>
+        <span id="qui"></span>
+        <div class="side-b"><button class="btn sm" id="btnTheme" title="Changer de thème : automatique, clair, sombre">Thème</button><a class="btn sm" href="./">App</a><button class="btn sm" id="btnSortir" title="Se déconnecter de l'administration">Sortir</button></div>
       </div>
     </aside>
 
@@ -75,6 +74,7 @@
       <p id="msg" class="msg hidden"></p>
       <div id="sousNav" class="sous-nav hidden"></div>
       <p id="aidePage" class="aide-page" hidden></p>
+      <nav class="filtres" id="famNav" aria-label="Pages liées" hidden></nav>
 
       <section id="sec-accueil" class="sec"></section>
       <section id="sec-services" class="sec"></section>
@@ -90,9 +90,7 @@
       <section id="sec-otm" class="sec"></section>
       <section id="sec-otmoff" class="sec"></section>
       <section id="sec-otmact" class="sec"></section>
-      <section id="sec-otmniv" class="sec"></section>
       <section id="sec-otmabo" class="sec"></section>
-      <section id="sec-otmsav" class="sec"></section>
       <section id="sec-comm" class="sec"></section>
       <section id="sec-compub" class="sec"></section>
       <section id="sec-commails" class="sec"></section>
@@ -101,6 +99,8 @@
       <section id="sec-rapports" class="sec"></section>
       <section id="sec-docs" class="sec"></section>
       <section id="sec-finance" class="sec"></section>
+      <section id="sec-budget" class="sec"></section>
+      <section id="sec-connexions" class="sec"></section>
       <section id="sec-ca" class="sec"></section>
       <section id="sec-recettes" class="sec"></section>
       <section id="sec-charges" class="sec"></section>
@@ -111,7 +111,6 @@
       <section id="sec-messages" class="sec"></section>
       <section id="sec-config" class="sec"></section>
       <section id="sec-tickets" class="sec"></section>
-      <section id="sec-sante" class="sec"></section>
       <section id="sec-qualite" class="sec"></section>
       <section id="sec-usage" class="sec"></section>
       <section id="sec-communication" class="sec"></section>
@@ -119,7 +118,6 @@
       <section id="sec-journal" class="sec"></section>
       <section id="sec-agenda" class="sec"></section>
       <section id="sec-paiements" class="sec"></section>
-      <section id="sec-alertes" class="sec"></section>
       <section id="sec-boutique" class="sec"></section>
       <section id="sec-atelier" class="sec"></section>
       <section id="sec-catalogue" class="sec"></section>
@@ -128,6 +126,8 @@
       <section id="sec-mouvements" class="sec"></section>
       <section id="sec-station" class="sec"></section>
       <section id="sec-of" class="sec"></section>
+      <section id="sec-parcours" class="sec"></section>
+      <section id="sec-bqretours" class="sec"></section>
       <section id="sec-colis" class="sec"></section>
       <section id="sec-clients" class="sec"></section>
       <section id="sec-materiel" class="sec"></section>
@@ -147,14 +147,11 @@
       <section id="sec-tech" class="sec"></section>
       <section id="sec-cockpit" class="sec"></section>
       <section id="sec-appstats" class="sec"></section>
-      <section id="sec-userstats" class="sec"></section>
       <section id="sec-rcaccueil" class="sec"></section>
       <section id="sec-rcusage" class="sec"></section>
       <section id="sec-rcarbitres" class="sec"></section>
       <section id="sec-rccodes" class="sec"></section>
-      <section id="sec-rcvideos" class="sec"></section>
       <section id="sec-rctech" class="sec"></section>
-      <section id="sec-rcsignal" class="sec"></section>
     </div>
 
     <!-- Panneau latéral (fiche arbitre…) -->
@@ -167,42 +164,51 @@
 
   <dialog id="dlg"><div class="dlg-head"><h3 id="dlgTitre"></h3><button class="btn sm" id="dlgClose">✕</button></div><div id="dlgBody"></div></dialog>
   <div id="toast" class="toast hidden"></div>
-  <script src="./rt-garde.js?v=2026-12-26-b288"></script>
+  <script src="./rt-garde.js?v=2026-12-26-b289"></script>
   <script src="./vendor/qrcode.js"></script>
   <script src="./vendor/leaflet.js"></script>
-  <script src="./rt-xlsx.js?v=2026-12-26-b288"></script>
-  <script src="./nouveautes.js?v=2026-12-26-b288"></script>
-  <script src="./rt-format.js?v=2026-12-26-b288"></script>
-  <script src="./admin-afaire.js?v=2026-12-26-b288"></script>
-  <script src="./admin-ensuite.js?v=2026-12-26-b288"></script>
-  <script src="./admin-reglages.js?v=2026-12-26-b288"></script>
-  <script src="./admin-automatismes.js?v=2026-12-26-b288"></script>
-  <script src="./admin-gestion.js?v=2026-12-26-b288"></script>
-  <script src="./admin-scan.js?v=2026-12-26-b288"></script>
-  <script src="./admin-assistant.js?v=2026-12-26-b288"></script>
-  <script src="./admin-suivi.js?v=2026-12-26-b288"></script>
-  <script src="./admin-applis.js?v=2026-12-26-b288"></script>
-  <script src="./admin-compte.js?v=2026-12-26-b288"></script>
-  <script src="./admin-role.js?v=2026-12-26-b288"></script>
-  <script src="./admin-fiches-zone.js?v=2026-12-26-b288"></script>
-  <script src="./admin-documents.js?v=2026-12-26-b288"></script>
-  <script src="./admin-finance.js?v=2026-12-26-b288"></script>
-  <script src="./admin-ca.js?v=2026-12-26-b288"></script>
-  <script src="./admin-fournisseurs.js?v=2026-12-26-b288"></script>
-  <script src="./admin-achats.js?v=2026-12-26-b288"></script>
-  <script src="./admin-stock.js?v=2026-12-26-b288"></script>
-  <script src="./admin-production.js?v=2026-12-26-b288"></script>
-  <script src="./admin-expedition.js?v=2026-12-26-b288"></script>
-  <script src="./admin-ventes.js?v=2026-12-26-b288"></script>
-  <script src="./admin-comm.js?v=2026-12-26-b288"></script>
-  <script src="./admin-pret.js?v=2026-12-26-b288"></script>
-  <script src="./admin-sitepages.js?v=2026-12-26-b288"></script>
-  <script src="./admin-publier.js?v=2026-12-26-b288"></script>
-  <script src="./admin-clients.js?v=2026-12-26-b288"></script>
-  <script src="./admin-validations.js?v=2026-12-26-b288"></script>
-  <script src="./admin-bord.js?v=2026-12-26-b288"></script>
-  <script src="./admin-recherche.js?v=2026-12-26-b288"></script>
-  <script src="./admin-mobile.js?v=2026-12-26-b288"></script>
-  <script src="./admin.js?v=2026-12-26-b288"></script>
+  <script src="./rt-xlsx.js?v=2026-12-26-b289"></script>
+  <script src="./nouveautes.js?v=2026-12-26-b289"></script>
+  <script src="./rt-format.js?v=2026-12-26-b289"></script>
+  <script src="./admin-afaire.js?v=2026-12-26-b289"></script>
+  <script src="./admin-communs.js?v=2026-12-26-b289"></script>
+  <script src="./admin-tickets.js?v=2026-12-26-b289"></script>
+  <script src="./admin-ensuite.js?v=2026-12-26-b289"></script>
+  <script src="./admin-reglages.js?v=2026-12-26-b289"></script>
+  <script src="./admin-automatismes.js?v=2026-12-26-b289"></script>
+  <script src="./admin-gestion.js?v=2026-12-26-b289"></script>
+  <script src="./admin-scan.js?v=2026-12-26-b289"></script>
+  <script src="./admin-assistant.js?v=2026-12-26-b289"></script>
+  <script src="./admin-suivi.js?v=2026-12-26-b289"></script>
+  <script src="./admin-applis.js?v=2026-12-26-b289"></script>
+  <script src="./admin-compte.js?v=2026-12-26-b289"></script>
+  <script src="./admin-role.js?v=2026-12-26-b289"></script>
+  <script src="./admin-fiches-zone.js?v=2026-12-26-b289"></script>
+  <script src="./admin-documents.js?v=2026-12-26-b289"></script>
+  <script src="./admin-finance.js?v=2026-12-26-b289"></script>
+  <script src="./admin-ca.js?v=2026-12-26-b289"></script>
+  <script src="./admin-fournisseurs.js?v=2026-12-26-b289"></script>
+  <script src="./admin-achats.js?v=2026-12-26-b289"></script>
+  <script src="./admin-stock.js?v=2026-12-26-b289"></script>
+  <script src="./admin-production.js?v=2026-12-26-b289"></script>
+  <script src="./admin-parcours.js?v=2026-12-26-b289"></script>
+  <script src="./admin-retours.js?v=2026-12-26-b289"></script>
+  <script src="./admin-expedition.js?v=2026-12-26-b289"></script>
+  <script src="./admin-ventes.js?v=2026-12-26-b289"></script>
+  <script src="./admin-comm.js?v=2026-12-26-b289"></script>
+  <script src="./admin-pret.js?v=2026-12-26-b289"></script>
+  <script src="./admin-sitepages.js?v=2026-12-26-b289"></script>
+  <script src="./admin-seo.js?v=2026-12-26-b289"></script>
+  <script src="./admin-publier.js?v=2026-12-26-b289"></script>
+  <script src="./admin-clients.js?v=2026-12-26-b289"></script>
+  <script src="./admin-validations.js?v=2026-12-26-b289"></script>
+  <script src="./admin-bord.js?v=2026-12-26-b289"></script>
+  <script src="./admin-recherche.js?v=2026-12-26-b289"></script>
+  <script src="./admin-mobile.js?v=2026-12-26-b289"></script>
+  <script src="./admin-abonnes.js?v=2026-12-26-b289"></script>
+  <script src="./admin-technique.js?v=2026-12-26-b289"></script>
+  <script src="./admin-messages.js?v=2026-12-26-b289"></script>
+  <script src="./admin-bqstats.js?v=2026-12-26-b289"></script>
+  <script src="./admin.js?v=2026-12-26-b289"></script>
 </body>
 </html>

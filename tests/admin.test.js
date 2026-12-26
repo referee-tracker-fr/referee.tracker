@@ -16,14 +16,15 @@
 
   // 1. Le menu : chaque page d'un module a sa section, son titre (SECTIONS) et son rendu (rendus.x = …).
   const blocModules = (coeur.match(/const MODULES = \[([\s\S]*?)\n  \];/) || [])[1] || "";
-  const modules = [...blocModules.matchAll(/\{ id: "([a-z]+)", ic: "[^"]+", nom: "([^"]+)", pages: \[([^\]]*)\] \}/g)].map((m) => ({ id: m[1], nom: m[2], pages: [...m[3].matchAll(/"([a-z]+)"/g)].map((p) => p[1]) }));
+  const modules = [...blocModules.matchAll(/\{ id: "([a-z]+)", ic: "[^"]+", nom: "([^"]+)", pages: \[([^\]]*)\](?:, caches: \[([^\]]*)\])? \}/g)].map((m) => ({ id: m[1], nom: m[2], pages: [...(m[3] + (m[4] ? "," + m[4] : "")).matchAll(/"([a-z]+)"/g)].map((p) => p[1]) }));   // caches : pages ouvertes par un bouton, pas montrées dans le menu
   const liens = modules.flatMap((m) => m.pages);
   const sections = new Set([...html.matchAll(/<section id="sec-([a-z]+)"/g)].map((m) => m[1]));
   const rendus = new Set([...js.matchAll(/rendus\.([a-z]+) = /g)].map((m) => m[1]));
   const titres = new Set([...js.matchAll(/SECTIONS\.([a-z]+) = "/g)].map((m) => m[1]));
   for (const bloc of [...coeur.matchAll(/const SECTIONS = \{([\s\S]*?)\};/g), ...coeur.matchAll(/Object\.assign\(SECTIONS, \{([\s\S]*?)\}\)/g)])
     for (const m of bloc[1].matchAll(/([a-z]+): "/g)) titres.add(m[1]);
-  const onglets = new Set(); for (const m of ((coeur.match(/const ONGLETS = \{([\s\S]*?)\};/) || [])[1] || "").matchAll(/([a-z]+): "/g)) onglets.add(m[1]);
+  const onglets = new Set();
+  for (const m of ((coeur.match(/const ONGLETS = \{([\s\S]*?)\};/) || [])[1] || "").matchAll(/([a-z]+): "/g)) onglets.add(m[1]);
   ok(modules.length >= 10 && liens.length >= 20, "menu introuvable ou presque vide (" + modules.length + " modules, " + liens.length + " pages)");
   for (const m of modules) {
     ok(m.pages.length > 0, "module « " + m.nom + " » sans page");
@@ -40,7 +41,7 @@
   // 2. Pas de section ni de page orpheline : tout ce qui existe est joignable par le menu ; les anciennes pages ne reviennent pas.
   for (const s of sections) ok(liens.includes(s), "section sec-" + s + " absente du menu");
   for (const r of rendus) ok(liens.includes(r), "page « " + r + " » codée mais absente du menu");
-  for (const mort of ["dashboard", "pilotage", "kpiapp", "kpiarb", "stats"]) ok(!rendus.has(mort) && !titres.has(mort), "ancienne page « " + mort + " » encore présente");
+  for (const mort of ["dashboard", "pilotage", "kpiapp", "kpiarb", "stats", "sante", "otmniv", "otmsav", "rcvideos", "rcsignal"]) ok(!rendus.has(mort) && !titres.has(mort), "ancienne page « " + mort + " » encore présente");
   ok(!/admin-pilotage\.js/.test(html), "admin-pilotage.js encore chargé");
   ok(!/<a href="#[a-z]+"><i>/.test(html) && !/id="espaces"/.test(html), "ancien menu écrit en dur encore présent dans admin.html (il est dessiné par admin.js)");
   ok(/dessinerMenu\(\);/.test(coeur) && /RT_ADMIN_PAGES/.test(coeur), "le menu ou le chargement des pages séparées n'est plus appelé");
@@ -71,7 +72,7 @@
   const auto = pages[fichiers.indexOf("admin-automatismes.js")] || "";
   ok(/if \(!\(await confirmer\(/.test(auto) && /écrit aux arbitres/.test(auto), "page Automatismes : confirmation avant d'allumer absente");
   ok(!/\.allumer\(/.test(auto.replace(/await a\.allumer\(act === "allumer"\)/, "")), "page Automatismes : un interrupteur est basculé ailleurs qu'après la confirmation");
-  ok(/tache: "rt-rappel-brief", cle: "pub\.rappel_brief"/.test(auto) && /"rappel_brief\.envoye": \["envoi"/.test(coeur), "rappel la veille d'un match absent de la page Automatismes ou du journal d'audit");
+  ok(/tache: "rt-rappel-brief", cle: "pub\.rappel_brief"/.test(auto) && /"rappel_brief\.envoye": \["envoi"/.test(js), "rappel la veille d'un match absent de la page Automatismes ou du journal d'audit");
   // 4 quinquies. b205 — liste « À faire » : son fichier est chargé avant les autres pages (elles s'y inscrivent), l'accueil
   // l'affiche, et le cœur y verse au moins le moniteur des indicateurs. Un point critique ne peut pas être remis à plus tard.
   const afaire = pages[fichiers.indexOf("admin-afaire.js")] || "";

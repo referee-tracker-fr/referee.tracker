@@ -40,6 +40,8 @@ Puis ouvrir :
   outil précis, écrire par exemple `{"outil":"proposer_note","entree":{"arbitre":"ARB-1","texte":"Essai"}}`. `window.__banc.ia` = dernière
   demande envoyée ; `?ia=ancien` = le serveur d'aujourd'hui (pas de conversation), `?ia=panne` = IA indisponible.
   Robot des factures RT Compta (`#compta`, b234) : dépenses inventées arrivées par mail (validée, à vérifier, justificatif TopTex hors totaux) ; `?robot=muet` (plus de passage depuis 3 jours, archive en échec), `?robot=absent` (pas installé).
+  Lot A (b236) : fiche arbitre « Changer l'adresse de connexion » et « Exporter ses données (RGPD) », tickets triés par échéance, « Essayer un code » (Codes promos), « Renvoyer la facture » (Registre des pièces, commande) ; `?envoi=gros` = 260 destinataires (au-delà de la limite de 200 : refusé). Rien ne part (`window.__banc.envois`).
+  Lot B/C (b236) : Abonnements « Résilier son abonnement au mois » et « Rembourser sur sa dernière facture » ; Service client « Envoyer la réponse » (historique dans la demande) ; Arbitres : cases à cocher + actions groupées ; Moteurs : « Erreurs des 7 derniers jours » + « Relancer », badge « à mettre à jour ».
   Contrôle d'affichage (b221), À FAIRE avant chaque envoi, à 1280, 800 et 375 px : dans la console, `await rtControle()`.
   Il passe toutes les pages : page vide, texte technique (« undefined »), chargement bloqué, éléments coupés à droite, et vérifie
   qu'avec la fiche latérale ouverte rien ne passe devant elle. `problemes` vide = tout va bien.

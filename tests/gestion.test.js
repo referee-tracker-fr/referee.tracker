@@ -46,5 +46,48 @@ assert.deepStrictEqual(S.manque.map((m) => m.k), ["a1|noir", "a2|noir", "a3|noir
 // b234 (D35) : justificatifs (TopTex, Boxtal, Stripe) et pièces sans montant hors totaux ; un avoir fournisseur (négatif) réduit les dépenses.
 { const D = [{ le: "2027-03-02", montant: 2532 }, { le: "2027-03-03", montant: 8000, justificatif: true }, { le: "2027-03-04", montant: null, statut: "a_verifier" }, { le: "2027-03-05", montant: -400 }];
   assert.strictEqual(de(parMois(2027, [], [], [], D), 3).dep, 2132); assert.deepStrictEqual(D.map(A.compta.compte), [true, false, false, true]); }
-console.log("gestion : OK (règle de prix D20 et stock de sécurité)");
+// b236 — essai d'un code promo (même règle que le serveur ; parité complète : SUPABASE/boutique/boutique/promo-parite.test.ts)
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "pourcent", valeur: 10 }, 6000, "2027-06-15"), { remise: 600 });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 99999 }, 6000, "2027-06-15"), { remise: 6000 });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "pourcent", valeur: 20, min_panier: 5000 }, 4999, "2027-06-15"), { erreur: "PROMO_MIN", min: 5000 });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 500, fin: "2027-06-14" }, 6000, "2027-06-15"), { erreur: "PROMO" });
+assert.deepStrictEqual(A.promoEssai({ actif: true, type: "montant", valeur: 500, max_usages: 1, usages: 1 }, 6000, "2027-06-15"), { erreur: "PROMO" });
+assert.deepStrictEqual(A.promoEssai(null, 6000, "2027-06-15"), { erreur: "PROMO" });
+// b271 — plafonds : prorata de l'année de création (exemple de l'URSSAF : début le 1er mars 2026, services 83 600 × 306 ÷ 365 = 70 087 €), projection au 31/12.
+C0.creation = "2026-03-01";
+assert.strictEqual(Math.round(83600 * A.compta.partAnnee(2026)), 70087, "prorata de l'année de création");
+assert.strictEqual(A.compta.partAnnee(2027), 1, "année pleine : pas de prorata");
+assert.strictEqual(A.compta.plafonds(2026).find((x) => x[0] === "Plafond micro, services")[1], 7008658, "plafond des services au prorata, en centimes");
+C0.creation = "";
+assert.deepStrictEqual(A.compta.projection(2027, 1000000, 3750000, "2027-06-30"), { fin: Math.round(1000000 / 181 * 365), le: null }, "10 000 € au 30 juin : environ 20 166 € au 31/12, seuil non atteint");
+assert.strictEqual(A.compta.projection(2027, 2000000, 3750000, "2027-06-30").le, "2027-12-06", "20 000 € au 30 juin : 37 500 € atteints début décembre");
+assert.strictEqual(A.compta.projection(2027, 0, 3750000, "2027-06-30"), null, "rien encaissé : pas de projection");
+// b277 (audit de l'argent, lots 2 et 3)
+{ const T = [{ m: 0, s: 10000 }, { m: 0, s: -5000 }, { m: 0, s: 0 }, { m: 0, s: -3000 }, { m: 0, s: 0 }, { m: 0, s: 0 }];
+  assert.strictEqual(A.compta.cotiser(T), 1070, "cotisations sur la période : 100 € puis 50 € remboursés = 10,70 €, et un trimestre négatif vaut 0");
+  assert.deepStrictEqual(T.map((x) => x.cot), [2140, -1070, 0, -642, 0, 0], "le mois d'un remboursement s'affiche en négatif");
+  C0.rythme = "mois"; assert.strictEqual(A.compta.cotiser(T.slice(0, 3)), 2140, "au mois : chaque mois est une période"); C0.rythme = "trimestre"; }
+assert.deepStrictEqual([{ montant: 2000 }, { montant: 2000, statut: "a_verifier" }, { montant: 2000, statut: "annule" }, { montant: 2000, justificatif: true }, { montant: null }].map(A.compta.compte), [true, false, false, false, false], "à vérifier, annulée, justificatif : hors totaux");
+{ const an = new Date().getFullYear(); C0.autres_m = 1000; C0.autres_s = 250.5;
+  assert.deepStrictEqual([A.compta.autres(an), A.compta.autres(an - 1)], [{ m: 100000, s: 25050 }, { m: 0, s: 0 }], "autres activités de l'entreprise : année en cours seulement, en centimes"); C0.autres_m = 0; C0.autres_s = 0; }
+// b278 (audit de l'argent) : activité dite par le livre, ACRE bornée, versement libératoire des services réglable
+assert.deepStrictEqual(A.compta.recettesLivre("h\n05/01/2027;L;;Contestation bancaire (retrait);-60,00;Carte;Marchandises\n06/01/2027;x;;Vente de marchandises;10,00;Carte;Services\n07/01/2027;x;;Vente de marchandises : Polo;10,00;Carte").map((r) => r.genre), ["m", "s", "m"], "la colonne Activité classe ; sans elle, le libellé");
+{ const avant = { acre: C0.acre, acre_fin: C0.acre_fin, creation: C0.creation, liberatoire: C0.liberatoire };
+  Object.assign(C0, { acre: true, acre_fin: "", creation: "2027-01-05" });
+  assert.strictEqual(A.compta.acreFin(), "2027-12-31", "ACRE sans date : fin du 3e trimestre civil après celui de la création");
+  assert.ok(A.compta.taux("s", "2027-12-31") < A.compta.taux("s", "2028-01-01"), "ACRE finie au 1er janvier suivant");
+  C0.creation = "2027-05-20"; assert.strictEqual(A.compta.acreFin(), "2028-03-31");
+  C0.creation = ""; assert.strictEqual(A.compta.taux("s", "2027-06-01"), C0.taux_s, "ni fin ni création : pas d'ACRE");
+  Object.assign(C0, { acre: false, liberatoire: true, lib_s: 2.2 }); assert.strictEqual(Math.round(A.compta.taux("s") * 10), Math.round((C0.taux_s + 2.2) * 10), "libératoire libéral : 2,2 %");
+  delete C0.lib_s; Object.assign(C0, avant); }
+// b284 — clôture du mois : les points d'un mois, et ce qui empêche de clôturer
+{ const P = A.compta.pointsCloture, per = [{ quoi: "4e trimestre 2026", le: new Date(2027, 0, 31), mois: ["2026-10", "2026-11", "2026-12"] }];
+  const D = { dep: [{ le: "2026-11-03", quoi: "Hébergement", statut: "ok" }, { le: "2026-11-20", quoi: "Facture floue", statut: "a_verifier" }, { le: "2026-11-21", quoi: "Annulée", statut: "annule" }, { le: "2026-12-02", quoi: "Autre mois", statut: "a_verifier" }],
+    archives: ["livres/2026/livre-des-recettes-2026-10.csv"], faites: [], periodes: per, auj: "2026-12-26" };
+  assert.deepStrictEqual(P("2026-11", D).map((x) => x.etat), ["afaire", "afaire"], "novembre : une facture à vérifier, livre pas archivé ; pas de déclaration à ce mois (le trimestre finit en décembre)");
+  assert.deepStrictEqual(P("2026-10", Object.assign({}, D, { dep: [] })).map((x) => x.etat), ["ok", "ok"], "octobre : rien à vérifier, livre archivé");
+  assert.deepStrictEqual(P("2026-12", Object.assign({}, D, { archives: null })).map((x) => x.etat), ["afaire", "avenir", "avenir"], "décembre : déclaration du trimestre pas encore due ; archives illisibles = pas bloquant");
+  assert.strictEqual(P("2026-12", Object.assign({}, D, { auj: "2027-02-05" })).pop().etat, "afaire", "date limite passée, pas notée : à faire");
+  assert.strictEqual(P("2026-12", Object.assign({}, D, { faites: ["4e trimestre 2026"] })).pop().etat, "ok"); }
+console.log("gestion : OK (règle de prix D20, stock de sécurité, plafonds au prorata et projection, cotisations par période, ACRE)");
 

@@ -65,7 +65,8 @@
   // 4 ter. b202 — Rapport automatique : la carte existe, elle demande une confirmation avant d'allumer ou d'envoyer,
   // et la page n'envoie jamais elle-même le rapport (c'est le serveur qui le fait).
   ok(/functions\/v1\/rapport-ia/.test(js) && /rapportAutoCarte\(\$\("iaAuto"\)/.test(js), "carte « Rapport automatique » absente de la page Assistant IA");
-  ok(/confirmer\("Envoyer un rapport maintenant"/.test(js) && /confirmer\(v \? "Allumer le rapport automatique"/.test(js), "confirmation absente avant d'allumer ou d'envoyer le rapport");
+  ok(/confirmer\("Faire la synthèse maintenant"/.test(js) && /confirmer\(v \? "Allumer la synthèse automatique"/.test(js), "confirmation absente avant d'allumer ou de lancer la synthèse automatique");
+  ok(/rapportApi\("lancer", \{ envoyer: R\.mail === true \}\)/.test(js), "la synthèse lancée à la main partirait par mail sans que ce soit demandé");   // b269 : plus de mail par défaut
   // 4 quater. b203 — Automatismes : aucun interrupteur ne bascule sans confirmation ; une tâche qui écrit aux arbitres le dit.
   const auto = pages[fichiers.indexOf("admin-automatismes.js")] || "";
   ok(/if \(!\(await confirmer\(/.test(auto) && /écrit aux arbitres/.test(auto), "page Automatismes : confirmation avant d'allumer absente");

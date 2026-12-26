@@ -9,7 +9,7 @@ const pieces = { L: [{ t: "CMD", n: "CMD-0001", le: "2027-01-10T10:00:00Z", tier
 let livre = null;
 const jp = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? String(d) : new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }));
 const A = { esc: String, rendus: {}, regle: () => K, bq: { eurC: String }, docs: { pieces: async () => pieces, jourParis: jp }, livreRecettes: async () => { if (livre == null) throw new Error("Action inconnue"); return livre; },
-  compta: { montantLivre: (x) => { let t = String(x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; }, echeance: () => ({ le: new Date(2027, 3, 30) }), cotisations: (t) => Math.round(t.m * 0.124 + t.s * 0.214) } };
+  compta: { estM: (activite, nature) => (activite ? /^marchandise/i.test(activite) : /marchandise/i.test(nature || "")), montantLivre: (x) => { let t = String(x).replace(/[^\d,.-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Math.round(Number(t) * 100) || 0; }, echeance: () => ({ le: new Date(2027, 3, 30) }), cotisations: (t) => Math.round(t.m * 0.124 + t.s * 0.214) } };
 window.RT_ADMIN_PAGES[0](A);
 (async () => {
   let { E } = await A.finance.ecritures(2027);
@@ -34,5 +34,16 @@ window.RT_ADMIN_PAGES[0](A);
   const J = A.finance.prevision([{ le: "2026-10-10", compte: 707, v: 3000 }, { le: "2026-11-10", compte: 707, v: 3000 }, { le: "2026-12-10", compte: 707, v: 3000 }, { le: "2026-12-20", compte: 707, v: -1000 }], Date.UTC(2027, 0, 10));
   assert.strictEqual(J[0].flux, Math.round(8000 / 3)); assert.strictEqual(J[0].coti, Math.round(8000 * 0.124), "cotisations sur le trimestre, remboursement déduit");
   assert.strictEqual(A.compta.montantLivre("1.234,56 €"), 123456); assert.strictEqual(A.compta.montantLivre("-10,00"), -1000);
-  console.log("finance : OK (grand livre sans double compte, trésorerie prévue)");
+    // b236 — relevé bancaire et rapprochement avec les virements Stripe
+  const R1 = A.finance.lireReleve("Date;Libellé;Débit;Crédit\n02/03/2027;VIR STRIPE PAYMENTS;;64,30\n03/03/2027;CB BOULANGERIE;4,20;\n05/03/2027;VIR STRIPE;;12,00\nTotal;;;");
+  assert.deepStrictEqual(R1.map((x) => [x.le, x.v]), [["2027-03-02", 6430], ["2027-03-03", -420], ["2027-03-05", 1200]], "colonnes Débit / Crédit");
+  const R2 = A.finance.lireReleve('date,label,amount\n2027-03-04,"STRIPE, payout",1234.50\n2027-03-04,Loyer,-500.00');
+  assert.deepStrictEqual(R2.map((x) => [x.le, x.v]), [["2027-03-04", 123450], ["2027-03-04", -50000]], "virgule et montant signé");
+  // b277 (audit de l'argent) : le solde n'est pas un montant ; les dates avec heure sont lues
+  assert.deepStrictEqual(A.finance.lireReleve("Date d'operation;Libelle;Montant;Solde\n05/01/2027;STRIPE;7,07;1007,07").map((x) => x.v), [707], "colonne Solde ignorée");
+  assert.deepStrictEqual(A.finance.lireReleve("Date de valeur;Contrepartie;Montant total (TTC)\n05-01-2027 10:12:13;Stripe;7,07\n2027-01-06T08:00:00Z;Stripe;-1,00").map((x) => [x.le, x.v]), [["2027-01-05", 707], ["2027-01-06", -100]], "dates avec heure");
+  const RA = A.finance.rapprocher([{ montant: 6430, arrivee: "2027-03-01" }, { montant: 999, arrivee: "2027-03-01" }], R1);
+  assert.deepStrictEqual(RA.map((x) => [x.v && x.v.montant, x.ligne && x.ligne.le]), [[6430, "2027-03-02"], [999, null], [null, "2027-03-05"]], "trouvé à 1 jour près, absent, crédit Stripe sans virement");
+  assert.strictEqual(A.finance.rapprocher([{ montant: 6430, arrivee: "2027-02-20" }], R1)[0].ligne, null, "plus de 4 jours d'écart : pas rapproché");
+console.log("finance : OK (grand livre sans double compte, trésorerie prévue)");
 })().catch((e) => { console.error(e); process.exit(1); });

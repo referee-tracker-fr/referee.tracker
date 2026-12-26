@@ -19,5 +19,18 @@ A.docs.pieces(false).then((R) => {
   B.commandes.push(cmd("d", "2027-03-01T10:00:00Z", { statut: "remboursee", remboursements: [] })); B.achats.push({ id: 8, cree_le: "2027-03-02", fournisseur: "F", cout: 900, statut: "annule" });
   return A.docs.pieces(false).then((R2) => { const av = R2.L.filter((x) => x.t === "AV" && x.o.session === "d"); assert.strictEqual(av.length, 1); assert.strictEqual(av[0].montant, -1000);
     assert.strictEqual(R2.L.find((x) => x.t === "ACH" && x.cle === "8").montant, null, "achat annulé : aucun montant");
-  console.log("documents : OK (numéros suivis des 6 types de pièces, avoirs non datés, achats annulés)"); });
+    // b274 — mise en page des PDF : la bibliothèque du dépôt (vendor/) chargée hors navigateur, un vrai fichier en sortie.
+  const charge = (f) => new Function("module", "exports", "define", "require", fs.readFileSync(path.join(__dirname, "..", "vendor", f), "utf8")).call(global);
+  global.self = global; charge("jspdf.umd.min.js"); charge("jspdf.plugin.autotable.min.js");
+  assert.strictEqual(A.docs.euroPdf(-123456), "-1 234,56 €"); assert.strictEqual(A.docs.euroPdf(990), "9,90 €");
+  const lignes = Array.from({ length: 70 }, (_, i) => ["0" + (1 + (i % 9)) + "/02/2027", "CMD-" + i, "Client é à ç " + i, "Vente", "TT-" + i, A.docs.euroPdf(1000 + i)]);
+  const pdf = A.docs.mettreEnPage(global.jspdf.jsPDF, { titre: "Livre des recettes 2027", sous: "70 pièces", emetteur: "Prénom Nom EI", le: "24/12/2026", entetes: ["Date", "N°", "Client", "Nature", "Référence", "Montant"], droite: [5], lignes, pied: ["", "", "", "", "Total", "1,00 €"] });
+  const brut = Buffer.from(pdf.output("arraybuffer"));
+  assert.strictEqual(brut.slice(0, 5).toString(), "%PDF-"); assert.ok(pdf.internal.getNumberOfPages() >= 2, "70 lignes tiennent sur plusieurs pages");
+  if (process.env.RT_PDF_SORTIE) fs.writeFileSync(process.env.RT_PDF_SORTIE, brut);
+  // b284 — grand livre en PDF : recette et charge dans leur colonne, solde courant, totaux
+{ const G = A.docs.grandLivre([{ le: "2027-01-05", compte: 706, lib: "Paiement A", piece: "RT-1", v: 799 }, { le: "2027-01-05", compte: 627, lib: "Frais Stripe", piece: "RT-1", v: -37 }, { le: "2027-01-08", compte: 628, lib: "Hébergement", piece: "DEP-0001", v: -2532 }], { 706: "Prestations de services (abonnements)" });
+  assert.deepStrictEqual(G.lignes.map((l) => [l[0], l[1], l[4], l[5], l[6]]), [["05/01/2027", "706 Prestations de services", "7,99 €", "", "7,99 €"], ["05/01/2027", "627", "", "0,37 €", "7,62 €"], ["08/01/2027", "628", "", "25,32 €", "-17,70 €"]]);
+  assert.deepStrictEqual([G.recettes, G.charges, G.solde], [799, 2569, -1770]); }
+console.log("documents : OK (numéros suivis des 6 types de pièces, avoirs non datés, achats annulés)"); });
 }).catch((e) => { console.error(e); process.exit(1); });

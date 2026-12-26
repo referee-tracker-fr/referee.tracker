@@ -182,9 +182,9 @@
       });
     });
   }
-  function saisir(titre, texte, placeholder, valide, libelle) {
+  function saisir(titre, texte, placeholder, valide, libelle, valeur) {   // b236 : valeur = déjà remplie (facultatif)
     return new Promise((res) => {
-      dialogue(titre, "<p>" + texte + '</p><input id="sVal" placeholder="' + esc(placeholder || "") + '" autocomplete="off"><p id="sErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="sNon">Annuler</button><button class="btn pri" id="sOui">' + esc(libelle || "Valider") + "</button></div>", (b) => {
+      dialogue(titre, "<p>" + texte + '</p><input id="sVal" placeholder="' + esc(placeholder || "") + '" value="' + esc(valeur || "") + '" autocomplete="off"><p id="sErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="sNon">Annuler</button><button class="btn pri" id="sOui">' + esc(libelle || "Valider") + "</button></div>", (b) => {
         const inp = b.querySelector("#sVal"); inp.focus();
         const go = () => { const v = inp.value.trim(); const err = valide ? valide(v) : null; if (err) { b.querySelector("#sErr").textContent = err; return; } fermerDlg(); res(v); };
         b.querySelector("#sNon").onclick = () => { fermerDlg(); res(null); };
@@ -199,6 +199,11 @@
     Ouvert: badge("Ouvert", "red"), "En cours": badge("En cours", "orange"), "Fermé": badge("Fermé", "green") }[s] || badge(s || "—"));
   const ouiNon = (v) => (v ? badge("oui", "green") : badge("non", "gray"));
   const API_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+  // b285 — MOTEUR CENTRAL (bascule annoncée par Clément le 26/12). Un arbitre servi par le programme commun du serveur a pour adresse de moteur
+  // celle de « mc-api », et son état publié porte moteur = "central" (MOTEUR-CENTRAL/base/43-etat.sql). L'admin acceptait seulement une adresse Google.
+  const MC_URL = SB_URL + "/functions/v1/mc-api", apiOk = (u) => API_RE.test(u) || u === MC_URL;
+  /** Vrai pour un moteur de la liste (x.etat), un profil (x.api_url, x.moteur_etat) ou un compte (x.profil). */
+  const estCentral = (x) => { const p = (x && x.profil) || x || {}, e = p.etat || p.moteur_etat || {}; return e.moteur === "central" || p.central === true || p.api_url === MC_URL; };
   const RECEP_RE = /^[a-z0-9._-]+@referee-tracker\.fr$/;
 
   // Tableau triable + filtrable. cols: [{t: titre, k: clé de tri (fn ou nom), r: rendu(row) → html, cl}] ; rows: objets ; recherche sur texte(row).
@@ -215,7 +220,7 @@
         (l.length ? l.map((r, i) => '<tr data-i="' + rows.indexOf(r) + '"' + (opts.clic ? ' class="clic"' : "") + ">" + cols.map((c) => '<td class="' + (c.cl || "") + '">' + c.r(r) + "</td>").join("") + "</tr>").join("") : '<tr><td colspan="' + cols.length + '" class="vide">' + esc(opts.vide || "Aucun résultat") + "</td></tr>") +
         "</tbody></table></div>" + '<p class="mut tiny tbl-foot">' + l.length + " / " + rows.length + " ligne(s)</p>";
       cible.querySelectorAll("th[data-tri]").forEach((th) => th.addEventListener("click", () => { if (tri === th.dataset.tri) sens = -sens; else { tri = th.dataset.tri; sens = 1; } rendre(); }));
-      if (opts.clic) cible.querySelectorAll("tr.clic").forEach((tr) => tr.addEventListener("click", (ev) => { if (ev.target.closest("button,a")) return; opts.clic(rows[Number(tr.dataset.i)]); }));
+      if (opts.clic) cible.querySelectorAll("tr.clic").forEach((tr) => tr.addEventListener("click", (ev) => { if (ev.target.closest("button,a,input,label")) return; opts.clic(rows[Number(tr.dataset.i)]); }));
       if (opts.action) cible.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => opts.action(b.dataset.act, rows[Number(b.closest("tr").dataset.i)], b)));
     }
     rendre(); const t = { rendre, cible }; tablesVues.add(t); return t;
@@ -223,7 +228,8 @@
   const tablesVues = new Set();   // b200 — tous les tableaux dessinés : la recherche filtre ceux de la page affichée
   function barres(serie, cl) { // [{l: libellé, v: valeur}] → barres verticales CSS
     const max = Math.max(1, ...serie.map((s) => s.v));
-    return '<div class="bars">' + serie.map((s) => '<div class="b ' + (cl || "") + '"><b>' + esc(s.v) + '</b><i style="height:' + Math.max(2, Math.round((s.v / max) * 100)) + '%"></i><span>' + esc(s.l) + "</span></div>").join("") + "</div>";
+    const dense = serie.length > 14, pas = Math.ceil(serie.length / 8);   // b268 : 31 barres avec chiffre et date chacune = illisible
+    return '<div class="bars' + (dense ? " dense" : "") + '">' + serie.map((s, i) => '<div class="b ' + (cl || "") + '" title="' + esc(s.l + " : " + s.v) + '">' + (dense ? "" : "<b>" + esc(s.v) + "</b>") + '<i style="height:' + Math.max(2, Math.round((s.v / max) * 100)) + '%"></i><span>' + (dense && i % pas ? "" : esc(s.l)) + "</span></div>").join("") + "</div>";
   }
   function hbarres(serie, fmtV, cl) { // barres horizontales
     const max = Math.max(1, ...serie.map((s) => s.v));
@@ -232,38 +238,112 @@
 
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
-  const SECTIONS = { accueil: "Accueil", services: "Services & coûts", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
-    arbitres: "Arbitres", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", bord: "Tableau de bord comparé", finance: "Finance : grand livre, trésorerie, objectif", apps: "Applications", rapports: "Rapports de la semaine et du mois",
+  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons solidaires", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Dans l'app", config: "Paramètres", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", journal: "Journal d'audit",
+    arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Inscriptions", agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", userstats: "Tableau des arbitres", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Registre des documents", bord: "Tableau de bord comparé", finance: "Finance : grand livre, trésorerie, objectif", apps: "Applications", rapports: "Rapports de la semaine et du mois",
     boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique" };
   // b203 — MENU PAR MODULES (remplace les 3 « espaces ») : une entrée du menu = un module ; ses pages sont des onglets en haut de l'écran.
   // Les adresses ne changent pas : le module se déduit de la page. { g } = titre de groupe dans le menu.
   const MODULES = [
-    { g: "Pilotage" },
-    { id: "accueil", ic: "⌂", nom: "Accueil", pages: ["accueil", "bord", "cockpit", "analyses"] },
-    { id: "apps", ic: "▦", nom: "Applications", pages: ["apps"] },
-    { id: "assistant", ic: "✦", nom: "Assistant IA", pages: ["assistant", "synthese", "rapports"] },
-    { g: "Arbitres" },
-    { id: "arbitres", ic: "◉", nom: "Arbitres", pages: ["arbitres", "suivi", "inscriptions", "userstats", "qualite"] },
-    { id: "utilisation", ic: "◷", nom: "Utilisation", pages: ["appstats", "usage"] },
-    { id: "argent", ic: "€", nom: "Matchs & argent", pages: ["agenda", "paiements", "alertes"] },
-    { id: "echanges", ic: "✉", nom: "Échanges", pages: ["messages", "communication", "tickets"] },
-    { g: "Boutique & gestion" },
-    { id: "boutique", ic: "⬢", nom: "Boutique", pages: ["atelier", "boutique", "bqsav", "catalogue", "bqstock", "bqpromos", "bqreglages"] },
-    { id: "abos", ic: "★", nom: "Abonnements", pages: ["abos"] },
-    { id: "compta", ic: "▤", nom: "Comptabilité", pages: ["ca", "compta", "finance", "docs"] },
-    { g: "Technique" },
-    { id: "technique", ic: "⚙", nom: "Technique", pages: ["sante", "moteurs", "tech", "services"] },
-    { id: "seo", ic: "◎", nom: "Site", pages: ["site", "seo"] },
-    { id: "refclips", ic: "▶", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
-    { g: "Réglages" },
-    { id: "auto", ic: "↻", nom: "Automatismes", pages: ["auto"] },
-    { id: "config", ic: "☷", nom: "Paramètres", pages: ["config"] },
-    { id: "journal", ic: "☰", nom: "Journal d'audit", pages: ["journal"] }
+    // b246 (D39, prototype ETUDES-2026-12-20/admin-v2 validé par Clément) : 9 groupes, une entrée par métier, façon Shopify.
+    // Les adresses des pages ne changent pas ; seuls leur rangement et les noms changent. Les icônes sont dessinées par ICONES (clé ou couleur « # »).
+    // b261 (retours de Clément du 23/12) — pas de titre de groupe au-dessus de l'accueil ; KPI et Assistant IA en haut ; « Boutique » au lieu de « Ventes » ;
+    // l'Atelier n'est plus un sous-menu du flocage ; les tickets ont leur propre entrée pour ne pas être oubliés.
+    { id: "accueil", ic: "accueil", nom: "Accueil", pages: ["accueil"] },
+    // b269 (retours du 24/12) — Activité et Temps d'écran réunis (le second est un sous-menu du premier) ; le tableau des arbitres part dans
+    // Referee Tracker ; « Rapports » (jour, semaine, mois, Excel et PowerPoint) arrive ici, à la place de « Semaine et mois » de l'assistant.
+    { id: "kpi", ic: "analyses", nom: "KPI et analyses", pages: ["bord", "cockpit", "analyses", "appstats", "usage", "rapports"] },
+    { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["synthese", "assistant"] },
+    { g: "Boutique" },
+    { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique"] },
+    { id: "clients", ic: "abonnes", nom: "Clients", pages: ["clients"] },
+    { id: "factures", ic: "facture", nom: "Factures clients", pages: ["factures"] },
+    { id: "sav", ic: "mails", nom: "Service client", pages: ["bqsav", "retours"] },
+    { id: "promos", ic: "promos", nom: "Codes promo", pages: ["bqpromos"] },
+    { id: "expedition", ic: "expedition", nom: "Expédition", pages: ["colis", "bqexped"] },
+    { g: "Catalogue et stock" },
+    { id: "catalogue", ic: "catalogue", nom: "Catalogue", pages: ["catalogue", "bqstock"] },
+    { id: "stock", ic: "inventaire", nom: "Inventaire", pages: ["articles", "mouvements"] },
+    { id: "codes", ic: "codes", nom: "Scanner et étiquettes", pages: ["station", "materiel"] },
+    { g: "Production et achats" },
+    { id: "production", ic: "production", nom: "Atelier", pages: ["atelier", "of"] },
+    { id: "achats", ic: "achats", nom: "Fournisseurs", pages: ["bqfourn", "bons"] },
+    { g: "Logiciels" },
+    { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "fiches", "userstats", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "messages"] },
+    { id: "otm", ic: "#0FB5AE", nom: "OTM Tracker", pages: ["otm", "otmoff", "otmact", "otmniv", "otmabo", "otmsav"] },
+    { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
+    { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
+    { g: "Argent" },
+    // b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — une seule rubrique, rangée comme les logiciels de comptabilité
+    // (Pennylane, QuickBooks, Indy) : tableau de bord, recettes, dépenses, déclarations, trésorerie, documents. Avant : deux modules qui se recoupaient.
+    { id: "compta", ic: "finance", nom: "Comptabilité", pages: ["ca", "recettes", "charges", "services", "compta", "cloture", "finance", "docs", "dons"] },
+    { id: "pret", ic: "controle", nom: "Prêt à vendre", pages: ["pret"] },   // b283 : l'état de la bascule vers la vraie vente, donné par le serveur
+    { g: "Site web" },
+    { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo"] },
+    // b268 — la communication est un thème à elle seule (retour du 23/12). b281 (retour du 26/12) : UN seul planning, qui montre tout avec une
+    // couleur par type ; les pages qui n'étaient que ce planning filtré (réseaux, e-mails prévus, WhatsApp et SMS) sont retirées.
+    { g: "Communication" },
+    { id: "comm", ic: "communication", nom: "Planning", pages: ["comm"] },
+    { id: "reseaux", ic: "abonnes", nom: "Publications à valider", pages: ["compub"] },
+    { id: "pubs", ic: "promos", nom: "Ads (publicités)", pages: ["compubs"] },
+    { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["commails", "communication"] },
+    { id: "clubs", ic: "catalogue", nom: "Clubs", pages: ["comclubs"] },
+    { g: "Contrôle" },
+    { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages"] },
+    { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
   ];
+  // b246 — icônes du menu (traits simples, même style que le prototype) ; une clé inconnue affiche la clé telle quelle.
+  const ICONES = {
+    accueil: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", communication: "M4 5h16v10H9l-5 4zM8 9h8M8 12h5", tickets: "M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM10 7v12", analyses: "M4 20V11M10 20V5M16 20v-6M22 20H2",
+    commandes: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z", expedition: "M2 6h11v10H2zM13 10h4l4 3v3h-8M5 19a1.6 1.6 0 1 0 .1 0M17 19a1.6 1.6 0 1 0 .1 0",
+    achats: "M3 4h2l2.5 11h11L21 7H6.5M9 20h.1M18 20h.1", inventaire: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10",
+    codes: "M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14", finance: "M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9",
+    declarer: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8", controle: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4",
+    mails: "M3 5h18v14H3zM3 6l9 7 9-7", abonnes: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6",
+    catalogue: "M3 12V4h8l10 10-8 8zM7.5 8h.1", promos: "M19 5L5 19M7 7h.1M17 17h.1", production: "M4 20h16M6 20V10h12v10M9 10V6h6v4M12 3v3",
+    facture: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", ia: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z", site: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", tech: "M3 12h4l3-7 4 14 3-7h4",
+  };
+  const icone = (k) => k && k[0] === "#" ? '<i class="nav-pt" style="background:' + esc(k) + '" aria-hidden="true"></i>'
+    : ICONES[k] ? '<svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONES[k] + '"/></svg>' : '<i aria-hidden="true">' + esc(k) + "</i>";
+
+  // b261 — une ligne sous le titre pour les pages dont Clément a demandé « c'est quoi ? » (jamais plus d'une phrase ou deux).
+  const AIDE = {
+    factures: "Les factures de tes clients de la boutique (numérotées par Stripe) et les avoirs. Tes factures d'achat se déposent dans Comptabilité › Dépenses.",
+    bqpromos: "Codes de réduction de la boutique (vêtements, sifflets). Ils ne s'appliquent pas encore aux abonnements.",
+    colis: "Une commande arrive ici quand toutes ses pièces sont floquées. Avec Boxtal branché, « Expédier » crée et imprime l'étiquette.",
+    bqexped: "La marche à suivre tant que Boxtal n'est pas branché : l'étiquette s'achète sur le site du transporteur.",
+    bqstock: "Ce que le site peut encore vendre pour les sifflets et cordons. Le textile est fabriqué à la commande.",
+    articles: "Ce que tu as physiquement en stock : quantités, seuils, valeur.",
+    mouvements: "Le journal de chaque entrée et sortie de stock (réception, fabrication, expédition, rebut). Il sert à retrouver une erreur et à justifier le stock.",
+    materiel: "Les planches d'étiquettes à imprimer et le réglage de la douchette.",
+    atelier: "Chaque commande payée passe par 4 étapes : commander chez le fournisseur, recevoir, floquer, expédier.",
+    of: "Une carte par pièce à presser : réglages, 3 contrôles, puis « Floquée » ou « Ratée » (une pièce ratée est recommandée toute seule).",
+    bons: "Tes commandes chez les fournisseurs : envoyées, reçues, en retard.",
+    inscriptions: "Les demandes d'accès à l'app tant qu'elle est sur liste. Cette page disparaîtra à l'ouverture au public.",
+    abos: "Qui paie quoi : formule, état, prochaine échéance.",
+    suivi: "Les arbitres qui n'ont pas ouvert l'app ou dont l'essai se termine : à relancer.",
+    paiements: "Les indemnités que les arbitres attendent de leurs comités (leurs données, pas tes recettes).",
+    alertes: "Ce que le moteur n'a pas réussi à lire dans les convocations. Pour corriger : la fiche de l'arbitre.",
+    ca: "Tout ce qui rentre (boutique, abonnements, App Store) et tout ce qui sort, sur la période choisie.",
+    recettes: "Le chiffre d'affaires mois par mois et le livre des recettes (chaque facture, chaque avoir).",
+    charges: "Ce que tu paies : cotisations URSSAF à prévoir, frais par poste, dépenses notées.",
+    docs: "Les pièces et les exports pour l'expert-comptable.",
+    moteurs: "Chaque arbitre a un moteur qui lit ses convocations toutes les 5 minutes. Vert : à l'heure. Orange : en retard. Rouge : arrêté.",
+    bord: "Les chiffres de la marque, période contre période : chiffre d'affaires, abonnements, boutique, charges, résultat.",
+    tickets: "Les problèmes et idées envoyés par les arbitres depuis l'app.",
+    sante: "Un moteur par arbitre lit ses convocations : ici, lesquels tournent et lesquels sont en retard.",
+    tech: "Chiffres techniques de toute la plateforme (Referee Tracker et OTM Tracker) : moteurs, base, erreurs, coût de l'IA.",
+    journal: "Chaque action faite dans l'admin, par qui et quand. Rien ne s'efface.",
+    rapports: "Les chiffres du jour, de la semaine ou du mois, comparés à la période d'avant. À télécharger en Excel ou en PowerPoint.",
+  };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { site: "Site vitrine", seo: "Référencement", assistant: "Conversation", synthese: "Synthèse et rapports", rapports: "Semaine et mois", ca: "Chiffre d'affaires", compta: "Comptes", finance: "Finance", bord: "Tableau de bord", docs: "Registre des pièces", suivi: "À relancer", boutique: "Toutes les commandes", atelier: "À faire", bqsav: "Service client", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages", accueil: "Vue d'ensemble", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Liste", inscriptions: "Inscriptions", userstats: "Tableau", qualite: "Qualité des données", appstats: "Activité", usage: "Temps d'écran",
-    agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Services & coûts",
-    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Arbitres", rccodes: "Codes & thèmes", rcvideos: "Vidéos & exports", rctech: "Technique", rcsignal: "Signalements" };
+  const ONGLETS = { fiches: "Fiches par zone", compub: "À valider", commails: "E-mails", recettes: "Recettes", charges: "Dépenses", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture du mois", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
+    agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons solidaires",
+    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcvideos: "Vidéos et exports", rctech: "Versions et erreurs", rcsignal: "Signalements", otm: "Vue d'ensemble", otmoff: "Officiels de table", otmact: "Activité", otmniv: "Niveaux et rôles", otmabo: "Abonnements", otmsav: "Tickets" };
+  // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
+  const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], appstats: ["usage"], arbitres: ["inscriptions"], colis: ["bqexped"], station: ["materiel"], charges: ["services"] };
+  const parentDe = (p) => Object.keys(SOUS_PAGES).find((k) => SOUS_PAGES[k].includes(p));
+  const liensPages = (mod, sec, span) => { const ouvert = parentDe(sec) || sec, lien = (p, cls) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '" class="' + cls + (p === sec ? " active" : "") + (p === ouvert && p !== sec ? " ouvert" : "") + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + (span ? "<span>" : "") + esc(ONGLETS[p] || SECTIONS[p]) + (span ? "</span>" : "") + '<b class="nav-count"></b></a>';
+    return mod.pages.filter((p) => !parentDe(p)).map((p) => lien(p, "") + (p === ouvert ? (SOUS_PAGES[p] || []).map((q) => lien(q, "sous2")).join("") : "")).join(""); };
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
   const moduleDe = (sec) => MODULES.find((m) => m.pages && m.pages.includes(sec)) || MODULES.find((m) => m.pages);
   // Pastilles du menu : ce qui attend une action, page par page. Le module affiche le total de ses pages.
@@ -273,13 +353,31 @@
   function majCompteurs() {
     MODULES.forEach((m) => { if (!m.pages) return; const b = document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (!b) return;
       b.textContent = m.pages.reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : Number(compteurs[p]) || 0), 0) || ""; });
-    document.querySelectorAll("#sousNav a[data-page]").forEach((a) => { a.querySelector(".nav-count").textContent = compteurs[a.dataset.page] || ""; });
+    // b255 — un sujet replié porte aussi les compteurs de ses sous-pages (ex. Abonnements : les abonnés à relancer)
+    document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { const p = a.dataset.page; let n = Number(compteurs[p]) || 0;
+      if (SOUS_PAGES[p] && !a.parentElement.querySelector('a.sous2[data-page="' + SOUS_PAGES[p][0] + '"]')) n += SOUS_PAGES[p].reduce((t, q) => t + (COMPTE_INFO[q] ? 0 : Number(compteurs[q]) || 0), 0);
+      a.querySelector(".nav-count").textContent = n || ""; });
+    // b281 : une rubrique pliée montre le total de ses modules, pour qu'aucune alerte ne soit cachée
+    document.querySelectorAll("#nav button.nav-g").forEach((b) => { b.querySelector(".nav-count").textContent = [...b.nextElementSibling.querySelectorAll("a[data-mod] > .nav-count")].reduce((t, x) => t + (Number(x.textContent) || 0), 0) || ""; });
     document.dispatchEvent(new Event("rt-compteurs"));   // b216 : tuiles « Mes activités » de l'accueil
   }
   function dessinerMenu() {
     const caches = regle("admin.interface").masques || [], vus = MODULES.filter((m) => m.g || m.id === "accueil" || m.id === "config" || !caches.includes(m.id));   // b213 : modules masqués par réglage
-    $("nav").innerHTML = vus.filter((m, i) => !m.g || (vus[i + 1] && !vus[i + 1].g)).map((m) => (m.g ? '<p class="nav-g">' + esc(m.g) + "</p>"
-      : '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '"><i aria-hidden="true">' + esc(m.ic) + "</i><span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>')).join("");
+    // b281 (retour de Clément du 26/12) — chaque rubrique est un bouton qui se plie : les 8 rubriques tiennent à l'écran sans défiler.
+    // Ouverte : la rubrique de la page affichée (naviguer) et celles que Clément a ouvertes (gardées dans ce navigateur). Pliée, elle porte le total de ses compteurs.
+    const lien = (m) => '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '">' + icone(m.ic) + "<span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>';
+    const G = [{ g: "", L: [] }]; vus.forEach((m) => { if (m.g) G.push({ g: m.g, L: [] }); else G[G.length - 1].L.push(m); });
+    let ouvertes = []; try { ouvertes = JSON.parse(localStorage.getItem("rt_admin_menu") || "[]"); } catch (e) { ouvertes = []; }
+    $("nav").innerHTML = G.filter((x) => x.L.length).map((x) => (!x.g ? x.L.map(lien).join("")
+      : '<button type="button" class="nav-g" data-g="' + esc(x.g) + '" aria-expanded="' + ouvertes.includes(x.g) + '"><span>' + esc(x.g) + '</span><b class="nav-count"></b><i class="nav-chev" aria-hidden="true"></i></button><div class="nav-bloc' + (ouvertes.includes(x.g) ? "" : " plie") + '" data-g="' + esc(x.g) + '">' + x.L.map(lien).join("") + "</div>")).join("");
+    $("nav").querySelectorAll("button.nav-g").forEach((b) => (b.onclick = () => plierRubrique(b.dataset.g)));
+  }
+  // ouvrir = true / false ; absent = inverser. La mémoire ne garde que les rubriques ouvertes à la main.
+  function plierRubrique(g, ouvrir, memoriser) {
+    const b = [...document.querySelectorAll("#nav button.nav-g")].find((x) => x.dataset.g === g), bloc = b && b.nextElementSibling; if (!bloc) return;
+    const o = ouvrir == null ? bloc.classList.contains("plie") : ouvrir; bloc.classList.toggle("plie", !o); b.setAttribute("aria-expanded", String(o));
+    if (memoriser === false) return;
+    try { const L = new Set(JSON.parse(localStorage.getItem("rt_admin_menu") || "[]")); if (o) L.add(g); else L.delete(g); localStorage.setItem("rt_admin_menu", JSON.stringify([...L])); } catch (e) { /* stockage refusé : le menu marche quand même */ }
   }
   // b213 — réglages décrits dans admin-reglages.js, lus partout par regle("admin.atelier").stock_bas (valeurs d'origine si rien n'est enregistré).
   const REGLES = {}, regle = (cle) => REGLES[cle] || {};
@@ -297,13 +395,22 @@
     // b203 — le module de la page est allumé dans le menu ; ses pages s'affichent en onglets (rien si le module n'a qu'une page)
     const mod = moduleDe(sec), sn = $("sousNav");
     document.querySelectorAll("#nav a").forEach((a) => { const on = a.dataset.mod === mod.id; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    sn.innerHTML = mod.pages.length > 1 ? mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + ">" + esc(ONGLETS[p] || SECTIONS[p]) + '<b class="nav-count"></b></a>').join("") : "";
+    sn.innerHTML = mod.pages.length > 1 ? liensPages(mod, sec, false) : "";
     sn.classList.toggle("hidden", mod.pages.length < 2);
+    // b245 (D38) — comme les logiciels de gestion (Shopify, Erplain, QuickBooks) : le module ouvert se déplie dans le menu de gauche
+    // avec ses pages ; sur grand écran, ce sous-menu remplace la rangée d'onglets (gardée sur tablette et téléphone).
+    document.querySelectorAll("#nav .nav-sous").forEach((x) => x.remove());
+    const lienMod = document.querySelector('#nav a[data-mod="' + mod.id + '"]');
+    // b281 : la rubrique de la page s'ouvre ; les autres se replient, sauf celles que Clément a ouvertes lui-même (gardées en mémoire)
+    { let gardees = []; try { gardees = JSON.parse(localStorage.getItem("rt_admin_menu") || "[]"); } catch (e) { gardees = []; }
+      const active = lienMod && lienMod.parentElement.classList.contains("nav-bloc") ? lienMod.parentElement.dataset.g : "";
+      document.querySelectorAll("#nav .nav-bloc").forEach((x) => plierRubrique(x.dataset.g, x.dataset.g === active || gardees.includes(x.dataset.g), false)); }
+    if (lienMod && mod.pages.length > 1) lienMod.insertAdjacentHTML("afterend", '<div class="nav-sous">' + liensPages(mod, sec, true) + "</div>");
     const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
     majCompteurs();
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = mod.pages.length > 1 ? mod.nom : SECTIONS[sec];
+    $("topTitre").textContent = mod.nom; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }   // b246 : toujours le nom court du module (la page est dans le sous-menu)
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
     if (avant !== sec && courant === sec) animerSection($("sec-" + sec));
@@ -348,6 +455,7 @@
   // 2. ARBITRES
   // =====================================================================
   let filtreStatut = "", filtreOfficiel = "";   // b226 : filtre arbitre / OTM
+  const selArb = new Set();   // b236 : arbitres cochés pour une action groupée (gardés tant que la page est ouverte)
   rendus.arbitres = async function (force, params) {
     const el = $("sec-arbitres");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
@@ -362,25 +470,53 @@
       '<span class="sp"></span><input id="invEmail" type="email" placeholder="E-mail d\'un nouvel arbitre" style="width:240px"><button class="btn sm" id="btnCreate">Créer sans mail</button><button class="btn sm" id="btnInvite">Inviter</button><button class="btn sm" id="btnCsvArb">CSV</button></div><p class="mut tiny" style="margin:0 0 6px">Clique sur une ligne pour ouvrir la fiche (profil, matchs, alertes, tickets, compte).</p><div id="tblArb"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreStatut = p.dataset.f; rendus.arbitres(false); }));
     if ($("fOff")) $("fOff").onchange = (e) => { filtreOfficiel = e.target.value; rendus.arbitres(false); };
+    [...selArb].forEach((id) => { if (!l.some((u) => u.id === id)) selArb.delete(id); });
+    if (!$("arbSel")) $("tblArb").insertAdjacentHTML("beforebegin", '<div id="arbSel" class="toolbar arb-sel" hidden></div>');
+    const barre = () => { const b = $("arbSel"), n = selArb.size; b.hidden = !n; if (!n) return;
+      b.innerHTML = "<b>" + n + " arbitre(s) choisi(s)</b>" + '<button class="btn sm" data-g="code">Envoyer le code de 1re connexion</button><button class="btn sm" data-g="offrir">Offrir une formule…</button><button class="btn sm" data-g="suspendre">Suspendre</button><button class="btn sm" data-g="reactiver">Réactiver</button><span class="sp"></span><button class="btn sm" data-g="vider">Tout décocher</button>'; };
     tableau($("tblArb"), [
+      { t: "✓", r: (u) => '<input type="checkbox" data-sel="' + esc(u.id) + '"' + (selArb.has(u.id) ? " checked" : "") + ' aria-label="Choisir ' + esc((u.profil || {}).prenom || u.email) + '">' },
       { t: "Arbitre", k: (u) => nomDe(u.profil || {}, ""), cl: "nw", r: (u) => "<strong>" + esc((u.profil || {}).prenom || "—") + "</strong> " + esc(nomFamille(u.profil || {})) + (u.admin ? " " + badge("admin", "navy") : "") + (u.mfa ? " " + badge("2FA") : "") },
-      { t: "E-mail", k: "email", cl: "nw", r: (u) => '<span class="ellip" title="' + esc(u.email) + '">' + esc(u.email) + "</span>" },
-      { t: "Réception", k: (u) => (u.profil || {}).adresse_reception || "", cl: "nw", r: (u) => { const a = (u.profil || {}).adresse_reception; return a ? '<span class="mono" title="' + esc(a) + '">' + esc(a.split("@")[0]) + '<span class="mut">@…</span></span>' : "—"; } },
+      { t: "E-mail", k: "email", cl: "nw col-moyen", r: (u) => '<span class="ellip" title="' + esc(u.email) + '">' + esc(u.email) + "</span>" },
+      { t: "Réception", k: (u) => (u.profil || {}).adresse_reception || "", cl: "nw col-large", r: (u) => { const a = (u.profil || {}).adresse_reception; return a ? '<span class="mono" title="' + esc(a) + '">' + esc(a.split("@")[0]) + '<span class="mut">@…</span></span>' : "—"; } },
       { t: "Statut", k: statut, r: (u) => badgeStatut(statut(u)) },
       ...(offConnu ? [{ t: "Officiel", k: (u) => off(u) || "", r: (u) => (off(u) ? badge(OFF[off(u)][0], OFF[off(u)][1]) : "—") }] : []),
-      { t: "Niveau", k: (u) => (u.profil || {}).niveau || "", r: (u) => esc((u.profil || {}).niveau || "—") },
-      { t: "Zones", k: (u) => zonesTxt((u.profil || {}).zones), cl: "nw", r: (u) => esc(zonesTxt((u.profil || {}).zones)) },
+      { t: "Niveau", k: (u) => (u.profil || {}).niveau || "", cl: "col-moyen", r: (u) => esc((u.profil || {}).niveau || "—") },
+      { t: "Zones", k: (u) => zonesTxt((u.profil || {}).zones), cl: "nw col-large", r: (u) => esc(zonesTxt((u.profil || {}).zones)) },
       { t: "Moteur", k: (u) => ((u.profil || {}).api_url ? 1 : 0), r: (u) => ouiNon((u.profil || {}).api_url) },
-      { t: "Dernière activité", k: (u) => vuLe(u), cl: "nw", r: (u) => esc(vuTxt(vuLe(u))) },
+      { t: "Dernière activité", k: (u) => vuLe(u), r: (u) => esc(vuTxt(vuLe(u))) },
       { t: "Matchs", k: "matchs", cl: "num right", r: (u) => u.matchs },
-      { t: "Convoc. 7/30 j", k: (u) => (u.convocations || {}).j30 || 0, cl: "num right", r: (u) => ((u.convocations || {}).j7 || 0) + " / " + ((u.convocations || {}).j30 || 0) },
-      { t: "Usage 7 j", k: (u) => (u.usage || {}).minutes_7j || 0, cl: "num right", r: (u) => minutesTxt((u.usage || {}).minutes_7j) },
-      { t: "Synchro", k: (u) => u.derniere_synchro || "", cl: "nw", r: (u) => '<span class="' + ((u.profil || {}).api_url && heures(u.derniere_synchro) > 48 ? "err" : "") + '" title="' + esc(fmt(u.derniere_synchro)) + '">' + esc(depuis(u.derniere_synchro)) + "</span>" },
-      { t: "Push", k: (u) => (u.push || {}).n || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " app." + (u.push.echecs ? " · " + u.push.echecs + " éch." : ""), u.push.echecs ? "orange" : "green") : badge("—", "gray")) },
-      { t: "CGU", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("✓ " + String(u.consentement.version || "").slice(2), "green") : badge("non", "red")) },
-      { t: "Offres", k: (u) => (comm(u).offres ? 1 : 0) + (comm(u).whatsapp ? 1 : 0), r: (u) => (comm(u).offres ? badge("e-mail", "green") : badge("non", "gray")) + (comm(u).whatsapp ? " " + badge("WhatsApp", "green") : "") },
+      { t: "Convoc. 7/30 j", k: (u) => (u.convocations || {}).j30 || 0, cl: "num right col-large", r: (u) => ((u.convocations || {}).j7 || 0) + " / " + ((u.convocations || {}).j30 || 0) },
+      { t: "Usage 7 j", k: (u) => (u.usage || {}).minutes_7j || 0, cl: "num right col-large", r: (u) => minutesTxt((u.usage || {}).minutes_7j) },
+      { t: "Synchro", k: (u) => u.derniere_synchro || "", cl: "nw col-large", r: (u) => '<span class="' + ((u.profil || {}).api_url && heures(u.derniere_synchro) > 48 ? "err" : "") + '" title="' + esc(fmt(u.derniere_synchro)) + '">' + esc(depuis(u.derniere_synchro)) + "</span>" },
+      { t: "Push", k: (u) => (u.push || {}).n || 0, cl: "col-large", r: (u) => (u.push && u.push.n ? badge(u.push.n + " app." + (u.push.echecs ? " · " + u.push.echecs + " éch." : ""), u.push.echecs ? "orange" : "green") : badge("—", "gray")) },
+      { t: "CGU", k: (u) => (u.consentement || {}).version || "", cl: "col-large", r: (u) => (u.consentement ? badge("✓ " + String(u.consentement.version || "").slice(2), "green") : badge("non", "red")) },
+      { t: "Offres", k: (u) => (comm(u).offres ? 1 : 0) + (comm(u).whatsapp ? 1 : 0), cl: "col-large", r: (u) => (comm(u).offres ? badge("e-mail", "green") : badge("non", "gray")) + (comm(u).whatsapp ? " " + badge("WhatsApp", "green") : "") },
     ], l, { recherche: rechercheCourante, tri: "Arbitre", filtre: (u) => (!filtreStatut || statut(u) === filtreStatut) && (!filtreOfficiel || (filtreOfficiel === "otm-tous" ? ["otm", "les-deux"].includes(off(u)) : off(u) === filtreOfficiel)), clic: (u) => ouvrirFiche(u.id),
       texte: (u) => [u.email, (u.profil || {}).prenom, (u.profil || {}).nom_ffbb, (u.profil || {}).adresse_reception, (u.profil || {}).niveau, zonesTxt((u.profil || {}).zones), statut(u)].join(" ").toLowerCase() });
+    barre();
+    $("tblArb").onchange = (e) => { const c = e.target.closest("[data-sel]"); if (!c) return; if (c.checked) selArb.add(c.dataset.sel); else selArb.delete(c.dataset.sel); barre(); };
+    const thSel = $("tblArb").querySelector('th[data-tri="✓"]'); if (thSel) thSel.title = "Coche des arbitres pour une action groupée";
+    $("arbSel").onclick = async (e) => {
+      const g = e.target.closest("[data-g]"); if (!g) return; const quoi = g.dataset.g;
+      if (quoi === "vider") { selArb.clear(); barre(); $("tblArb").querySelectorAll("[data-sel]").forEach((c) => (c.checked = false)); return; }
+      const L = l.filter((u) => selArb.has(u.id)), noms = L.map((u) => nomDe(u.profil || {}, u.email)).join(", ");
+      let faire, titre;
+      if (quoi === "code") { titre = "Envoyer le code de première connexion"; faire = (u) => admin("code.regenerer", { user_id: u.id }); }
+      if (quoi === "suspendre") { titre = "Suspendre"; faire = (u) => admin("user.suspendre", { user_id: u.id }); }
+      if (quoi === "reactiver") { titre = "Réactiver"; faire = (u) => admin("user.reactiver", { user_id: u.id }); }
+      if (quoi === "offrir") {
+        const choix = await new Promise((res) => dialogue("Offrir une formule à " + L.length + " arbitre(s)", '<label>Formule <select id="gF"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option></select></label> <label>Jusqu\'au <input type="date" id="gJ" value="' + aboFinSaison(new Date()) + '"></label><p class="mut tiny">Aucun prélèvement. Un arbitre qui paie au mois est refusé (résilie d\'abord son abonnement).</p><div class="dlg-actions"><button class="btn" id="gN">Annuler</button><button class="btn pri" id="gO">Continuer</button></div>',
+          (z) => { z.querySelector("#gN").onclick = () => { fermerDlg(); res(null); }; z.querySelector("#gO").onclick = () => { const v = { f: z.querySelector("#gF").value, j: z.querySelector("#gJ").value }; fermerDlg(); res(v.j ? v : null); }; }));
+        if (!choix) return; titre = "Offrir " + PACKS[choix.f] + " jusqu'au " + choix.j.split("-").reverse().join("/");
+        faire = (u) => rpcAdmin("rt_admin_offrir", { p_user: u.id, p_action: "offrir", p_formule: choix.f, p_jusqu_au: choix.j, p_clips: false });
+      }
+      if (!faire || !(await confirmer(titre, "<b>" + L.length + " arbitre(s)</b> : " + esc(noms) + ".<br>Chaque compte est traité l'un après l'autre et tracé dans le journal." + (quoi === "code" ? " Un mail part à chacun." : ""), "Lancer", quoi === "suspendre"))) return;
+      const rates = []; let n = 0;
+      for (const u of L) { try { await faire(u); n++; } catch (x) { rates.push(nomDe(u.profil || {}, u.email) + " : " + x.message); } }
+      dialogue(titre, "<p><b>" + n + " fait(s)</b>" + (rates.length ? ", " + rates.length + " refusé(s) :</p><ul>" + rates.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>" : ".</p>"));
+      selArb.clear(); cache.abos = undefined; rendus.arbitres(true).catch(erreur);
+    };
     $("btnCsvArb").addEventListener("click", () => csv([["prenom", "nom_ffbb", "email", "adresse_reception", "statut", "niveau", "zones", "moteur", "derniere_connexion", "matchs", "derniere_synchro", "push", "cgu"]].concat(l.map((u) => { const p = u.profil || {}; return [p.prenom, p.nom_ffbb, u.email, p.adresse_reception, statut(u), p.niveau, zonesTxt(p.zones), p.api_url ? "oui" : "non", u.derniere_connexion, u.matchs, u.derniere_synchro, (u.push || {}).n || 0, (u.consentement || {}).version]; })), "arbitres.csv"));
     $("btnInvite").addEventListener("click", async () => {
       const email = $("invEmail").value.trim(); if (!email) return toast("Saisis un e-mail", "err");
@@ -402,6 +538,19 @@
     const p = f.profil || {}, u = f.user || {}, z = p.zones || {}, fn = p.fonctions || {};
     $("drawerTitre").textContent = nomDe(p, u.email) + " — " + u.email;
     const nonTraitees = f.alertes ? f.alertes.non_traitees : 0;
+    // b236 — « Son app » : ce que l'arbitre voit, reconstitué depuis ses données (lecture seule, sans se connecter à sa place).
+    function vueArbitre(f, p, u, fn) {
+      const auj = jourIso(), M = (f.matchs || []).filter((m) => m.date_match), avenir = M.filter((m) => m.date_match >= auj).sort((a, b) => (a.date_match + (a.heure_rdv || "")).localeCompare(b.date_match + (b.heure_rdv || "")));
+      const passes = M.filter((m) => m.date_match < auj), du = passes.filter((m) => m.statut_paiement !== "Reçu").reduce((t, m) => t + Math.max(0, (Number(m.indemnite_totale) || 0) - (Number(m.montant_recu) || 0)), 0);
+      const retard = passes.filter((m) => m.statut_paiement !== "Reçu" && m.date_attendue && m.date_attendue < auj).length, eur2 = (x) => x.toFixed(2).replace(".", ",") + " €";
+      const carte = (titre, corps) => '<div class="card vue-a"><h3>' + esc(titre) + "</h3>" + corps + "</div>", m1 = avenir[0], FN = { ia: "Assistant IA", evaluations: "Progression", elicence: "e-Licence", classements: "Classements" };
+      return '<p class="mut tiny">Reconstitué depuis ses données (50 derniers matchs), en lecture seule : la mise en page de l\'app peut différer.</p><div id="fVueAcces"><p class="mut tiny">Accès : lecture…</p></div><div class="grid-2">' +
+        carte("Prochain match", m1 ? "<p><b>" + esc(fmtD(m1.date_match)) + "</b> " + esc(m1.heure_rdv || "") + "<br>" + esc([m1.recevant, m1.visiteur_evenement].filter(Boolean).join(" – ") || m1.libelle_competition || "Match") + '<br><span class="mut">' + esc([m1.salle, m1.ville].filter(Boolean).join(", ")) + (m1.mon_role ? " · " + esc(m1.mon_role) : "") + (m1.collegue_nom ? " · avec " + esc(m1.collegue_nom) : "") + "</span></p>" + (avenir.length > 1 ? '<ul class="an-l">' + avenir.slice(1, 5).map((m) => "<li>" + esc(fmtD(m.date_match)) + " · " + esc(m.recevant || m.libelle_competition || "") + "</li>").join("") + "</ul>" : "") : '<p class="mut">Aucun match à venir dans l\'app.</p>') +
+        carte("Son argent", "<p>À recevoir : <b>" + esc(eur2(du)) + "</b>" + (retard ? " " + badge(retard + " en retard", "red") : "") + '</p><p class="mut tiny">' + passes.length + " match(s) passé(s) dans la liste · " + passes.filter((m) => m.statut_paiement === "Reçu").length + " payé(s)</p>") +
+        carte("Ses alertes", f.alertes && f.alertes.total ? "<p>" + badge(f.alertes.total + " alerte(s)", "orange") + ' <span class="mut tiny">(onglet Alertes)</span></p>' : '<p class="mut">Aucune alerte.</p>') +
+        carte("Son téléphone", '<dl class="kv"><dt>Dernière activité</dt><dd>' + esc(u.derniere_connexion ? depuis(u.derniere_connexion) : "—") + "</dd><dt>Moteur (convocations)</dt><dd>" + esc((p.moteur_etat || {}).version || (p.api_url ? "branché" : "aucun")) + "</dd><dt>Notifications</dt><dd>" + ((f.push || []).length ? badge((f.push || []).length + " appareil(s)", "green") : badge("aucune", "gray")) + "</dd></dl>") +
+        carte("Ses fonctions", '<p class="tiny">' + Object.keys(FN).map((k) => (fn[k] === false ? badge(FN[k] + " : non", "gray") : badge(FN[k], "green"))).join(" ") + "</p>") + "</div>";
+    }
     const matchsHtml = (f.matchs || []).length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Rencontre</th><th>Rôle</th><th class="right">Indemnité</th><th>Paiement</th><th>Alertes</th></tr></thead><tbody>' +
       f.matchs.map((m) => "<tr><td>" + esc(m.date_match) + ' <span class="mut tiny">' + esc(m.heure_rdv || "") + "</span></td><td>" + esc(m.libelle_competition || "") + '<br><span class="mut">' + esc(m.recevant || "") + " – " + esc(m.visiteur_evenement || "") + "</span></td><td>" + esc(m.mon_role || "") + '</td><td class="num right">' + esc(m.indemnite_totale != null ? m.indemnite_totale + " €" : "—") + "</td><td>" + badge(m.statut_paiement || "—", { "Reçu": "green", "Bénévole": "gray", "En attente": "orange", "En retard": "red" }[m.statut_paiement] || "") + '</td><td class="warn tiny">' + esc([m.warning_general, m.warning_finance, m.warning_fbi].filter((w) => w && !/^\s*INFO\s*:/i.test(w)).join(" · ")) + (m.alerte_traitee_sig ? " " + badge("traitée", "green") : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun match</p>';
     // b86 — complétude de la fiche (ce qui manque et pourquoi)
@@ -421,9 +570,9 @@
         badge("créé " + fmtD(u.cree)) + badge("vu le " + vuTxt(vuLe(u))) + badge((f.evaluations || 0) + " évaluation(s)") + (f.consentements && f.consentements.length ? badge("CGU " + f.consentements[0].version, "green") : badge("CGU non acceptées", "red")) +
         (f.push || []).map((x) => badge("notifications · " + appareilCourt(x.appareil) + (x.echecs ? " · " + x.echecs + " éch." : ""), x.echecs >= 3 ? "orange" : "green")).join("") +
         (nonTraitees ? badge(nonTraitees + " alerte(s) non traitée(s)", "orange") : "") + "</div>" +
-      '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
+      '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fMail">Changer l\'adresse de connexion</button><button class="btn sm" id="fExport">Exporter ses données (RGPD)</button><button class="btn sm" id="fFusion">Fusionner un doublon dans ce compte…</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
         '<button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + "</button>" + '<button class="btn sm" id="fPing">Tester le moteur</button><span id="fPingRes" class="mut tiny"></span></div>' +
-      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"abo\">Abonnement</button><button data-tab=\"bout\">Boutique</button><button data-tab=\"histo\">Historique</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
+      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="vue">Son app</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"abo\">Abonnement</button><button data-tab=\"bout\">Boutique</button><button data-tab=\"histo\">Historique</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
       '<div class="tabpane on" data-pane="profil"><div id="fCompte"><p class="mut">Compte : chargement…</p></div>' +   // b200 — conteneur de l'onglet Profil (il manquait : le profil restait affiché sous les autres onglets)
       // b88l — carte « Identité » lisible en 5 secondes (avant le formulaire d'édition)
       (function () {
@@ -447,6 +596,7 @@
         '<div class="row" style="margin-top:12px"><button class="btn pri" id="pSave">Enregistrer le profil</button><span id="pMsg" class="mut"></span></div></details>' +
         completHtml + (f.inscription ? '<div class="card"><div class="card-head"><h3>Inscription</h3>' + badgeStatut(f.inscription.statut) + "</div><dl class=\"kv\"><dt>Date</dt><dd>" + fmt(f.inscription.created_at) + "</dd><dt>Fichiers</dt><dd>" + (Array.isArray(f.inscription.fichiers) ? f.inscription.fichiers.length : 0) + (f.inscription.fichiers_ok ? " ✓" : "") + "</dd><dt>Erreur</dt><dd class=\"" + (f.inscription.statut === "prete" ? "mut" : "err") + "\">" + (f.inscription.erreur && f.inscription.statut === "prete" ? "ancienne erreur, corrigée (" + esc(f.inscription.erreur.slice(0, 60)) + "…)" : esc(f.inscription.erreur || "—")) + "</dd><dt>Traitée le</dt><dd>" + fmt(f.inscription.traite_le) + "</dd></dl></div>" : "") +
         '<dl class="kv card"><dt>Identifiant</dt><dd class="mono">' + esc(u.id) + "</dd><dt>Code 1re connexion</dt><dd>" + (p.code_premiere_utilise ? badge("utilisé", "green") : p.code_premiere_expire ? badge("expire " + fmt(p.code_premiere_expire), new Date(p.code_premiere_expire) < new Date() ? "red" : "gold") : badge("aucun", "gray")) + "</dd><dt>Onboarding</dt><dd>" + ouiNon(p.onboarding_fait) + "</dd><dt>E-mail connexion</dt><dd>" + esc(p.email_connexion || u.email) + "</dd><dt>Fournisseur mail</dt><dd>" + esc(p.fournisseur_mail || "—") + "</dd></dl></div>" +
+      '<div class="tabpane" data-pane="vue" id="fVue">' + vueArbitre(f, p, u, fn) + "</div>" +
       '<div class="tabpane" data-pane="matchs"><div class="toolbar"><span class="mut">50 derniers · consultation journalisée</span><span class="sp"></span><button class="btn sm" id="fSolder" title="Historique importé jamais pointé (saisons passées)">Solder l\'historique…</button><select id="fSaison"><option value="">Toutes saisons</option>' + (f.saisons || []).map((s) => '<option value="' + esc(s) + '"' + (s === saison ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select></div>" + matchsHtml + "</div>" +
       '<div class="tabpane" data-pane="alertes"><div class="card">' + alertesHtml + '</div><div class="card" id="alZ"><p class="mut">Chargement des alertes…</p></div></div>' +
       '<div class="tabpane" data-pane="tickets">' + ticketsHtml + '<p style="margin-top:8px"><a href="#tickets/' + esc(u.id) + '" id="fTickets">Ouvrir dans Tickets →</a></p></div>' +
@@ -455,7 +605,7 @@
         '<div class="row"><select id="nCat"><option value="retour">Retour client</option><option value="demande">Demande</option><option value="bug">Bug</option><option value="suivi" selected>Suivi</option><option value="autre">Autre</option></select></div><textarea id="nTxt" rows="3" placeholder="Ex. : souhaite un export par mois ; a signalé un écart sur un match du 12/10…" style="width:100%;margin-top:8px;font-family:inherit"></textarea><div class="row" style="margin-top:8px"><button class="btn pri sm" id="nAdd">Ajouter la note</button></div><div id="nListe" style="margin-top:12px"><p class="mut">Chargement…</p></div></div>' +
         '<div class="card"><div class="card-head"><h3>Écrire à cet arbitre</h3><span class="sub">e-mail au design Referee Tracker et/ou notification</span></div>' +
         '<label class="f">Sujet<input id="mSujet" maxlength="120" placeholder="Ex. : Ton écart du 12/10 est corrigé"></label><label class="f" style="margin-top:8px">Message<textarea id="mTxt" rows="6" style="font-family:inherit" placeholder="Le message commence automatiquement par « Bonjour Prénom, »."></textarea></label>' +
-        '<div class="row" style="margin-top:8px"><select id="mCanal"><option value="les2">E-mail + notification</option><option value="mail">E-mail seulement</option><option value="push">Notification seulement</option></select><button class="btn pri sm" id="mEnv">Envoyer</button>' + (waNum(p.telephone) ? '<button class="btn sm wa-btn" id="mWa" title="' + esc(p.telephone) + '">WhatsApp</button>' : '<span class="mut tiny">WhatsApp : aucun numéro</span>') + '<button class="btn sm" id="mStop" title="L\'arbitre a répondu STOP ou ne veut plus de nouveautés">Retirer des offres (STOP)</button><span class="mut tiny" id="mStopEtat">' + (((p.communications || {}).offres === true) ? "offres : oui" : "offres : non") + " · WhatsApp : " + (((p.communications || {}).whatsapp === true) ? "oui" : "non") + '</span></div></div></div></div>' +
+        '<div class="row" style="margin-top:8px"><select id="mCanal" aria-label="Canal d\'envoi"><option value="les2">E-mail + notification</option><option value="mail">E-mail seulement</option><option value="push">Notification seulement</option></select><button class="btn pri sm" id="mEnv">Envoyer</button>' + (waNum(p.telephone) ? '<button class="btn sm wa-btn" id="mWa" title="' + esc(p.telephone) + '">WhatsApp</button>' : '<span class="mut tiny">WhatsApp : aucun numéro</span>') + '<button class="btn sm" id="mStop" title="L\'arbitre a répondu STOP ou ne veut plus de nouveautés">Retirer des offres (STOP)</button><span class="mut tiny" id="mStopEtat">' + (((p.communications || {}).offres === true) ? "offres : oui" : "offres : non") + " · WhatsApp : " + (((p.communications || {}).whatsapp === true) ? "oui" : "non") + '</span></div></div></div></div>' +
       '<div class="tabpane" data-pane="moteur"><div class="card" id="mtZ"><p class="mut">Ouvre cet onglet pour piloter le moteur.</p></div></div>' +
       '<div class="tabpane" data-pane="danger"><div class="card danger-zone"><h3>Supprimer le compte</h3><p>Supprime définitivement : matchs, évaluations, tickets, appareils push, consentements, profil, inscription, fichiers Storage import/, puis le compte de connexion. Irréversible.</p><button class="btn danger" id="fSuppr">Supprimer le compte…</button></div></div>';
     const body = $("drawerBody");
@@ -530,20 +680,22 @@
       let l = []; try { l = (await admin("commandes.liste", { user_id: userId })).data || []; } catch (e) { z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; }
       const resTxt = (c) => { if (c.action === "diagnostic" && c.statut === "ok") { try { const d = JSON.parse(c.resultat); return '<pre class="code tiny">' + esc(JSON.stringify(d, null, 1)) + "</pre>"; } catch (e) {} } return esc(c.resultat || ""); };
       const E = p.moteur_etat || null, A = (E && E.adresse) || {}, T = (E && E.tarifs) || {}, V = E && Array.isArray(E.vehicules) ? E.vehicules : [];
-      const bat = E && E.battement ? depuis(E.battement) : "inconnu";
+      const bat = E && E.battement ? depuis(E.battement) : "inconnu", central = estCentral(p);
       // b169 — temps de calcul du moteur (quota Google : 90 min de déclencheurs par jour ; alerte dès 60 min)
       const tempsMoteurHtml = (T) => { const mn = (x) => (x && isFinite(x.ms) ? Math.round(x.ms / 60000) : null), jr = (d) => String(d || "").split("-").reverse().slice(0, 2).join("/");
+        if (central) return "sans objet : le moteur central n'a pas la limite de 90 min de Google";
         if (!T || mn(T) == null) return "pas encore mesuré (moteur antérieur à b169)";
         return "aujourd'hui " + mn(T) + " min en " + esc(T.n) + " passage(s)" + (T.hier && mn(T.hier) != null ? " · le " + esc(jr(T.hier.d)) + " : " + mn(T.hier) + " min" : "") + " · limite Google : 90 min par jour" + (Math.max(mn(T), mn(T.hier) || 0) >= 60 ? " " + badge("à surveiller", "red") : ""); };
-      const etatHtml = '<div class="card-head"><h3>Qu\'est-ce que le moteur ?</h3></div><p class="mut tiny" style="margin-top:0">Le moteur est le programme (Google Apps Script) propre à cet arbitre : toutes les 10 minutes il lit les convocations reçues sur <b>' + esc(p.adresse_reception || "son adresse Referee Tracker") + '</b>, crée les matchs, calcule les km, les indemnités, le carburant, l\'agenda et les alertes, puis envoie tout à l\'app. Ses réglages (adresse de départ, véhicules, tarifs) vivent dans le moteur : ils s\'affichent ici dès qu\'il publie son état (1 fois par heure, ou tout de suite avec « Diagnostic complet »).</p>' +
+      const etatHtml = '<div class="card-head"><h3>Qu\'est-ce que le moteur ?</h3></div><p class="mut tiny" style="margin-top:0">' + (central ? badge("moteur central", "blue") + " Cet arbitre est servi par le moteur central, le programme commun du serveur : chaque convocation reçue sur <b>" + esc(p.adresse_reception || "son adresse Referee Tracker") + "</b> est lue dès son arrivée, puis le match, les km, les indemnités, l'agenda et les alertes sont écrits dans la base. Les rappels et les recalculs passent chaque heure. Son état s'affiche ici une fois par heure, ou tout de suite avec « Diagnostic complet »."
+          : 'Le moteur est le programme (Google Apps Script) propre à cet arbitre : toutes les 10 minutes il lit les convocations reçues sur <b>' + esc(p.adresse_reception || "son adresse Referee Tracker") + '</b>, crée les matchs, calcule les km, les indemnités, le carburant, l\'agenda et les alertes, puis envoie tout à l\'app. Ses réglages (adresse de départ, véhicules, tarifs) vivent dans le moteur : ils s\'affichent ici dès qu\'il publie son état (1 fois par heure, ou tout de suite avec « Diagnostic complet »).') + "</p>" +
         (E ? '<div class="subtab">État publié par le moteur</div><dl class="kv-mini"><dt>Version</dt><dd>' + esc(E.version || "?") + ' · publié ' + depuis(E.publie) + '</dd><dt>Dernier passage</dt><dd>' + esc(bat) + '</dd><dt>Temps de calcul</dt><dd>' + tempsMoteurHtml(E.temps) + '</dd><dt>Adresse de départ</dt><dd>' + (A.renseignee ? esc([A.code_postal, A.ville].filter(Boolean).join(" ")) + (A.localisee ? " " + badge("localisée", "green") : " " + badge("non localisée", "red")) : badge("non renseignée", "red")) + "</dd>" +
           '<dt>Tarifs</dt><dd>indemnité ' + esc(T.indemnite_km ?? "?") + ' €/km · usure ' + esc(T.usure_km ?? "?") + ' €/km</dd><dt>Carburant</dt><dd>' + (E.carburant ? esc(String(E.carburant.carburant || "").toUpperCase()) + " " + esc(E.carburant.prix) + " €/L (médiane de " + esc(E.carburant.n) + " station(s), " + esc(E.carburant.rayon_km) + " km)" : "aucun relevé") + "</dd>" +
-          '<dt>Déclencheurs</dt><dd>' + esc((Array.isArray(E.declencheurs) ? E.declencheurs : []).join(", ") || "aucun") + '</dd><dt>Classeur</dt><dd>' + esc((E.compteurs || {}).matchs ?? "?") + " match(s) · " + esc((E.compteurs || {}).mails_traites ?? "?") + " mail(s) traité(s)</dd>" +
+          '<dt>Déclencheurs</dt><dd>' + (central ? "sans objet : les tâches sont faites par le serveur, chaque heure" : esc((Array.isArray(E.declencheurs) ? E.declencheurs : []).join(", ") || "aucun")) + "</dd><dt>" + (central ? "Données" : "Classeur") + "</dt><dd>" + esc((E.compteurs || {}).matchs ?? "?") + " match(s) · " + esc((E.compteurs || {}).mails_traites ?? "?") + " mail(s) traité(s)</dd>" +
           (E.rattrapage_b84 ? '<dt>Rattrapage b84</dt><dd class="tiny mono">' + esc(String(E.rattrapage_b84).slice(0, 260)) + "</dd>" : "") + "</dl>" +
           '<div class="subtab">Véhicules du moteur</div>' + (V.length ? '<div class="tbl"><table><thead><tr><th>Véhicule</th><th>Conso</th><th>CV</th><th>Depuis</th><th>Carburant</th></tr></thead><tbody>' + V.map((v, i) => "<tr><td>" + esc(v.nom) + "</td><td>" + esc(v.conso) + (v.carburant === "electrique" ? " kWh" : " L") + "/100</td><td>" + esc(v.cv) + "</td><td>" + esc(v.depuis) + '</td><td><select data-vcarb="' + i + '">' + CARBS_ADM.map(([k, l]) => '<option value="' + k + '"' + ((v.carburant || "") === k ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select></td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun véhicule publié</p>')
           : '<p class="warn">Le moteur n\'a pas encore publié son état (version antérieure à b86 ou pas encore passé). Lance « Diagnostic complet » : le résultat s\'affiche dans l\'historique ci-dessous.</p>');
-      z.innerHTML = etatHtml + '<div class="card-head" style="margin-top:14px"><h3>Piloter le moteur</h3><span class="sub">exécuté au prochain passage du moteur (10 min au plus)</span></div>' +
-        '<div class="row" style="flex-wrap:wrap;gap:6px">' + ["synchro", "carburant", "diagnostic", "declencheurs"].map((k) => '<button class="btn sm" data-cmd="' + k + '">' + LIB_CMD[k] + "</button>").join("") + '<button class="btn sm" id="mtMaj">↻ Actualiser</button></div>' +
+      z.innerHTML = etatHtml + '<div class="card-head" style="margin-top:14px"><h3>Piloter le moteur</h3><span class="sub">exécuté au prochain passage du moteur (' + (central ? "5" : "10") + ' min au plus)</span></div>' +
+        '<div class="row" style="flex-wrap:wrap;gap:6px">' + ["synchro", "carburant", "diagnostic", "declencheurs"].map((k) => '<button class="btn sm" data-cmd="' + k + '"' + (central && SANS_OBJET_MC.includes(k) ? ' disabled title="Sans objet avec le moteur central : chaque mail est lu à son arrivée, il n\'y a pas de déclencheur"' : "") + ">" + LIB_CMD[k] + "</button>").join("") + '<button class="btn sm" id="mtMaj">↻ Actualiser</button></div>' +
         '<div class="subtab">Adresse de départ (calcul des km et du carburant)</div><div class="form-grid"><label class="f">Adresse<input id="mtAdr" maxlength="120"></label><label class="f">Code postal<input id="mtCp" maxlength="5" inputmode="numeric"></label><label class="f">Ville<input id="mtVille" maxlength="60"></label></div><button class="btn sm" data-cmd="adresse">Envoyer au moteur</button>' +
         '<div class="subtab">Tarifs de l\'arbitre</div><div class="form-grid"><label class="f">Indemnité km (€/km)<input id="mtIk" inputmode="decimal" placeholder="0,40"></label><label class="f">Usure (€/km)<input id="mtUs" inputmode="decimal" placeholder="0,19"></label></div><button class="btn sm" data-cmd="tarifs">Envoyer au moteur</button>' +
         '<div class="subtab">Nouveau véhicule (les matchs passés gardent l\'ancien)</div><div class="form-grid"><label class="f">Nom<input id="mtVn" maxlength="60" placeholder="Peugeot 208"></label><label class="f">Conso (L/100 km)<input id="mtVc" inputmode="decimal"></label><label class="f">CV fiscaux<input id="mtVcv" inputmode="numeric"></label><label class="f">Depuis (JJ/MM/AAAA)<input id="mtVd" placeholder="01/11/2026"></label><label class="f">Carburant<select id="mtVcarb">' + CARBS_ADM.filter((x) => x[0]).map(([k, l]) => '<option value="' + k + '">' + esc(l) + "</option>").join("") + '</select></label></div><button class="btn sm" data-cmd="vehicule">Envoyer au moteur</button>' +
@@ -603,7 +755,7 @@
     body.querySelector("#pSave").addEventListener("click", async () => {
       const v = (id) => body.querySelector("#" + id).value.trim(); const msg = body.querySelector("#pMsg");
       const api = v("pApi"), recep = v("pRecep").toLowerCase();
-      if (api && !API_RE.test(api)) { msg.textContent = "URL du moteur invalide (https://script.google.com/macros/s/…/exec)"; msg.className = "err"; return; }
+      if (api && !apiOk(api)) { msg.textContent = "Adresse du moteur invalide : celle d'un moteur Google (https://script.google.com/macros/s/…/exec) ou celle du moteur central"; msg.className = "err"; return; }
       if (recep && !RECEP_RE.test(recep)) { msg.textContent = "Adresse de réception invalide (…@referee-tracker.fr)"; msg.className = "err"; return; }
       const fonctions = {}; ["ia", "evaluations", "elicence", "classements"].forEach((k) => (fonctions[k] = body.querySelector("#fn_" + k).checked));
       if (body.querySelector("#pSave").disabled) return; body.querySelector("#pSave").disabled = true;   // b200 : pas de double enregistrement
@@ -614,6 +766,53 @@
       } catch (e) { msg.textContent = e.message; msg.className = "err"; } finally { body.querySelector("#pSave").disabled = false; }
     });
     body.querySelector("#fLien").addEventListener("click", async () => { if (!(await confirmer("Lien mot de passe", "Envoyer à <strong>" + esc(u.email) + "</strong> le mail « définis ton mot de passe » ?", "Envoyer"))) return; try { await admin("user.lien", { user_id: userId }); toast("Lien envoyé", "ok"); } catch (e) { toast(e.message, "err"); } });
+    // b236 — adresse de connexion (demande de support) et export RGPD (demande reçue par mail)
+    body.querySelector("#fMail").addEventListener("click", async () => {
+      const v = await saisir("Changer l'adresse de connexion", "Adresse actuelle : <strong>" + esc(u.email) + "</strong>. Nouvelle adresse :", "", (x) => (/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(x.trim()) ? null : "Adresse invalide"), "Continuer");
+      if (v == null) return; const nv = v.trim().toLowerCase();
+      if (!(await confirmer("Changer l'adresse de connexion", "<strong>" + esc(u.email) + "</strong> → <strong>" + esc(nv) + "</strong>.<br>L'arbitre se connectera avec la nouvelle adresse (même mot de passe). Les deux adresses reçoivent un court message de sécurité. L'adresse de réception des convocations ne change pas.", "Changer"))) return;
+      try { const j = await admin("user.email", { user_id: userId, email: nv }); toast("Adresse changée" + (j.prevenus && j.prevenus.nouveau ? " · arbitre prévenu" : " · message non parti, préviens-le toi-même"), "ok"); invalider(); fermerDrawer(); }
+      catch (e) { toast(/Action inconnue/.test(e.message) ? "Le serveur ne sait pas encore changer une adresse : la fonction « admin » doit être mise à jour." : e.message, "err"); }
+    });
+    (async () => {   // b236 — « Son app » : son accès, même règle que la page Abonnements
+      const z = body.querySelector("#fVueAcces"); if (!z) return;
+      const D = await OUTILS.lireAbos(), a = D && (D.liste || []).find((x) => x.user_id === userId), ac = OUTILS.compte ? OUTILS.compte.acces(a, !!(D && D.paiement && D.paiement.actif === true)) : null;
+      z.innerHTML = ac ? '<div class="card vue-a"><h3>Son accès</h3><p>' + badge(ac.arbitre ? "app complète" : "app en lecture seule", ac.arbitre ? "green" : "orange") + " " + badge(ac.clips ? "REF CLIPS" : "sans REF CLIPS", ac.clips ? "green" : "gray") + '</p><p class="mut tiny">' + esc(ac.pourquoi) + "</p></div>" : "";
+    })().catch(() => {});
+    body.querySelector("#fFusion").addEventListener("click", async () => {   // b236 — fusion de deux comptes : essai à blanc, puis phrase de confirmation
+      const autres = (cache.arbitres || (cache.arbitres = (await admin("arbitres.liste")).data || [])).filter((a) => a.id !== userId && !a.admin);
+      const NOMS_T = { matchs: "matchs", commandes_moteur: "commandes du moteur", tickets: "tickets", admin_notes: "notes", connexions: "jours de connexion", usage_detail: "mesures d'usage", app_env: "appareils", consentements: "acceptations des CGU", push_subscriptions: "appareils à notifications", contacts: "contacts", hotels: "hôtels", indispos: "indisponibilités", rapports: "rapports", virements: "virements", boutique_commandes: "commandes boutique", inscriptions: "demandes d'inscription" };
+      dialogue("Fusionner un doublon dans le compte de " + nomDe(p, u.email), '<p class="tiny">Les données du doublon passent sur ce compte (<b>' + esc(u.email) + "</b>), puis le doublon est supprimé. Profil, formule et moteur restent ceux de ce compte.</p>" +
+        '<label>Compte en double <select id="fuD"><option value="">— choisir —</option>' + autres.map((a) => '<option value="' + esc(a.id) + '">' + esc(nomDe(a.profil || {}, a.email)) + " · " + esc(a.email) + "</option>").join("") + '</select></label> <button class="btn sm" id="fuEssai">Faire l\'essai à blanc</button><div id="fuRes"></div>', (z) => {
+        z.querySelector("#fuEssai").onclick = async () => {
+          const doublon = z.querySelector("#fuD").value, out = z.querySelector("#fuRes"); if (!doublon) return toast("Choisis le compte en double", "err");
+          out.innerHTML = '<p class="mut tiny">Essai en cours…</p>';
+          let j; try { j = await admin("comptes.fusionner", { garder: userId, doublon, essai: true }); }
+          catch (e) { out.innerHTML = '<p class="err tiny">' + esc(/Action inconnue/.test(e.message) ? "La fusion n'est pas encore installée sur le serveur (fonction « admin » à mettre à jour)." : e.message) + "</p>"; return; }
+          const T = Object.entries((j.rapport && j.rapport.tables) || {}), refus = T.filter(([, v]) => v.refus);
+          out.innerHTML = '<div class="tbl"><table><thead><tr><th>Données</th><th class="right">Passent</th><th class="right">Déjà là (restent)</th><th></th></tr></thead><tbody>' +
+            (T.length ? T.map(([k, v]) => "<tr><td>" + esc(NOMS_T[k] || k) + '</td><td class="num right">' + v.deplaces + '</td><td class="num right">' + v.conflits + "</td><td>" + (v.refus ? badge("refusé : " + v.refus, "red") : "") + "</td></tr>").join("") : '<tr><td colspan="4" class="vide">Le doublon n\'a aucune donnée à reprendre.</td></tr>') + "</tbody></table></div>" +
+            '<p class="tiny">' + j.fichiers + " fichier(s) (PDF) passeront aussi." + (j.moteur_doublon ? " " + badge("le doublon a un moteur Google : à retirer à la main ensuite", "orange") : "") + "</p>" +
+            (refus.length ? '<p class="err tiny">Une règle de la base refuse ce déplacement : la fusion ne peut pas se faire (rien n\'a changé).</p>'
+              : '<label class="tiny">Pour fusionner, tape exactement <code>' + esc(j.attendu) + '</code><br><input id="fuOk" autocomplete="off" style="width:100%"></label><div class="dlg-actions"><button class="btn danger" id="fuGo">Fusionner pour de vrai</button></div>');
+          const go = out.querySelector("#fuGo"); if (go) go.onclick = async () => {
+            const v = out.querySelector("#fuOk").value.trim(); if (v !== j.attendu) return toast("Phrase incorrecte", "err"); go.disabled = true;
+            try { const r = await admin("comptes.fusionner", { garder: userId, doublon, essai: false, confirmation: v }); fermerDlg(); fermerDrawer(); invalider(); cache.arbitres = null;
+              dialogue("Fusion faite", "<p>Le doublon" + (r.doublon ? " (" + esc(r.doublon) + ")" : "") + " est fusionné dans le compte de " + esc(nomDe(p, u.email)) + " puis supprimé. " + r.fichiers_deplaces + " fichier(s) déplacé(s). Tout est noté dans le journal.</p>");
+              if (courant === "arbitres") rendus.arbitres(true).catch(erreur); }
+            catch (e) { go.disabled = false; toast(e.message, "err"); } };
+        };
+      });
+    });
+    body.querySelector("#fExport").addEventListener("click", async () => {
+      if (!(await confirmer("Exporter ses données", "Préparer le fichier de <u>toutes</u> les données de <strong>" + esc(nomDe(p, u.email)) + "</strong> (droit d'accès RGPD, réponse sous 30 jours). Le fichier est téléchargé ici : à transmettre à l'arbitre par un moyen sûr. Rien n'est envoyé automatiquement.", "Préparer le fichier"))) return;
+      const bt = body.querySelector("#fExport"); bt.disabled = true; bt.textContent = "Préparation…";
+      try { const j = await admin("arbitre.exporter", { user_id: userId });
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(j.export, null, 2)], { type: "application/json" }));
+        a.download = "export-rgpd-" + String(p.prenom || "arbitre").normalize("NFD").replace(/[^A-Za-z0-9]+/g, "-") + "-" + jourIso() + ".json"; a.click(); toast("Fichier prêt (tracé dans le journal)", "ok"); }
+      catch (e) { toast(/Action inconnue/.test(e.message) ? "Le serveur ne sait pas encore exporter : la fonction « admin » doit être mise à jour." : e.message, "err"); }
+      finally { bt.disabled = false; bt.textContent = "Exporter ses données (RGPD)"; }
+    });
     body.querySelector("#fCode").addEventListener("click", async () => { if (!(await confirmer("Code de première connexion", "Régénérer le code (l'ancien devient invalide) et l'envoyer par mail à <strong>" + esc(p.email_connexion || u.email) + "</strong> ?", "Régénérer et envoyer"))) return; try { await admin("code.regenerer", { user_id: userId }); toast("Code envoyé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fSusp").addEventListener("click", async () => { const s = !u.banni; if (!(await confirmer(s ? "Suspendre" : "Réactiver", (s ? "Suspendre l'accès de " : "Réactiver ") + "<strong>" + esc(u.email) + "</strong> ?", s ? "Suspendre" : "Réactiver", s))) return; try { await admin(s ? "user.suspendre" : "user.reactiver", { user_id: userId }); toast(s ? "Compte suspendu" : "Compte réactivé", "ok"); invalider(); ouvrirFiche(userId, saison); } catch (e) { toast(e.message, "err"); } });
     body.querySelector("#fPing").addEventListener("click", async () => { const r = body.querySelector("#fPingRes"); r.textContent = "Test en cours…"; try { const j = await admin("sante.ping", { user_id: userId }); r.innerHTML = j.ping ? badge("OK · " + j.latence_ms + " ms", "green") : badge("KO · HTTP " + (j.http || "—") + " · " + (j.detail || "") , "red"); } catch (e) { r.innerHTML = badge(e.message, "red"); } });
@@ -645,8 +844,8 @@
       { t: "E-mail", k: "email", r: (i) => '<span class="ellip" title="' + esc(i.email) + '">' + esc(i.email) + "</span>" },
       { t: "Prénom", k: "prenom", r: (i) => "<strong>" + esc(i.prenom || "—") + "</strong>" },
       { t: "Nom officiel", k: "nom_ffbb", r: (i) => esc(i.nom_ffbb || "—") },
-      { t: "Zones", k: (i) => zonesTxt(i.zones), cl: "nw", r: (i) => esc(zonesTxt(i.zones)) },
-      { t: "Fichiers", k: "fichiers", cl: "right", r: (i) => '<span class="num">' + esc(i.fichiers) + "</span> " + (i.fichiers_ok ? badge("ok", "green") : i.fichiers ? badge("à vérifier", "orange") : "") },
+      { t: "Zones", k: (i) => zonesTxt(i.zones), cl: "nw col-moyen", r: (i) => esc(zonesTxt(i.zones)) },
+      { t: "Fichiers", k: "fichiers", cl: "right col-moyen", r: (i) => '<span class="num">' + esc(i.fichiers) + "</span> " + (i.fichiers_ok ? badge("ok", "green") : i.fichiers ? badge("à vérifier", "orange") : "") },
       { t: "Statut", k: "statut", r: (i) => badgeStatut(i.statut) + (i.api_url ? " " + badge("moteur", "green") : "") },
       // b122 — une inscription terminée (« prête ») peut garder le texte d'une ancienne tentative ratée : on ne l'affiche plus comme une erreur.
       { t: "Erreur", k: "erreur", r: (i) => i.erreur && i.statut === "prete" ? '<span class="mut tiny" title="' + esc(i.erreur) + '">ancienne erreur, corrigée</span>' : '<span class="err tiny">' + esc(i.erreur || "") + "</span>" },
@@ -658,7 +857,7 @@
             const json = JSON.stringify({ id: i.id, user_id: i.user_id, email: i.email, prenom: i.prenom, nom_ffbb: i.nom_ffbb, zones: i.zones, niveau: i.niveau, fournisseur_mail: i.fournisseur_mail, adresse_reception: i.adresse_reception, fichiers: i.fichiers });
             dialogue("Commande de provisionnement — " + i.email, '<p>Dans le terminal (dossier du script) :</p><pre class="code">zsh rt-beta.sh --file-attente</pre><p>Ligne d\'inscription :</p><pre class="code">' + esc(json) + '</pre><div class="dlg-actions"><button class="btn" id="cp1">Copier la commande</button><button class="btn pri" id="cp2">Copier le JSON</button></div>', (b) => { b.querySelector("#cp1").onclick = () => copier("zsh rt-beta.sh --file-attente"); b.querySelector("#cp2").onclick = () => copier(json); });
           } else if (act === "moteur") {
-            const api = await saisir("Marquer le moteur créé", "URL /exec du moteur Apps Script de <strong>" + esc(i.prenom || i.email) + "</strong> :", "https://script.google.com/macros/s/…/exec", (v) => (API_RE.test(v) ? null : "Format attendu : https://script.google.com/macros/s/<id>/exec"), "Enregistrer");
+            const api = await saisir("Marquer le moteur créé", "Adresse du moteur de <strong>" + esc(i.prenom || i.email) + '</strong>. Moteur central : colle <code class="tiny">' + esc(MC_URL) + "</code>. Moteur Google : son URL /exec.", "https://script.google.com/macros/s/…/exec", (v) => (apiOk(v) ? null : "Attendu : l'adresse du moteur central, ou https://script.google.com/macros/s/<id>/exec"), "Enregistrer");
             if (!api) return; await admin("inscription.moteur", { id: i.id, api_url: api }); toast("Moteur enregistré (profil moteur_pret)", "ok"); invalider();
           } else if (act === "code") {
             if (!(await confirmer("Envoyer le code", "Générer et envoyer le code de première connexion à <strong>" + esc(i.email) + "</strong> ? L'inscription passera en « prête ».", "Envoyer"))) return;
@@ -808,7 +1007,7 @@
         fTuile({ titre: "Commandes moteur", sous: "en attente / erreur 7 j", val: (F.commandes_attente ?? 0) + " / " + (F.commandes_erreur_7j ?? 0), etat: F.commandes_erreur_7j ? "err" : "ok", lien: "#moteurs" }),
         fTuile({ titre: "Push en échec", sous: "appareils", val: F.push_echecs ?? 0, etat: F.push_echecs ? "warn" : "ok", lien: "#sante" }),
       ]) +
-      '<div class="card ck-card"><div class="card-head"><h2>Moniteur d\'alertes</h2><span class="sub">règles évaluées à chaque actualisation · clique pour agir</span></div><div id="ckAl"></div></div>' +
+      '<details class="card ck-card pli"><summary class="card-head"><h2>Moniteur d\'alertes</h2>' + (AL.length ? Object.keys(SEV).map((k) => [k, AL.filter((x) => String(x.s) === String(k)).length]).filter((x) => x[1]).map(([k, n]) => badge(n + " " + SEV[k][0].toLowerCase(), SEV[k][1])).join(" ") : badge("aucune alerte", "green")) + '<span class="sub">clique pour déplier</span></summary><div id="ckAl"></div></details>' +
       '<div class="card ck-card"><div class="card-head"><h2>Vue système : moteurs</h2><span class="sub">bande = heures de la journée où le moteur a publié son état (heure de Paris)</span></div><div id="ckMo"></div></div>' +
       '<div class="grid-2"><div class="card ck-card"><div class="card-head"><h2>Erreurs applicatives</h2><span class="sub">7 jours · messages anonymisés</span></div><div id="ckEr"></div></div>' +
       '<div class="card ck-card"><div class="card-head"><h2>Performances</h2><span class="sub">7 jours</span></div><div id="ckPf"></div></div>' +
@@ -825,7 +1024,7 @@
     tableau($("ckMo"), [
       { t: "", k: "minutes", r: (m) => '<span class="sema ' + (enMarche(m) ? "green" : m.minutes != null && m.minutes <= SEUILS.moteur_critique_min ? "orange" : "red") + '"></span>' },
       { t: "Arbitre", k: "prenom", r: (m) => "<strong>" + esc(m.prenom) + "</strong>" },
-      { t: "Version", k: "version", r: (m) => esc(m.version || "—") + (vRef && m.version && vNum(m.version) < vNum(vRef) ? " " + badge("ancienne", "orange") : "") },
+      { t: "Version", k: "version", cl: "col-moyen", r: (m) => esc(m.version || "—") + (vRef && m.version && vNum(m.version) < vNum(vRef) ? " " + badge("ancienne", "orange") : "") },
       { t: "Dernier passage", k: (m) => m.minutes ?? 1e9, r: (m) => (m.minutes == null ? "—" : "il y a " + hm(m.minutes)) },
       { t: "Aujourd'hui", k: "heures_24h", r: bande },
       { t: "Dispo 7 j", k: (m) => m.dispo_7j ?? -1, cl: "num right", r: (m) => (m.dispo_7j == null ? "—" : m.dispo_7j + " %") },
@@ -834,7 +1033,7 @@
       { t: "Matchs", k: "matchs_total", cl: "num right", r: (m) => esc(m.matchs_total ?? "—") },
       { t: "Tâches planifiées", k: "declencheurs", cl: "num right", r: (m) => esc(m.declencheurs ?? 0) },
       { t: "IA du mois", k: "ia_mois", cl: "num right", r: (m) => Number(m.ia_mois || 0).toFixed(2) + " $" }], M, {});
-    tableau($("ckEr"), [{ t: "Message", k: "message", r: (e) => '<span class="mono tiny">' + esc(e.message) + "</span>" }, { t: "Fichier", k: "source", r: (e) => esc(e.source || "—") }, { t: "Version", k: "version", r: (e) => esc(e.version || "—") }, colN("Fois", "n"), colN("Arbitres", "utilisateurs"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }], C.erreurs || [], {});
+    tableau($("ckEr"), [{ t: "Message", k: "message", r: (e) => '<span class="mono tiny">' + esc(e.message) + "</span>" }, { t: "Fichier", k: "source", r: (e) => esc(e.source || "—") }, { t: "Version", k: "version", cl: "col-moyen", r: (e) => esc(e.version || "—") }, colN("Fois", "n"), colN("Arbitres", "utilisateurs"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }], C.erreurs || [], {});
     const LIBP = { chargement: "Chargement de l'app", api: "Requêtes base", fonctions: "Fonctions serveur", api_echec: "Requêtes base en échec", moteur: "Appels moteur", moteur_echec: "Appels moteur en échec" };
     tableau($("ckPf"), [{ t: "Mesure", k: "metrique", r: (p) => esc(LIBP[p.metrique] || p.metrique) }, colN("Mesures", "n"), { t: "Moyenne", k: "moyenne_ms", cl: "num right", r: (p) => (p.moyenne_ms >= 1000 ? (p.moyenne_ms / 1000).toFixed(1) + " s" : (p.moyenne_ms ?? 0) + " ms") }, { t: "Max", k: "max_ms", cl: "num right", r: (p) => (p.max_ms >= 1000 ? (p.max_ms / 1000).toFixed(1) + " s" : p.max_ms + " ms") }, { t: "Lentes", k: "lents", cl: "num right", r: (p) => esc(p.lents || 0) + " (" + pct(p.lents || 0, p.n) + ")" }], C.perf || [], {});
     tableau($("ckDb"), [{ t: "Table", k: "table", r: (t) => '<span class="mono">' + esc(t.table) + "</span>" }, colN("Lignes", "lignes"), { t: "Taille", k: "taille_ko", cl: "num right", r: (t) => (t.taille_ko >= 1024 ? (t.taille_ko / 1024).toFixed(1) + " Mo" : t.taille_ko + " Ko") }], B.tables || [], {});
@@ -1000,11 +1199,22 @@
     // b200 — graphique par jour sans trou : les jours sans activité valent 0 (avant : sautés)
     const Jp = (() => { const m = new Map(J.map((x) => [x.jour, x])), o = []; for (let i = usageJours - 1; i >= 0; i--) { const k = jourIso(Date.now() - i * 864e5); o.push(m.get(k) || { jour: k, minutes: 0, tel: 0, pc: 0, tab: 0, utilisateurs: 0 }); } return o; })();
     const actifsJ = Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / usageJours * 10) / 10;   // b200 : moyenne sur toute la période (le serveur ne renvoie que les jours avec activité)
-    el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
-      '<div class="tiles">' + tuileB(hm(tot), "Temps d'écran total", "", usageJours + " jours") + tuileB(pct(tel, tel + pc + tab), "Sur téléphone", "", hm(tel)) + tuileB(pct(pc, tel + pc + tab), "Sur ordinateur", "", hm(pc)) + tuileB(pct(tab, tel + pc + tab), "Sur tablette", "", hm(tab)) +
-        tuileB(U.length, "Arbitres connectés", "", "sur la période") + tuileB(actifsJ.toLocaleString("fr-FR"), "Arbitres actifs / jour", "", "moyenne") + tuileB(U.length ? hm(tot / U.length) : "—", "Temps moyen / arbitre", "", "sur la période") + "</div>" +
-      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Minutes par jour</h3><span class="sub">toutes plateformes</span></div>' + barres(Jp.slice(-31).map((x) => ({ l: x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7), v: x.minutes }))) + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par jour de la semaine</h3><span class="sub">minutes cumulées</span></div>' + barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i) => ({ l, v: (d.semaine || [])[i] || 0 }))) + "</div></div>" +
+    // b268 (retour du 23/12 : « plus de couleurs, d'autres graphiques, savoir si l'arbitre revient ») — la fidélité se lit avec le repère des
+    // applis grand public : part des arbitres de la période qui ouvrent l'app un jour donné (actifs par jour ÷ arbitres connectés).
+    const fidelite = U.length ? Math.round(actifsJ / U.length * 100) : 0, sem = usageJours / 7, absents = U.filter((x) => x.derniere && Date.now() - new Date(x.derniere).getTime() > 7 * 864e5).length;
+    const reg = [["Réguliers", (x) => x.jours / sem >= 3, "#16A34A"], ["Occasionnels", (x) => x.jours / sem >= 1 && x.jours / sem < 3, "#F2B705"], ["Rares", (x) => x.jours / sem < 1, "#E0313C"]];
+    const lab = Jp.map((x) => x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7));
+    el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ" aria-label="Période">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
+      VZ.hero([
+        { v: hm(tot), l: "Temps d'écran total", s: usageJours + " jours", c: "navy", ic: "◷" },
+        { v: VZ.n(U.length), l: "Arbitres connectés", s: actifsJ.toLocaleString("fr-FR") + " par jour en moyenne", c: "blue", ic: "◉" },
+        { v: fidelite + " %", l: "Reviennent chaque jour", s: "repère des applis : 20 % est bon", c: fidelite >= 20 ? "green" : fidelite >= 10 ? "gold" : "red", ic: "↻" },
+        { v: U.length ? hm(tot / U.length) : "—", l: "Temps moyen par arbitre", s: "sur la période", c: "violet", ic: "⌀" },
+        { v: VZ.n(absents), l: "Pas revenus depuis 7 jours", s: absents ? "à relancer" : "tout le monde est revenu", c: absents ? "red" : "green", ic: "⏳" }]) +
+      '<div class="vz-g2">' + VZ.carte("Temps d'écran par jour", "en minutes, par appareil", VZ.aire([{ nom: "Téléphone", v: Jp.map((x) => x.tel), c: "#2563EB" }, { nom: "Ordinateur", v: Jp.map((x) => x.pc), c: "#F2B705" }, { nom: "Tablette", v: Jp.map((x) => x.tab), c: "#7C3AED" }], lab)) +
+        VZ.carte("Sur quel appareil", "part du temps", tel + pc + tab ? VZ.anneau([{ l: "Téléphone", v: tel, c: "#2563EB" }, { l: "Ordinateur", v: pc, c: "#F2B705" }, { l: "Tablette", v: tab, c: "#7C3AED" }], hm(tot), "au total") : '<p class="vide">Pas encore de données</p>') + "</div>" +
+      '<div class="vz-g2">' + VZ.carte("Par jour de la semaine", "minutes cumulées", barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i2) => ({ l, v: (d.semaine || [])[i2] || 0 })))) +
+        VZ.carte("Régularité des arbitres", "régulier = 3 jours par semaine ou plus", U.length ? VZ.barresH(reg.map((r) => ({ l: r[0], v: U.filter(r[1]).length, c: r[2] }))) : '<p class="vide">Pas encore de données</p>') + "</div>" +
       '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usgT"></div></div>';
     el.querySelector("#usJ").onchange = (e) => { usageJours = Number(e.target.value); rendus.usage(true); };
     tableau(el.querySelector("#usgT"), [
@@ -1125,7 +1335,7 @@
   function assistantIA(box, opts) {
     const choix = [], max = opts.max || 5;
     box.innerHTML = '<details class="ia-r-box"' + (opts.ouvert ? " open" : "") + '><summary><span class="ia-r-ico">✦</span>' + esc(opts.titre || "Rédiger avec l'IA") + '<span class="mut tiny"> · choisis des modifications et/ou écris ta consigne</span></summary>' +
-      '<div class="ia-r-pick"><select class="ia-r-sel"><option value="">+ Ajouter une modification…</option>' + MODIFS().map((m) => '<option value="' + esc(m.id) + '">' + (m.grande ? "★ " : "") + esc(m.titre) + " · " + esc(fmtD(new Date(m.date + "T00:00:00"))) + "</option>").join("") + '</select><span class="mut tiny">' + max + " maximum, dans l'ordre d'importance</span></div>" +
+      '<div class="ia-r-pick"><select class="ia-r-sel" aria-label="Modification à demander à l\'IA"><option value="">+ Ajouter une modification…</option>' + MODIFS().map((m) => '<option value="' + esc(m.id) + '">' + (m.grande ? "★ " : "") + esc(m.titre) + " · " + esc(fmtD(new Date(m.date + "T00:00:00"))) + "</option>").join("") + '</select><span class="mut tiny">' + max + " maximum, dans l'ordre d'importance</span></div>" +
       '<ol class="ia-r-liste"></ol>' +
       '<label class="f">Consigne (facultatif)<textarea class="ia-r-cons" rows="2" maxlength="1500" placeholder="Ex. : ton motivant, rappeler de mettre à jour son niveau…"></textarea></label>' +
       '<div class="row"><button class="btn pri ia-r-go" type="button">✦ Rédiger</button>' + (opts.remplir ? '<button class="btn ia-r-brut" type="button">Remplir sans IA</button>' : "") + '<span class="mut tiny ia-r-etat"></span></div></details>';
@@ -1183,7 +1393,16 @@
   const LIB_MAIL = { "nouveautes.envoyer": "Mail des nouveautés", "bilan.envoye": "Bilan mensuel", "rappel_convoc.envoye": "Rappel « aucune convocation »", "message.envoyer": "Messages de l'admin", "campagne.envoyer": "Campagne configuration" };
   function statsMailsCarte(box) {
     box.innerHTML = '<div class="card"><div class="card-head"><h3>Statistiques des mails</h3><span class="sub">30 derniers jours · anonymes</span></div><div id="smZ"><p class="mut">Chargement…</p></div>' +
-      '<p class="mut tiny">Comptés à partir de nos envois, sans pixel de suivi : on ne sait pas qui ouvre ou clique, et c\'est voulu (RGPD).</p></div>';
+      '<div id="smSuivi"></div></div>';
+    // b272 (décision du 24/12 : « on prend tout ce que le RGPD nous autorise ») — ouvertures et clics par type de mail, en totaux, sans personne.
+    // Règles et sources : SUPABASE/edge/suivi-mail/LISEZMOI.md (recommandation CNIL sur les pixels de suivi). Tant que le serveur n'est pas installé, une ligne le dit.
+    const LIB_SUIVI = { commande: "Commande reçue", lancee: "Commande lancée", fabrication: "En fabrication", expediee: "Expédiée", relais: "Colis au point relais", livree: "Livrée", retard: "Petit retard", remboursement: "Remboursement", annulation: "Annulation", retractation: "Rétractation reçue", etiquette_retour: "Étiquette de retour", echange: "Échange lancé", sav_accuse: "Service client : accusé", sav_reponse: "Service client : réponse", compte_existant: "Compte déjà existant",
+      inscription_attente: "Liste d'attente", inscription_recue: "Demande reçue", inscription_guides: "Guide et manuel", compte_pret: "Compte prêt", bilan_mensuel: "Bilan mensuel", rappel_convoc: "Rappel « aucune convocation »", rappel_brief: "Rappel la veille d'un match", message_service: "Messages de service", nouveautes: "Nouveautés", message_promo: "Messages de promotion", avis: "Demande d'avis", panier: "Relance de panier", anniversaire: "Anniversaire", campagne: "Campagne" };
+    rpcAdmin("rt_mail_resultats").then((r) => { const T = (r && r.types) || [], z = box.querySelector("#smSuivi"), p = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "—"); if (!z) return;
+      z.innerHTML = '<h4 class="an-s">Ouvertures et clics</h4>' + (T.length ? '<div class="tbl"><table><thead><tr><th>Mail</th><th class="num right">Envoyés</th><th class="num right">Ouverts</th><th class="num right">Clics</th></tr></thead><tbody>' +
+          T.map((x) => "<tr><td>" + esc(LIB_SUIVI[x.type] || x.type) + '</td><td class="num right">' + esc(x.envoyes) + '</td><td class="num right"><b>' + p(x.ouvertures, x.envoyes) + '</b> <span class="mut tiny">' + esc(x.ouvertures) + '</span></td><td class="num right"><b>' + p(x.clics, x.envoyes) + '</b> <span class="mut tiny">' + esc(x.clics) + "</span></td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun mail suivi sur 30 jours.</p>') +
+        '<p class="mut tiny">' + esc(r.inactifs_180j || 0) + " adresse(s) n'ouvrent plus rien depuis 6 mois · accord pour les mails de nouveautés et d'offres : " + esc((r.accords || {}).oui || 0) + " oui, " + esc((r.accords || {}).non || 0) + " non. On ne garde que le jour de la dernière ouverture : ni l'heure, ni l'appareil, ni qui a cliqué.</p>"; })
+      .catch((e) => { const z = box.querySelector("#smSuivi"); if (z) z.innerHTML = '<p class="mut tiny">' + (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message) ? esc(e.message) : "Ouvertures et clics : le suivi n'est pas encore installé sur le serveur (prêt, à mettre en ligne avec ton accord).") + "</p>"; });
     rpcAdmin("rt_stats_mails").then((j) => {
       const L = j.envois || [], R = j.refus || {};
       const lignes = L.length ? L.map((x) => "<tr><td>" + esc(LIB_MAIL[x.type] || x.type) + "</td><td>" + x.mails_30j + "</td><td>" + (x.echecs_30j ? badge(x.echecs_30j, "orange") : "0") + "</td><td>" + x.mails_total + "</td><td>" + (x.dernier ? esc(new Date(x.dernier).toLocaleDateString("fr-FR")) : "—") + "</td></tr>").join("")
@@ -1336,35 +1555,78 @@
   // sans nouvelles, « arrêté » après 3 h (avant : 30 min → la moitié des moteurs paraissaient lents alors qu'ils tournaient).
   const santeMoteur = (x) => { if (x.battement_min == null) return x.sante; return x.battement_min < SEUILS.moteur_retard_min ? "ok" : x.battement_min < SEUILS.moteur_arrete_min ? "lent" : "arrete"; };
   const moteursNorm = (l) => { (l || []).forEach((x) => { x.sante = santeMoteur(x); }); return l || []; };
+  // b236 — erreurs des moteurs (7 j, tous arbitres) avec le message du moteur ; « Relancer » renvoie la même commande.
+  const RELANCABLES = ["synchro", "carburant", "diagnostic", "declencheurs", "adresse", "tarifs", "vehicule", "vehicule_set"];
+  const SANS_OBJET_MC = ["synchro", "declencheurs"];   // commandes sans objet pour un arbitre servi par le moteur central (il répond « sans objet »)
+  async function erreursMoteurs(z, l, vMax, aMaj) {
+    const maj = aMaj ? '<p class="tiny">' + badge(aMaj + " moteur(s) à mettre à jour", "orange") + " vers b" + vMax + ' : sur le Mac, <code>zsh rt-beta.sh --maj-tous</code> (avec ton accord de mise en ligne).</p>' : "";
+    let L; try { L = (await admin("commandes.erreurs")).data || []; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; z.innerHTML = '<div class="card">' + maj + '<p class="mut tiny">' + (/Action inconnue/.test(e.message) ? "Détail des erreurs : la fonction « admin » doit être mise à jour." : esc(e.message)) + "</p></div>"; return; }
+    const nom = (id) => { const m = l.find((x) => x.user_id === id); return m ? nomDe({ prenom: m.prenom, nom_ffbb: m.nom }) : "?"; };
+    const msg = (r) => { const t = typeof r === "string" ? r : r && (r.erreur || r.error || r.message) ? r.erreur || r.error || r.message : r ? JSON.stringify(r) : ""; return String(t).slice(0, 300); };
+    z.innerHTML = '<div class="card"><div class="card-head"><h3>Erreurs des 7 derniers jours</h3><span class="sub">' + L.length + " commande(s) en erreur</span></div>" + maj +
+      (L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Arbitre</th><th>Commande</th><th>Message du moteur</th><th></th></tr></thead><tbody>' + L.map((c, i) => "<tr><td>" + esc(fmt(c.cree)) + "</td><td>" + esc(nom(c.user_id)) + "</td><td>" + esc(c.action) + '</td><td class="tiny">' + esc(msg(c.resultat) || "—") + "</td><td>" + (RELANCABLES.includes(c.action) ? '<button class="btn sm" data-rel="' + i + '">Relancer</button>' : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucune erreur.</p>') + "</div>";
+    z.querySelectorAll("[data-rel]").forEach((b) => (b.onclick = async () => { const c = L[Number(b.dataset.rel)]; b.disabled = true;
+      try { await admin("commande.creer", { user_id: c.user_id, action_moteur: c.action, params: c.params || {} }); toast("Commande « " + c.action + " » renvoyée à " + nom(c.user_id) + " (sous 10 min)", "ok"); } catch (e) { b.disabled = false; toast(e.message, "err"); } }));
+  }
+  /** Chiffres du moteur central → lignes [libellé, valeur, couleur]. Une source absente (pas encore posée) est simplement sautée. */
+  function centralLignes(j) {
+    const L = [], b = j.bilan, t = j.taches, a = j.agenda, m = j.modes || {}, n = (x) => Number(x) || 0;
+    L.push(["Arbitres servis", n(m.reel) + (n(m.ombre) ? " · " + n(m.ombre) + " en mode ombre (copie silencieuse, pour comparer)" : ""), n(m.reel) ? "green" : "gray"]);
+    if (b) { const blo = n(b.bloques), ab = n(b.abandonnes), cote = n(b.mis_de_cote);
+      L.push(["Mails reçus depuis 24 h", n(b.recus) + " reçu(s) · " + n(b.traites) + " traité(s)" + (n(b.en_attente) ? " · " + n(b.en_attente) + " en attente" : ""), ""]);
+      L.push(["Mails bloqués ou abandonnés", blo + ab ? blo + " bloqué(s) · " + ab + " abandonné(s)" : "aucun", blo + ab ? "red" : "green"]);
+      if (cote) L.push(["Mails mis de côté", cote + " (adresse inconnue ou douteuse)", "orange"]); }
+    if (t) L.push(["Tâches de l'heure", n(t.abandonnees) ? n(t.abandonnees) + " abandonnée(s)" : n(t.en_file) ? n(t.en_file) + " en file" : "à jour", n(t.abandonnees) ? "red" : "green"]);
+    if (a) L.push(["Agendas Google", n(a.en_attente) ? n(a.en_attente) + " en attente de création" : "à jour", n(a.en_attente) ? "orange" : "green"]);
+    return L;
+  }
+  async function centralCarte(z, nC, force) {
+    if (!z) return; let j = !force && cache.central;
+    if (!j) { try { j = cache.central = await admin("moteur.central"); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e;
+      z.innerHTML = nC ? '<div class="card"><div class="card-head"><h3>Moteur central</h3></div><p class="mut tiny">' + (/Action inconnue/.test(e.message) ? "Chiffres du moteur central : la fonction « admin » doit être mise à jour." : esc(e.message)) + "</p></div>" : ""; return; } }
+    if (courant !== "moteurs") return;
+    const L = centralLignes(j), alerte = L.some((x) => x[2] === "red");
+    z.innerHTML = '<details class="card pli"' + (alerte ? " open" : "") + '><summary class="card-head"><h3>Moteur central</h3>' + (alerte ? badge("à regarder", "red") : !(j.modes || {}).reel ? badge("aucun arbitre basculé", "gray") : badge("en service", "green")) +
+      '<span class="sub">le programme commun du serveur, qui remplace un moteur Google par arbitre</span></summary>' + L.map((x) => '<div class="mc-l"><span>' + esc(x[0]) + "</span><b>" + (x[2] === "red" ? badge("à regarder", "red") + " " : x[2] === "orange" ? badge("à voir", "orange") + " " : "") + esc(x[1]) + "</b></div>").join("") +
+      (j.manque && j.manque.length ? '<p class="mut tiny">Pas encore posé sur le serveur : ' + esc(j.manque.join(", ")) + ".</p>" : "") + "</details>";
+  }
   rendus.moteurs = async function (force) {
     const el = $("sec-moteurs");
     if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; const [j] = await Promise.all([admin("moteurs.liste"), seuilsLire()]); cache.moteurs = moteursNorm(j.data); }   // b205 : seuils lus avant de classer les moteurs
-    const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length;
+    const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length, nC = l.filter(estCentral).length, G = l.filter((x) => !estCentral(x));
     compter("moteurs", (n("arrete") + n("lent")) || "");
-    el.innerHTML = '<p class="mut tiny">Chaque arbitre a son moteur (Google Apps Script) qui lit ses convocations toutes les 5 min. Vert : nouvelles il y a moins de ' + hm(SEUILS.moteur_retard_min) + ' (chaque moteur se signale une fois par heure) · orange : moins de ' + hm(SEUILS.moteur_arrete_min) + ' · rouge : arrêté. Ces délais se règlent dans <a href="#config/admin.seuils">Paramètres › Seuils d\'alerte</a>. « Inconnu » : moteur antérieur à b86 (pas encore d\'état publié).</p>' +
-      '<div class="tiles">' + tuileB(l.length, "Moteurs", "") + tuileB(n("ok"), "En marche", "green") + tuileB(n("lent"), "En retard", "orange") + tuileB(n("arrete"), "Arrêtés", "red") + tuileB(n("inconnu"), "État inconnu", "") +
-        tuileB(l.reduce((t, x) => t + x.commandes.attente, 0), "Commandes en attente", "") + tuileB(l.reduce((t, x) => t + x.commandes.erreur, 0), "Commandes en erreur (7 j)", "") + "</div>" +
-      '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button><button class="btn sm" id="moSync">Synchroniser tous les moteurs</button></div><div id="moT"></div>';
+    // b265 (retour de Clément : « des pourcentages plutôt que 5, 4, 0, 1 ») — la part des moteurs à l'heure d'abord, le reste seulement s'il y en a.
+    const pctOk = l.length ? Math.round((n("ok") * 100) / l.length) : 0, att = l.reduce((t, x) => t + x.commandes.attente, 0), errC = l.reduce((t, x) => t + x.commandes.erreur, 0);
+    el.innerHTML = '<div class="tiles">' + tuileB(l.length ? pctOk + " %" : "—", "Moteurs à l'heure", pctOk === 100 ? "green" : pctOk >= 80 ? "orange" : "red", n("ok") + " sur " + l.length + " · nouvelles depuis moins de " + hm(SEUILS.moteur_retard_min)) +
+        tuileB(n("lent"), "En retard", n("lent") ? "orange" : "", "moins de " + hm(SEUILS.moteur_arrete_min)) + tuileB(n("arrete"), "Arrêtés", n("arrete") ? "red" : "", "à relancer") + (n("inconnu") ? tuileB(n("inconnu"), "État inconnu", "", "moteur trop ancien") : "") +
+        tuileB(nC, "Sur le moteur central", "", nC ? G.length + " encore sur un moteur Google" : "aucun arbitre basculé") +
+        tuileB(att, "Commandes en attente", "", "partent sous 10 min") + tuileB(errC, "Commandes en erreur", errC ? "red" : "", "sur 7 jours") + "</div>" +
+      '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button>' + (G.length ? '<button class="btn sm" id="moSync">Synchroniser ' + (nC ? "les moteurs Google" : "tous les moteurs") + "</button>" : "") + '</div><div id="moMC"></div><div id="moT"></div><div id="moErr"></div>';
+    centralCarte(el.querySelector("#moMC"), nC, force).catch(erreur);
     // b200 — envoi en parallèle, boutons bloqués pendant l'envoi, échecs signalés (avant : un par un, échecs muets, message vert même à 0)
     const tous = async (act, lib) => { const bts = el.querySelectorAll("#moDiag, #moSync"); if ([...bts].some((b) => b.disabled)) return;
-      if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + l.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
+      const cibles = SANS_OBJET_MC.includes(act) ? G : l;   // le moteur central n'a rien à synchroniser
+      if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + cibles.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
       bts.forEach((b) => (b.disabled = true));
-      try { const res = await Promise.allSettled(l.map((m) => admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} })));
+      try { const res = await Promise.allSettled(cibles.map((m) => admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} })));
         const ok = res.filter((x) => x.status === "fulfilled").length, ko = res.length - ok;
         toast(ok + " commande(s) envoyée(s)" + (ko ? " · " + ko + " échec(s) : " + ((res.find((x) => x.status === "rejected").reason || {}).message || "") : ""), ko ? "err" : "ok"); }
       finally { bts.forEach((b) => (b.disabled = false)); }
       cache.journal = null; rendus.moteurs(true); };
     el.querySelector("#moDiag").onclick = () => tous("diagnostic", "Diagnostic complet");
-    el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
+    if (el.querySelector("#moSync")) el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
     const S = { ok: badge("en marche", "green"), lent: badge("en retard", "orange"), arrete: badge("arrêté", "red"), inconnu: badge("inconnu", "gray") };
+    // b236 : version la plus récente parmi les moteurs (« b229 » → 229) ; plus ancienne = à mettre à jour (rt-beta.sh --maj-tous sur le Mac)
+    const numV = (v) => Number((/b(\d+)/i.exec(String(v || "")) || [])[1]) || 0, vMax = Math.max(0, ...G.map((x) => numV(x.etat.version)));   // b285 : seuls les moteurs Google se mettent à jour un par un
+    erreursMoteurs(el.querySelector("#moErr"), l, vMax, G.filter((x) => numV(x.etat.version) && numV(x.etat.version) < vMax).length).catch(erreur);
     tableau(el.querySelector("#moT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + '<br><span class="mut tiny mono">' + esc(x.reception || "") + "</span>" },
-      { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
-      { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") },
-      { t: "Départ", k: (x) => (x.etat.adresse || {}).ville || "", r: (x) => { const a = x.etat.adresse || {}; return a.renseignee ? esc([a.code_postal, a.ville].filter(Boolean).join(" ")) + (a.localisee ? "" : " " + badge("non localisée", "red")) : x.etat.publie ? badge("manquante", "red") : "—"; } },
-      { t: "Véhicule", k: (x) => ((x.etat.vehicules || []).slice(-1)[0] || {}).nom || "", r: (x) => { const v = (x.etat.vehicules || []).slice(-1)[0]; return v ? esc(v.nom) + '<br><span class="tiny mut">' + esc(v.conso) + " · " + esc(v.carburant || "E10 par défaut") + "</span>" : "—"; } },
-      { t: "Carburant relevé", k: (x) => (x.etat.carburant || {}).prix || 0, r: (x) => (x.etat.carburant ? esc(x.etat.carburant.prix) + " €/L" : "—") },
-      { t: "Déclencheurs", k: (x) => (x.etat.declencheurs || []).length, cl: "num right", r: (x) => esc((x.etat.declencheurs || []).length || (x.etat.publie ? "0 ⚠" : "—")) },
+      { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Moteur", k: (x) => (estCentral(x) ? 1 : 0), r: (x) => (estCentral(x) ? badge("central", "blue") : '<span class="mut">Google</span>') }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
+      { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") + (!estCentral(x) && numV(x.etat.version) && numV(x.etat.version) < vMax ? " " + badge("à mettre à jour", "orange") : "") },
+      { t: "Départ", k: (x) => (x.etat.adresse || {}).ville || "", cl: "col-moyen", r: (x) => { const a = x.etat.adresse || {}; return a.renseignee ? esc([a.code_postal, a.ville].filter(Boolean).join(" ")) + (a.localisee ? "" : " " + badge("non localisée", "red")) : x.etat.publie ? badge("manquante", "red") : "—"; } },
+      { t: "Véhicule", k: (x) => ((x.etat.vehicules || []).slice(-1)[0] || {}).nom || "", cl: "col-large", r: (x) => { const v = (x.etat.vehicules || []).slice(-1)[0]; return v ? esc(v.nom) + '<br><span class="tiny mut">' + esc(v.conso) + " · " + esc(v.carburant || "E10 par défaut") + "</span>" : "—"; } },
+      { t: "Carburant relevé", k: (x) => (x.etat.carburant || {}).prix || 0, cl: "col-large", r: (x) => (x.etat.carburant ? esc(x.etat.carburant.prix) + " €/L" : "—") },
+      { t: "Déclencheurs", k: (x) => (x.etat.declencheurs || []).length, cl: "num right", r: (x) => (estCentral(x) ? '<span class="mut tiny" title="Tâches faites par le serveur, chaque heure">sans objet</span>' : esc((x.etat.declencheurs || []).length || (x.etat.publie ? "0 ⚠" : "—"))) },
       { t: "Convocations 30 j", k: "convocations_30j", cl: "num right", r: (x) => esc(x.convocations_30j) },
       { t: "Commandes", k: (x) => x.commandes.attente + x.commandes.erreur, r: (x) => (x.commandes.attente ? badge(x.commandes.attente + " en attente", "orange") : "") + (x.commandes.erreur ? badge(x.commandes.erreur + " erreur(s)", "red") : "") || '<span class="mut">—</span>' },
     ], l, { recherche: rechercheCourante, tri: "État", clic: (x) => ficheDe(x.user_id) });
@@ -1512,10 +1774,21 @@
   rendus.paiements = async function (force) {
     const el = $("sec-paiements");
     if (force || !cache.paiements) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.paiements = await admin("paiements.global"); }
-    const d = cache.paiements, t = d.total || {}, l = d.par_arbitre || [];
-    el.innerHTML = '<p class="mut tiny">Matchs passés seulement (hors annulés). « En retard » : date de paiement prévue dépassée ou statut « En retard ». Un historique importé jamais pointé apparaît en retard : fiche → Matchs → « Solder l\'historique… » (à la demande de l\'arbitre).</p>' +
-      '<div class="tiles">' + tuileB(euro(t.recu), "Reçu", "green") + tuileB(euro(t.attendu), "À recevoir (dans les délais)", "") + tuileB(euro(t.retard), "En retard", "red") + tuileB((d.retards || []).length, "Matchs en retard", "red") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="paT"></div></div><div class="card"><div class="card-head"><h3>Retards</h3><span class="sub">du plus ancien au plus récent</span></div><div id="paR"></div></div>';
+    const d = cache.paiements, t = d.total || {}, l = d.par_arbitre || [], R = d.retards || [], D = d.delais || null;
+    // b268 (retour du 23/12 : « pas d'intérêt arbitre par arbitre, je veux le temps moyen de paiement ») — les chiffres d'abord, le détail replié.
+    const du = (Number(t.recu) || 0) + (Number(t.attendu) || 0) + (Number(t.retard) || 0), taux = du ? Math.round((Number(t.recu) || 0) / du * 100) : 0;
+    const jr = R.filter((x) => x.attendue).map((x) => Math.max(0, Math.round((Date.now() - new Date(x.attendue + "T12:00:00").getTime()) / 864e5))), retardMoy = jr.length ? Math.round(jr.reduce((a, b) => a + b, 0) / jr.length) : 0;
+    const parPayeur = {}; R.forEach((x) => { const k = x.payeur || "—"; parPayeur[k] = (parPayeur[k] || 0) + (Number(x.montant) || 0); });
+    const payeurs = Object.keys(parPayeur).map((k) => ({ l: k, v: Math.round(parPayeur[k] * 100) / 100, c: "#E0313C" }));
+    el.innerHTML = VZ.hero([
+        { v: taux + " %", l: "Déjà encaissé", s: euro(t.recu) + " sur " + euro(du), c: taux >= 80 ? "green" : taux >= 50 ? "gold" : "red", ic: "€" },
+        { v: D && D.moyen != null ? D.moyen + " j" : "—", l: "Délai moyen de paiement", s: D && D.n ? "du match au paiement · " + D.n + " paiement(s)" + (D.mediane != null ? " · 1 sur 2 en moins de " + D.mediane + " j" : "") : D ? "aucun paiement daté pour l'instant" : "arrive avec la mise à jour du serveur", c: "blue", ic: "◷" },
+        { v: euro(t.retard), l: "En retard", s: R.length + " match(s)" + (retardMoy ? " · " + retardMoy + " j de retard en moyenne" : ""), c: R.length ? "red" : "green", ic: "⏳" },
+        { v: euro(t.attendu), l: "À recevoir", s: "dans les délais", c: "navy", ic: "→" }]) +
+      '<div class="vz-g2">' + VZ.carte("Délai de paiement par payeur", "jours entre le match et le paiement", D && (D.par_payeur || []).length ? VZ.barresH(D.par_payeur.map((x) => ({ l: x.payeur + " (" + x.n + ")", v: x.moyen || 0 })), (v) => v + " j") : '<p class="vide">' + (D ? "Pas encore de paiement daté." : "Arrive avec la mise à jour du serveur.") + "</p>") +
+        VZ.carte("Argent en retard par payeur", "matchs passés non payés", payeurs.length ? VZ.barresH(payeurs, (v) => euro(v)) : '<p class="vide">Aucun retard.</p>') + "</div>" +
+      '<details class="card pa-det"><summary><b>Détail par arbitre</b> <span class="mut tiny">' + l.length + ' arbitre(s) · clic = fiche</span></summary><div id="paT"></div></details>' +
+      '<details class="card pa-det"' + (R.length && R.length <= 15 ? " open" : "") + '><summary><b>Matchs en retard</b> <span class="mut tiny">' + R.length + ' · du plus ancien au plus récent</span></summary><div id="paR"></div><p class="mut tiny">Un historique importé jamais pointé apparaît en retard : fiche de l\'arbitre → Matchs → « Solder l\'historique… ».</p></details>';
     tableau(el.querySelector("#paT"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) }, { t: "Reçu", k: "recu", cl: "num right", r: (x) => euro(x.recu) + ' <span class="mut tiny">(' + x.n_recu + ")</span>" },
       { t: "À recevoir", k: "attendu", cl: "num right", r: (x) => euro(x.attendu) + ' <span class="mut tiny">(' + x.n_attendu + ")</span>" }, { t: "En retard", k: "retard", cl: "num right", r: (x) => (x.retard ? '<b class="err">' + euro(x.retard) + "</b>" : euro(0)) + ' <span class="mut tiny">(' + x.n_retard + ")</span>" },
@@ -1528,26 +1801,37 @@
   };
 
   // ---- Alertes (tous les arbitres)
-  let alSec = "action";
+  // b268 (retour du 23/12 : « seulement les alertes techniques ») — une alerte technique = une lecture que le moteur n'a pas réussie
+  // (PDF ou mail de convocation). Les annulations, forfaits et écarts de barème sont la vie du match : l'arbitre les voit dans son app.
+  const AL_CAUSES = [[/indemnit[ée] manquante/i, "Indemnité non lue"], [/kilom[ée]trage manquant/i, "Kilométrage non lu"], [/adresse salle manquante/i, "Adresse de la salle non lue"], [/bloc arbitre .* non trouv/i, "Arbitre non trouvé dans la convocation"],
+    [/indemniseur non reconnu/i, "Payeur non reconnu"], [/part fixe inconnue/i, "Part fixe inconnue"], [/date lue par l'IA/i, "Date incertaine"], [/pas ta convocation/i, "Convocation d'un autre officiel"], [/import erron/i, "Import erroné"], [/pdf|pi[èe]ce jointe|illisible/i, "PDF illisible"]];
+  const alCauses = (x) => { const o = []; (x.alertes || []).forEach((a) => String(a).split("|").forEach((m) => { const c = AL_CAUSES.find((k) => k[0].test(m)); if (c && !o.includes(c[1])) o.push(c[1]); })); return o; };
+  let alSec = "tech";
   rendus.alertes = async function (force) {
     const el = $("sec-alertes");
     if (force || !cache.alertesG) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.alertesG = await admin("alertes.global"); }
-    const d = cache.alertesG, P = d.par_arbitre || [], I = d.items || [];
-    const nR = P.reduce((t, x) => t + x.regler, 0), nA = P.reduce((t, x) => t + x.avant, 0), nI = P.reduce((t, x) => t + x.infos, 0);
-    compter("alertes", (nR + nA) || "");
-    el.innerHTML = '<p class="mut tiny">Même tri que l\'onglet Alertes de l\'app : <b>À régler</b> (badge rouge chez l\'arbitre), <b>Avant le match</b> (match à venir incomplet), <b>Infos</b> (rien d\'obligatoire). Traiter / rétablir : fiche de l\'arbitre → Alertes.</p>' +
-      '<div class="tiles">' + tuileB(nR, "À régler", "red") + tuileB(nA, "Avant le match", "orange") + tuileB(nI, "Infos", "") + tuileB(P.reduce((t, x) => t + x.traitees, 0), "Traitées", "green") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par arbitre</h3></div><div id="alP"></div></div><div class="card"><div class="card-head"><h3>Détail</h3><select id="alS"><option value="action">À régler + avant le match</option><option value="regler">À régler</option><option value="avant">Avant le match</option><option value="infos">Infos</option><option value="tout">Tout</option></select></div><div id="alI"></div></div>';
+    const d = cache.alertesG, P = d.par_arbitre || [], I = (d.items || []).map((x) => Object.assign({ causes: alCauses(x) }, x));
+    const T = I.filter((x) => x.causes.length && x.section !== "infos"), parCause = {}; T.forEach((x) => x.causes.forEach((c) => { parCause[c] = (parCause[c] || 0) + 1; }));
+    const causes = Object.keys(parCause).map((c) => ({ l: c, v: parCause[c] })).sort((a, b) => b.v - a.v), touches = new Set(T.map((x) => x.user_id)).size;
+    compter("alertes", T.length || "");
+    el.innerHTML = VZ.hero([
+        { v: VZ.n(T.length), l: "Lectures à corriger", s: T.length ? "le moteur n'a pas tout lu" : "tout a été lu", c: T.length ? "red" : "green", ic: "!" },
+        { v: VZ.n(touches), l: "Arbitres concernés", s: "sur " + P.length, c: "navy", ic: "◉" },
+        { v: causes.length ? VZ.n(causes[0].v) : "—", l: "Cause la plus fréquente", s: causes.length ? esc(causes[0].l) : "aucune", c: "gold", ic: "↯" },
+        { v: VZ.n(P.reduce((t, x) => t + x.traitees, 0)), l: "Déjà traitées", s: "par les arbitres ou par toi", c: "green", ic: "✓" }]) +
+      VZ.carte("Ce que le moteur n'a pas su lire", "par cause", causes.length ? VZ.barresH(causes.map((c) => ({ l: c.l, v: c.v, c: "#E0313C" }))) : '<p class="vide">Aucune lecture ratée.</p>') +
+      '<div class="card"><div class="card-head"><h3>Détail</h3><select id="alS" aria-label="Alertes à montrer"><option value="tech">Techniques seulement</option><option value="action">Toutes celles à régler</option><option value="infos">Infos</option><option value="tout">Tout</option></select></div><div id="alI"></div></div>' +
+      '<details class="card pa-det"><summary><b>Par arbitre</b> <span class="mut tiny">toutes alertes confondues · clic = fiche</span></summary><div id="alP"></div></details>';
     el.querySelector("#alS").value = alSec; el.querySelector("#alS").onchange = (e) => { alSec = e.target.value; rendus.alertes(false); };
     tableau(el.querySelector("#alP"), [
       { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) }, { t: "À régler", k: "regler", cl: "num right", r: (x) => (x.regler ? badge(x.regler, "red") : "0") },
       { t: "Avant le match", k: "avant", cl: "num right", r: (x) => (x.avant ? badge(x.avant, "orange") : "0") }, { t: "Infos", k: "infos", cl: "num right", r: (x) => esc(x.infos) }, { t: "Traitées", k: "traitees", cl: "num right", r: (x) => esc(x.traitees) },
     ], P, { tri: "À régler", sens: -1, clic: (x) => ficheDe(x.user_id) });
-    const vue = I.filter((x) => alSec === "tout" || (alSec === "action" ? x.section !== "infos" : x.section === alSec));
+    const vue = alSec === "tech" ? T : I.filter((x) => alSec === "tout" || (alSec === "action" ? x.section !== "infos" : x.section === alSec));
     tableau(el.querySelector("#alI"), [
-      { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Date", k: "date", r: (x) => esc(fmtD(x.date)) },
-      { t: "Type", k: "section", r: (x) => ({ regler: badge("À régler", "red"), avant: badge("Avant le match", "orange"), infos: badge("Info", "gray") }[x.section] || "") + '<br><span class="tiny">' + esc(x.titre) + "</span>" },
-      { t: "Mission", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Détail", k: (x) => (x.alertes || []).join(" "), r: (x) => '<span class="warn tiny">' + (x.alertes || []).map(esc).join("<br>") + "</span>" },
+      { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Match", k: "date", cl: "nw", r: (x) => esc(fmtD(x.date)) },
+      { t: "Cause", k: (x) => x.causes.join(" "), r: (x) => (x.causes.length ? x.causes.map((c) => badge(c, "red")).join(" ") : ({ regler: badge("À régler", "orange"), avant: badge("Avant le match", "orange"), infos: badge("Info", "gray") }[x.section] || "")) },
+      { t: "Mission", k: "libelle", r: (x) => esc(x.libelle || "") + '<br><span class="mut tiny">' + esc(x.rencontre || "") + "</span>" }, { t: "Texte du moteur", k: (x) => (x.alertes || []).join(" "), cl: "col-moyen", r: (x) => '<span class="mut tiny">' + (x.alertes || []).map(esc).join("<br>") + "</span>" },
     ], vue, { recherche: rechercheCourante, clic: (x) => ficheDe(x.user_id) });
   };
 
@@ -1661,17 +1945,56 @@
   const bqAbsente = (e) => /Action inconnue|boutique_[a-z]+.*(does not exist|schema cache)|Erreur serveur \(boutique\.liste\)/.test(String((e && e.message) || e));
   const bqPasInstallee = (el) => { el.innerHTML = '<div class="card bq-absente"><h3>La boutique est prête, mais pas encore installée</h3><p>Commandes, Atelier, service client, catalogue, stock et codes promo sont construits et testés. Ils se rempliront quand la partie serveur sera installée, avec ton accord.</p><p class="mut tiny">Ordre : base de la boutique, catalogue de départ, fonctions « boutique » et « admin ». Aucune vente n\'est possible avant.</p></div>'; };
   // b212 — la page unique de la boutique est devenue un module : même code, chaque onglet ne montre que ses cartes (data-bq).
-  const BQ_PAGES = ["boutique", "bqsav", "bqstock", "bqpromos", "bqreglages"];
+  const BQ_PAGES = ["boutique", "bqsav", "bqstock", "bqpromos", "bqreglages", "dons"];
   rendus.boutique = (force) => dessinerBoutique("boutique", force);
   rendus.bqsav = (force) => dessinerBoutique("bqsav", force);
   rendus.bqstock = (force) => dessinerBoutique("bqstock", force);
   rendus.bqpromos = (force) => dessinerBoutique("bqpromos", force);
   rendus.bqreglages = (force) => dessinerBoutique("bqreglages", force);
+  rendus.dons = (force) => dessinerBoutique("dons", force);   // b269 : les dons solidaires se lisent dans Finance
+  // b264 (retour de Clément : « les automatisations de la boutique doivent être dans Automatismes ») — le bloc est dessiné dans la boîte donnée.
+  async function bqAutosMonter(box, apres) {
+    const d = cache.boutique || (await chargerBoutique(false)), cfg = d.config || {};
+    const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
+      ["nouvelles", "« Des nouvelles de ta commande »", "au client, 7 jours après sa commande si elle n'est pas encore partie : où elle en est et la date d'envoi prévue"],
+      ["fabrication", "« Ta commande est à l'atelier »", "au client, quand toutes ses pièces sont reçues"],
+      ["relais", "« Ton colis t'attend en point relais »", "au client, quand le transporteur le signale (suivi automatique)"],
+      ["livraison", "« Ta commande est livrée »", "au client, à la livraison (transporteur, ou ton clic « → Livrée »), avec entretien et rétractation"],
+      ["avis", "« Alors, ça te plaît ? »", "au client, 5 jours après la livraison"],
+      ["retard", "« Ta commande prend un peu de retard »", "au client, une fois, si la date d'expédition promise est en danger"],
+      ["remboursement", "« Ton remboursement est en route »", "au client, à chaque remboursement fait dans Stripe ou ici"],
+      ["annulation", "Annulation en ligne", "le client peut annuler sur sa page de commande tant que rien n'est commandé : remboursement intégral immédiat"],
+      ["recap", "Récap du matin", "pour toi, vers 7 h, s'il y a quelque chose à faire : commandes, retards, bon fournisseur joint"],
+      ["compta", "Bilan du mois", "pour toi, le 1er du mois : chiffre d'affaires à déclarer, livre des recettes, registre des achats"],
+      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"],
+      ["etiquette_auto", "Étiquette achetée toute seule", "dès que la dernière pièce d'une commande est floquée (Atelier), l'étiquette Boxtal est créée sans clic ; sinon tu es prévenu"]];
+    const auto = cfg.auto || {};
+    box.innerHTML = '<div class="bq-auto">' + AUTOS.map(([k, t, d]) => '<label class="chk bq-auto-l"><input type="checkbox" data-auto="' + k + '"' + (auto[k] === true ? " checked" : "") + "> <span><b>" + esc(t) + '</b><br><span class="mut tiny">' + esc(d) + "</span></span></label>").join("") + "</div>" +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqAutoOk">Enregistrer</button><button class="btn" id="bqAutoVoir">Relire les mails</button><button class="btn" id="bqAutoGo">Lancer la tâche du matin maintenant</button></div>' +
+      '<p class="mut tiny">Chaque mail part une seule fois par commande. La tâche du matin tourne toute seule chaque jour (fichier boutique_automatisations.sql) ; le bouton la lance tout de suite.</p>';
+    box.querySelector("#bqAutoOk").onclick = async () => {
+      const a = {}; box.querySelectorAll("[data-auto]").forEach((x) => { a[x.dataset.auto] = x.checked; });
+      try { await admin("boutique.auto.set", { auto: a }); toast("Automatisations enregistrées ✓", "ok"); await chargerBoutique(true); if (apres) apres(); } catch (e) { toast(e.message, "err"); }
+    };
+    box.querySelector("#bqAutoVoir").onclick = async () => {
+      try { const r = await boutiqueFn("admin.apercu");
+        dialogue("Mails automatiques au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") +
+          '<p class="mut tiny">Textes modifiables dans la fonction « boutique » (mails.ts). Dis-moi ce que tu veux changer.</p>');
+      } catch (e) { toast(e.message, "err"); }
+    };
+    box.querySelector("#bqAutoGo").onclick = async () => {
+      if (!(await confirmer("Lancer la tâche du matin", "Retards, nouvelles à J+7, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
+      try { const r = await boutiqueFn("admin.tache"), x = r.resultat || {};
+        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · nouvelles J+7 : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
+      } catch (e) { toast(e.message, "err"); }
+    };
+  }
   async function dessinerBoutique(page, force) {
     const el = $("sec-" + page), relire = (f) => rendus[page](f).catch(erreur);
     if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
       try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
     try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites ici */ }
+    if (OUTILS.fournisseurs) await OUTILS.fournisseurs.charger(force).catch(() => null);   // b237 : liste des fournisseurs (fiche produit)
     if (courant !== page) return;
     BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
@@ -1679,32 +2002,44 @@
     const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
     const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
     compter("boutique", recues.length); compter("bqsav", savATraiter.length);
+    const probleme = (x) => ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x);   // b256 : même règle pour la case de la bande et le filtre
     el.innerHTML = '<p class="mut tiny" data-bq="boutique">' + (cfg.actif === true ? "Boutique OUVERTE" : "Boutique fermée : aucune vente possible") + ' (<a href="#bqreglages">Réglages</a>).' +
       " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
-      '<div class="tiles" data-bq="boutique">' + tuileB(recues.length, "Reçues (à commander)", recues.length ? "orange" : "gray") + tuileB(prep.length, "En préparation", prep.length ? "gold" : "gray") +
-      tuileB(C.filter((x) => x.statut === "expediee").length, "Expédiées", "green") + tuileB(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0)), "Encaissé (hors remboursées)", "green") +
-      tuileB(savATraiter.length, "Demandes clients à traiter", SAV.some(savEnRetard) ? "red" : savATraiter.length ? "orange" : "gray", SAV.some(savEnRetard) ? "réponse promise sous 2 jours ouvrés : en retard" : savOuverts.length ? savOuverts.length + " non résolue(s)" : "") + "</div>" +
-      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><select id="bqF"><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select></div><div id="bqT"></div></div>' +
-      '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Service client</h3><select id="bqSavF"><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select></div>' +
-      '<p class="mut tiny">Les demandes du formulaire « Service client » du site arrivent ici et dans ta boîte boutique@ (réponds directement au mail : ta réponse part au client). Le client a reçu un accusé avec la marche à suivre et la promesse d\'une réponse sous 2 jours ouvrés.</p><div id="bqSav"></div></div>' +
+      // b247 (D39 lot 2) — bandeau de couleurs façon QuickBooks : chaque case filtre la liste ; pastilles de filtre ; actions groupées sur les lignes cochées.
+      '<div class="bande" data-bq="boutique"><button type="button" data-bqf="payee" style="background:#2563EB"><span>À commander</span><b>' + recues.length + '</b></button><button type="button" data-bqf="encours" style="background:#EA580C"><span>En préparation</span><b>' + prep.length + '</b></button>' +
+      '<button type="button" data-bqf="probleme" style="background:#D92D20"><span>Rétractations, litiges</span><b>' + C.filter(probleme).length + '</b></button><button type="button" data-bqf="expediee" style="background:#7A8594"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
+      '<button type="button" data-bqf="livree" style="background:#16A34A"><span>Livrées</span><b>' + C.filter((x) => ["livree", "remise"].includes(x.statut)).length + '</b></button><div style="background:#0B1F3B"><span>Encaissé</span><b>' + esc(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0))) + "</b></div></div>" +
+      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><span class="sub">' + C.length + ' au total · coche des lignes pour les actions groupées</span></div><select id="bqF" hidden><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select><div id="bqT"></div></div>' +   // b255 : le tableau reste DANS la carte Commandes (un </div> de trop depuis b247 le faisait sortir, donc apparaître sur les 5 pages boutique)
+      // b255 (D39, « SAV : développer un max ») — 4 chiffres, pastilles de filtre, une ligne d'explication.
+      '<div class="tiles" data-bq="bqsav"><div class="tile ' + (savATraiter.length ? "red" : "green") + '"><b>' + savATraiter.length + '</b><span>À traiter</span><small>réponse promise sous 2 jours ouvrés</small></div><div class="tile gold"><b>' + (savOuverts.length - savATraiter.length) + '</b><span>En cours</span><small>répondu, pas encore résolu</small></div>' +
+      '<div class="tile"><b>' + (SAV.length - savOuverts.length) + '</b><span>Résolues</span><small>depuis le début</small></div><div class="tile navy"><b>' + C.filter((x) => retractationATraiter(x)).length + '</b><span>Rétractations</span><small><a href="#retours">Retours et échanges ›</a></small></div></div>' +
+      '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Demandes</h3><select id="bqSavF" hidden><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select>' +
+      '<div class="filtres"><button type="button" data-bqsf="ouvertes">Non résolues (' + savOuverts.length + ')</button><button type="button" data-bqsf="tout">Toutes (' + SAV.length + ')</button></div></div>' +
+      '<p class="mut tiny">Formulaire « Service client » du site et boîte boutique@ : répondre d\'ici envoie le mail au client.</p><div id="bqSav"></div></div>' +
       '<div class="card" data-bq="boutique"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
       '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
       '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">ouverture, frais de port, vendeur affiché, dons · lus par le site au chargement</span></div><div id="bqCfg"></div></div>' +
-      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Automatisations</h3><span class="sub">mails au client à chaque étape, récap du matin, bilan du mois · tout est éteint tant que tu ne l\'allumes pas</span></div><div id="bqAuto"></div></div>' +
+      '<div class="ensuite" data-bq="bqreglages"><div><b>Les automatisations de la boutique ont déménagé.</b><span>Mails au client à chaque étape, récap du matin, bilan du mois : tout est dans Automatismes.</span></div><a class="btn pri" href="#auto">Ouvrir ›</a></div>' +
       '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
-      '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promos</h3><span class="sub">contrôlés par le serveur au moment de payer · l\'usage se compte au paiement</span></div><div id="bqP"></div>' +
-      '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqPAdd">Enregistrer</button></div>' +
-      '<p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. « achat mini » : montant d\'articles à partir duquel le code marche (vide = aucun). Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p>' +
-      '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p>' +
-      '<h4 style="margin:14px 0 6px">Codes uniques (un client = un code, valable une fois)</h4>' +
-      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
-      '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></div>' +
-      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Dons solidaires</h3><span class="sub">1 € par sifflet rose ou bleu vendu, toute l\'année · montant et preuve publiés chaque trimestre</span></div><div id="bqD"></div></div>';
+      '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promo de la boutique</h3><span class="sub">un code, une remise : le reste est en option</span></div><div id="bqP"></div>' +
+      '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType" aria-label="Type de code promo"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><button class="btn pri" id="bqPAdd">Créer le code</button><details class="promo-opt"><summary>Options : dates, plafond, achat minimum, note</summary><div class="row"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"></div></details></div>' +
+      '<details class="promo-aide"><summary>Comment marchent les codes</summary><p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. « achat mini » : montant d\'articles à partir duquel le code marche (vide = aucun). Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p>' +
+      '<p class="mut tiny">L\'essai applique les mêmes règles que le paiement (dates, plafond d\'usages, achat minimum) sans rien consommer. Tant que la boutique est fermée, le site refuse tout code.</p>' +
+      '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p></details>' +
+      '<div class="row bq-promo-essai"><b>Essayer un code</b><input id="bqTCode" placeholder="CODE" maxlength="24" style="text-transform:uppercase" aria-label="Code à essayer"><input id="bqTPanier" type="number" min="0" step="0.01" value="60" style="width:110px" aria-label="Montant des articles en euros"><span class="mut tiny">€ d\'articles</span><button class="btn sm" id="bqTOk">Essayer</button><span id="bqTRes" class="tiny" role="status"></span></div>' +
+      '<details class="promo-aide"><summary>Codes uniques : un client, un code, valable une fois</summary>' +
+      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType" aria-label="Type de remise"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
+      '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></details></div>' +
+      '<div class="card" data-bq="dons"><div class="card-head"><h3>Dons solidaires</h3><span class="sub">1 € par sifflet rose ou bleu vendu, toute l\'année · montant et preuve publiés chaque trimestre</span></div><div id="bqD"></div></div>';
     el.querySelectorAll("[data-bq]").forEach((x) => { x.hidden = x.dataset.bq !== page; });
     // --- commandes
     el.querySelector("#bqF").value = bqFiltre; el.querySelector("#bqF").onchange = (e) => { bqFiltre = e.target.value; relire(false); };
-    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x) : x.statut === bqFiltre);
+    const FILTRES = [["encours", "En cours"], ["payee", "À commander"], ["fournisseur", "Chez le fournisseur"], ["marquage", "À floquer"], ["expediee", "En route"], ["livree", "Livrées"], ["probleme", "Rétractations, litiges"], ["tout", "Toutes"]];
+    el.querySelector("#bqF").insertAdjacentHTML("afterend", '<div class="filtres">' + FILTRES.map(([k, l]) => '<button type="button" class="' + (k === bqFiltre ? "on" : "") + '" data-bqf="' + k + '">' + l + "</button>").join("") + "</div>" +
+      '<div class="actions-groupe" id="bqGroupe" hidden><b id="bqNbSel">0</b> cochée(s) :<button type="button" class="btn sm" data-lot="bons">Imprimer les bons de livraison</button><button type="button" class="btn sm" data-lot="csv">Exporter (CSV)</button><button type="button" class="btn sm" data-lot="rien">Tout décocher</button></div>');
+    el.querySelectorAll("[data-bqf]").forEach((b) => (b.onclick = () => { bqFiltre = b.dataset.bqf; relire(false); }));
+    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? probleme(x) : bqFiltre === "livree" ? ["livree", "remise"].includes(x.statut) : x.statut === bqFiltre);
     const avancer = async (x) => {
       const s = BQ_SUIVANT[x.statut]; if (!s) return;
       let exp = null;
@@ -1719,6 +2054,8 @@
     };
     const bqExpedier = bqExpedierDlg;   // dialogue commun avec l'Atelier
     tableau(el.querySelector("#bqT"), [
+      { t: "", cl: "sel", r: (x) => '<input type="checkbox" class="bq-sel" data-s="' + esc(x.session) + '" aria-label="Choisir ' + esc(refCmd(x.session)) + '">' },
+      { t: "Réf.", k: "session", r: (x) => "<b>" + esc(refCmd(x.session)) + "</b>" },
       { t: "Date", k: "cree_le", r: (x) => esc(fmt(x.cree_le)) },
       { t: "Client", k: "nom", r: (x) => "<strong>" + esc(x.nom || "—") + '</strong><br><span class="mut tiny">' + esc(x.email || "") + "</span>" },
       { t: "Articles", k: (x) => (x.lignes || []).length, r: (x) => (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
@@ -1727,8 +2064,16 @@
       { t: "Statut", k: "statut", r: (x) => bqBadge(x.statut) + (retractionDe(x) ? "<br>" + badge((retractionDe(x).hors_delai ? "rétractation HORS DÉLAI " : "rétractation ") + new Date(retractionDe(x).le).toLocaleDateString("fr-FR"), retractationATraiter(x) || retractionDe(x).hors_delai ? "red" : "gray") : "") +
         (x.contestation ? "<br>" + badge("contestation " + ({ ouverte: "ouverte", won: "gagnée", lost: "perdue" }[x.contestation.etat] || "close"), x.contestation.etat === "ouverte" || x.contestation.etat === "lost" ? "red" : "gray") : "") +
         (Number(x.rembourse) > 0 && x.statut !== "remboursee" ? "<br>" + badge("remboursé " + eurC(x.rembourse), "orange") : "") + (x.note ? '<br><span class="mut tiny" title="' + esc(x.note) + '">✎ note</span>' : "") },
-      { t: "", cl: "actions", r: (x) => (BQ_SUIVANT[x.statut] ? '<button class="btn sm" data-act="suite">' + esc(BQ_SUIVANT[x.statut][1]) + "</button>" : x.statut === "payee" || x.statut === "fournisseur" ? '<a class="btn sm" href="#atelier">Atelier</a>' : "") + ' <button class="btn sm" data-act="fiche">Détail</button>' },
-    ], vues, { recherche: rechercheCourante, vide: "Aucune commande", action: (act, x) => (act === "suite" ? avancer(x) : bqDetail(x)) });
+      { t: "", cl: "actions", r: (x) => (BQ_SUIVANT[x.statut] ? '<button class="btn sm" data-act="suite">' + esc(BQ_SUIVANT[x.statut][1]) + "</button>" : x.statut === "payee" || x.statut === "fournisseur" ? '<a class="btn sm" href="#atelier">Atelier</a>' : "") + ' <button class="btn sm" data-act="fiche">Ouvrir</button>' },
+    ], vues, { recherche: rechercheCourante, vide: "Aucune commande", action: (act, x) => (act === "suite" ? avancer(x) : bqDetail(x)), clic: (x) => bqDetail(x) });
+    // b247 — actions groupées : bons de livraison des lignes cochées en une impression, export CSV des lignes cochées
+    const coches = () => [...el.querySelectorAll(".bq-sel:checked")].map((cb) => C.find((c) => c.session === cb.dataset.s)).filter(Boolean);
+    const majGroupe = () => { const n = el.querySelectorAll(".bq-sel:checked").length; el.querySelector("#bqGroupe").hidden = !n; el.querySelector("#bqNbSel").textContent = n; };
+    el.querySelector("#bqT").addEventListener("change", (e) => { if (e.target.classList.contains("bq-sel")) majGroupe(); });
+    new MutationObserver(majGroupe).observe(el.querySelector("#bqT"), { childList: true });   // b256 : tri ou recherche redessinent le tableau, les cases repartent à zéro
+    el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => { const L = coches(); if (b.dataset.lot === "rien") { el.querySelectorAll(".bq-sel:checked").forEach((cb) => (cb.checked = false)); return majGroupe(); } if (!L.length) return;
+      if (b.dataset.lot === "bons") imprimer("Bons de livraison", L.map(bonLivraison).join('<div style="page-break-after:always"></div>'));
+      else csv([["reference", "date", "client", "email", "articles", "livraison", "total_eur", "statut", "suivi"]].concat(L.map((x) => [refCmd(x.session), x.cree_le, x.nom || "", x.email || "", (x.lignes || []).map(bqLigneTxt).join(" | "), x.livraison, (Number(x.total) || 0) / 100, x.statut, x.suivi || ""])), "commandes"); }));
     if (page === "boutique" && bqAOuvrir) { const x = C.find((c) => c.session === bqAOuvrir); bqAOuvrir = null; if (x) bqDetail(x); }   // demandée par la recherche ou une fiche d'arbitre
     // b215 — ce que le client a vu de sa commande, étape par étape (fiche « une commande de A à Z ») : statut, étiquette, mails partis, état chez le transporteur.
     function suiviClientHtml(x) {
@@ -1748,7 +2093,14 @@
     }
     function bqDetail(x) {
       const ad = x.adresse || {};
-      dialogue("Commande " + (x.nom || "—"), '<div class="tiny">' +
+      const ETAPES_C = [["payee", "Payée"], ["fournisseur", "Chez le fournisseur"], ["marquage", "Floquée"], ["expediee", "Expédiée"], ["livree", "Livrée"]], ki = ["remise", "livree"].includes(x.statut) ? 4 : Math.max(0, ETAPES_C.findIndex((e) => e[0] === x.statut));
+      const horsCircuit = ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut);
+      const suivant = BQ_SUIVANT[x.statut] ? { t: BQ_SUIVANT[x.statut][1].replace(/^→ /, "").replace(/…$/, ""), act: "suite" } : x.statut === "payee" ? { t: "Commander les pièces (Atelier)", href: "#atelier" } : x.statut === "fournisseur" ? { t: "Réceptionner et floquer (Atelier)", href: "#atelier" } : null;
+      const enTete = (horsCircuit ? '<p class="bq-hc">' + bqBadge(x.statut) + " · commande sortie du circuit</p>" : '<ol class="fleches">' + ETAPES_C.map((e, i) => '<li class="' + (i < ki ? "fait" : i === ki ? "ici" : "") + '">' + e[1] + "</li>").join("") + "</ol>") +
+        (retractationATraiter(x) ? '<div class="ensuite urg"><b>Et maintenant : rembourser la rétractation.</b><span>Sous 14 jours. Le bouton « Rembourser… » propose le bon montant.</span></div>'
+          : suivant ? '<div class="ensuite"><div><b>Et maintenant : ' + esc(suivant.t.toLowerCase()) + '.</b><span>Délai promis : expédition le ' + esc(x.expedition ? fmtD(x.expedition) : "—") + "</span></div>" + (suivant.href ? '<a class="btn pri" href="' + suivant.href + '" id="bqSuivHref">' + esc(suivant.t) + "</a>" : '<button class="btn pri" id="bqSuiv">' + esc(suivant.t) + "</button>") + "</div>"
+          : x.statut === "livree" || x.statut === "remise" ? '<div class="ensuite ok"><b>Terminée : le client l\'a reçue.</b><span>Plus rien à faire.</span></div>' : "");
+      dialogue("Commande " + refCmd(x.session) + " · " + (x.nom || "—"), enTete + '<div class="tiny">' +
         "<p><b>" + esc(fmt(x.cree_le)) + "</b> · " + bqBadge(x.statut) + (x.expediee_le ? " · expédiée " + esc(fmt(x.expediee_le)) : "") + "</p>" +
         "<p>" + (x.lignes || []).map((l) => esc(bqLigneTxt(l)) + " — " + esc(eurC(l.prix * l.qte))).join("<br>") + "</p>" +
         "<p>" + (x.promo ? "Code promo " + esc(x.promo) + " : −" + esc(eurC(x.remise)) + "<br>" : "") + "Port : " + esc(eurC(x.port)) + " · <b>Total payé : " + esc(eurC(x.total)) + "</b></p>" +
@@ -1768,6 +2120,8 @@
             try { await admin("boutique.statut", { session: x.session, note: bo.querySelector("#bqNote").value.trim() }); fermerDlg(); toast("Note gardée ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
           };
           const rb = bo.querySelector("#bqRemb"); if (rb) rb.onclick = () => bqRembourser(x);
+          const sv = bo.querySelector("#bqSuiv"); if (sv) sv.onclick = () => { fermerDlg(); avancer(x); };
+          const sh = bo.querySelector("#bqSuivHref"); if (sh) sh.onclick = () => fermerDlg();
         });
     }
     // Remboursement en un clic (rétractation, défaut, retard) : montant proposé = articles rétractés (+ port si toute la commande), sinon tout.
@@ -1810,6 +2164,7 @@
     // --- service client : demandes du formulaire du site, avec les gestes du SAV (étiquette retour, échange, remboursement)
     const commandeDe = new Map(C.map((x) => [x.session, x]));
     el.querySelector("#bqSavF").value = bqSavFiltre; el.querySelector("#bqSavF").onchange = (e) => { bqSavFiltre = e.target.value; relire(false); };
+    el.querySelectorAll("[data-bqsf]").forEach((b) => { b.classList.toggle("on", b.dataset.bqsf === bqSavFiltre); b.onclick = () => { bqSavFiltre = b.dataset.bqsf; relire(false); }; });
     tableau(el.querySelector("#bqSav"), [
       { t: "Reçue", k: "cree_le", r: (s) => esc(fmt(s.cree_le)) + "<br>" + savAge(s) },
       { t: "Demande", k: "motif", r: (s) => "<strong>SAV-" + esc(s.id) + "</strong> · " + esc(SAV_MOTIFS[s.motif] || s.motif) + '<br><span class="mut tiny">' + esc(String(s.message || "").slice(0, 140)) + (String(s.message || "").length > 140 ? "…" : "") + "</span>" },
@@ -1825,6 +2180,9 @@
       dialogue("SAV-" + s.id + " · " + (SAV_MOTIFS[s.motif] || s.motif), '<div class="tiny">' +
         "<p><b>" + esc(fmt(s.cree_le)) + "</b> · " + savBadge(s.statut) + " " + savAge(s) + "<br>" + esc(s.nom || "—") + " · " + esc(s.email || "") + "</p>" +
         '<pre class="bq-apercu">' + esc(s.message || "") + "</pre>" +
+        (s.reponses || []).map((x) => '<p class="mut">Ta réponse du ' + esc(fmt(x.le)) + " :</p><pre class=\"bq-apercu\">" + esc(x.texte || "") + "</pre>").join("") +   // b236
+        '<label style="display:block;margin:8px 0">Réponse au client <span class="mut">(part par mail ; s\'il répond, sa réponse arrive à boutique@)</span><br>' +
+        ((regle("admin.modeles").liste || []).length ? '<select id="svMod" style="margin:4px 0 6px" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + "</select>" : "") + '<textarea id="svRep" rows="4" maxlength="4000" style="width:100%" placeholder="Bonjour ' + esc(String(s.nom || "").split(" ")[0]) + ', …"></textarea></label>' +
         (c ? "<p>Commande <b>" + esc(refCmd(c.session)) + "</b> · " + bqBadge(c.statut) + " · payé " + esc(eurC(c.total)) + (c.suivi ? " · suivi " + esc(c.suivi) : "") + (c.livree_le ? " · livrée le " + esc(fmtD(c.livree_le)) : "") + "<br>" + lignes.map((l) => esc(bqLigneTxt(l))).join("<br>") + "</p>" : "") +
         (et.id ? '<p class="mut">Étiquette retour créée le ' + esc(fmtD(et.cree_le)) + (et.envoyee_le ? " · envoyée au client le " + esc(fmtD(et.envoyee_le)) : " · PDF en attente chez Boxtal (il part tout seul au client)") + (et.recu_le ? " · <b>colis revenu le " + esc(fmtD(et.recu_le)) + "</b>" : "") + "</p>" : "") +
         (s.echange ? "<p>Échange lancé : commande <b>" + esc(refCmd(s.echange)) + "</b> (à 0 €, dans l'Atelier).</p>" : "") +
@@ -1837,12 +2195,19 @@
         (mailSur(s.email) ? '<a class="btn" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' : "") +
         (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
         (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
-        '<button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
+        '<button class="btn" id="svEnv">Envoyer la réponse</button><button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
           const err = (e) => { bo.querySelector("#svErr").textContent = SAV_ERREURS[e.message] || e.message; };
+          const md = bo.querySelector("#svMod"); if (md) md.onchange = () => { const m = (regle("admin.modeles").liste || [])[Number(md.value)]; if (md.value !== "" && m) { const z = bo.querySelector("#svRep"); z.value = m.texte.replace(/\{prenom\}/g, String(s.nom || "").split(" ")[0]); z.focus(); } };   // b247
           bo.querySelector("#svOk").onclick = async () => {
             try { await admin("boutique.sav.maj", { id: s.id, statut: bo.querySelector("#svSt").value, note: bo.querySelector("#svNote").value.trim() }); fermerDlg(); toast("Demande SAV-" + s.id + " mise à jour ✓", "ok"); relire(true); } catch (e) { err(e); }
           };
           const rb = bo.querySelector("#svRemb"); if (rb) rb.onclick = () => bqRembourser(c);
+          bo.querySelector("#svEnv").onclick = async () => {   // b236 : réponse envoyée depuis l'admin, gardée dans la demande
+            const texte = bo.querySelector("#svRep").value.trim(), st = bo.querySelector("#svSt").value; if (texte.length < 2) return err(new Error("Écris d'abord ta réponse"));
+            if (!(await confirmer("Envoyer la réponse", "À <b>" + esc(s.email) + "</b> (SAV-" + s.id + ") :<pre class=\"bq-apercu\">" + esc(texte) + "</pre>", "Envoyer"))) return;
+            try { await boutiqueFn("admin.sav_repondre", { id: s.id, texte, statut: st === "ouvert" ? "en_cours" : st }); fermerDlg(); toast("Réponse envoyée à " + s.email, "ok"); relire(true); }
+            catch (e) { err(/Action inconnue|ACTION/.test(e.message) ? new Error("La fonction « boutique » doit être mise à jour pour envoyer depuis l'admin : utilise « Répondre par mail » en attendant.") : e); }
+          };
           // Étiquette retour : deux clics (elle est facturée par Boxtal) ; le PDF part au client par mail dès que Boxtal le fournit.
           const eb = bo.querySelector("#svEtq");
           if (eb) eb.onclick = async () => {
@@ -1890,6 +2255,7 @@
         '<p class="mut tiny">La loi demande de nommer l\'organisme qui reçoit le don. Tant qu\'il est vide, la fiche dit seulement « 1 € reversé à… » sans nom.</p>' +
         '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
       const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
+      if (cfg.actif !== true && OUTILS.pret) OUTILS.pret.garder(el.querySelector("#bqCfgActif"), "boutique");   // b283 : la case d'ouverture est grisée tant que « Prêt à vendre » dit non
       el.querySelector("#bqCfgOk").onclick = async (ev) => {
         const bt = ev.currentTarget;   // à lire avant tout await : currentTarget redevient null après
         const actif = el.querySelector("#bqCfgActif").checked, vendeur = el.querySelector("#bqCfgVend").value.trim();
@@ -1908,45 +2274,12 @@
       };
     }
     // --- automatisations (interrupteurs pub.boutique.auto, aperçu des textes, tâche du matin)
-    const AUTOS = [["lancee", "« Ta commande est lancée »", "au client, quand ses pièces sont commandées au fournisseur (fin de l'annulation en ligne)"],
-      ["nouvelles", "« Des nouvelles de ta commande »", "au client, 7 jours après sa commande si elle n'est pas encore partie : où elle en est et la date d'envoi prévue"],
-      ["fabrication", "« Ta commande est à l'atelier »", "au client, quand toutes ses pièces sont reçues"],
-      ["relais", "« Ton colis t'attend en point relais »", "au client, quand le transporteur le signale (suivi automatique)"],
-      ["livraison", "« Ta commande est livrée »", "au client, à la livraison (transporteur, ou ton clic « → Livrée »), avec entretien et rétractation"],
-      ["avis", "« Alors, ça te plaît ? »", "au client, 5 jours après la livraison"],
-      ["retard", "« Ta commande prend un peu de retard »", "au client, une fois, si la date d'expédition promise est en danger"],
-      ["remboursement", "« Ton remboursement est en route »", "au client, à chaque remboursement fait dans Stripe ou ici"],
-      ["annulation", "Annulation en ligne", "le client peut annuler sur sa page de commande tant que rien n'est commandé : remboursement intégral immédiat"],
-      ["recap", "Récap du matin", "pour toi, vers 7 h, s'il y a quelque chose à faire : commandes, retards, bon fournisseur joint"],
-      ["compta", "Bilan du mois", "pour toi, le 1er du mois : chiffre d'affaires à déclarer, livre des recettes, registre des achats"],
-      ["transporteur", "Étiquettes et suivi automatiques", "Boxtal : étiquette en un clic, colis suivi, statut et mails tout seuls (compte Boxtal nécessaire)"],
-      ["etiquette_auto", "Étiquette achetée toute seule", "dès que la dernière pièce d'une commande est floquée (Atelier), l'étiquette Boxtal est créée sans clic ; sinon tu es prévenu"]];
-    const auto = cfg.auto || {};
-    el.querySelector("#bqAuto").innerHTML = '<div class="bq-auto">' + AUTOS.map(([k, t, d]) => '<label class="chk bq-auto-l"><input type="checkbox" data-auto="' + k + '"' + (auto[k] === true ? " checked" : "") + "> <span><b>" + esc(t) + '</b><br><span class="mut tiny">' + esc(d) + "</span></span></label>").join("") + "</div>" +
-      '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqAutoOk">Enregistrer</button><button class="btn" id="bqAutoVoir">Relire les mails</button><button class="btn" id="bqAutoGo">Lancer la tâche du matin maintenant</button></div>' +
-      '<p class="mut tiny">Chaque mail part une seule fois par commande. La tâche du matin tourne toute seule chaque jour (fichier boutique_automatisations.sql) ; le bouton la lance tout de suite.</p>';
-    el.querySelector("#bqAutoOk").onclick = async () => {
-      const a = {}; el.querySelectorAll("[data-auto]").forEach((x) => { a[x.dataset.auto] = x.checked; });
-      try { await admin("boutique.auto.set", { auto: a }); toast("Automatisations enregistrées ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
-    };
-    el.querySelector("#bqAutoVoir").onclick = async () => {
-      try { const r = await boutiqueFn("admin.apercu");
-        dialogue("Mails automatiques au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") +
-          '<p class="mut tiny">Textes modifiables dans la fonction « boutique » (mails.ts). Dis-moi ce que tu veux changer.</p>');
-      } catch (e) { toast(e.message, "err"); }
-    };
-    el.querySelector("#bqAutoGo").onclick = async () => {
-      if (!(await confirmer("Lancer la tâche du matin", "Retards, nouvelles à J+7, demandes d'avis, récap et (le 1er du mois) bilan : seuls les envois allumés partent, et jamais deux fois le même.", "Lancer"))) return;
-      try { const r = await boutiqueFn("admin.tache"), x = r.resultat || {};
-        toast("Tâche faite ✓ · retards prévenus : " + (x.retard || 0) + " · nouvelles J+7 : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""), "ok");
-      } catch (e) { toast(e.message, "err"); }
-    };
     // --- stock
     const stockDe = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), s]));
     const lignesStock = BQ_STOCK.map(([a, c, lib]) => ({ article: a, couleur: c, lib, qte: (stockDe.get(a + "|" + c) || {}).qte ?? "", maj: (stockDe.get(a + "|" + c) || {}).maj_le }));
     (d.stock || []).forEach((s) => { if (!BQ_STOCK.some(([a, c]) => a === s.article && c === (s.couleur || ""))) lignesStock.push({ article: s.article, couleur: s.couleur || "", lib: s.article + (s.couleur ? " · " + s.couleur : ""), qte: s.qte, maj: s.maj_le }); });
     el.querySelector("#bqS").innerHTML = '<div class="tbl"><table><thead><tr><th>Article</th><th class="num right">En stock</th><th>Mis à jour</th><th></th></tr></thead><tbody>' +
-      lignesStock.map((s, i) => "<tr><td>" + esc(s.lib) + '</td><td class="num right"><input type="number" min="0" max="10000" style="width:80px" id="bqSt' + i + '" value="' + esc(s.qte) + '"></td><td class="mut tiny">' + (s.maj ? esc(fmt(s.maj)) : "—") + '</td><td><button class="btn sm" data-st="' + i + '">Enregistrer</button></td></tr>').join("") + "</tbody></table></div>";
+      lignesStock.map((s, i) => "<tr><td>" + esc(s.lib) + '</td><td class="num right"><input type="number" min="0" max="10000" style="width:80px" aria-label="Quantité en stock" id="bqSt' + i + '" value="' + esc(s.qte) + '"></td><td class="mut tiny">' + (s.maj ? esc(fmt(s.maj)) : "—") + '</td><td><button class="btn sm" data-st="' + i + '">Enregistrer</button></td></tr>').join("") + "</tbody></table></div>";
     el.querySelectorAll("#bqS button[data-st]").forEach((b) => b.addEventListener("click", async () => {
       const s = lignesStock[Number(b.dataset.st)], v = Number($("bqSt" + b.dataset.st).value);
       if (!Number.isInteger(v) || v < 0) return toast("Quantité invalide", "err");
@@ -1973,6 +2306,16 @@
         relire(true);
       } catch (e) { toast(e.message, "err"); }
     } });
+    el.querySelector("#bqTOk").onclick = () => {   // b236 : essai d'un code (règle du serveur, aucun usage compté)
+      const code = el.querySelector("#bqTCode").value.trim().toUpperCase(), panier = Math.round(Number(el.querySelector("#bqTPanier").value) * 100), out = el.querySelector("#bqTRes");
+      if (!/^[A-Z0-9-]{3,24}$/.test(code)) { out.innerHTML = badge("code mal écrit : 3 à 24 lettres, chiffres ou tirets", "red"); return; }
+      if (!(panier > 0)) { out.innerHTML = badge("indique un montant d'articles", "red"); return; }
+      const p = promos.find((x) => x.code === code), r = OUTILS.promoEssai(p, panier);
+      out.innerHTML = r.remise ? badge("valable : −" + eurC(r.remise) + " → " + eurC(panier - r.remise) + " d'articles", "green") + (panier - r.remise < 50 ? " " + badge("refusé au paiement : il reste moins de 0,50 €", "orange") : "")
+        : r.erreur === "PROMO_MIN" ? badge("refusé : achat minimum " + eurC(r.min), "orange")
+        : badge(!p ? "code inconnu" : !p.actif ? "code désactivé" : p.debut && OUTILS.jourIso() < p.debut ? "pas encore commencé (dès le " + fmtD(p.debut) + ")" : p.fin && OUTILS.jourIso() > p.fin ? "terminé depuis le " + fmtD(p.fin) : p.max_usages != null && p.usages >= p.max_usages ? "plafond d'usages atteint" : "refusé", "red");
+      if (cfg.actif !== true) out.insertAdjacentHTML("beforeend", " " + badge("boutique fermée : refusé sur le site pour l'instant", "gray"));
+    };
     el.querySelector("#bqPAdd").onclick = async () => {
       const t = el.querySelector("#bqPType").value, brut = el.querySelector("#bqPVal").value;
       const valeur = t === "montant" ? euros(brut) : Number(brut);   // saisie en euros pour un montant fixe
@@ -2085,13 +2428,14 @@
     w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
   }
   // Bon de commande d'un fournisseur : une ligne par pièce vierge (référence, coloris chez lui, taille), quantités cumulées.
-  const csvAchat = (fournisseur, resume, nom) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
-    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
+  const csvAchat = (fournisseur, resume, nom, pied) => csv([["Fournisseur", "Référence", "Coloris fournisseur", "Taille", "Quantité", "Article", "Coupe", "Marquage (design)"]]
+    .concat(resume.map((e) => [fournisseur, e.ref, e.coloris, e.taille, e.qte, e.article, e.coupe, e.design]), (pied || []).map((t) => [t])), nom || "bon-" + fournisseur.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + "-" + new Date().toISOString().slice(0, 10) + ".csv");
   rendus.atelier = async function (force) {
     const el = $("sec-atelier");
     if (force || !cache.boutique) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
       try { await chargerBoutique(force); } catch (e) { if (bqAbsente(e)) return bqPasInstallee(el); throw e; } }
     try { await chargerCatalogue(force); } catch (e) { /* catalogue indisponible : références écrites dans l'admin */ }
+    if (OUTILS.fournisseurs) await OUTILS.fournisseurs.charger(force).catch(() => null);   // b237 : franco des bons
     if (courant !== "atelier") return;
     const d = cache.boutique, C = (d.commandes || []).filter((c) => BQ_ENCOURS.includes(c.statut)), achats = d.achats || [];
     const transporteurOn = ((d.config || {}).auto || {}).transporteur === true;   // Boxtal branché : étiquette en un clic
@@ -2115,10 +2459,10 @@
       '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
       tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + '<a class="tile ' + (savOuverts ? "red" : "gray") + '" href="#bqsav"><b>' + savOuverts + "</b><span>Clients qui attendent une réponse</span></a>" + "</div>" +
       '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
-      '<div class="card"><div class="card-head"><h3>1. À commander</h3><span class="sub">regroupé par fournisseur · un bon CSV par fournisseur</span></div><div id="at1"></div></div>' +
-      '<div class="card"><div class="card-head"><h3>2. Chez le fournisseur</h3><span class="sub">achats passés, en attente de livraison chez toi</span></div><div id="at2"></div></div>' +
-      '<div class="card"><div class="card-head"><h3>3. À floquer</h3><span class="sub">pièces reçues, à marquer</span><button class="btn sm" id="atPrint3"' + (aFloquer.length ? "" : " disabled") + '>Imprimer la fiche atelier</button><button class="btn sm" id="atEtiq"' + (C.some((c) => lignesAt(c).some((x) => x.r && !x.m && !x.x)) ? "" : " disabled") + '>Étiquettes des sachets</button></div><div id="at3"></div></div>' +
-      '<div class="card"><div class="card-head"><h3>4. À expédier</h3><span class="sub">tout est floqué : emballer, étiqueter, expédier</span><button class="btn sm" id="atPrint4"' + (aExpedier.length ? "" : " disabled") + '>Imprimer les bons de livraison</button><button class="btn sm" id="atCsv4"' + (aExpedier.length ? "" : " disabled") + '>Adresses (CSV)</button></div><div id="at4"></div></div>';
+      '<div class="card"><div class="card-head"><h3>1. À commander</h3><span class="sub">par fournisseur</span></div><div id="at1"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>2. Chez le fournisseur</h3><span class="sub">en attente du colis</span></div><div id="at2"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>3. À floquer</h3><span class="sub">pièces reçues</span><button class="btn sm" id="atPrint3"' + (aFloquer.length ? "" : " disabled") + '>Imprimer la fiche atelier</button><button class="btn sm" id="atEtiq"' + (C.some((c) => lignesAt(c).some((x) => x.r && !x.m && !x.x)) ? "" : " disabled") + '>Étiquettes des sachets</button></div><div id="at3"></div></div>' +
+      '<div class="card"><div class="card-head"><h3>4. À expédier</h3><span class="sub">prêtes à partir</span><button class="btn sm" id="atPrint4"' + (aExpedier.length ? "" : " disabled") + '>Imprimer les bons de livraison</button><button class="btn sm" id="atCsv4"' + (aExpedier.length ? "" : " disabled") + '>Adresses (CSV)</button></div><div id="at4"></div></div>';
     const recharger = () => { cache.boutique = null; rendus.atelier(true).catch(erreur); };
     el.querySelector("#atScan").onsubmit = (e) => { e.preventDefault(); const c = el.querySelector("#atCode"); if (OUTILS.lireCode(c.value)) c.value = ""; };
     // Une étiquette par ligne de commande reçue et pas encore floquée, à coller sur le sachet (planche A4, nombre par rangée réglable).
@@ -2128,15 +2472,21 @@
     // --- commandes en cours (avancement + date limite)
     const avancement = (c) => { const T = lignesAt(c), L = T.filter((x) => !x.x), n = L.length || 1, ret = T.length - L.length;
       const cmd = L.filter((x) => x.a != null || x.r).length, rec = L.filter((x) => x.r).length, flo = L.filter((x) => x.m).length;
-      return '<span class="at-prog" title="commandées / reçues / floquées"><i style="width:' + Math.round((cmd + rec + flo) / (3 * n) * 100) + '%"></i></span><span class="tiny">' + cmd + "/" + n + " commandée(s) · " + rec + "/" + n + " reçue(s) · " + flo + "/" + n + " floquée(s)" + (ret ? " · " + ret + " retirée(s)" : "") + "</span>"; };
+      const ou = flo === n ? "tout est floqué" : rec === n ? flo + " sur " + n + " floquée(s)" : cmd === n ? rec + " sur " + n + " reçue(s)" : cmd + " sur " + n + " commandée(s)";
+      return '<span class="at-prog" title="' + cmd + "/" + n + " commandée(s) · " + rec + "/" + n + " reçue(s) · " + flo + "/" + n + " floquée(s)" + (ret ? " · " + ret + " retirée(s)" : "") + '"><i style="width:' + Math.round((cmd + rec + flo) / (3 * n) * 100) + '%"></i></span><span class="tiny">' + ou + "</span>"; };
     tableau(el.querySelector("#atC"), [
-      { t: "Commande", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") + '<br><span class="mut tiny">' + esc(fmt(c.cree_le)) + "</span>" },
-      { t: "Articles", k: (c) => (c.lignes || []).length, r: (c) => (c.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
+      { t: "Commande", k: "cree_le", r: (c) => "<strong>" + esc(refCmd(c.session)) + "</strong> " + esc(c.nom || "") },
+      { t: "Articles", k: (c) => (c.lignes || []).length, cl: "num right", r: (c) => { const L = c.lignes || [], n = L.reduce((t, l) => t + (Number(l.qte) || 1), 0); return '<span title="' + esc(L.map(bqLigneTxt).join(" · ")) + '">' + n + "</span>"; } },
       { t: "Avancement", k: (c) => lignesAt(c).filter((x) => x.m).length, r: avancement },
-      { t: "Date limite", k: (c) => joursAvant(c), r: (c) => { const a = alerteCmd(c); return esc(c.expedition ? fmtD(c.expedition) : "—") + "<br>" + badgeDelai(joursAvant(c)) + '<br><span class="mut tiny">payée il y a ' + ageCmd(c) + " j</span>" + (a ? "<br>" + badge(a[0], a[1]) : ""); } },
+      { t: "Date limite", k: (c) => joursAvant(c), r: (c) => { const a = alerteCmd(c); return esc(c.expedition ? fmtD(c.expedition) : "—") + " " + (a ? badge(a[0], a[1]) : badgeDelai(joursAvant(c))); } },
       { t: "Statut", k: "statut", r: (c) => bqBadge(c.statut) },
     ], C, { recherche: rechercheCourante, tri: "Date limite", sens: 1, vide: "Aucune commande en cours" });
 
+    // b237 — franco : coût d'achat des pièces (fiche › atelier › coût) comparé au franco de la fiche fournisseur.
+    const francoDe = (nom, rangs) => { if (!OUTILS.fournisseurs || !OUTILS.fournisseurs.liste().length) return null; let total = 0, inconnus = 0;
+      rangs.forEach((x) => { const c = ((ficheBq(x.id) || {}).atelier || {}).cout; if (c == null) inconnus += x.qte; else total += c * x.qte; }); return OUTILS.fournisseurs.franco(nom, total, inconnus); };
+    const piedBon = (nom, rangs) => { const F = OUTILS.fournisseurs && OUTILS.fournisseurs.parNom(nom), fr = francoDe(nom, rangs);
+      return [fr ? fr.csv : "", F && F.compte_client ? "Compte client : " + F.compte_client : "", F && F.mail_commande ? "Commande à : " + F.mail_commande : "", F && F.site ? "Site : " + F.site : ""].filter(Boolean); };
     // --- 1. à commander : par fournisseur, lignes regroupées par pièce vierge
     const parF = new Map();
     // Un bon par fournisseur : « TopTex (Kariban) » et « TopTex (Proact) » partent dans la même commande TopTex.
@@ -2154,8 +2504,9 @@
     const avantLe = (j) => (j - MARGE <= 0 ? '<span class="tiny err"><b>à commander aujourd\'hui</b></span>' : '<span class="mut tiny">à commander au plus tard le ' + esc(fmtD(new Date(Date.now() + (j - MARGE) * JOUR_MS).toISOString().slice(0, 10))) + " (" + MARGE + " jours pour la livraison, le flocage et l'envoi)</span>");
     if (parF.size) z1.innerHTML = fournisseurs.map((g, gi) => {
       const rangs = [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr"));
-      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") +
-        '<span class="at-esp"></span><button class="btn sm" data-bon="' + gi + '">Bon CSV</button><button class="btn sm pri" data-passe="' + gi + '">J\'ai passé la commande</button></div>' +
+      const fr = francoDe(g.f, rangs);   // b237
+      return '<div class="at-f"><div class="row at-f-tete"><b>' + esc(g.f) + "</b>" + (g.urgence != null ? " " + badgeDelai(g.urgence) + avantLe(g.urgence) : "") + (fr ? " " + badge(fr.texte, fr.couleur) : "") +
+        '<span class="at-esp"></span><button class="btn sm" data-prep="' + gi + '" title="Crée le bon ACH-… avec ses codes-barres, pour pointer le colis à l\'arrivée">Bon à scanner</button><button class="btn sm pri" data-passe="' + gi + '">Passer la commande</button></div>' +
         '<div class="tbl"><table><thead><tr><th>Référence</th><th>Coloris chez lui</th><th>Taille</th><th class="num right">Qté</th><th>Article · design · coupe</th><th>Commandes</th><th></th></tr></thead><tbody>' +
         rangs.map((x, ri) => { const st = stock.get(x.id + "|" + x.couleur);
           return "<tr><td><b>" + esc(x.ref) + "</b></td><td>" + esc(x.coloris) + "</td><td>" + esc(x.taille || "—") + '</td><td class="num right"><b>' + esc(x.qte) + "</b></td><td>" + esc([x.article, x.design, x.coupe].filter(Boolean).join(" · ")) +
@@ -2164,7 +2515,15 @@
     }).join("");
     const groupes = fournisseurs.map((g) => ({ f: g.f, rangs: [...g.rangs.values()].sort((a, b) => (a.ref + a.coloris + a.taille).localeCompare(b.ref + b.coloris + b.taille, "fr")) }));
     const resumeDe = (g) => g.rangs.map((x) => ({ ref: x.ref, coloris: x.coloris, taille: x.taille, qte: x.qte, article: x.article, design: x.design, coupe: x.coupe }));
-    z1.querySelectorAll("[data-bon]").forEach((b) => b.addEventListener("click", () => { const g = groupes[Number(b.dataset.bon)]; csvAchat(g.f, resumeDe(g)); }));
+    // b241 (D38) — « Préparer le bon » : crée le bon fournisseur ACH-… (Achats > Commandes fournisseurs), avec la date limite du client le plus pressé.
+    // shortcut: la coupe (femme/homme) n'entre pas dans la variante (couleur + taille) ; à ajouter si une même référence existe en deux coupes.
+    z1.querySelectorAll("[data-prep]").forEach((b) => b.addEventListener("click", async () => {
+      const gi = Number(b.dataset.prep), g = groupes[gi], urg = fournisseurs[gi].urgence;
+      const dl = urg == null ? null : new Date(Date.now() + Math.max(0, urg - MARGE) * JOUR_MS).toISOString().slice(0, 10);
+      const lignes = g.rangs.map((x) => { const s = [...new Set(x.items.map((it) => it.session))]; return { article: x.id, couleur: x.couleur || "", taille: x.taille || "", qte: x.qte, prix: ((ficheBq(x.id) || {}).atelier || {}).cout ?? null, session: s.length === 1 ? s[0] : null, items: x.items }; });
+      b.disabled = true; const r = await appel("erp.bon.preparer", { fournisseur: g.f, date_limite: dl, lignes }, null); b.disabled = false;
+      if (r) { toast("Bon " + r.numero + " préparé ✓", "ok"); location.hash = "#bons/" + r.id; }
+    }));
     z1.querySelectorAll("[data-stock]").forEach((b) => b.addEventListener("click", async () => {
       const [gi, ri] = b.dataset.stock.split("-").map(Number), x = groupes[gi].rangs[ri];
       if (!(await confirmer("Pris dans ton stock", x.qte + " × " + esc(x.article) + " " + esc([x.coloris, x.taille].filter(Boolean).join(" ")) + " : la pièce est déjà chez toi ? Elle passe à « reçue » (le compteur de stock baisse s'il existe).", "Oui"))) return;
@@ -2173,13 +2532,19 @@
     }));
     z1.querySelectorAll("[data-passe]").forEach((b) => b.addEventListener("click", () => {
       const g = groupes[Number(b.dataset.passe)], n = g.rangs.reduce((t, x) => t + x.qte, 0);
-      dialogue("Commande passée chez " + g.f, "<p>" + n + " pièce(s), " + g.rangs.length + " référence(s). Télécharge le bon si ce n'est pas fait, passe la commande sur le site du fournisseur, puis enregistre-la ici : les commandes clients passent à « Chez le fournisseur ».</p>" +
-        '<div class="row"><button class="btn" id="atBon">Télécharger le bon (CSV)</button></div>' +
+      // Le fournisseur se commande par mail : le mail s'ouvre tout prêt dans le logiciel de mail de Clément (rien ne part sans lui). Sinon : le bon CSV et son site.
+      // shortcut: envoi par le logiciel de mail du poste (mailto) ; pour un envoi direct depuis le serveur, ajouter une action d'envoi à la fonction admin.
+      const F = OUTILS.fournisseurs && OUTILS.fournisseurs.parNom(g.f), parMail = !!(F && F.mode_commande === "mail" && F.mail_commande);
+      const corpsMail = "Bonjour,\n\nMerci de préparer la commande suivante :\n\n" + g.rangs.map((x) => "- " + x.qte + " x " + [x.ref, x.coloris, x.taille].filter(Boolean).join(" / ") + (x.article ? " (" + x.article + ")" : "")).join("\n") + (F && F.compte_client ? "\n\nCompte client : " + F.compte_client : "") + "\n\nMerci et bonne journée.";
+      dialogue("Passer la commande chez " + g.f, "<p><b>" + n + " pièce(s)</b>, " + g.rangs.length + " référence(s).</p>" +
+        (parMail ? "<p>1. Le mail de commande s'ouvre tout prêt, adressé à <b>" + esc(F.mail_commande) + '</b> : envoie-le.</p><div class="row"><a class="btn pri" id="atMail" href="mailto:' + esc(F.mail_commande) + "?subject=" + encodeURIComponent("Commande Referee Tracker du " + new Date().toLocaleDateString("fr-FR")) + "&body=" + encodeURIComponent(corpsMail) + '">Ouvrir le mail de commande</a><button class="btn" id="atBon">Bon (CSV)</button></div>'
+          : "<p>1. Ce fournisseur se commande sur son site : télécharge le bon et importe-le dans son panier.</p>" + '<div class="row"><button class="btn pri" id="atBon">Télécharger le bon (CSV)</button>' + (F && F.site ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(F.site) + '">Ouvrir son site ↗</a>' : "") + "</div>") +
+        "<p style=\"margin-top:12px\">2. Une fois la commande partie, enregistre-la : les commandes clients passent à « Chez le fournisseur ».</p>" +
         '<label style="display:block;margin-top:10px">N° de commande chez ' + esc(g.f) + ' (facultatif)<br><input id="atRef" maxlength="60" autocomplete="off" style="width:100%"></label>' +
         '<label style="display:block;margin-top:10px">Montant payé TTC, port compris (€, facultatif, pour ta marge)<br><input id="atCout" inputmode="decimal" placeholder="ex. 85,40" maxlength="10" style="width:160px"></label>' +
         '<label style="display:block;margin-top:10px">Note (livraison prévue…)<br><input id="atNote" maxlength="400" style="width:100%"></label>' +
-        '<p id="atErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="atNon">Annuler</button><button class="btn pri" id="atOui">Enregistrer l\'achat</button></div>', (bo) => {
-          bo.querySelector("#atBon").onclick = () => csvAchat(g.f, resumeDe(g));
+        '<p id="atErr" class="err tiny"></p><div class="dlg-actions"><button class="btn" id="atNon">Annuler</button><button class="btn pri" id="atOui">Commande passée, enregistrer</button></div>', (bo) => {
+          bo.querySelector("#atBon").onclick = () => csvAchat(g.f, resumeDe(g), null, piedBon(g.f, g.rangs));
           bo.querySelector("#atNon").onclick = fermerDlg;
           bo.querySelector("#atOui").onclick = async () => {
             const c = bo.querySelector("#atCout").value.trim().replace(",", ".");
@@ -2375,13 +2740,17 @@
     // 06/12 : deux collections de vêtements. Table Crew (officiels de table de marque) s'ouvre et se ferme d'une seule case :
     // elle affiche ou masque ses fiches d'un coup (champ « visible »), sans toucher à la mise en vente de chaque fiche.
     const TC = P.filter((p) => p.fiche.collection === "tc"), tcMontrees = TC.filter((p) => p.fiche.visible !== false);
-    const carteTc = TC.length ? '<div class="card"><div class="card-head"><h3>Collection Table Crew (officiels de table de marque)</h3></div>' +
+    // b261 — repliée sous le tableau : Clément ne comprenait pas cette case en tête de page.
+    const carteTc = TC.length ? '<details class="card cat-tc"><summary>Collection Table Crew (officiels de table de marque) : ' + (tcMontrees.length ? "affichée sur le site" : "masquée") + '</summary>' +
       '<label class="cat-l cat-case"><input type="checkbox" id="tcOuverte"' + (tcMontrees.length ? " checked" : "") + "> Afficher la collection Table Crew dans la boutique</label>" +
       '<p class="mut tiny">' + TC.length + " vêtements, dont " + tcMontrees.filter((p) => p.fiche.drop > 0).length + " affichés et en vente" + (tcMontrees.length && tcMontrees.length < TC.length ? " (" + (TC.length - tcMontrees.length) + " masqués à la main)" : "") +
-      ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></div>" : "";
-    el.innerHTML = '<p class="mut tiny">Les produits de la boutique, collections Third Team (arbitres) et Table Crew (officiels de table). Une modification enregistrée est en ligne en moins d\'une minute, et c\'est le prix enregistré ici qui est facturé. Achat à l\'unité : le coût saisi dans « Atelier » doit être le prix TTC d\'une pièce (port du fournisseur à part) ; une fiche vendue à perte est refusée.</p>' +
-      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' + carteTc +
-      (P.length ? '<div class="card"><div id="catT"></div></div>' : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
+      ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></details>" : "";
+    // b251 (D39, retours de Clément) — Catalogue lisible d'un coup : 4 tuiles, « + Ajouter un article », pastilles de filtre ; plus de paragraphe d'explication.
+    const enVente = P.filter((p) => p.fiche.drop > 0 && p.fiche.visible !== false), masques = P.filter((p) => p.fiche.visible === false), bientot = P.filter((p) => !(p.fiche.drop > 0) && p.fiche.visible !== false);
+    el.innerHTML = '<div class="ensuite' + (bientot.length ? "" : " ok") + '"><div><b>' + (bientot.length ? "Et maintenant : " + bientot.length + " article(s) affiché(s) mais pas encore en vente." : "Tous les articles affichés sont en vente.") + "</b><span>Un article a trois états : masqué (toi seul le vois), affiché sans vente (« bientôt »), en vente. Une modification est en ligne dans la minute.</span></div></div>" +
+      '<div class="tiles"><div class="tile green"><b>' + enVente.length + '</b><span>En vente</span></div><div class="tile gold"><b>' + bientot.length + '</b><span>Affichés, pas en vente</span></div><div class="tile"><b>' + masques.length + '</b><span>Masqués</span></div><div class="tile navy"><b>' + P.length + '</b><span>Articles</span><small>' + new Set(P.map((p) => p.fiche.cat)).size + " rayon(s)</small></div></div>" +
+      '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' +
+      (P.length ? '<div class="card"><div id="catT"></div></div>' + carteTc : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
     if (!P.length) return;
     const caseTc = el.querySelector("#tcOuverte");
     if (caseTc) caseTc.onchange = async () => {
@@ -2445,6 +2814,11 @@
     const f = CAT.f, nouveau = CAT.nouveau;
     f.points = f.points || [[], []]; f.couleurs = f.couleurs || []; f.designs = f.designs || []; f.images = f.images || {}; f.surDemande = f.surDemande || []; f.fournisseur = f.fournisseur || { nom: "", ref: "" };
     const v = (x) => esc(x == null ? "" : x);
+    // b237 — fournisseur choisi dans la liste (page Fournisseurs) ; un texte libre ancien reste visible « à rattacher ». Sans liste : champ texte.
+    const choixFournisseur = (nom) => { const L = (OUTILS.fournisseurs && OUTILS.fournisseurs.liste()) || []; if (!L.length) return champ("fournisseur.nom", "Fournisseur", nom, { max: 60 });
+      const connu = OUTILS.fournisseurs.parNom(nom);
+      return '<label class="cat-l">Fournisseur<select data-c="fournisseur.nom"><option value="">— à choisir —</option>' + L.filter((x) => x.actif || (connu && x.id === connu.id)).map((x) => '<option value="' + v(x.nom) + '"' + (connu && x.id === connu.id ? " selected" : "") + ">" + esc(x.nom) + "</option>").join("") +
+        (nom && !connu ? '<option value="' + v(nom) + '" selected>' + esc(nom) + " (texte libre : à rattacher)</option>" : "") + '</select><span class="mut tiny"><a href="#bqfourn">Gérer les fournisseurs</a></span></label>'; };
     const champ = (c, lib, val, o) => { o = o || {};
       return '<label class="cat-l">' + esc(lib) + (o.zone ? '<textarea data-c="' + c + '" rows="' + (o.rows || 3) + '" maxlength="' + (o.max || 300) + '">' + v(val) + "</textarea>"
         : '<input data-c="' + c + '"' + (o.type ? ' type="' + o.type + '"' : "") + (o.attr || "") + ' maxlength="' + (o.max || 60) + '" value="' + v(val) + '">') + (o.aide ? '<span class="mut tiny">' + esc(o.aide) + "</span>" : "") + "</label>"; };
@@ -2469,7 +2843,7 @@
     }));
     const eq = f.cat === "equip";
     el.innerHTML = '<div class="row cat-barre"><a class="btn" href="#catalogue">← Catalogue</a><h2 class="cat-titre">' + esc(nouveau ? "Nouveau produit" : f.nom[0]) + "</h2>" +
-      (!nouveau && f.visible !== false ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(lienSite(f.id)) + '">Voir sur la boutique ↗</a>' : "") + '<button class="btn pri" data-sauver="1">Enregistrer</button></div>' +
+      (!nouveau && f.visible !== false ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(lienSite(f.id)) + '">Voir sur la boutique ↗</a>' : "") + '<button class="btn" data-en="1" type="button">' + (localStorage.getItem("rt_admin_cat_en") === "1" ? "Masquer l'anglais" : "Afficher l'anglais") + '</button><button class="btn pri" data-sauver="1">Enregistrer</button></div>' +
       '<div id="catErr" class="cat-err" hidden></div>' +
       '<div class="card"><div class="card-head"><h3>Produit et vente</h3></div><div class="cat-g">' +
         champ("id", "Identifiant (adresse de la fiche)", f.id, { attr: nouveau ? ' placeholder="ex. tee-arbitre" data-refaire="1"' : " readonly", max: 40, aide: nouveau ? "Lettres minuscules, chiffres et tirets. Ne change plus ensuite." : "" }) +
@@ -2499,7 +2873,7 @@
       '<div class="card"><div class="card-head"><h3>Photos</h3><span class="sub">la 1re photo s\'affiche sur la carte ; nomme « Dos » la vue de dos pour l\'effet au survol</span></div>' +
         (nouveau && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? '<p class="mut">Remplis d\'abord l\'identifiant du produit, puis ajoute les photos.</p>' : "") + photos +
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
-      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + champ("fournisseur.nom", "Fournisseur", f.fournisseur.nom, { max: 60 }) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + choixFournisseur(f.fournisseur.nom) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
       (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
         const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(regle("admin.atelier").emballage_cout * 100) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);   // audit 13/12 : même calcul que la règle D20
         return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
@@ -2516,6 +2890,20 @@
         ((f.equip || {}).car || []).map((r, i) => "<tr>" + [0, 1, 2, 3].map((j) => '<td><input data-c="equip.car.' + i + "." + j + '" value="' + v(r[j]) + '" maxlength="' + (j % 2 ? 120 : 40) + '"></td>').join("") + '<td><button type="button" class="btn sm danger" data-moins="car" data-i="' + i + '">×</button></td></tr>').join("") +
         '</tbody></table></div><button type="button" class="btn sm" data-plus="car">+ Caractéristique</button></div>' : "") +
       '<div class="row cat-barre"><button class="btn pri" data-sauver="1">Enregistrer</button><a class="btn" href="#catalogue">Annuler</a>' + (nouveau ? "" : '<button class="btn danger" data-supprimer="1">Supprimer ce produit</button>') + "</div>";
+    // b251 — l'éditeur ne montre plus 10 cartes d'un coup : 5 étapes, une à la fois (L'essentiel · Textes · Tailles et coloris · Photos · Fabrication).
+    // Le bouton Enregistrer et les erreurs restent visibles quelle que soit l'étape ; les champs restent tous dans la page (rien ne change pour la sauvegarde).
+    (() => { const ETAPES = [["essentiel", "L'essentiel", /Produit et vente/], ["textes", "Textes", /Textes de la fiche/], ["tailles", "Tailles et coloris", /Tailles|Modèle femme|Coloris|Designs/], ["photos", "Photos", /Photos/], ["fab", "Fabrication et achat", /Fournisseur|Atelier|Sifflets/]];
+      const cartes = [...el.querySelectorAll(":scope > .card")]; if (cartes.length < 4) return;
+      cartes.forEach((c) => { const h = (c.querySelector("h3") || {}).textContent || ""; const e = ETAPES.find((x) => x[2].test(h)); c.dataset.etape = e ? e[0] : "fab"; });
+      CAT.etape = CAT.etape || "essentiel";
+      const nav = document.createElement("div"); nav.className = "filtres cat-etapes";
+      nav.innerHTML = ETAPES.map((x, i) => '<button type="button" data-et="' + x[0] + '"' + (x[0] === CAT.etape ? ' class="on"' : "") + ">" + (i + 1) + ". " + x[1] + "</button>").join("");
+      cartes[0].before(nav);
+      const montrer = () => { cartes.forEach((c) => { c.hidden = c.dataset.etape !== CAT.etape; }); nav.querySelectorAll("[data-et]").forEach((b) => b.classList.toggle("on", b.dataset.et === CAT.etape)); };
+      nav.querySelectorAll("[data-et]").forEach((b) => (b.onclick = () => { CAT.etape = b.dataset.et; montrer(); }));
+      // Une erreur de validation ouvre l'étape du premier champ en faute (le message d'erreur cite le champ ; on cherche sa carte).
+      el.ouvrirEtapeDe = (champ) => { const x = el.querySelector('[data-c="' + champ + '"]'); const c = x && x.closest(".card"); if (c && c.dataset.etape) { CAT.etape = c.dataset.etape; montrer(); } };
+      montrer(); })();
     // --- lecture du formulaire dans la fiche (avant chaque changement de structure et avant l'enregistrement)
     function lire() {
       const avantC = f.couleurs.map((c) => c.k), avantD = f.designs.map((d) => d.k);
@@ -2593,8 +2981,22 @@
       const y = window.scrollY; editeurFiche(el); window.scrollTo(0, y);
     }));
     const erreurs = (l) => { const z = el.querySelector("#catErr"); z.innerHTML = "<b>À corriger avant d'enregistrer :</b><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; z.hidden = false; z.scrollIntoView({ block: "center" }); };
+    // b268 (retour du 23/12 : « la création d'un produit est trop massive ») — le français seul par défaut : moitié moins de champs.
+    // À l'enregistrement, un texte anglais laissé vide reprend le français (la boutique en anglais n'a pas de repli : elle afficherait du vide).
+    el.classList.toggle("cat-fr", localStorage.getItem("rt_admin_cat_en") !== "1");
+    const bEn = el.querySelector("[data-en]"); if (bEn) bEn.onclick = () => { const voir = localStorage.getItem("rt_admin_cat_en") !== "1"; localStorage.setItem("rt_admin_cat_en", voir ? "1" : "0"); el.classList.toggle("cat-fr", !voir); bEn.textContent = voir ? "Masquer l'anglais" : "Afficher l'anglais"; };
+    if (nouveau) { const nomFr = el.querySelector('[data-c="nom.0"]'), idC = el.querySelector('[data-c="id"]');   // l'identifiant se remplit tout seul à partir du nom, tant qu'on ne l'a pas tapé soi-même
+      const slug = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+      if (nomFr && idC) { let dernier = slug(nomFr.value); nomFr.addEventListener("input", () => { const n = slug(nomFr.value); if (!idC.value || idC.value === dernier) idC.value = n; dernier = n; }); } }
     el.querySelectorAll("[data-sauver]").forEach((b) => b.addEventListener("click", async () => {
+      el.querySelectorAll('[data-c$=".1"]').forEach((en) => { if (!en.value.trim()) { const fr = el.querySelector('[data-c="' + en.dataset.c.slice(0, -1) + '0"]'); if (fr && fr.value.trim()) en.value = fr.value; } });
       lire();
+      // b256 — vérification avant l'envoi : avec la fiche par étapes, le champ fautif peut être dans une étape repliée ; on l'ouvre.
+      const pb = [];
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "")) pb.push("Identifiant : lettres minuscules, chiffres et tirets (ex. tee-arbitre)");
+      if (!String((f.nom || [])[0] || "").trim()) pb.push("Nom (français) : obligatoire");
+      if (!(Number(f.prix) > 0)) pb.push("Prix TTC : un nombre supérieur à 0");
+      if (pb.length) { erreurs(pb); if (el.ouvrirEtapeDe) el.ouvrirEtapeDe(!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "") ? "id" : !String((f.nom || [])[0] || "").trim() ? "nom.0" : "prix"); return; }
       try {
         if (!nouveau && OUTILS.seuils && OUTILS.seuils.prix(CAT.prix0, f.prix)) { const v = await OUTILS.valider({ titre: "Baisser le prix", lignes: [esc(f.nom[0]) + " : <s>" + esc(eurC(CAT.prix0)) + "</s> → <b>" + esc(eurC(f.prix)) + "</b>", "Baisse de " + Math.round((CAT.prix0 - f.prix) / CAT.prix0 * 100) + " %, en ligne dans la minute", "Vérifie la règle « aucune vente à perte »"] }); if (!v) return; }   // b219
         const r = await boutiqueFn("catalogue.set", { fiche: f, nouveau });
@@ -2640,10 +3042,8 @@
     "pub.institutions": "domaine ligue comité expéditeur officiel annulation", "admin.seuils": "moteur retard arrêté minutes heures 21 jours convocation alerte délai" };
   const CFG_SPECIAUX = [
     { id: "vue", rub: "vue", ic: "☷", coul: "#0B1F4D", titre: "Vue d'ensemble", desc: "L'état des réglages importants, les derniers changements, la sauvegarde", mots: "résumé état exporter importer sauvegarder restaurer", rendre: (box) => OUTILS.reglages.vue(box) },
-    { id: "boutique_page", rub: "boutique", ic: "⬢", coul: "#B45309", titre: "Ouverture, port et mails", desc: "Ouvrir la boutique, frais de port, vendeur, dons, mails automatiques", mots: "boutique ouvrir fermer livraison vendeur don mail", lien: "bqreglages" },
-    { id: "bandeau", rub: "general", ic: "⚑", coul: "#EA580C", titre: "Bandeau dans l'app", desc: "Message affiché en haut de l'app des arbitres, avec date de début et de fin", mots: "annonce message information", lien: "communication" },
-    { id: "automatismes", rub: "general", ic: "↻", coul: "#0B1F4D", titre: "Tâches automatiques", desc: "Allumer, éteindre ou lancer ce qui tourne tout seul", mots: "automatisme minuteur interrupteur bilan mensuel rappel envoi programmé surveillance", lien: "auto" },
-    { id: "rapport", rub: "ia", ic: "✉", coul: "#7C3AED", titre: "Rapport du soir", desc: "Heure d'envoi, adresse qui le reçoit, allumé ou éteint", mots: "rapport automatique 23h59 synthèse e-mail quotidien", nu: true, rendre: (box) => rapportAutoCarte(box, null) },
+    // b269 (retour du 24/12) : les trois entrées qui ne faisaient qu'ouvrir une autre page (boutique, bandeau, tâches automatiques) sont retirées : ce qui se règle ailleurs n'a rien à faire ici.
+    { id: "rapport", rub: "ia", ic: "✉", coul: "#7C3AED", titre: "Synthèse automatique", desc: "Heure, par e-mail ou non, allumée ou éteinte", mots: "rapport automatique 23h59 synthèse e-mail quotidien", nu: true, rendre: (box) => rapportAutoCarte(box, null) },
     { id: "secrets", rub: "secrets", ic: "◈", coul: "#475569", titre: "Clés du serveur", desc: "Présentes ou absentes. Leur valeur n'est jamais affichée", mots: "secret clé token mot de passe api stripe resend anthropic", rendre: cfgSecrets },
   ];
   const CFG_HAUT = '<button type="button" class="btn sm cfg3-haut">↑ Tous les réglages</button>';   // sur téléphone seulement : l'éditeur est sous la liste
@@ -2664,6 +3064,7 @@
     const entrees = Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""], r = rows.find((x) => x.cle === k);
         return { id: k, rub: CFG_RUB[k] || "autres", ic: ic[0], coul: ic[1], titre: CFG[k].titre, desc: court(CFG[k].desc), mots: CFG[k].desc + " " + (CFG_MOTS[k] || ""), pied: r ? "modifié " + fmt(r.maj_le) : "valeurs par défaut", defaut: !r }; })
       .concat(CFG_SPECIAUX.map((s) => ({ id: s.id, rub: CFG_RUBRIQUES.some((r) => r[0] === s.rub) ? s.rub : "autres", ic: s.ic || "⚙", coul: s.coul || "#64748B", titre: s.titre, desc: s.desc || "", mots: (s.desc || "") + " " + (s.mots || ""), pied: s.lien ? "ouvre « " + (ONGLETS[s.lien] || SECTIONS[s.lien] || s.lien) + " »" : "", lien: s.lien })));
+    OUTILS.cfgEntrees = entrees; OUTILS.cfgRubriques = CFG_RUBRIQUES;   // b259 : la vue d'ensemble dessine les catégories et la check-list
     const nav = '<div class="cfg3-nav"><input type="search" id="cfgQ" class="cfg3-q" placeholder="Chercher un réglage (km, maintenance, plafond…)" aria-label="Chercher un réglage" value="' + esc(cfgQ) + '">' +
       CFG_RUBRIQUES.map(([rid, rnom]) => { const L = entrees.filter((e) => e.rub === rid);
         return L.length ? '<section class="cfg3-r"><h3>' + esc(rnom) + "</h3>" + L.map((e) => '<button type="button" data-k="' + esc(e.id) + '" data-mots="' + esc(sansAcc_(e.titre + " " + e.mots + " " + rnom)) + '" class="cfg2-t' + (e.id === cfgCle ? " on" : "") + '"' + (e.id === cfgCle ? ' aria-current="true"' : "") + ' style="--c:' + esc(e.coul) + '"><span class="cfg2-ic">' + esc(e.ic) + '</span><span class="cfg2-tx"><b>' + esc(e.titre) + (e.lien ? ' <span aria-hidden="true">›</span>' : "") + "</b><small>" + esc(e.desc) + "</small>" + (e.pied ? '<small class="cfg2-maj' + (e.defaut ? " warn" : "") + '">' + esc(e.pied) + "</small>" : "") + "</span></button>").join("") + "</section>" : ""; }).join("") +
@@ -2803,8 +3204,10 @@
         lireForm = () => ({ fiche_obligatoire: F.querySelector("#apFiche").checked, revalider_saison: F.querySelector("#apSaison").checked, fiche_revalider_avant: F.querySelector("#apFicheAvant").value || "", import_historique: F.querySelector("#apImp").checked,
           import_max: Math.max(1, Number(F.querySelector("#apImpMax").value) || 400), stock_seuil: Math.max(0, Number(F.querySelector("#apStock").value) || 0), accueil_observations: F.querySelector("#apObs").checked, support_ia: F.querySelector("#apSupport").value });
       } else if (cfgCle === "pub.beta") {
-        F.innerHTML = '<div class="form-grid">' + num("btMax", "Nombre maximal de testeurs", v.max ?? 10, "1") + '</div><div class="row">' + chk("btOuv", "Inscriptions ouvertes", v.ouvert) + "</div>";
-        lireForm = () => ({ max: Number(F.querySelector("#btMax").value) || 0, ouvert: F.querySelector("#btOuv").checked });
+        // b285 — « par_heure » (moteur central, 25/12) : comptes créés tout seuls par heure avant la liste d'attente ; 8 si vide. Avant, enregistrer ici l'effaçait.
+        F.innerHTML = '<div class="form-grid">' + num("btMax", "Nombre maximal de places", v.max ?? 10, "1") + num("btH", "Comptes créés tout seuls par heure (8 si vide)", v.par_heure ?? "", "1") + '</div><div class="row">' + chk("btOuv", "Inscriptions ouvertes", v.ouvert) + '</div><p class="mut tiny">Au-delà du nombre par heure, les demandes vont en liste d\'attente. Monte-le avant une ouverture à beaucoup d\'arbitres d\'un coup.</p>';
+        lireForm = () => { const o = Object.assign({}, v, { max: Number(F.querySelector("#btMax").value) || 0, ouvert: F.querySelector("#btOuv").checked }), h = Math.round(Number(F.querySelector("#btH").value));
+          if (h >= 1 && h <= 10000) o.par_heure = h; else delete o.par_heure; return o; };
       } else if (cfgCle === "pub.institutions") {
         // b204 — domaines officiels des autres ligues et comités, en plus des trois écrits dans le moteur. Jamais une messagerie grand public.
         const GP = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|orange|wanadoo|free|sfr|neuf|club-internet|laposte|bbox|icloud|me|mac|gmx|proton|protonmail|pm|aol|numericable|cegetel|aliceadsl|alice|tutanota|zoho|mail|yandex)\.[a-z]{2,4}(\.[a-z]{2})?$/i;
@@ -2923,26 +3326,35 @@
     ]);
     const l = cache.tickets, arb = (id) => (cache.arbitres || []).find((a) => a.id === id);
     compter("tickets", l.filter((t) => t.statut !== "Fermé").length || "");
-    el.innerHTML = '<div class="toolbar"><span class="pill' + (!filtreTk ? " on" : "") + '" data-f="">Tous (' + l.length + ")</span>" + ["Ouvert", "En cours", "Fermé"].map((s) => '<span class="pill' + (filtreTk === s ? " on" : "") + '" data-f="' + s + '">' + s + " (" + l.filter((t) => (t.statut || "Ouvert") === s).length + ")</span>").join("") +
-      '<select id="tkUser"><option value="">Tous les arbitres</option>' + (cache.arbitres || []).map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
+    // b265 — tickets mis en avant (retour de Clément) : ce qui attend, la gravité, et le rappel que l'IA prépare la réponse.
+    const ouverts = l.filter((t) => (t.statut || "Ouvert") === "Ouvert"), bloquants = ouverts.filter((t) => /bloquant|critique|haute/i.test(t.gravite || ""));
+    el.innerHTML = (ouverts.length ? '<div class="ensuite' + (bloquants.length ? " urg" : "") + '"><div><b>Et maintenant : ' + ouverts.length + " ticket(s) à lire" + (bloquants.length ? ", dont " + bloquants.length + " bloquant(s)" : "") + ".</b><span>Ouvre un ticket : le bouton « ✦ Préparer la réponse » demande un brouillon à l\'IA, tu relis et tu envoies.</span></div></div>" : '<div class="ensuite ok"><div><b>Aucun ticket en attente.</b><span>Les arbitres écrivent depuis l\'app, rubrique « Signaler un problème ».</span></div></div>') +
+      '<div class="tiles"><div class="tile ' + (ouverts.length ? "orange" : "green") + '"><b>' + ouverts.length + '</b><span>Ouverts</span></div><div class="tile ' + (bloquants.length ? "red" : "") + '"><b>' + bloquants.length + '</b><span>Bloquants</span><small>à traiter sous 24 h</small></div><div class="tile"><b>' + l.filter((t) => t.statut === "En cours").length + '</b><span>En cours</span></div><div class="tile green"><b>' + l.filter((t) => t.statut === "Fermé").length + '</b><span>Fermés</span></div></div>' +
+      '<div class="toolbar"><span class="pill' + (!filtreTk ? " on" : "") + '" data-f="">Tous (' + l.length + ")</span>" + ["Ouvert", "En cours", "Fermé"].map((s) => '<span class="pill' + (filtreTk === s ? " on" : "") + '" data-f="' + s + '">' + s + " (" + l.filter((t) => (t.statut || "Ouvert") === s).length + ")</span>").join("") +
+      '<select id="tkUser" aria-label="Arbitre concerné"><option value="">Tous les arbitres</option>' + (cache.arbitres || []).map((a) => '<option value="' + a.id + '"' + (a.id === filtreTkUser ? " selected" : "") + ">" + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="btnCsvTk">CSV</button></div><div id="tblTk"></div>';
     el.querySelectorAll(".pill").forEach((p) => p.addEventListener("click", () => { filtreTk = p.dataset.f; rendus.tickets(false); }));
     $("tkUser").addEventListener("change", (e) => { filtreTkUser = e.target.value; rendus.tickets(false); });
     $("btnCsvTk").addEventListener("click", () => csv([["date", "arbitre", "categorie", "gravite", "onglet", "description", "statut", "reponse"]].concat(l.map((t) => { const a = arb(t.user_id); return [t.created_at, a ? nomDe(a.profil, a.email) : t.user_id, t.categorie, t.gravite, t.onglet, t.description, t.statut, t.reponse]; })), "tickets.csv"));
     const grav = (g) => badge(g || "—", /bloquant|critique|haute/i.test(g || "") ? "red" : /moyen|gênant/i.test(g || "") ? "orange" : "");
+    // b236 — échéance : 24 h pour un bloquant, sinon le délai de Paramètres › Arbitres à relancer (« ticket en attente après », 48 h par défaut).
+    const echeance = (t) => (t.statut === "Fermé" ? Infinity : Date.parse(t.created_at) + (/bloquant|critique/i.test(t.gravite || "") ? 24 : regle("admin.suivi").ticket_h) * 36e5);
+    const echeanceHtml = (t) => { const e = echeance(t); if (e === Infinity) return '<span class="mut">—</span>'; const h = (e - Date.now()) / 36e5;
+      return badge(h < 0 ? "en retard de " + depuis(new Date(e).toISOString()).replace(/^il y a /, "") : "avant le " + new Date(e).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), h < 0 ? "red" : h < 12 ? "orange" : ""); };
     tableau($("tblTk"), [
       { t: "Date", k: "created_at", r: (t) => fmt(t.created_at) + (t.id_ref ? '<br><span class="mono mut tiny">' + esc(t.id_ref) + "</span>" : "") },
       { t: "Arbitre", k: (t) => { const a = arb(t.user_id); return a ? nomDe(a.profil, a.email) : t.user_id; }, r: (t) => { const a = arb(t.user_id); return a ? '<a href="#arbitres/' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</a>" : '<span class="mono tiny">' + esc(t.user_id) + "</span>"; } },
       { t: "Type", k: "categorie", r: (t) => esc(t.categorie || "—") + (t.onglet ? '<br><span class="mut tiny">' + esc(t.onglet) + "</span>" : "") },
       { t: "Gravité", k: "gravite", r: (t) => grav(t.gravite) },
+      { t: "À traiter avant", k: echeance, r: echeanceHtml },
       { t: "Description", r: (t) => "<div style=\"max-width:380px;white-space:pre-wrap\">" + esc(t.description || "") + "</div>" + (t.appareil ? '<span class="mut tiny">' + esc(appareilCourt(t.appareil)) + "</span>" : "") },
       { t: "Réponse", r: (t) => (t.reponse ? '<div style="max-width:300px;white-space:pre-wrap"><i>' + esc(t.reponse) + "</i></div>" : '<span class="mut">—</span>') },
       { t: "Statut", k: (t) => t.statut || "Ouvert", r: (t) => badgeStatut(t.statut || "Ouvert") },
       { t: "", cl: "actions", r: (t) => '<button class="btn sm pri" data-act="rep">Répondre</button>' + (t.statut !== "Fermé" ? '<button class="btn sm" data-act="fermer">Fermer</button>' : '<button class="btn sm" data-act="rouvrir">Rouvrir</button>') },
-    ], l, { recherche: rechercheCourante, tri: "Date", sens: -1, filtre: (t) => (!filtreTk || (t.statut || "Ouvert") === filtreTk) && (!filtreTkUser || t.user_id === filtreTkUser), texte: (t) => { const a = arb(t.user_id); return [t.categorie, t.gravite, t.description, t.reponse, t.statut, a && nomDe(a.profil, a.email)].join(" ").toLowerCase(); },
+    ], l, { recherche: rechercheCourante, tri: "À traiter avant", sens: 1, filtre: (t) => (!filtreTk || (t.statut || "Ouvert") === filtreTk) && (!filtreTkUser || t.user_id === filtreTkUser), texte: (t) => { const a = arb(t.user_id); return [t.categorie, t.gravite, t.description, t.reponse, t.statut, a && nomDe(a.profil, a.email)].join(" ").toLowerCase(); },
       action: async (act, t) => {
         try {
           if (act === "rep") {
-            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><div class="row tk-aide"><button class="btn sm" type="button" id="tkIa">✦ Préparer la réponse</button><select id="tkMod" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + '</select><span class="mut tiny" id="tkIaMsg" role="status"></span></div><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="7" style="font-family:inherit">' + esc(t.reponse || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif"' + (t.reponse ? "" : " checked") + '>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
+            dialogue("Répondre au ticket #" + t.id, '<p class="mut">' + esc(t.categorie || "") + " · " + esc(t.gravite || "") + "</p><p style=\"white-space:pre-wrap\">" + esc(t.description || "") + '</p><div class="row tk-aide"><button class="btn sm" type="button" id="tkIa">✦ Préparer la réponse</button><select id="tkMod" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + '</select><span class="mut tiny" id="tkIaMsg" role="status">' + (t.reponse_auto ? "Réponse déjà envoyée automatiquement par l'IA. Relis-la, puis ferme le ticket." : !t.reponse && t.brouillon_ia ? "Proposition de l'IA, à relire avant d'enregistrer." : "") + '</span></div><label class="f">Réponse (visible par l\'arbitre dans l\'app)<textarea id="tkRep" rows="7" style="font-family:inherit">' + esc(t.reponse || t.brouillon_ia || "") + '</textarea></label><label class="f" style="margin-top:8px">Statut<select id="tkSt">' + ["Ouvert", "En cours", "Fermé"].map((s) => '<option' + ((t.reponse ? t.statut : "En cours") === s ? " selected" : "") + ">" + s + "</option>").join("") + '</select></label><label class="chk" style="margin-top:10px"><input type="checkbox" id="tkNotif"' + (t.reponse ? "" : " checked") + '>Prévenir l\'arbitre (e-mail + notification)</label><div class="dlg-actions"><button class="btn" id="tkNon">Annuler</button><button class="btn pri" id="tkOui">Enregistrer</button></div>', (b) => {
               b.querySelector("#tkNon").onclick = fermerDlg;
               // b213 — l'IA propose un texte, rien n'est envoyé : il remplit la case, tu relis et tu enregistres. Nom, e-mail et téléphone sont masqués avant l'envoi à l'IA.
               const poser = (x) => { const z = b.querySelector("#tkRep"); z.value = x; z.dispatchEvent(new Event("input", { bubbles: true })); z.focus(); };
@@ -2979,6 +3391,7 @@
     ["Ton retour a été pris en compte", "Merci pour ton retour. La correction est en ligne depuis aujourd'hui.\n\nDis-nous si tout est bon de ton côté."],
     ["Pense à transférer tes convocations", "Petit rappel : pour que tes matchs arrivent tout seuls dans l'application, vérifie que la règle de transfert de ta messagerie vers ton adresse Referee Tracker est bien active.\n\nBesoin d'aide ? Réponds simplement à ce message."]
   ];
+  let msVue = "ecrire";
   rendus.messages = async function (force) {
     const el = $("sec-messages");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
@@ -2988,23 +3401,28 @@
     const valSeg = (a, k) => { const p = a.profil || {}; return k === "niveau" ? String(p.niveau || "") : String((p.zones || {})[k] || "").toUpperCase(); };
     const segOpts = (k) => [...new Set(l.map((a) => valSeg(a, k)).filter(Boolean))].sort().map((v) => '<option value="' + esc(v) + '">' + esc(v) + "</option>").join("");
     el.innerHTML = '<div class="env-cpt" id="envCpt">Communications du mois (nouveautés et offres) : <b>…</b></div>' +
-      '<div class="grid-2 msg-grid"><div class="card"><div class="card-head"><h2>Nouveau message</h2><span class="sub">e-mail au design Referee Tracker et/ou notification sur le téléphone</span></div>' +
-      '<label class="f">Destinataires<select id="msCible"><option value="actifs">Arbitres actifs (' + actifs + ')</option><option value="tous">Tous les comptes non suspendus (' + l.length + ")</option>" + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + "</select></label>" +
-      '<div class="form-grid seg-grid"><label class="f">Comité<select id="msCd"><option value="">Tous</option>' + segOpts("cd") + '</select></label><label class="f">Ligue<select id="msLg"><option value="">Toutes</option>' + segOpts("ligue") + '</select></label><label class="f">Niveau<select id="msNiv"><option value="">Tous</option>' + segOpts("niveau") + "</select></label></div>" +
+      // b268 (retour du 23/12 : « un gros pâté ») — quatre vues au lieu de dix blocs empilés ; on ouvre sur l'écriture d'un message.
+      '<div class="filtres ms-vues">' + [["ecrire", "Écrire un message"], ["auto", "Envois programmés"], ["liste", "Liste de diffusion"], ["hist", "Historique"]].map((v) => '<button type="button" data-mvb="' + v[0] + '">' + v[1] + "</button>").join("") + "</div>" +
+      // b270 (retour du 24/12 : « j'écris ce que je veux, il le met en place ; choisir chaque menu déroulant me fait perdre du temps »)
+      '<div data-mv="ecrire"><div class="card ms-chat"><label class="f" for="msDemande"><b>✦ Dis ce que tu veux envoyer</b></label><div class="ms-chat-l"><textarea id="msDemande" rows="2" maxlength="1500" placeholder="Ex. : préviens les arbitres du CD67 par notification que la nouvelle version sort lundi"></textarea><button class="btn pri" id="msDemGo" type="button">Préparer</button></div><p class="mut tiny" id="msDemEtat">L\'IA choisit les destinataires et le canal, puis écrit le message juste en dessous. Rien ne part tant que tu n\'as pas cliqué sur « Envoyer ».</p></div><div class="grid-2 msg-grid"><div class="card"><div class="card-head"><h2>Nouveau message</h2><span class="sub">e-mail et/ou notification</span></div>' +
+      '<label class="f">Destinataires<select id="msCible" aria-label="Destinataires"><option value="actifs">Arbitres actifs (' + actifs + ')</option><option value="tous">Tous les comptes non suspendus (' + l.length + ")</option>" + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + "</select></label>" +
+      '<details class="promo-opt"><summary>Cibler un comité, une ligue ou un niveau</summary><div class="form-grid seg-grid"><label class="f">Comité<select id="msCd"><option value="">Tous</option>' + segOpts("cd") + '</select></label><label class="f">Ligue<select id="msLg"><option value="">Toutes</option>' + segOpts("ligue") + '</select></label><label class="f">Niveau<select id="msNiv" aria-label="Niveau"><option value="">Tous</option>' + segOpts("niveau") + "</select></label></div></details>" +
       '<p class="mut tiny" id="msCompte"></p>' +
       '<div id="msIa"></div>' +
-      '<label class="f">Modèle<select id="msModele">' + modelesMsg().map((m, i) => '<option value="' + i + '">' + esc(m[1] && i ? m[0] : m[1]) + "</option>").join("") + "</select></label>" +
+      '<label class="f">Modèle<select id="msModele" aria-label="Modèle de message">' + modelesMsg().map((m, i) => '<option value="' + i + '">' + esc(m[1] && i ? m[0] : m[1]) + "</option>").join("") + "</select></label>" +
       '<label class="f">Sujet<input id="msSujet" maxlength="120" placeholder="Ex. : Nouvelle version de l\'application"></label>' +
       '<label class="f">Message<textarea id="msTxt" rows="9" style="font-family:inherit" placeholder="Commence automatiquement par « Bonjour Prénom, »."></textarea></label>' +
-      '<label class="f">Type<select id="msType"><option value="service">Information de service (nouvelle version, maintenance, compte) · tous les destinataires</option><option value="promo">Promotion / nouveautés commerciales · sauf ceux qui s\'y sont opposés</option></select></label>' +
-      '<label class="f">Canal<select id="msCanal"><option value="les2">E-mail + notification</option><option value="mail">E-mail seulement</option><option value="push">Notification seulement</option><option value="wa">WhatsApp (un clic par arbitre)</option></select></label>' +
+      '<label class="f">Type<select id="msType" aria-label="Type de message"><option value="service">Information de service (nouvelle version, maintenance, compte) · tous les destinataires</option><option value="promo">Promotion / nouveautés commerciales · sauf ceux qui s\'y sont opposés</option></select></label>' +
+      '<label class="f">Canal<select id="msCanal" aria-label="Canal d\'envoi"><option value="les2">E-mail + notification</option><option value="mail">E-mail seulement</option><option value="push">Notification seulement</option><option value="wa">WhatsApp (un clic par arbitre)</option></select></label>' +
       '<div id="msWa" class="wa-liste" hidden></div>' +
       '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="btn" id="msApercu">Aperçu</button><button class="btn" id="msTest">Envoyer un test à moi</button><button class="btn" id="msBrSave">Enregistrer le brouillon</button><button class="btn" id="msBrLoad">Reprendre le brouillon</button><button class="btn pri" id="msEnv">Envoyer</button></div></div>' +
       '<div class="card"><div class="card-head"><h2>Aperçu</h2><span class="sub">tel que l\'arbitre le recevra</span></div><div id="msPrev" class="mail-prev"><p class="mut">Rédige un message puis clique sur « Aperçu ».</p></div></div></div>' +
-      '<div id="nmBox2"></div><div id="bmBox"></div><div id="caBox2"></div><div id="smBox"></div><div id="avBox"></div>' +
-      '<div class="card" id="mlAuto"></div>' +
-      '<div class="card" id="diffCard"></div>' +
-      '<div class="card"><div class="card-head"><h2>Historique des envois</h2><button class="btn sm" id="msHist">Afficher</button></div><div id="msHistZ"><p class="mut">Clique sur « Afficher ».</p></div></div>';
+      '</div><div data-mv="auto" hidden><div id="nmBox2"></div><div id="bmBox"></div><div id="caBox2"></div><div id="smBox"></div><div id="avBox"></div>' +
+      '<div class="card" id="mlAuto"></div></div>' +
+      '<div data-mv="liste" hidden><div class="card" id="diffCard"></div></div>' +
+      '<div data-mv="hist" hidden><div class="card"><div class="card-head"><h2>Historique des envois</h2><button class="btn sm" id="msHist">Actualiser</button></div><div id="msHistZ"><p class="mut">Chargement…</p></div></div></div>';
+    const voirMs = () => { el.querySelectorAll("[data-mv]").forEach((x) => (x.hidden = x.dataset.mv !== msVue)); el.querySelectorAll("[data-mvb]").forEach((b) => b.classList.toggle("on", b.dataset.mvb === msVue)); }; voirMs();
+    el.querySelectorAll("[data-mvb]").forEach((b) => (b.onclick = () => { msVue = b.dataset.mvb; voirMs(); if (msVue === "hist") el.querySelector("#msHist").click(); }));
     // b134 — tout ce qui part vers les arbitres est ici : message, mail des nouveautés, campagne, e-mails automatiques.
     window.majCompteurEnvois = (j) => { const z = $("envCpt"); if (!z || !j) return; const plein = j.envois_ce_mois >= j.max, p = (j.programmes || [])[0];
       z.className = "env-cpt" + (plein ? " plein" : ""); z.innerHTML = "Communications du mois (nouveautés et offres) : <b>" + j.envois_ce_mois + " / " + j.max + "</b>" + (plein ? " · limite atteinte, prochain envoi possible le 1er du mois" : "") + (p ? " · prochain envoi programmé : <b>" + esc(new Date(p.quand).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) + "</b>" : ""); };
@@ -3028,7 +3446,7 @@
       // b138 — liste repliée par défaut (menu déroulant), l'état ouvert/fermé est gardé pendant les filtres
       z.innerHTML = '<details class="pli"' + (diff.ouvert ? " open" : "") + '><summary class="card-head"><h2>Liste de diffusion</h2><span class="sub">' + l.length + " compte(s) · " + nb((a) => etatComm(a) === "abonne") + " abonnés aux offres · cliquer pour afficher</span></summary>" +
         '<div class="tiles mini">' + [["abonne", "Abonnés offres", nb((a) => etatComm(a) === "abonne"), "green"], ["wa", "WhatsApp possible", nb((a) => comm(a).whatsapp === true && waNum((a.profil || {}).telephone)), "green"], ["oppose", "Opposés", nb((a) => etatComm(a) === "oppose"), "red"], ["non_informe", "Pas encore informés", nb((a) => etatComm(a) === "non_informe"), "orange"]].map((t) => '<div class="tile ' + t[3] + ' clic' + (diff.etat === t[0] ? " on" : "") + '" data-etat="' + t[0] + '"><b>' + t[2] + "</b><span>" + t[1] + "</span></div>").join("") + "</div>" +
-        '<div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0"><input id="dfQ" placeholder="Rechercher (nom, e-mail, téléphone)" value="' + esc(diff.q) + '" style="flex:1;min-width:200px"><select id="dfCd"><option value="">Tous comités</option>' + segOpts("cd").replace('value="' + esc(diff.cd) + '"', 'value="' + esc(diff.cd) + '" selected') + '</select><button class="btn sm" id="dfTous">Tout afficher</button><button class="btn sm" id="dfCsv">Exporter CSV (' + d.length + ")</button></div>" +
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0"><input id="dfQ" placeholder="Rechercher (nom, e-mail, téléphone)" value="' + esc(diff.q) + '" style="flex:1;min-width:200px"><select id="dfCd" aria-label="Comité"><option value="">Tous comités</option>' + segOpts("cd").replace('value="' + esc(diff.cd) + '"', 'value="' + esc(diff.cd) + '" selected') + '</select><button class="btn sm" id="dfTous">Tout afficher</button><button class="btn sm" id="dfCsv">Exporter CSV (' + d.length + ")</button></div>" +
         '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Contact</th><th>Comité · ligue</th><th>Offres</th><th>WhatsApp</th><th>Choix</th><th></th></tr></thead><tbody>' +
         (d.length ? d.map((a) => { const p = a.profil || {}, c = comm(a), e = etatComm(a);
           return "<tr><td><strong>" + esc(nomDe(p, a.email)) + "</strong><br>" + badgeStatut(p.statut) + '</td><td class="tiny">' + esc(p.email_connexion || a.email || "") + "<br>" + esc(p.telephone || "—") + '</td><td class="tiny">' + esc(valSeg(a, "cd") || "—") + " · " + esc(valSeg(a, "ligue") || "—") + "</td><td>" + (e === "abonne" ? badge("abonné", "green") : e === "oppose" ? badge("opposé", "red") : badge("pas informé", "orange")) + "</td><td>" + (c.whatsapp === true && waNum(p.telephone) ? badge("oui", "green") : badge(p.telephone ? "non" : "sans n°", "")) + '</td><td class="tiny mut">' + (c.date ? fmt(c.date) + "<br>" + esc(c.source || "") : "—") + "</td><td>" +
@@ -3085,8 +3503,9 @@
       bt.disabled = true; btT.disabled = true;   // b200 — un double clic n'envoie plus deux fois
       try {
         const corps = { cible, sujet, texte, canal, type, filtres: filtres(), cle: $("msEnv").dataset.cle || ($("msEnv").dataset.cle = crypto.randomUUID()) };   // audit 13/12 : un même envoi ne part qu'une fois
-        // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus, 200 au plus)
+        // b200 — le nombre affiché vient du serveur (mêmes règles que l'envoi : comptes suspendus exclus ; au-delà de 200, refusé)
         const n = await admin("message.envoyer", Object.assign({ compter: true }, corps));
+        if (n.total > n.limite) return toast("Envoi à " + n.total + " arbitres : " + n.limite + " au plus par envoi. Restreins par comité, ligue ou niveau et fais plusieurs envois.", "err");   // b235 : avant, la liste était coupée à 200 sans le dire
         if (type === "promo") { const et = await nvMail("etat").catch(() => null); if (et && window.majCompteurEnvois) window.majCompteurEnvois(et);
           if (et && et.envois_ce_mois >= et.max) return toast("Limite atteinte : " + et.envois_ce_mois + " communications commerciales ce mois-ci (" + et.max + " au plus). Prochain envoi possible le 1er du mois.", "err"); }
         const lib = $("msCible").selectedOptions[0].textContent;
@@ -3105,6 +3524,26 @@
     // b136 — assistant IA : mail ou notification selon le canal choisi
     const iaMs = assistantIA($("msIa"), { format: () => ($("msCanal").value === "push" ? "notification" : "mail"), max: 5,
       appliquer: (r) => { if (r.sujet) $("msSujet").value = r.sujet; if (r.texte) $("msTxt").value = r.texte; $("msTxt").dispatchEvent(new Event("input")); } });
+    // b270 — la demande en une phrase : on lit dans la phrase à qui et par où, l'IA écrit le sujet et le texte, tout reste modifiable avant l'envoi.
+    // shortcut: destinataires et canal reconnus par mots-clés (noms complets, comités, ligues, niveaux connus) ; pour une vraie compréhension par l'IA, ajouter un format « envoi » à la fonction admin-ia.
+    setTimeout(() => { let dem = ""; try { dem = sessionStorage.getItem("rt_msg_demande") || ""; sessionStorage.removeItem("rt_msg_demande"); } catch (e) { dem = ""; }
+      if (dem && $("msDemande")) { msVue = "ecrire"; voirMs(); $("msDemande").value = dem; $("msDemGo").click(); } }, 0);   // b282
+    $("msDemGo").addEventListener("click", async (ev) => {
+      const t = $("msDemande").value.trim(), s = " " + sansAcc_(t).toLowerCase() + " ", a = (re) => re.test(s);
+      if (t.length < 8) return toast("Écris ce que tu veux envoyer, en une phrase", "err");
+      const canal = a(/whatsapp/) ? "wa" : a(/notif|push/) && !a(/mail/) ? "push" : a(/mail/) && !a(/notif|push/) ? "mail" : "les2";
+      const un = l.find((x) => { const n = sansAcc_(nomDe(x.profil || {}, "")).toLowerCase().trim(); return n.length > 4 && s.includes(" " + n + " "); });
+      $("msCible").value = un ? un.id : a(/tous les comptes|tout le monde| tous /) ? "tous" : "actifs";
+      let filtres = 0; ["msCd", "msLg", "msNiv"].forEach((id) => { const sel = $(id), o = [...sel.options].find((x) => x.value && s.includes(" " + sansAcc_(x.value).toLowerCase() + " ")); sel.value = o && !un ? o.value : ""; if (sel.value) filtres++; });
+      if (filtres) $("msCd").closest("details").open = true;
+      $("msType").value = a(/promo|offre|reduction|remise|solde/) ? "promo" : "service"; $("msCanal").value = canal;
+      ["msCible", "msCd", "msCanal"].forEach((id) => $(id).dispatchEvent(new Event("change")));
+      ev.target.disabled = true; $("msDemEtat").textContent = "L'IA écrit le message… (10 à 30 s)";
+      try { const r = await iaRediger(canal === "push" ? "notification" : "mail", t, ""); if (r.sujet) $("msSujet").value = r.sujet; if (r.texte) $("msTxt").value = r.texte; $("msTxt").dispatchEvent(new Event("input"));
+        $("msDemEtat").innerHTML = "<b>Prêt.</b> " + esc($("msCompte").textContent.split(" : ")[0]) + " · " + esc($("msCanal").selectedOptions[0].textContent) + " · " + ($("msType").value === "promo" ? "promotion (sauf ceux qui s'y opposent)" : "information de service") + ". Relis, change ce que tu veux, puis clique sur « Envoyer »."; }
+      catch (e) { $("msDemEtat").textContent = "Les destinataires et le canal sont choisis, mais l'IA n'a pas écrit le texte : écris-le toi-même ci-dessous."; if (/AUTH_REQUIRED/.test(e.message)) erreur(e); else toast(e.message, "err"); }
+      finally { ev.target.disabled = false; }
+    });
     // b80 — test à soi-même, brouillon (gardé dans ce navigateur)
     $("msTest").addEventListener("click", async () => { const sujet = $("msSujet").value.trim(), texte = $("msTxt").value.trim();
       if (sujet.length < 3 || texte.length < 3) return toast("Sujet et message obligatoires", "err");
@@ -3135,18 +3574,24 @@
     const el = $("sec-sante");
     if (force || !cache.arbitres) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.arbitres = (await admin("arbitres.liste")).data || []; }
     const l = cache.arbitres;
-    el.innerHTML = '<div class="card"><div class="card-head"><h2>Moteurs & synchronisation</h2><span class="sub">ping depuis l\'Edge (délai 10 s) · synchro = dernier passage du moteur · push = échecs consécutifs</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
-      '<div class="card"><div class="card-head"><h2>Journal administrateur</h2><input id="jrnAct" placeholder="Filtrer par action (ex. profil.set)" style="width:220px"><select id="jrnUser"><option value="">Tous les arbitres</option>' + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><button class="btn sm" id="btnJournal">Afficher</button><button class="btn sm" id="btnJrnCsv">Export CSV</button></div><div id="jrn"><p class="mut tiny">Clique « Afficher » pour charger le journal (paginé par 100).</p></div></div>';
+    // b252 (D39, retours de Clément) — 4 chiffres en tête : à quoi sert la page se voit tout de suite.
+    const avecMoteur = l.filter((u) => !!(u.profil || {}).api_url), enRetard = avecMoteur.filter((u) => heures(u.derniere_synchro) > 48), pushKo = l.filter((u) => u.push && u.push.echecs >= 5), sansConsent = l.filter((u) => !u.consentement);
+    el.innerHTML = '<div class="tiles"><div class="tile ' + (enRetard.length ? "orange" : "green") + '"><b>' + (avecMoteur.length - enRetard.length) + " / " + avecMoteur.length + '</b><span>Moteurs à jour</span><small>' + (enRetard.length ? enRetard.length + " sans nouvelles depuis 48 h" : "tous passés depuis moins de 48 h") + '</small></div>' +
+      '<div class="tile ' + (pushKo.length ? "red" : "green") + '"><b>' + pushKo.length + '</b><span>Notifications en panne</span><small>5 échecs de suite ou plus</small></div>' +
+      '<div class="tile ' + (sansConsent.length ? "gold" : "green") + '"><b>' + sansConsent.length + '</b><span>Sans consentement</span><small>CGU pas encore acceptées</small></div>' +
+      '<div class="tile navy"><b>' + l.length + '</b><span>Comptes</span><small>' + (l.length - avecMoteur.length) + " sans moteur</small></div></div>" +
+      '<div class="card"><div class="card-head"><h2>Moteurs</h2><span class="sub">un moteur par arbitre : il lit ses convocations</span><button class="btn sm" id="btnPingAll">Tester tous les moteurs</button></div><div id="tblSante"></div></div>' +
+      '<div class="card"><div class="card-head"><h2>Journal administrateur</h2><input id="jrnAct" placeholder="Filtrer par action (ex. profil.set)" style="width:220px"><select id="jrnUser" aria-label="Arbitre du journal"><option value="">Tous les arbitres</option>' + l.map((a) => '<option value="' + a.id + '">' + esc(nomDe(a.profil, a.email)) + "</option>").join("") + '</select><button class="btn sm" id="btnJournal">Afficher</button><button class="btn sm" id="btnJrnCsv">Export CSV</button></div><div id="jrn"><p class="mut tiny">Clique « Afficher » pour charger le journal (paginé par 100).</p></div></div>';
     const moteur = (u) => !!(u.profil || {}).api_url;
     const tblSante = tableau($("tblSante"), [
       { t: "Arbitre", k: (u) => nomDe(u.profil, u.email), r: (u) => "<strong>" + esc(nomDe(u.profil, u.email)) + '</strong><br><span class="mut tiny">' + esc(u.email) + "</span>" },
-      { t: "Moteur", k: (u) => (moteur(u) ? 1 : 0), r: (u) => (moteur(u) ? '<span class="mono tiny" title="' + esc(u.profil.api_url) + '">…' + esc(u.profil.api_url.slice(-28)) + "</span>" : badge("aucun", "gray")) },
+      { t: "Moteur", k: (u) => (moteur(u) ? 1 : 0), r: (u) => (moteur(u) ? (estCentral(u) ? badge("central", "blue") : '<span title="' + esc(u.profil.api_url) + '">' + badge("Google", "green") + "</span>") : badge("aucun", "gray")) },
       { t: "Ping", k: (u) => (pings[u.id] ? pings[u.id].latence_ms : null), r: (u) => { const p = pings[u.id]; return (p ? (p.erreur ? badge(p.erreur, "red") : p.ping ? badge("OK · " + p.latence_ms + " ms", p.latence_ms > 5000 ? "orange" : "green") : badge("KO · HTTP " + (p.http || "—") + (p.detail ? " · " + p.detail : ""), "red")) : "") + (moteur(u) ? ' <button class="btn sm" data-act="ping">Tester</button>' : ""); } },
       { t: "Dernière synchro", k: (u) => u.derniere_synchro || "", r: (u) => '<span class="' + (moteur(u) && heures(u.derniere_synchro) > 48 ? "err" : "") + '">' + fmt(u.derniere_synchro) + ' <span class="tiny">' + depuis(u.derniere_synchro) + "</span></span>" },
       { t: "Dernier match reçu", k: (u) => u.dernier_match || "", r: (u) => fmt(u.dernier_match) },
       { t: "Dernière activité", k: (u) => vuLe(u), r: (u) => vuTxt(vuLe(u)) },
       { t: "Push", k: (u) => (u.push || {}).echecs || 0, r: (u) => (u.push && u.push.n ? badge(u.push.n + " appareil(s)", "green") + " " + (u.push.echecs ? badge(u.push.echecs + " échec(s)", u.push.echecs >= 5 ? "red" : "orange") : "") + (u.push.last_ok ? ' <span class="mut tiny">ok ' + depuis(u.push.last_ok) + "</span>" : "") : badge("—", "gray")) },
-      { t: "Consentement", k: (u) => (u.consentement || {}).version || "", r: (u) => (u.consentement ? badge("v" + u.consentement.version, "green") + ' <span class="mut tiny">' + fmtD(u.consentement.accepte_le) + "</span>" : badge("aucun", "red")) },
+      { t: "Consentement", k: (u) => (u.consentement || {}).version || "", cl: "col-moyen", r: (u) => (u.consentement ? badge("v" + u.consentement.version, "green") + ' <span class="mut tiny">' + fmtD(u.consentement.accepte_le) + "</span>" : badge("aucun", "red")) },
     ], l, { recherche: rechercheCourante, tri: "Dernière synchro", action: (a, u, b) => ping(u.id, b) });
     // b200 — le tableau de CETTE page est redessiné (avant : la variable globale, qui change quand on change de page) ; tests par 5 en parallèle
     async function ping(id, b) { if (b) b.disabled = true; try { pings[id] = await admin("sante.ping", { user_id: id }); } catch (e) { pings[id] = { erreur: e.message }; } if (tblSante.cible.isConnected) tblSante.rendre(); }
@@ -3247,14 +3692,14 @@
           '<path d="' + ligne + '" fill="none" stroke="' + c + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
           '<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s.v[n - 1]).toFixed(1) + '" r="4.5" fill="' + c + '" stroke="var(--surface, #fff)" stroke-width="2"/>'; });
       const grille = [0, 1, 2, 3, 4].map((k) => { const yy = (H - P - k / 4 * (H - 2 * P)).toFixed(1); return '<line x1="' + (P + 4) + '" x2="' + (W - P) + '" y1="' + yy + '" y2="' + yy + '" class="vz-grid"/><text x="' + P + '" y="' + (Number(yy) + 4) + '" class="vz-ax" text-anchor="end">' + VZ.n(Math.round(pasY * k * 10) / 10) + "</text>"; }).join("");
-      const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i % pas === 0 || i === n - 1 ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
+      const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i === n - 1 || (i % pas === 0 && n - 1 - i >= pas * 0.6) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
       const leg = series.length > 1 ? '<div class="vz-leg">' + series.map((s, k) => '<span><i style="background:' + (s.c || VZ.pal[k]) + '"></i>' + esc(s.nom) + "</span>").join("") + "</div>" : "";
       return '<svg class="vz-svg" viewBox="0 0 ' + W + " " + H + '" role="img"><defs>' + d + "</defs>" + grille + g + lab + "</svg>" + leg;
     },
     anneau(parts, centre, sous) {   // [{l, v, c}] → anneau + légende
       const tot = parts.reduce((t, p) => t + (p.v || 0), 0), R = 54, C = 2 * Math.PI * R; let off = 0;
       const arcs = tot ? parts.map((p, k) => { const L = (p.v || 0) / tot * C; const s = '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke="' + (p.c || VZ.pal[k]) + '" stroke-width="18" stroke-dasharray="' + L.toFixed(2) + " " + (C - L).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"/>'; off += L; return s; }).join("") : '<circle r="' + R + '" cx="70" cy="70" fill="none" class="vz-vide" stroke-width="18"/>';
-      return '<div class="vz-anneau"><svg viewBox="0 0 140 140" width="150" height="150">' + arcs + '<text x="70" y="68" text-anchor="middle" class="vz-ac">' + esc(centre) + '</text><text x="70" y="86" text-anchor="middle" class="vz-as">' + esc(sous || "") + "</text></svg>" +
+      return '<div class="vz-anneau"><svg viewBox="0 0 140 140" width="150" height="150">' + arcs + '<text x="70" y="68" text-anchor="middle" class="vz-ac" style="font-size:' + Math.max(9, Math.min(20, Math.floor(80 / (String(centre == null ? "" : centre).length * 0.66 || 1)))) + 'px">' + esc(centre) + '</text><text x="70" y="86" text-anchor="middle" class="vz-as">' + esc(sous || "") + "</text></svg>" +
         '<ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + (p.c || VZ.pal[k]) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul></div>";
     },
     barresH(items, fmtV) {   // [{l, v, c, s}] → barres horizontales colorées, triées
@@ -3267,6 +3712,10 @@
       return '<div class="vz-heat">' + valeurs.map((v, h) => '<div title="' + h + "h : " + esc(lib ? lib(v) : v) + '" style="--a:' + (v ? .15 + .85 * v / max : 0).toFixed(2) + '"><span>' + h + "</span></div>").join("") + '</div><div class="vz-heat-leg"><span>moins</span><i></i><span>plus</span></div>';
     },
     jauge(v, max, c) { const p = max ? Math.min(100, Math.round(v / max * 100)) : 0; return '<span class="vz-j"><i style="width:' + p + "%;background:" + (c || "#16A34A") + '"></i></span>'; },
+    kpis(items) {   // [{l, v, c, pied, tr, lien}] → cases blanches : le chiffre, son évolution et « Détail › ». b269 : plus de courbe dans une bulle de chiffres (retour du 24/12).
+      return '<div class="vz-kpis">' + items.map((x) => { const tr = x.tr == null || x.tr === "" ? "" : '<span class="vz-evo ' + (Number(x.tr) >= 0 ? "up" : "down") + '">' + (Number(x.tr) >= 0 ? "↑ " : "↓ ") + Math.abs(Number(x.tr)) + " %</span>";
+        return '<a class="vz-kpi" href="' + esc(x.lien || "#") + '"><span class="vz-kpi-l">' + esc(x.l) + '</span><span class="vz-kpi-row"><b class="vz-v">' + x.v + '</b></span><span class="vz-kpi-pied"><span>' + tr + (x.pied ? (tr ? " " : "") + esc(x.pied) : "") + "</span>" + (x.lien ? "<span>Détail ›</span>" : "") + "</span></a>"; }).join("") + "</div>";
+    },
     carte(titre, sous, corps, cl) { return '<div class="card vz-card ' + (cl || "") + '"><div class="card-head"><h2>' + esc(titre) + "</h2>" + (sous ? '<span class="sub">' + esc(sous) + "</span>" : "") + "</div>" + corps + "</div>"; },
   };
   const _appstatsAncien = rendus.appstats;
@@ -3317,15 +3766,18 @@
       VZ.carte("Matchs par arbitre", "saison", VZ.barresH(U.filter((u) => u.matchs_saison).sort((a, b) => b.matchs_saison - a.matchs_saison).map((u) => ({ l: u.prenom, v: u.matchs_saison })))) +
       VZ.carte("Argent reçu / dû", "saison", VZ.anneau([{ l: "Reçu", v: som("recu_saison"), c: "#16A34A" }, { l: "Reste à recevoir", v: Math.max(0, som("reste_a_recevoir")), c: "#E0313C" }], pct(som("recu_saison"), som("indemnites_saison")), "encaissé")) +
       "</div>" +
-      '<h2 class="vz-titre">Les arbitres</h2><div class="vz-arb">' + U.slice().sort((a, b) => (b.matchs_saison || 0) - (a.matchs_saison || 0)).map((u, k) => {
-        const du = Number(u.indemnites_saison) || 0, recu = Number(u.recu_saison) || 0, act = u.jours_actifs_30j || 0;
-        return '<div class="vz-a"><div class="vz-a-h"><span class="vz-av" style="background:' + VZ.pal[k % VZ.pal.length] + '">' + esc((u.prenom || "?").slice(0, 1)) + '</span><div><strong>' + esc(u.prenom || "") + '</strong><span class="mut tiny">' + esc(libN(u.niveau || "") || "niveau ?") + " · " + esc(u.comite || "?") + "</span></div>" +
-          '<span class="vz-pill ' + (act >= 8 ? "ok" : act ? "moy" : "ko") + '">' + (act ? act + " j actifs" : "inactif") + "</span></div>" +
-          '<div class="vz-a-k"><div><b>' + VZ.n(u.matchs_saison) + '</b><span>matchs</span></div><div><b>' + VZ.n(Math.round(u.km_saison || 0)) + '</b><span>km</span></div><div><b>' + eur(du) + "</b><span>dû</span></div></div>" +
-          '<div class="vz-a-p"><span>Reçu ' + eur(recu) + "</span><span>" + pct(recu, du) + "</span></div>" + VZ.jauge(recu, du, u.en_retard ? "#EA580C" : "#16A34A") +
-          (u.en_retard ? '<p class="vz-a-al">⚠ ' + u.en_retard + " paiement(s) en retard</p>" : "") + "</div>"; }).join("") + "</div>" +
+      // b268 (retour du 23/12 : « une page énorme ») — plus une carte par arbitre : un champ de recherche et les 12 premiers, le reste en cherchant un nom.
+      '<div class="card"><div class="card-head"><h3>Trouver un arbitre</h3><input type="search" id="usQ" placeholder="Prénom ou nom…" aria-label="Chercher un arbitre" style="max-width:240px"></div><div id="usListe"></div></div>' +
       '<details class="vz-detail"><summary>Tableau détaillé (27 colonnes, triable)</summary><div class="vz-detail-c"></div></details>';
     el.querySelector(".vz-detail-c").appendChild(frag);
+    const usListe = () => { const q = el.querySelector("#usQ").value.trim().toLowerCase(), T = U.filter((u) => !q || ((u.prenom || "") + " " + (u.nom || "")).toLowerCase().includes(q)).sort((a, b) => (b.matchs_saison || 0) - (a.matchs_saison || 0));
+      el.querySelector("#usListe").innerHTML = T.length ? '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Activité</th><th class="num right">Matchs</th><th class="num right">Km</th><th class="num right">Dû</th><th>Reçu</th><th>Retards</th></tr></thead><tbody>' +
+        T.slice(0, 12).map((u) => { const du = Number(u.indemnites_saison) || 0, recu = Number(u.recu_saison) || 0, act = u.jours_actifs_30j || 0;
+          return '<tr class="clic" data-u="' + esc(nomDe({ prenom: u.prenom, nom_ffbb: u.nom }, "")) + '"><td><strong>' + esc(u.prenom || "—") + '</strong><br><span class="mut tiny">' + esc(libN(u.niveau || "") || "niveau ?") + " · " + esc(u.comite || "?") + '</span></td><td><span class="vz-pill ' + (act >= 8 ? "ok" : act ? "moy" : "ko") + '">' + (act ? act + " j actifs" : "inactif") + '</span></td><td class="num right">' + VZ.n(u.matchs_saison) + '</td><td class="num right">' + VZ.n(Math.round(u.km_saison || 0)) + '</td><td class="num right">' + eur(du) + "</td><td>" + VZ.jauge(recu, du, u.en_retard ? "#EA580C" : "#16A34A") + ' <span class="tiny">' + pct(recu, du) + "</span></td><td>" + (u.en_retard ? badge(u.en_retard + " en retard", "red") : '<span class="mut">—</span>') + "</td></tr>"; }).join("") +
+        "</tbody></table></div>" + (T.length > 12 ? '<p class="mut tiny tbl-foot">' + (T.length - 12) + " autre(s) : tape un nom pour les trouver.</p>" : "") : '<p class="vide">Aucun arbitre à ce nom.</p>';
+      el.querySelectorAll("#usListe tr[data-u]").forEach((tr) => (tr.onclick = async () => { try { const L = cache.arbitres || (cache.arbitres = (await admin("arbitres.liste")).data || []), n = tr.dataset.u.toLowerCase(), M = L.filter((a) => nomDe(a.profil || {}, "").toLowerCase() === n);
+        if (M.length === 1) ficheDe(M[0].id); else { $("recherche").value = tr.dataset.u; location.hash = "#arbitres"; } } catch (e) { toast(e.message, "err"); } })); };
+    el.querySelector("#usQ").oninput = usListe; usListe();
     const bx = el.querySelector("#usXlsx"); if (bx) { $("usXlsx2").onclick = () => bx.click(); bx.closest(".tech-actions").remove(); }
   };
 
@@ -3467,6 +3919,14 @@
   // b102 — SYNTHÈSE DU JOUR : mise en page (verdict, comparaison avec la veille, actions), historique en base (admin_syntheses).
   const jourIso = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
   async function synthLire(n) { return (await sbRest("admin_syntheses?select=jour,chiffres,synthese,cree_le&order=jour.desc&limit=" + (n || 14))) || []; }
+  // b248 — l'accueil produit la synthèse du jour tout seul s'il n'y en a pas encore (une tentative par jour et par navigateur ; on peut la couper dans Paramètres › Interface).
+  let synthEnCours = null;
+  function synthProduire() {
+    if (synthEnCours) return synthEnCours;
+    synthEnCours = (async () => { await iaAppel(""); if (iaAppel.synth) { const P = iaAppel.prenoms || ((x) => x), lisible = JSON.parse(P(JSON.stringify(Object.assign({}, iaAppel.synth, { actions: undefined })))); await synthEcrire(iaDonnees.chiffres, lisible); cache.acSynth = null; } })()
+      .finally(() => { synthEnCours = null; });
+    return synthEnCours;
+  }
   async function synthEcrire(chiffres, synthese) {
     const r = await fetch(SB_URL + "/rest/v1/admin_syntheses?on_conflict=jour", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json", Prefer: "return=minimal,resolution=merge-duplicates" },
       body: JSON.stringify({ jour: jourIso(), chiffres: chiffres || {}, synthese: synthese || null, cree_le: new Date().toISOString() }) });
@@ -3520,14 +3980,15 @@
   const RA_NIV = { ok: "Tout va bien", attention: "À surveiller", critique: "Critique" };
   function rapportPassage(x) {   // une ligne du journal → une phrase
     const d = x.details || {}, main = d.declencheur === "admin" ? " · lancé à la main" : "";
-    if (x.action === "rapport_ia.envoye") return [d.envoye_a ? "green" : "gray", (d.envoye_a ? "Envoyé à " + d.envoye_a : "Fait sans envoi") + " · " + (RA_NIV[d.niveau] || "") + (d.titre ? " : " + d.titre : "") + main];
-    if (x.action === "rapport_ia.sans_ia") return ["orange", (d.envoye_a ? "Envoyé à " + d.envoye_a : "Fait sans envoi") + " · chiffres seuls" + (d.erreur_ia ? " (IA : " + d.erreur_ia + ")" : "") + main];
+    if (x.action === "rapport_ia.envoye") return ["green", (d.envoye_a ? "Affichée et envoyée à " + d.envoye_a : "Affichée ici") + " · " + (RA_NIV[d.niveau] || "") + (d.titre ? " : " + d.titre : "") + main];
+    if (x.action === "rapport_ia.sans_ia") return ["orange", (d.envoye_a ? "Affichée et envoyée à " + d.envoye_a : "Affichée ici") + " · chiffres seuls" + (d.erreur_ia ? " (IA : " + d.erreur_ia + ")" : "") + main];
     return ["red", "Échec : " + (d.erreur || d.erreur_mail || "raison inconnue") + main];
   }
   function rapportAutoCarte(box, apres) {
-    box.innerHTML = '<div class="card ra"><div class="card-head"><h3>Rapport automatique</h3><span class="sub" id="raEtat">lecture…</span></div>' +
-      '<p class="mut tiny">Chaque soir, le serveur lit les chiffres du jour, demande l\'analyse à l\'IA et t\'envoie le rapport par e-mail, sans que tu ouvres l\'admin. L\'IA ne reçoit aucun nom. Si elle ne répond pas, le mail part quand même avec les chiffres du jour.</p>' +
-      '<div id="raCorps"></div></div>';
+    // b269 (retour du 24/12 : « ma boîte mail est inondée de rapports : je veux la synthèse affichée ici, plus par mail ») — replié sous la synthèse.
+    box.innerHTML = '<details class="card ra pa-det"><summary><b>Synthèse automatique</b> <span class="sub" id="raEtat">lecture…</span></summary>' +
+      '<p class="mut tiny">Chaque soir, la synthèse du jour se prépare toute seule et s\'affiche sur cette page. L\'IA ne reçoit aucun nom.</p>' +
+      '<div id="raCorps"></div></details>';
     const z = (id) => box.querySelector("#" + id), h59 = (h) => String(h).padStart(2, "0") + " h 59";
     let etat = null, occupe = false;
     const rendre = () => {
@@ -3545,28 +4006,30 @@
       const R = etat.reglages || {}, P = etat.pret || {}, manque = [];
       if (!P.base) manque.push("la base n'autorise pas encore le serveur à lire les chiffres");
       if (!P.ia) manque.push("la clé de l'IA est absente du serveur");
-      if (!P.mail) manque.push("l'envoi de mail n'est pas configuré sur le serveur");
+      if (R.mail === true && !P.mail) manque.push("l'envoi de mail n'est pas configuré sur le serveur");
       if (!P.minuteur) manque.push("le minuteur n'est pas installé : le rapport ne partira pas tout seul");
-      z("raEtat").innerHTML = (R.actif ? badge("allumé", P.minuteur && P.base ? "green" : "orange") : badge("éteint", "gray")) + " · chaque soir à " + h59(R.heure) + " · à " + esc(R.destinataire || "");
+      const ancien = R.mail === undefined;   // serveur pas encore mis à jour : il envoie toujours le mail
+      z("raEtat").innerHTML = (R.actif ? badge("allumée", P.minuteur && P.base ? "green" : "orange") : badge("éteinte", "gray")) + " · chaque soir à " + h59(R.heure) + " · " + (ancien ? badge("le mail part encore", "orange") + " à " + esc(R.destinataire || "") + " (serveur à mettre à jour)" : R.mail ? "affichée ici et envoyée à " + esc(R.destinataire || "") : "affichée ici, sans mail");
       z("raCorps").innerHTML =
         (manque.length ? '<div class="ra-manque"><b>À régler avant que ça marche :</b><ul>' + manque.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>" : "") +
-        '<div class="bm-l"><label class="f">Heure d\'envoi<select id="raHeure">' + Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === R.heure ? " selected" : "") + ">" + h59(h) + "</option>").join("") + "</select></label>" +
-        '<label class="f ra-to">Adresse qui reçoit le rapport<input id="raTo" type="email" autocomplete="off" value="' + esc(R.destinataire || "") + '"></label><button class="btn" id="raSauver">Enregistrer</button></div>' +
-        '<div class="bm-l"><button class="btn ' + (R.actif ? "bd-off" : "pri") + '" id="raAct">' + (R.actif ? "Éteindre le rapport automatique" : "Allumer le rapport automatique") + '</button><button class="btn" id="raGo">Envoyer un rapport maintenant</button></div>' +
+        '<div class="bm-l"><label class="f">Heure<select id="raHeure" aria-label="Heure de la synthèse">' + Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === R.heure ? " selected" : "") + ">" + h59(h) + "</option>").join("") + "</select></label>" +
+        '<label class="cat-case"><input type="checkbox" id="raMail"' + (R.mail === true ? " checked" : "") + '> La recevoir aussi par e-mail</label><label class="f ra-to"' + (R.mail === true ? "" : " hidden") + '>Adresse<input id="raTo" type="email" autocomplete="off" value="' + esc(R.destinataire || "") + '"></label><button class="btn" id="raSauver">Enregistrer</button></div>' +
+        '<div class="bm-l"><button class="btn ' + (R.actif ? "bd-off" : "pri") + '" id="raAct">' + (R.actif ? "Éteindre la synthèse automatique" : "Allumer la synthèse automatique") + '</button><button class="btn" id="raGo">Faire la synthèse maintenant</button></div>' +
         '<h4 class="ra-t">Derniers passages</h4>' +
-        ((etat.derniers || []).length ? '<ul class="ra-l">' + etat.derniers.map((x) => { const p = rapportPassage(x); return "<li>" + badge(fmt(x.at), p[0]) + " " + esc(p[1]) + "</li>"; }).join("") + "</ul>" : '<p class="mut tiny">Aucun rapport automatique pour l\'instant.</p>');
+        ((etat.derniers || []).length ? '<ul class="ra-l">' + etat.derniers.map((x) => { const p = rapportPassage(x); return "<li>" + badge(fmt(x.at), p[0]) + " " + esc(p[1]) + "</li>"; }).join("") + "</ul>" : '<p class="mut tiny">Aucune synthèse automatique pour l\'instant.</p>');
       const bloque = (v) => { occupe = v; box.querySelectorAll("button, select, input").forEach((b) => (b.disabled = v)); };
       const faire = async (f) => { if (occupe) return; bloque(true); try { await f(); } catch (e) { if (/AUTH_REQUIRED/.test(e.message)) erreur(e); else toast(e.message, "err"); } finally { bloque(false); } };
-      z("raSauver").onclick = () => faire(async () => { const j = await rapportApi("regler", { heure: Number(z("raHeure").value), destinataire: z("raTo").value.trim() }); etat.reglages = j.reglages; cache.journal = null; toast("Réglages du rapport enregistrés", "ok"); rendre(); });
+      z("raMail").onchange = () => { z("raTo").parentElement.hidden = !z("raMail").checked; };
+      z("raSauver").onclick = () => faire(async () => { const mail = z("raMail").checked, j = await rapportApi("regler", Object.assign({ heure: Number(z("raHeure").value), mail }, mail ? { destinataire: z("raTo").value.trim() } : {})); etat.reglages = j.reglages; cache.journal = null; toast("Réglages enregistrés", "ok"); rendre(); });
       z("raAct").onclick = async () => { const v = !R.actif;
-        if (!(await confirmer(v ? "Allumer le rapport automatique" : "Éteindre le rapport automatique", v ? "Chaque soir à <strong>" + h59(R.heure) + "</strong>, le rapport du jour sera envoyé à <strong>" + esc(R.destinataire) + "</strong>, sans validation. Un rapport = un appel à l'IA. Allumer ?" : "Plus aucun rapport ne partira tout seul tant que tu ne le rallumes pas. Éteindre ?", v ? "Allumer" : "Éteindre"))) return;
-        faire(async () => { const j = await rapportApi("regler", { actif: v }); etat.reglages = j.reglages; cache.journal = null; toast(v ? "Rapport automatique allumé" : "Rapport automatique éteint", "ok"); rendre(); }); };
+        if (!(await confirmer(v ? "Allumer la synthèse automatique" : "Éteindre la synthèse automatique", v ? "Chaque soir à <strong>" + h59(R.heure) + "</strong>, la synthèse du jour se préparera toute seule et s'affichera ici" + (R.mail === false ? ", sans mail" : R.mail ? ", avec un mail à <strong>" + esc(R.destinataire) + "</strong>" : " (le serveur actuel envoie encore un mail à <strong>" + esc(R.destinataire) + "</strong>)") + ". Une synthèse = un appel à l'IA. Allumer ?" : "Plus aucune synthèse ne se fera toute seule tant que tu ne la rallumes pas. Éteindre ?", v ? "Allumer" : "Éteindre"))) return;
+        faire(async () => { const j = await rapportApi("regler", { actif: v }); etat.reglages = j.reglages; cache.journal = null; toast(v ? "Synthèse automatique allumée" : "Synthèse automatique éteinte", "ok"); rendre(); }); };
       z("raGo").onclick = async () => {
-        if (!(await confirmer("Envoyer un rapport maintenant", "Le rapport du jour va être fait et envoyé à <strong>" + esc(R.destinataire) + "</strong>. Compte 1 à 2 minutes (un appel à l'IA).", "Envoyer"))) return;
-        faire(async () => { z("raGo").textContent = "Rapport en cours (1 à 2 min)…";
-          const j = await rapportApi("lancer", {});
-          if (j.ok && j.envoye_a) toast(j.action === "rapport_ia.sans_ia" ? "Rapport envoyé avec les chiffres seuls (IA : " + (j.erreur_ia || "indisponible") + ")" : "Rapport envoyé à " + j.envoye_a, j.action === "rapport_ia.sans_ia" ? "err" : "ok");
-          else toast("Rapport en échec : " + (j.erreur || j.erreur_mail || "raison inconnue"), "err");
+        if (!(await confirmer("Faire la synthèse maintenant", "La synthèse du jour va être préparée par le serveur et affichée ici" + (R.mail === true ? ", et envoyée à <strong>" + esc(R.destinataire) + "</strong>" : ", sans mail") + ". Compte 1 à 2 minutes (un appel à l'IA).", "Lancer"))) return;
+        faire(async () => { z("raGo").textContent = "Synthèse en cours (1 à 2 min)…";
+          const j = await rapportApi("lancer", { envoyer: R.mail === true });
+          if (j.ok && j.action !== "rapport_ia.echec") toast(j.action === "rapport_ia.sans_ia" ? "Synthèse faite avec les chiffres seuls (IA : " + (j.erreur_ia || "indisponible") + ")" : "Synthèse prête" + (j.envoye_a ? ", envoyée à " + j.envoye_a : ""), j.action === "rapport_ia.sans_ia" ? "err" : "ok");
+          else toast("Synthèse en échec : " + (j.erreur || j.erreur_mail || "raison inconnue"), "err");
           cache.journal = null; cache.acSynth = null; await charger(); if (apres) await apres(); });
       };
     };
@@ -3581,9 +4044,9 @@
     const el = $("sec-synthese");
     if (!el.dataset.pret) {
       el.dataset.pret = "1";
-      el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse du jour lit tous les indicateurs, les compare avec la veille et te propose des actions. Rien ne part sans ta validation.</p></div><button class="btn pri" id="iaSynth">✦ Synthèse du jour</button></div>' +
-        '<div id="iaAuto"></div>' +
-        '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>';
+      el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse lit tous les indicateurs, les compare avec la veille et te propose des actions. Elle se fait toute seule chaque soir et s\'affiche ici.</p></div><button class="btn pri" id="iaSynth">✦ Refaire la synthèse maintenant</button></div>' +
+        '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>' +
+        '<div id="iaAuto"></div>';
       const histo = async (choisi) => {
         let L = []; try { L = await synthLire(14); } catch (e) { $("iaHist").innerHTML = ""; return L; }
         $("iaHist").innerHTML = L.filter((x) => x.synthese).length ? '<span class="mut tiny">Historique :</span>' + L.filter((x) => x.synthese).map((x) => '<button type="button" class="sy-j' + (x.jour === choisi ? " is-on" : "") + '" data-j="' + esc(x.jour) + '">' + esc(new Date(x.jour).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })) + "</button>").join("") : "";
@@ -3626,6 +4089,7 @@
   // b100 — ACCUEIL ADMIN : la page d'arrivée, même DA que « Utilisation » (kit VZ).
   // Rassemble l'essentiel : état global, chiffres clés, à faire (moniteur du cockpit), activité, argent, raccourcis.
   // =====================================================================
+  let acRotation = null;
   rendus.accueil = async function (force) {
     const el = $("sec-accueil");
     if (!el.dataset.pret || force) el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -3637,6 +4101,7 @@
       force || !cache.appstats ? sur(async () => { cache.appstats = await rpcAdmin("rt_stats_app"); }) : null,
       force || !cache.userstats ? sur(async () => { cache.userstats = await rpcAdmin("rt_stats_users"); }) : null,
       force || !cache.acSynth ? sur(async () => { cache.acSynth = (await synthLire(2)) || []; }) : null,
+      sur(async () => { cache.acBq = await chargerBoutique(false); }),   // b246 : commandes de la boutique dans les cases de chiffres (null si boutique absente)
     ]);
     if (courant !== "accueil") return;   // on a changé de page pendant le chargement
     el.dataset.pret = "1";
@@ -3646,39 +4111,63 @@
     const F = C.file || {}, h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
     const coulEtat = { red: "#E0313C", orange: "#EA580C", green: "#16A34A", gray: "#64748B" }[E[1]] || "#64748B";
     const SEVC = { 1: "#E0313C", 2: "#EA580C", 3: "#F2B705", 4: "#64748B" };
-    el.innerHTML =
-      '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
-      '<p class="ac-etat"><i style="background:' + coulEtat + '"></i>Application : <b>' + esc(E[0]) + "</b> · " + AL.filter((a) => a.s <= 2).length + " point(s) urgent(s) · " + enLigne + "/" + M.length + " moteurs en marche</p></div>" +
-      '<div class="ac-hero-b"><a class="btn pri" href="#synthese">✦ Synthèse IA du jour</a><a class="btn" href="#services">Services &amp; coûts</a></div></div>' +
-      VZ.hero([
-        { v: VZ.n(K.actifs_7j), l: "Arbitres actifs 7 j", s: VZ.n(K.comptes) + " comptes · " + pct(K.actifs_7j, K.comptes), c: "green", ic: "▲" },
-        { v: VZ.n(som("a_venir")), l: "Matchs à venir", s: VZ.n(som("matchs_saison")) + " cette saison", c: "blue", ic: "⚑" },
-        { v: eur(som("reste_a_recevoir")), l: "Reste à recevoir", s: som("en_retard") + " paiement(s) en retard", c: som("en_retard") ? "red" : "gold", ic: "€" },
-        { v: enLigne + "/" + M.length, l: "Moteurs en marche", s: libres + " moteur(s) en réserve", c: enLigne < M.length ? "gold" : "navy", ic: "⚙" },
-        { v: VZ.n((F.inscriptions_attente || 0) + (F.tickets_ouverts || 0)), l: "Demandes à traiter", s: (F.inscriptions_attente || 0) + " inscription(s) · " + (F.tickets_ouverts || 0) + " ticket(s)", c: "violet", ic: "✉" }]) +
-      '<div class="vz-g2">' +
-      // b205 — liste « À faire » unique : tous les modules y versent leurs points (admin-afaire.js). Sans ce fichier, on garde l'ancienne liste.
-      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + '</b><span>' + esc(a.d + (a.o ? " · " + a.o : "")) + "</span></div><em>›</em></li>").join("") + "</ul>" : '<p class="ac-ok">✓ Rien d\'urgent. Tout tourne.</p>')) +
-      VZ.carte("Activité des arbitres", "30 derniers jours", VZ.aire([{ nom: "Actifs", v: J.map((d) => d.actifs || 0) }, { nom: "Matchs importés", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }], J.map((d) => jj(d.jour)), { h: 220 })) +
-      "</div><div class=\"vz-g2\">" +
-      VZ.carte("Argent de la saison", "tous arbitres", VZ.anneau([{ l: "Reçu", v: som("recu_saison"), c: "#16A34A" }, { l: "Reste à recevoir", v: Math.max(0, som("reste_a_recevoir")), c: "#E0313C" }], pct(som("recu_saison"), som("indemnites_saison")), "encaissé")) +
-      VZ.carte("Les plus actifs", "matchs de la saison", VZ.barresH(U.filter((u) => u.matchs_saison).sort((a, b) => b.matchs_saison - a.matchs_saison).slice(0, 8).map((u) => ({ l: u.prenom, v: u.matchs_saison })))) +
-      "</div>" +
-      "";
-    // b102 — synthèse IA du jour en tête (ou bouton pour la lancer) + entonnoir d'activation des comptes
+    // b248 (D39, retours de Clément) — un accueil qui ne noie pas : la synthèse IA en tête (produite toute seule), « Et maintenant », 4 chiffres,
+    // la liste À faire et l'activité. Les analyses détaillées sont dans Referee Tracker, les rapports dans Assistant IA.
     const SY = (cache.acSynth || []).find((x) => x.jour === jourIso() && x.synthese), SYv = (cache.acSynth || []).find((x) => x.jour < jourIso());
     const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
-    const carteSy = SY ? (() => { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, D = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
-        return '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "") + '</b><a class="btn sm" href="#synthese">Voir la synthèse ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
-          ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
-          (D.length ? '<div class="ac-sy-d">' + D.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; })()
-      : "";   // b157 — plus de 2e bloc « Synthèse IA » : le bouton est dans le bandeau « Bonjour Clément »
-    const tot = U.length || 0, acc = U.filter((u) => u.accueil_termine).length, avecM = U.filter((u) => u.matchs_saison > 0).length, act30 = U.filter((u) => u.jours_actifs_30j > 0).length;
-    const entonnoir = VZ.carte("Activation des comptes", "du compte créé à l'arbitre actif", VZ.barresH([{ l: "Comptes créés", v: tot, c: "#0B1F4D" }, { l: "Accueil terminé", v: acc, c: "#2563EB" }, { l: "Au moins 1 match importé", v: avecM, c: "#7C3AED" }, { l: "Actifs sur 30 jours", v: act30, c: "#16A34A" }, { l: "Actifs sur 7 jours", v: Math.min(K.actifs_7j || 0, tot), c: "#F2B705" }], (v) => v + " · " + pct(v, tot)));
-    el.querySelector(".ac-hero").insertAdjacentHTML("afterend", carteSy);
-    el.insertAdjacentHTML("beforeend", '<div class="vz-g2">' + entonnoir + VZ.carte("Inscriptions", "30 derniers jours", VZ.aire([{ nom: "Nouveaux comptes", v: J.map((d) => d.nouveaux || 0), c: "#F2B705" }], J.map((d) => jj(d.jour)), { h: 200 })) + "</div>");
+    const cleAuto = "rt_admin_synth_auto", autoFaite = localStorage.getItem(cleAuto) === jourIso(), autoOk = regle("admin.interface").synthese_auto !== false && iaAppel && typeof iaAppel === "function";
+    let carteSy;
+    if (SY) { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, Dl = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
+      carteSy = '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "Synthèse IA du jour") + '</b><a class="btn sm" href="#synthese">Poser une question ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
+        ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
+        (Dl.length ? '<div class="ac-sy-d">' + Dl.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; }
+    else if (synthEnCours || (autoOk && !autoFaite)) carteSy = '<div class="card ac-sy ac-sy-att" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>En préparation…</b></div><p class="mut">L\'assistant lit les indicateurs et les compare à hier (30 s à 1 min 30). La page se met à jour toute seule.</p></div>';
+    else carteSy = '<div class="card ac-sy" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Pas encore produite aujourd\'hui</b><button class="btn sm pri" id="acSyGo">Produire maintenant</button></div></div>';
+    // b258 (D39) — accueil sur le modèle des grands outils de gestion (Business Central « Role Center », SAP My Home, Shopify Home) :
+    // 1. une phrase d'actualité qui tourne (headline), 2. la synthèse IA, 3. les files d'attente en tuiles cliquables (« cues », groupées),
+    // 4. quatre chiffres clés avec tendance, 5. les tâches et l'activité. Chaque bloc répond à une question ; le détail est dans les menus.
+    const BQ = cache.acBq, CB = BQ ? (BQ.commandes || []) : null, SAVL = BQ ? (BQ.sav || []) : [], cmpt = (k) => Number(compteurs[k]) || 0;
+    const dans = (d, n) => d && Date.now() - Date.parse(d) < n * 864e5, vendue = (c) => !["remboursee", "contestee"].includes(c.statut);
+    const V7 = CB ? CB.filter((c) => dans(c.cree_le, 7) && vendue(c)) : [], V30 = CB ? CB.filter((c) => dans(c.cree_le, 30) && vendue(c)) : [], somme = (L) => L.reduce((t, c) => t + (Number(c.total) || 0), 0);
+    const urgents = AL.filter((a) => a.s <= 2).length;
+    const titres = [
+      CB ? "Ventes des 7 derniers jours : " + eurC(somme(V7)) + " · " + V7.length + " commande(s)" : null,
+      VZ.n(K.actifs_7j) + " arbitre(s) actif(s) sur " + VZ.n(K.comptes) + " cette semaine",
+      VZ.n(K.matchs_importes_7j) + " match(s) importé(s) en 7 jours · " + VZ.n(som("a_venir")) + " à venir",
+      (urgents ? urgents + " point(s) urgent(s)" : "Rien d'urgent") + " · " + enLigne + "/" + M.length + " moteurs en marche",
+    ].filter(Boolean);
+    const cue = (n, l, lien, coul) => '<a class="cue' + (n ? " on" : "") + '" href="' + lien + '" style="--c:' + coul + '"><b>' + VZ.n(n) + "</b><span>" + esc(l) + "</span></a>";
+    const groupes = [
+      CB ? ["Boutique", cue(CB.filter((c) => c.statut === "payee").length, "À commander", "#boutique", "#2563EB") + cue(CB.filter((c) => c.statut === "fournisseur").length, "Chez le fournisseur", "#bons", "#EA580C") +
+        cue(CB.filter((c) => c.statut === "marquage").length, "Au flocage", "#of", "#B45309") + cue(SAVL.filter((x) => x.statut === "ouvert").length, "SAV à traiter", "#bqsav", "#D92D20") + cue(CB.filter((c) => retractationATraiter(c)).length, "Rétractations", "#retours", "#D92D20")] : null,
+      ["Arbitres", cue(cmpt("inscriptions"), "Inscriptions", "#inscriptions", "#257de0") + cue(cmpt("tickets"), "Tickets ouverts", "#tickets", "#7C3AED") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", "#EA580C") +
+        cue(som("en_retard"), "Paiements en retard", "#paiements", "#16A34A") + cue(cmpt("suivi"), "À relancer", "#suivi", "#64748B")],
+    ].filter(Boolean);
+    const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
+    const jourCle = (t) => String(t).slice(0, 10), jours30 = Array.from({ length: 30 }, (_, k) => jourCle(new Date(Date.now() - (29 - k) * 864e5).toISOString()));
+    const parJour = CB ? jours30.map((jr) => V30.filter((c) => jourCle(c.cree_le) === jr).reduce((t, c) => t + (Number(c.total) || 0), 0) / 100) : null;
+    const v30p = CB ? somme(CB.filter((c) => vendue(c) && dans(c.cree_le, 60) && !dans(c.cree_le, 30))) : 0, trV = CB && v30p ? Math.round(((somme(V30) - v30p) * 100) / v30p) : null;
+    el.innerHTML =
+      '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
+      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(titres[0]) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
+      carteSy +
+      '<div class="ac-act">' + groupes.map(([t, h]) => "<section><h3>" + esc(t) + '</h3><div class="cues">' + h + "</div></section>").join("") + "</div>" +
+      VZ.kpis([
+        CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
+        { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#appstats" },
+        { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
+        { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]) +
+      '<div class="vz-g2">' +
+      (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + "</b></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler.</p>')) +
+      VZ.carte("Arbitres actifs par jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { h: 200 })) +
+      "</div>";
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
     if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
+    clearInterval(acRotation);   // la phrase d'actualité change toutes les 7 secondes tant qu'on est sur l'accueil
+    if (titres.length > 1) { let k = 0; acRotation = setInterval(() => { const z = $("acTitre"); if (!z || courant !== "accueil") return clearInterval(acRotation); k = (k + 1) % titres.length; z.innerHTML = '<i style="background:' + coulEtat + '"></i>' + esc(titres[k]); }, 7000); }
+    const lancer = () => synthProduire().then(() => { if (courant === "accueil") rendus.accueil(false).catch(erreur); }, (e) => { if (courant === "accueil") { const z = el.querySelector(".ac-sy"); if (z) z.innerHTML = '<div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Indisponible : ' + esc(e.message) + '</b></div>'; } });
+    if (!SY && autoOk && !autoFaite && !synthEnCours) { localStorage.setItem(cleAuto, jourIso()); lancer(); }
+    const go = $("acSyGo"); if (go) go.onclick = () => { go.disabled = true; go.textContent = "En préparation…"; lancer(); };
   };
 
   // =====================================================================
@@ -3728,14 +4217,16 @@
   const aboFormHtml = (a, venteOuverte) => {
     const u = esc(a.user_id), auj = new Date(), iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
     return '<form class="abo-modif" data-abo-envoi="' + u + '" data-prenom="' + esc(a.prenom || "") + '">' +
-      '<label>Action <select name="quoi"><option value="offrir">Offrir une formule</option><option value="essai">Prolonger l\'essai</option><option value="a_decider">Remettre l\'accès complet (à décider)</option></select></label> ' +
+      '<label>Action <select name="quoi"><option value="offrir">Offrir une formule</option><option value="essai">Prolonger l\'essai</option><option value="a_decider">Remettre l\'accès complet (à décider)</option>' + (a.au_mois ? '<option value="resilier">Résilier son abonnement au mois</option>' : "") + '<option value="rembourser">Rembourser sur sa dernière facture</option></select></label> ' +
+      '<label>Montant € <input name="montant" inputmode="decimal" maxlength="8" style="width:80px" placeholder="ex. 3,99"></label> <label>Motif <input name="motif" maxlength="200" placeholder="demande par mail…"></label> ' +
       '<label>Formule <select name="formule"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option><option value="clips">REF CLIPS seul</option></select></label> ' +
       '<label><input type="checkbox" name="clips"> + REF CLIPS (Essentiel ou Pro)</label> ' +
       '<label>Jusqu\'au <input type="date" name="jusqu_au" value="' + aboFinSaison(auj) + '" min="' + iso(auj) + '"></label> ' +
       '<button class="btn sm" type="submit">Valider</button>' +
-      '<span class="mut tiny"> Aucun prélèvement. Tracé dans le journal.' + (venteOuverte ? "" : " Sans effet visible tant que la vente est fermée (tout le monde a l'accès complet).") + "</span></form>";
+      '<span class="mut tiny"> Offrir, essai, à décider : aucun prélèvement. Résilier : plus de prélèvement, accès jusqu\'à la fin payée, mail à l\'arbitre. Rembourser : avoir Stripe, carte recréditée, accès inchangé. Montant et motif servent seulement à « Rembourser » ; tout est tracé dans le journal.' + (venteOuverte ? "" : " Sans effet visible tant que la vente est fermée (tout le monde a l'accès complet).") + "</span></form>";
   };
-  const ABO_ERREURS = { abonnement_stripe_en_cours: "cet arbitre paie au mois chez Stripe : résilie d'abord son abonnement dans Stripe, sinon il continuerait d'être prélevé.",
+  const ABO_ERREURS = { abonnement_stripe_en_cours: "cet arbitre paie au mois : résilie d'abord son abonnement (action « Résilier »), sinon il continuerait d'être prélevé.",
+    AUCUN_ABONNEMENT: "pas d'abonnement au mois en cours.", AUCUNE_FACTURE: "aucune facture payée connue pour cet arbitre.", MONTANT_TROP_GRAND: "plus que le montant payé sur la dernière facture.", VALIDATION: "montant ou motif manquant (motif : 3 caractères au moins).", PAIEMENT_FERME: "le paiement n'est pas branché.", AUTH: "réservé à l'administrateur (double authentification).", ACTION: "la fonction « paiement » doit être mise à jour.",
     date_invalide: "date invalide (aujourd'hui au plus tôt, un peu plus de deux saisons au plus).", formule_inconnue: "formule inconnue.", arbitre_inconnu: "arbitre introuvable.", AUTH_REQUIRED: "réservé à l'administrateur." };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-abo-modif]"); if (!b) return;
@@ -3745,6 +4236,20 @@
     const f = e.target.closest && e.target.closest("[data-abo-envoi]"); if (!f) return;
     e.preventDefault();
     const action = f.quoi.value, formule = f.formule.value, clips = f.clips.checked && (formule === "essentiel" || formule === "pro"), jusqu = f.jusqu_au.value;
+    if (action === "resilier" || action === "rembourser") {   // b236 : gestes Stripe par la fonction « paiement » (admin + double authentification)
+      const montant = Math.round(Number(String(f.montant.value).trim().replace(/\s/g, "").replace(",", ".")) * 100), motif = f.motif.value.trim(), m = document.getElementById("aboMsg");
+      if (action === "rembourser" && (!(montant > 0) || motif.length < 3)) return toast("Indique le montant et le motif du remboursement", "err");
+      if (!(await confirmer(action === "resilier" ? "Résilier l'abonnement" : "Rembourser", action === "resilier" ? "Arrêter les prélèvements de <b>" + esc(f.dataset.prenom) + "</b> ? Il garde l'accès jusqu'à la fin de la période payée et reçoit le mail de résiliation." : "Rembourser <b>" + esc(eurC(montant)) + "</b> à <b>" + esc(f.dataset.prenom) + "</b> sur sa dernière facture (avoir Stripe, carte recréditée) ? Motif : " + esc(motif) + ". Un remboursement ne se reprend pas.", action === "resilier" ? "Résilier" : "Rembourser", true))) return;
+      const bt = f.querySelector("button"); bt.disabled = true;
+      try {
+        const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "admin_" + action, user_id: f.dataset.aboEnvoi, montant, motif }) });
+        const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status);
+        const t = action === "resilier" ? "Résilié : plus de prélèvement" + (j.jusqu_au ? ", accès jusqu'au " + fmtD(j.jusqu_au) : "") : "Remboursé " + eurC(montant) + " (avoir " + (j.avoir || "") + ")";
+        toast(t, "ok"); if (m) m.textContent = "Fait : " + f.dataset.prenom + " · " + t + ".";
+        cache.abos = undefined; if (courant === "abos") await rendus.abos(true).catch(() => {});
+      } catch (err) { const cle = Object.keys(ABO_ERREURS).find((k) => String(err.message).includes(k)); toast("Refusé : " + (cle ? ABO_ERREURS[cle] : err.message), "err"); }
+      bt.disabled = false; return;
+    }
     const NOMS = PACKS, date = jusqu ? jusqu.split("-").reverse().join("/") : "";
     const phrase = action === "offrir" ? "Offrir " + NOMS[formule] + (clips ? " + REF CLIPS" : "") + " à " + f.dataset.prenom + " jusqu'au " + date + " ?"
       : action === "essai" ? "Prolonger l'essai de " + f.dataset.prenom + " jusqu'au " + date + " (toutes les fonctions) ?"
@@ -3856,7 +4361,7 @@
       (sans21.length ? '<ul class="an-l">' + sans21.map((a) => { const j = anJours(a.dernier_ajout); return '<li><span class="an-dot ' + (enSaison ? "red" : "orange") + '"></span><b>' + esc(a.prenom) + '</b><span class="mut tiny">' + (j == null ? "aucune convocation transférée depuis l'inscription" : "dernière il y a " + j + " j") + (a.prochain_match ? " · prochain match " + fmtD(a.prochain_match) : "") + '</span><a class="tiny" href="#arbitres">Fiche ›</a></li>'; }).join("") + "</ul>" +
         '<p class="mut tiny">Cause probable : transfert automatique non configuré, ou arbitre pas désigné. Une relance par mail est prête dans Communication.</p>' : '<p class="ok-l">✓ Tous les arbitres actifs ont reçu une convocation dans les ' + SEUILS.sans_convoc_jours + ' derniers jours.</p>') + "</div>" +
       // 5
-      '<div class="card an-c"><div class="an-h"><h3>Coût de l\'IA</h3>' + anCsv("ia", ["Arbitre", "Mois en cours ($)", "30 derniers jours ($)"], iaArb.map((x) => [x.l, x.v.toFixed(3), x.j30.toFixed(3)])) + "</div>" +
+      '<div class="card an-c"><div class="an-h"><h3>Usage de l\'IA</h3><span class="mut tiny">sur ton compte personnel : hors charges de la marque</span>' + anCsv("ia", ["Arbitre", "Mois en cours ($)", "30 derniers jours ($)"], iaArb.map((x) => [x.l, x.v.toFixed(3), x.j30.toFixed(3)])) + "</div>" +
       '<h4 class="an-s">Par fonction (mois en cours)</h4>' + VZ.barresH(Object.keys(POSTES).map((k, i) => ({ l: POSTES[k], v: Math.round(parPoste[k] * 100) / 100, c: VZ.pal[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v), (v) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $") +
       '<h4 class="an-s">Par arbitre</h4>' + VZ.barresH(iaArb.slice(0, 10).map((x) => ({ l: x.l, v: Math.round(x.v * 100) / 100 })), (v) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $") +
       '<p class="mut tiny">Le moteur principal porte la boîte mail, le support et les traductions : son coût apparaît sous ton prénom.</p></div>' +
@@ -3872,15 +4377,10 @@
         (AB.problemes && AB.problemes.length ? '<ul class="an-l">' + AB.problemes.map((x) => '<li><span class="an-dot orange"></span>' + esc(x) + "</li>").join("") + "</ul>" : '<p class="ok-l">✓ Aucun mail mal classé détecté.</p>')
         : '<p class="mut">Premier audit au prochain passage du moteur principal (une fois par jour).</p>') + "</div>" +
       dmarcCarteHtml(cache.dmarc) +
-      // 2
-      '<div class="card an-c"><div class="an-h"><h3>Chronologie par arbitre</h3>' + anCsv("chronologie", ["Arbitre", "Statut", "Inscription", "Compte créé", "Premier match importé", "Dernière convocation reçue", "Dernière connexion", "Minutes 30 j", "Matchs saison", "Virements pointés", "Tickets"], A.map((a) => [a.prenom, a.statut, a.inscription || "", a.cree_le || "", a.premier_ajout || "", a.dernier_ajout || "", a.derniere_connexion || "", a.minutes_30j, a.matchs_saison, a.virements, a.tickets])) + "</div>" +
-      '<input class="an-f" id="anF" placeholder="Filtrer par prénom…"><div class="an-chr">' +
-      A.map((a) => { const ev = [["Inscription", a.inscription], ["Compte créé", a.cree_le], ["Premier match importé", a.premier_ajout], ["Dernière convocation reçue", a.dernier_ajout], ["Dernier mail traité", a.dernier_mail], ["Dernière connexion", a.derniere_connexion], ["Dernier virement pointé", a.dernier_virement], ["Prochain match", a.prochain_match]].filter((e) => e[1]).sort((x, y) => new Date(x[1]) - new Date(y[1]));
-        const f = anFeu(anJours(a.derniere_connexion), 7, 21);
-        return '<details class="an-a" data-n="' + esc(String(a.prenom).toLowerCase()) + '"><summary><b>' + esc(a.prenom) + '</b><span class="badge ' + (a.statut === "actif" ? "green" : "orange") + '">' + esc(a.statut || "?") + '</span><span class="mut tiny">' + a.matchs_saison + " match(s) cette saison · " + a.minutes_30j + ' min d\'usage en 30 j</span><span class="badge ' + f[1] + '">Connexion : ' + f[0] + "</span></summary>" +
-          '<ol class="an-tl">' + ev.map((e) => '<li class="' + (new Date(e[1]) > new Date() ? "futur" : "") + '"><span>' + fmtD(e[1]) + "</span>" + esc(e[0]) + "</li>").join("") + "</ol></details>"; }).join("") + "</div></div>";
+      // b268 (retour du 23/12) : la chronologie arbitre par arbitre est retirée d'ici (elle reste dans la fiche de chaque arbitre) ; à la place, les mails envoyés.
+      '<div id="anMails"></div>';
     el.querySelectorAll(".an-csv").forEach((b) => (b.onclick = () => AN_CSV[b.dataset.csv]()));
-    $("anF").oninput = (e) => { const q = e.target.value.toLowerCase().trim(); el.querySelectorAll(".an-a").forEach((d) => (d.style.display = !q || d.dataset.n.includes(q) ? "" : "none")); };
+    statsMailsCarte(el.querySelector("#anMails"));
   };
 
   // b205 — part de l'offre gratuite consommée, service par service (mêmes limites que les cartes ci-dessous) : sert à la liste « À faire ».
@@ -3895,40 +4395,38 @@
     const ligne = (lib, v, max, unite) => { const j = jauge(v, max); return '<div class="sv-l"><div class="sv-lh"><span>' + esc(lib) + "</span><b>" + n1(v) + " / " + n1(max) + " " + esc(unite) + ' <small style="color:' + j.c + '">' + Math.round(j.p) + " %</small></b></div>" + j.html + "</div>"; };
     const etat = (pcts) => { if (!pcts) return ["Non mesuré ici", "gray"]; const m = Math.max(0, ...pcts.map((x) => Number(x) || 0)); return m >= 80 ? ["Passer en pro bientôt", "red"] : m >= 50 ? ["À surveiller", "orange"] : ["Large marge", "green"]; };
     const carte = (nom, offre, couleur, lignes, pcts, quand, lien) => { const e = etat(pcts); return '<div class="card sv-c"><div class="sv-h"><span class="sv-logo" style="background:' + couleur + '">' + esc(nom.slice(0, 1)) + '</span><div><b>' + esc(nom) + '</b><span class="mut tiny">' + esc(offre) + '</span></div><span class="badge ' + e[1] + '">' + e[0] + "</span></div>" + lignes + '<p class="sv-q"><b>Passer en payant quand :</b> ' + quand + "</p>" + (lien ? '<a class="tiny" href="' + lien + '" target="_blank" rel="noopener">Ouvrir la console ›</a>' : "") + "</div>"; };
-    const sb = [D.db_mo / 500 * 100, D.storage_mo / 1024 * 100, D.mau_30j / 50000 * 100];
-    const cf = [D.adresses_reception / 200 * 100];
-    const ia = Number(D.ia_cout_mois) || 0, iaP = Number(D.ia_cout_mois_prec) || 0, IJ = D.ia_jours || [];
-    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Mesuré le ' + fmt(D.genere) + ' · limites des offres gratuites en vigueur (à revérifier si un service change ses conditions)</span></div>' +
-      VZ.hero([
-        { v: n1(D.db_mo) + " Mo", l: "Base de données", s: "sur 500 Mo gratuits", c: sb[0] >= 50 ? "gold" : "green", ic: "◫" },
-        { v: n1(D.storage_mo) + " Mo", l: "Fichiers déposés", s: VZ.n(D.storage_fichiers) + " fichier(s) · 1 Go gratuit", c: "blue", ic: "⬒" },
-        { v: VZ.n(D.adresses_reception) + " / 200", l: "Adresses de réception", s: "règles Cloudflare (1 par arbitre)", c: cf[0] >= 50 ? "gold" : "navy", ic: "@" },
-        { v: VZ.n(D.moteurs_actifs), l: "Moteurs actifs", s: "Google Apps Script, compte gratuit", c: "violet", ic: "⚙" },
-        { v: ia.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $", l: "IA ce mois-ci", s: "mois dernier : " + iaP.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $", c: "gold", ic: "✦" }]) +
-      '<div class="sv-g">' +
-      carte("Supabase", "Offre gratuite (Free)", "#3ECF8E",
-        ligne("Base de données", D.db_mo, 500, "Mo") + ligne("Fichiers (Storage)", D.storage_mo, 1024, "Mo") + ligne("Utilisateurs actifs / mois", D.mau_30j, 50000, "") +
-        '<p class="mut tiny">Plus grosses tables : ' + (D.plus_grosses_tables || []).slice(0, 4).map((t) => esc(t.table) + " " + n1(t.mo) + " Mo").join(" · ") + "</p>",
-        sb, "la base dépasse 400 Mo, ou dès que tu veux des sauvegardes quotidiennes gérées par Supabase et aucune mise en pause (Pro : 25 $/mois).", "https://supabase.com/dashboard/project/jlstedchnmdteazuqbly") +
-      carte("Cloudflare", "Email Routing + DNS (gratuit)", "#F38020",
-        ligne("Adresses de réception (règles de routage)", D.adresses_reception, 200, "") +
-        '<p class="mut tiny">Chaque arbitre = 1 règle. Au-delà de 200, il faudra une adresse « attrape-tout » ou un autre service de réception.</p>',
-        cf, "tu approches 150 arbitres (prévoir l'adresse attrape-tout, toujours gratuite).", "https://dash.cloudflare.com") +
-      carte("Google (Apps Script, Gmail, Drive)", "Compte Google gratuit referee.tracker@gmail.com", "#4285F4",
-        ligne("Moteurs actifs (1 par arbitre)", D.moteurs_actifs, 20, "repère") +
-        '<ul class="sv-lim"><li>Exécutions déclenchées : <b>90 min par jour</b> pour TOUT le compte</li><li>Appels web (UrlFetch) : <b>20 000 / jour</b></li><li>Lecture Gmail : <b>20 000 / jour</b> · envoi : <b>100 destinataires / jour</b></li><li>Stockage Drive + Gmail : <b>15 Go</b></li></ul>',
-        [D.moteurs_actifs / 20 * 100], "plus de 15 à 20 arbitres actifs, ou si des moteurs s'arrêtent avec « quota dépassé » : passer à Google Workspace (≈ 7 €/mois, quotas ×3 à ×10) ou répartir les moteurs sur 2 comptes.", "https://script.google.com/home/executions") +
-      // b200 — hébergement chez Cloudflare depuis le 24/11/2026 (l'ancienne carte « GitHub Pages » était périmée)
-      carte("Cloudflare Workers", "Hébergement de l'app, du site et de REF CLIPS (offre gratuite)", "#F38020",
-        '<ul class="sv-lim"><li>Requêtes : <b>100 000 par jour</b> pour tout le compte. L\'app passe par son programme pour chaque fichier (en-têtes de sécurité), donc chaque fichier compte.</li>' +
-        '<li>Publications automatiques (Workers Builds) : <b>3 000 minutes par mois</b>, une à la fois</li><li>Au-delà de la limite du jour : les adresses restent servies par GitHub Pages (secours)</li></ul>' +
-        '<p class="mut tiny">Pas mesuré ici : le nombre de requêtes du jour se lit dans le tableau de bord Cloudflare (Workers › referee-tracker-app › Métriques).</p>',
-        null, "les requêtes approchent 80 000 par jour (vers plusieurs centaines d'arbitres actifs) : Workers Paid à 5 $/mois.", "https://dash.cloudflare.com") +
-      carte("Anthropic (IA Claude)", "Paiement à l'usage", "#D97757",
-        (IJ.length ? VZ.aire([{ nom: "Coût IA par jour (centimes de $)", v: IJ.map((d) => Math.round((Number(d.cout) || 0) * 100)), c: "#D97757" }], IJ.map((d) => jj(d.jour)), { h: 150 }) : "") +
-        '<p class="mut tiny">Ce mois-ci : ' + ia.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $ · mois dernier : " + iaP.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $. Plafonds par fonction : Réglages › IA.</p>",
-        [ia / 50 * 100], "rien à « passer en pro » : surveille la courbe et le plafond de dépenses de ta console Anthropic.", "https://console.anthropic.com/settings/billing") +
-      "</div>";
+    const sb = [(Number(D.db_mo) || 0) / 500 * 100, (Number(D.storage_mo) || 0) / 1024 * 100, (Number(D.mau_30j) || 0) / 50000 * 100];
+    const cf = [(Number(D.adresses_reception) || 0) / 200 * 100];
+    // b248 (D39, retours de Clément) — Services et coûts : un tableau qu'on lit d'un coup (service, à quoi il sert, où il en est, coût du mois),
+    // 4 chiffres en tête, et les limites détaillées repliées. Les coûts variables (Stripe, Boxtal, fournisseurs) sont dans Finance.
+    const pct = (v, max) => Math.min(100, Math.round(((Number(v) || 0) / max) * 100)), usd = (v) => (Number(v) || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $";
+    const S = [
+      { nom: "Supabase", sert: "base de données, comptes, fonctions", etat: Math.max(sb[0], sb[1], sb[2]), detail: n1(D.db_mo) + " Mo de base sur 500 · " + n1(D.storage_mo) + " Mo de fichiers sur 1 024", cout: 0, palier: "Pro à 25 $/mois quand la base dépasse 400 Mo", lien: "https://supabase.com/dashboard/project/jlstedchnmdteazuqbly", c: "#3ECF8E" },
+      { nom: "Cloudflare", sert: "hébergement de l'app, du site, de REF CLIPS ; adresses de réception", etat: cf[0], detail: VZ.n(D.adresses_reception) + " adresses sur 200 · 100 000 requêtes par jour", cout: 0, palier: "Workers Paid à 5 $/mois vers plusieurs centaines d'arbitres actifs", lien: "https://dash.cloudflare.com", c: "#F38020" },
+      { nom: "Google", sert: "moteurs des arbitres (Apps Script), Gmail, Drive", etat: pct(D.moteurs_actifs, 20), detail: VZ.n(D.moteurs_actifs) + " moteurs actifs · 90 min d'exécution par jour pour tout le compte", cout: 0, palier: "Workspace à 7 €/mois au-delà de 15 à 20 arbitres actifs", lien: "https://script.google.com", c: "#4285F4" },
+      { nom: "Stripe", sert: "paiements des abonnements et de la boutique", etat: null, detail: "1,5 % + 0,25 € par paiement européen, retenus sur les virements", cout: null, palier: "frais variables : voir Finance › Vue d'ensemble", lien: "https://dashboard.stripe.com", c: "#635BFF" },
+      { nom: "Boxtal", sert: "étiquettes d'envoi et de retour", etat: null, detail: "payé à l'étiquette", cout: null, palier: "coût par colis : voir Finance", lien: "https://www.boxtal.com", c: "#0B1F3B" },
+      { nom: "Pennylane", sert: "facturation et comptabilité (plateforme agréée)", etat: null, detail: "pas encore branché", cout: null, palier: "abonnement à prendre avant l'ouverture (check-list)", lien: "https://app.pennylane.com", c: "#1D4ED8" },
+    ];
+    // b269 (retour du 24/12) : Anthropic sort de la liste (compte personnel de Clément, pas une charge de la marque) ; Apple et Microsoft y entrent.
+    S.push({ nom: "Apple", sert: "compte développeur (App Store)", etat: null, detail: "99 $ par an, à noter dans les charges à l'achat", cout: null, palier: "abonnement annuel obligatoire pour publier l'app", lien: "https://developer.apple.com/account", c: "#111827" },
+      { nom: "Microsoft", sert: "boîte mail et outils de bureau", etat: null, detail: "à noter dans les charges si l'abonnement est au nom de la marque", cout: null, palier: "selon l'offre choisie", lien: "https://admin.microsoft.com", c: "#2563EB" });
+    S.forEach((x) => { if (x.etat != null) x.etat = Math.round(x.etat); });
+    const fixes = S.reduce((t, x) => t + (x.unite === "$" ? 0 : Number(x.cout) || 0), 0), proches = S.filter((x) => x.etat != null && x.etat >= 50).length;
+    el.innerHTML = '<p class="mut tiny">Mesuré le ' + fmt(D.genere) + "</p>" +
+      VZ.kpis([
+        { l: "Abonnements et services ce mois", v: fixes.toLocaleString("fr-FR") + " €", c: "#257de0", pied: fixes ? "à retrouver dans les charges" : "tout est encore sur les offres gratuites" },
+        { l: "Services suivis", v: String(S.length), c: "#7C3AED", pied: S.filter((x) => Number(x.cout) > 0).length + " payant(s) ce mois" },
+        { l: "Services proches d'une limite", v: String(proches), c: proches ? "#EA580C" : "#16A34A", pied: proches ? "à plus de 50 % de l'offre gratuite" : "large marge partout" },
+        { l: "Base de données", v: n1(D.db_mo) + " Mo", c: "#3ECF8E", pied: "sur 500 Mo gratuits" }]) +
+      '<div class="card sans"><table class="dense"><thead><tr><th>Service</th><th class="right">Coût du mois</th><th>Utilisation</th><th>Palier payant</th></tr></thead><tbody>' +
+      S.map((x) => '<tr title="' + esc(x.sert + " · " + (x.detail || "")) + '"><td><span class="sv-pt" style="background:' + x.c + '"></span><b><a href="' + esc(x.lien) + '" target="_blank" rel="noopener">' + esc(x.nom) + '</a></b></td><td class="num right"><b>' + (x.cout == null ? '<span class="mut">à l\'usage</span>' : x.unite === "$" ? usd(x.cout) : x.cout + " €") + "</b></td><td>" +
+        (x.etat == null ? '<span class="mut">—</span>' : '<span class="sv-j"><i style="width:' + Math.min(100, x.etat) + "%;background:" + (x.etat >= 80 ? "#DC2626" : x.etat >= 50 ? "#EA580C" : "#16A34A") + '"></i></span> <b>' + x.etat + " %</b>") + '</td><td class="tiny">' + esc((String(x.palier).match(/[0-9][0-9,. ]*\s?[€$]\s?\/\s?mois/) || [x.cout == null ? "selon l'usage" : "—"])[0]) + "</td></tr>").join("") + "</tbody></table></div>" +
+      '<details class="plus"><summary>Détail des limites gratuites</summary><div class="sv-g">' +
+      carte("Supabase", "Offre gratuite (Free)", "#3ECF8E", ligne("Base de données", D.db_mo, 500, "Mo") + ligne("Fichiers (Storage)", D.storage_mo, 1024, "Mo") + ligne("Utilisateurs actifs / mois", D.mau_30j, 50000, ""), sb, "la base dépasse 400 Mo (Pro : 25 $/mois).", "https://supabase.com/dashboard/project/jlstedchnmdteazuqbly") +
+      carte("Cloudflare", "Email Routing + DNS + Workers (gratuit)", "#F38020", ligne("Adresses de réception", D.adresses_reception, 200, ""), cf, "tu approches 150 arbitres (adresse attrape-tout, gratuite).", "https://dash.cloudflare.com") +
+      carte("Google", "Compte gratuit", "#4285F4", ligne("Moteurs actifs (1 par arbitre)", D.moteurs_actifs, 20, "repère"), [D.moteurs_actifs / 20 * 100], "plus de 15 à 20 arbitres actifs : Google Workspace (≈ 7 €/mois).", "https://script.google.com") +
+      "</div></details>";
   };
 
   // =====================================================================
@@ -3953,13 +4451,12 @@
   }
   rendus.seo = async function (force) {
     const el = $("sec-seo");
-    if (force || !cache.seo) {
+    if (force || !cache.seo || !cache.seo.f) {   // b252 : la page Site web ne lit que les chiffres Google (f absent) ; ici on complète avec la fiche du site
       el.innerHTML = '<p class="mut">Chargement…</p>';
       const forcer = seoForcer; seoForcer = false;
-      const [g, f] = await Promise.all([
-        admin("seo.google", forcer ? { forcer: true } : {}).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { erreurAppel: e.message }; }),
-        seoFiche()]);
-      cache.seo = { g, f };
+      const sur = (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { erreurAppel: e.message }; };
+      const [g, f, bg] = await Promise.all([admin("seo.google", forcer ? { forcer: true } : {}).catch(sur), seoFiche(), admin("seo.bing", forcer ? { forcer: true } : {}).catch(sur)]);   // b281 : + Bing
+      cache.seo = { g, f, bg };
     }
     if (courant !== "seo") return;
     const { g, f } = cache.seo, D = g.donnees || null, S = f.s || null;
@@ -3967,8 +4464,8 @@
       (D ? " · Google : relevé du " + fmt(D.genere) + ", chiffres jusqu'au " + fmtD(D.fenetre && D.fenetre.fin) : "") + (S ? " · contrôle du site : " + fmt(S.controle) : "") + "</span>" +
       (D ? '<span class="rc-per">' + [[28, "28 jours"], [90, "90 jours"]].map(([n, l]) => '<button class="btn sm' + (n === seoJours ? " pri" : "") + '" data-seoj="' + n + '">' + l + "</button>").join("") + "</span>" : "") +
       (g.configure ? '<button class="btn" id="seoRelire" title="Redemander les chiffres à Google (au plus toutes les 10 minutes)">↻ Relire Google</button>' : "") +
-      '<a class="btn" href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console ›</a></div>' +
-      seoGoogle(g) + seoTechnique(f);
+      '<a class="btn" href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console ›</a><a class="btn" href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster ›</a></div>' +
+      seoGoogle(g) + seoBing(cache.seo.bg || { erreurAppel: "Action inconnue" }) + seoTechnique(f);
     el.querySelectorAll("[data-seoj]").forEach((b) => b.onclick = () => { seoJours = Number(b.dataset.seoj); rendus.seo(false).catch(erreur); });
     const rl = $("seoRelire"); if (rl) rl.onclick = () => { rl.disabled = true; seoForcer = true; rendus.seo(true).catch(erreur); };
     if (D) {
@@ -4017,6 +4514,23 @@
       VZ.carte("Recherches qui font apparaître le site", "28 jours", '<div id="seoReq"></div>') +
       VZ.carte("Appareils", "part des affichages, 28 jours", A.some((x) => x.v) ? VZ.anneau(A, VZ.n(T.impressions), "affichages") : '<p class="vide">Pas encore de données</p>') +
       "</div>" + VZ.carte("Pages du site dans Google", "28 jours", '<div id="seoPag"></div>');
+  }
+  // b281 (retour de Clément du 26/12 : « la page référencement ne prend pas en compte celui de Bing ») — Bing Webmaster, en lecture seule :
+  // clics et affichages sur 28 jours face aux 28 d'avant, et les recherches qui amènent sur le site. Action serveur « seo.bing ».
+  function seoBing(b) {
+    const titre = '<h2 class="seo-t">Dans Bing</h2>', D = b.donnees;
+    if (b.erreurAppel && !/Action inconnue/i.test(b.erreurAppel)) return titre + '<div class="card"><p>Chiffres Bing indisponibles : ' + esc(b.erreurAppel) + "</p></div>";
+    if (!D) return titre + '<div class="card seo-guide"><p><b>Pas encore relié à Bing.</b> ' + (b.erreurAppel ? "La partie Bing du serveur n'est pas encore en ligne. " : "") + "Bing compte aussi pour les réponses de Copilot et de ChatGPT, qui s'appuient sur son index. À faire une seule fois, toi-même :</p><ol>" +
+      '<li>Ouvre <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> avec le compte du projet, puis « Importer depuis Google Search Console » : le site est ajouté et vérifié sans rien poser de plus.</li>' +
+      "<li>Dans Bing Webmaster Tools : Paramètres (la roue) › Accès à l'API › « Clé d'API » › Générer.</li>" +
+      '<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class="mono">BING_WEBMASTER_CLE</span> et colle la clé. Ne la colle jamais dans le chat ni sur GitHub.</li></ol></div>';
+    const J = D.jours || [], som = (L, k) => L.reduce((t, x) => t + (Number(x[k]) || 0), 0), A1 = J.slice(-28), A0 = J.slice(-56, -28);
+    const ev = (k) => { const a = som(A1, k), p = som(A0, k); return A0.length && p > 0 ? (a >= p ? "+ " : "− ") + Math.abs(Math.round(((a - p) / p) * 100)) + " % face aux 28 jours d'avant" : "28 derniers jours"; };
+    const clics = som(A1, "clics"), imp = som(A1, "impressions"), R = D.requetes || [];
+    return titre + (b.erreur ? '<p class="err">' + esc(b.erreur) + " Chiffres du dernier relevé réussi.</p>" : "") +
+      VZ.kpis([{ v: VZ.n(clics), l: "Clics Bing", pied: ev("clics"), c: "#0C8484" }, { v: VZ.n(imp), l: "Affichages", pied: ev("impressions"), c: "#257de0" }, { v: imp ? seoPct(clics / imp) : "—", l: "Taux de clic", c: "#F2B705" }, { v: VZ.n(R.length), l: "Recherches vues", pied: "relevé du " + fmt(D.genere), c: "#64748B" }]) +
+      '<div class="card sans"><div class="card-head"><h3>Recherches dans Bing</h3><span class="sub">les ' + R.length + ' premières</span></div>' + (R.length ? '<div class="tbl"><table class="dense"><thead><tr><th>Recherche</th><th class="right">Clics</th><th class="right">Affichages</th><th class="right">Position</th></tr></thead><tbody>' +
+        R.map((x) => "<tr><td>" + esc(x.k) + '</td><td class="num right">' + VZ.n(x.clics) + '</td><td class="num right">' + VZ.n(x.impressions) + '</td><td class="num right">' + seoPos(x.position) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Bing n\'a encore rien relevé pour ce site.</p>') + "</div>";
   }
   function seoTechnique(f) {
     const titre = '<h2 class="seo-t">État technique du site</h2>';
@@ -4184,7 +4698,7 @@
     tableau($("rcTab"), [
       { t: "Arbitre", k: "nom", r: (a) => "<b>" + esc(nomSansDoublon(a.nom) || "—") + "</b>" },
       { t: "Niveau", k: "niveau", r: (a) => esc(libN(a.niveau || "") || "—") },
-      { t: "1re fois", k: "premier", r: (a) => fmtD(a.premier) },
+      { t: "1re fois", k: "premier", cl: "col-moyen", r: (a) => fmtD(a.premier) },
       { t: "Dernière", k: "dernier", r: (a) => fmtD(a.dernier) },
       colN("Jours", "jours"), { t: "Temps", k: "minutes", cl: "num right", r: (a) => minutesTxt(a.minutes) },
       colN("Matchs", "matchs"), colN("Clips", "clips"), colN("BEST", "best"), colN("Exports", "exports"),
@@ -4303,7 +4817,7 @@
   // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
   // au chargement n'empêche pas les autres de marcher.
   // b205 — reglages.ajouter(…) : un module range ses propres réglages dans la page Paramètres (voir CFG_SPECIAUX).
-  const bqOutils = { eurC, refCmd, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
+  const bqOutils = { eurC, refCmd, retractationATraiter, autos: bqAutosMonter, codePiece, ENCOURS: BQ_ENCOURS, lignesAt, alerte: alerteCmd, savEnRetard, badge: bqBadge, statutTxt: (x) => (BQ_STATUTS[x] || [x])[0], ligneTxt: bqLigneTxt, fiche: ficheBq, marquage: marquageTxt, delai: (c) => (BQ_ENCOURS.includes(c.statut) ? badgeDelai(joursAvant(c)) : ""),
     bonLivraison, imprimer, expedier: bqExpedierDlg, charger: chargerBoutique, catalogue: () => chargerCatalogue(false), oublier: () => { cache.boutique = null; }, absente: bqAbsente, ouvrir: (session) => { bqAOuvrir = session; if (courant === "boutique") rendus.boutique(false).catch(erreur); },
     nomStock: (x) => (BQ_STOCK.find(([a, c]) => a === x.article && c === (x.couleur || "")) || [])[2] || x.article + (x.couleur ? " · " + x.couleur : "") };
   // Livre des recettes (fonction « paiement ») : le texte du fichier, pour la page Comptabilité et les boutons d'export.
@@ -4311,7 +4825,7 @@
   const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
   const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
-  const OUTILS = { compteurs, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, tableau, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

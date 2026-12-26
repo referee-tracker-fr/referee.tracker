@@ -73,6 +73,13 @@
   window.__banc = { tables: T, appels: [], ecritures: [], rpc: [],
     parrainage: { actif: true, code: "RT7K3M9P", saison: "2026/2027", max: 3, comptes: 2, valides: 1, ambassadeur: false,
       filleuls: [{ prenom: "Marc", initiale: "D", etat: "paye" }, { prenom: "Julie", initiale: "L", etat: "valide" }] },
+    fiches: /[?&]sans_fiches\b/.test(location.search) ? null : { cd: ZONES.cd.toLowerCase(), ligue: ZONES.ligue.toLowerCase(), cf: true, fiches: ZONES.cd !== "CD67" ? [] : [
+      ["contact", "comite", "repartition", "Répartition du comité", "Pour toute question sur une désignation départementale.", "0300000001", "comite@example.com", "2026-09-10"],
+      ["contact", "ligue", "repartition", "Répartition de la ligue", "Désignations régionales. Prévenir par mail et par téléphone.", "", "ligue@example.com", "2026-09-12"],
+      ["contact", "ligue", "discipline", "Commission de discipline", "", "", "discipline@example.com", null],
+      ["contact", "france", "repartition", "Répartition du secteur Nord-Est", "Championnat de France, jeunes et seniors.", "0300000003", "france@example.com", "2026-09-12"],
+      ["procedure", "ligue", "discipline", "Rapport après une faute disqualifiante", "1. Prévenir la ligue le soir même.\n2. Envoyer le rapport sous 24 h.", "", "discipline@example.com", "2026-09-12"]
+    ].map((x, i) => ({ id: i + 1, genre: x[0], niveau: x[1], pour: "tous", fonction: x[2], titre: x[3], contenu: x[4], telephone: x[5], email: x[6], lien: "", importance: "Importante", verifie_le: x[7], a_verifier: !x[7], signalee: false })) },
     points: { actif: true, saison: "2026/2027", plafond: 1000, solde: 930, usage_saison: 530, mois_saison: 0, mouvements: [], recompenses: [] } };
   let favId = 100;
 
@@ -84,6 +91,8 @@
     if (table.indexOf("rpc/") === 0) {
       { let corps = null; try { corps = JSON.parse((opts && opts.body) || "null"); } catch (e) {} window.__banc.rpc.push({ nom: table.slice(4), corps }); }   // b205 : appels de fonctions de la base, pour les tests
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
+      // Fiches par zone : données inventées (le vrai choix est dans la base, SUPABASE/fiches-zone)
+      if (table === "rpc/rt_mes_fiches") return window.__banc.fiches ? rep(window.__banc.fiches) : rep({ message: "fonction absente" }, 404);
       // b200 — parrainage et points : données inventées (le vrai calcul est dans la base, SUPABASE/parrainage-points)
       if (table === "rpc/rt_mes_parrainages") return rep(window.__banc.parrainage);
       if (table === "rpc/rt_mes_points") return rep(window.__banc.points);
@@ -142,6 +151,17 @@
       case "hotels": return ok({ data: [] });
       case "ping": return ok({ pong: true });
       // b228 — « Modifier le match » : même règle que le vrai moteur (ZB228.gs) pour les valeurs d'origine gardées.
+      // b235 — match de club sans convocation : contrôles essentiels du vrai moteur (ZB235.gs), ligne ajoutée à la table matchs du banc.
+      case "match.ajouter": {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "")) return rep({ success: false, error: "Date du match manquante ou illisible" });
+        if (!(b.club || "").trim()) return rep({ success: false, error: "Club à indiquer (celui qui organise ou reçoit)" });
+        const POSTES = { arbitre: "Arbitre", marqueur: "OTM – Marqueur", "aide-marqueur": "OTM – Aide-marqueur", chrono: "OTM – Chronométreur", "chrono-tirs": "OTM – Chronométreur des tirs" };
+        const uid = "MANUEL_" + b.date.replace(/-/g, "") + "_banc" + (T.matchs.length + 1);
+        T.matchs.push({ uid, source: "MANUEL", format: "5x5", statut: "Actif", saison: "2026/2027", date_match: b.date, heure_rdv: b.heure || "",
+          recevant: b.club, salle: b.salle || "", ville: b.ville || "", mon_role: POSTES[b.poste] || "Arbitre", indemnite_totale: b.montant || "",
+          libelle_competition: b.competition || "Match de club", niveau_administratif: "Club", user_id: UID });
+        return ok({ row: null });
+      }
       case "match.modifier": {
         let lignes = []; try { lignes = state.allRows; } catch (e) {}   // « state » est une constante de app.js, pas une propriété de window
         const brut = (lignes || []).map(window.rawOf_).find(r => r && r.UID === b.uid);

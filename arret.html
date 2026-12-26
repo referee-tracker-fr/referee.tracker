@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; base-uri 'none'; form-action https://jlstedchnmdteazuqbly.supabase.co; object-src 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Ne plus recevoir ces mails — Referee Tracker</title>
+  <link rel="stylesheet" href="./fonts/fonts.css" />
+  <link rel="icon" href="./favicon-32.png" sizes="32x32" type="image/png" />
+  <style>
+    :root { --fond:#EEF1F7; --carte:#FFFFFF; --txt:#0C1730; --mut:#5B6884; --ligne:#E3E8F2; --navy:#0A1F44; --jaune:#F5B400; }
+    @media (prefers-color-scheme: dark) { :root { --fond:#0B1220; --carte:#141C2E; --txt:#E8EDF7; --mut:#A3AEC6; --ligne:#243049; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--fond); color:var(--txt); font-family:Montserrat,'Segoe UI',Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+    main { max-width:560px; margin:0 auto; padding:24px 16px 48px; }
+    .entete { background:var(--navy); color:#fff; border-radius:20px 20px 0 0; padding:24px 24px 26px; }
+    .entete .marque { font-weight:900; font-style:italic; letter-spacing:.04em; font-size:18px; }
+    .entete .marque span { color:var(--jaune); }
+    .entete h1 { margin:18px 0 0; font-size:24px; line-height:1.25; }
+    .corps { background:var(--carte); border:1px solid var(--ligne); border-top:0; border-radius:0 0 20px 20px; padding:22px 24px 26px; }
+    .corps p { margin:0 0 16px; font-size:15px; line-height:1.6; }
+    .mut { color:var(--mut); font-size:13.5px; }
+    form { margin:0 0 14px; }
+    button { width:100%; min-height:48px; border:0; border-radius:12px; background:var(--jaune); color:#0B1F3B; font:800 15.5px Montserrat,'Segoe UI',Helvetica,Arial,sans-serif; cursor:pointer; }
+    button:focus-visible, a:focus-visible { outline:3px solid var(--jaune); outline-offset:3px; }
+    button[disabled] { opacity:.5; cursor:default; }
+    a { color:inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="entete"><div class="marque">REFEREE <span>TRACKER</span></div><h1 id="titre">Ne plus recevoir ces mails ?</h1></div>
+    <div class="corps">
+      <p id="texte">Un instant…</p>
+      <form id="f" method="post" hidden><button type="submit" id="ok">Oui, arrêter ces mails</button></form>
+      <p class="mut" id="note" hidden>Si tu es arrivé ici par erreur, ferme simplement cette page : rien ne change.</p>
+      <noscript><p>Cette page a besoin de JavaScript. Tu peux aussi régler tes mails dans l'app : Mon profil, puis Communications.</p></noscript>
+    </div>
+  </main>
+  <script src="./arret.js"></script>
+</body>
+</html>

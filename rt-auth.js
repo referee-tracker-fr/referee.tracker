@@ -78,7 +78,7 @@ function apiUrlUtilisateur_(pourEcriture) {
       throw rtErreurProfil_("Compte pas encore configuré : ton moteur " + rtMarque_().nom + " n'est pas installé. Contacte l'administrateur.");
     }
     window.RT_AUTH.prenom = p.prenom ? String(p.prenom).slice(0, 40) : "";
-    rtFonctionsOtmLire_();   // b230 — « Mes fonctions » et niveau OTM depuis le profil (trou 6)
+    rtFonctionsOtmLire_(); rtRepartiteurLire_();   // b230, b235 — « Mes fonctions » et niveau OTM depuis le profil (trou 6)
     try { localStorage.setItem(cle, JSON.stringify({ url: p.api_url, prenom: window.RT_AUTH.prenom })); } catch (e) {}
     return p.api_url;
   });
@@ -125,7 +125,7 @@ const Session = {
     window.__rtEmail = "";
     try { SB.clear(); } catch (e) {}
     try {
-      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
+      [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt-fiches-zone", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
         /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_off|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
@@ -306,6 +306,7 @@ const ECRITURES = {
   addProcedure: 1, updateProcedure: 1, deleteProcedure: 1, updateContact: 1,
   addQcmSession: 1, deleteQcmSession: 1,
   "settings.profil": 1, "settings.tarifs": 1,
+  "match.modifier": 1, "match.ajouter": 1,   // b235 — refusées en lecture seule
   "settings.vehicule.add": 1, "settings.vehicule.del": 1,
   "couts.set": 1,
   addHotel: 1, deleteHotel: 1,
@@ -345,7 +346,7 @@ const SB_LECTURES = { matchs: 1, evaluations: 1, niveaux: 1, contacts: 1, proced
    n'est plus la référence pour celles-ci). Hôtels (facture Drive), paiements,
    évaluations (IA) restent sur Apps Script. */
 const SB_ECRITURES = { addContact: 1, updateContact: 1, deleteContact: 1, addProcedure: 1, updateProcedure: 1, deleteProcedure: 1, addNiveau: 1, deleteNiveau: 1, addFormation: 1, deleteFormation: 1, addQcmSession: 1, deleteQcmSession: 1 };
-const SB_MATCH_COLS = {"UID": "uid", "Source": "source", "Saison": "saison", "Format": "format", "Statut": "statut", "Date match": "date_match", "Heure/RDV": "heure_rdv", "Niveau administratif": "niveau_administratif", "Type compétition": "type_competition", "Code compétition": "code_competition", "Libellé compétition": "libelle_competition", "Poule / phase compétition": "poule_phase_competition", "Genre": "genre", "Catégorie d'âge": "categorie_d_age", "N° rencontre": "n_rencontre", "Recevant": "recevant", "Code club recevant": "code_club_recevant", "N° équipe recevant": "n_equipe_recevant", "Visiteur / événement": "visiteur_evenement", "Code club visiteur": "code_club_visiteur", "Salle": "salle", "Adresse": "adresse", "Ville": "ville", "Téléphone salle": "telephone_salle", "Code e-Marque": "code_e_marque", "Mon rôle": "mon_role", "Collègue nom": "collegue_nom", "Collègue rôle": "collegue_role", "Collègue téléphone": "collegue_telephone", "Contact collègue": "contact_collegue", "Club du collègue (groupement)": "club_du_collegue_groupement", "Km aller collègue": "km_aller_collegue", "Indemnité collègue": "indemnite_collegue", "Référent 3x3": "referent_3x3", "Observateur": "observateur", "OTM Chronométreur": "otm_chronometreur", "OTM Chronométreur tirs": "otm_chronometreur_tirs", "Km A/R stats": "km_a_r_stats", "Indemnité totale": "indemnite_totale", "Indemnisé par": "indemnise_par", "Paiement Type": "paiement_type", "Statut paiement": "statut_paiement", "Date paiement": "date_paiement", "Attendu recevant": "attendu_recevant", "Reçu recevant": "recu_recevant", "Mode recevant": "mode_recevant", "Date reçu recevant": "date_recu_recevant", "Attendu visiteur": "attendu_visiteur", "Reçu visiteur": "recu_visiteur", "Mode visiteur": "mode_visiteur", "Date reçu visiteur": "date_recu_visiteur", "Montant reçu": "montant_recu", "Date réception": "date_reception", "Mode paiement": "mode_paiement", "Mode paiement OTM": "mode_paiement_otm", "À trancher": "a_trancher", "Note paiement": "note_paiement", "Correspondant recevant (nom + tél)": "correspondant_recevant_nom_tel", "Maillot recevant": "maillot_recevant", "Correspondant visiteur (nom + tél)": "correspondant_visiteur_nom_tel", "Maillot visiteur": "maillot_visiteur", "Warning général": "warning_general", "Warning finance": "warning_finance", "Warning FBI": "warning_fbi", "Agenda Event ID": "agenda_event_id", "Dernière MAJ": "derniere_maj", "Sujet mail": "sujet_mail", "Gmail Message ID": "gmail_message_id", "Régime": "regime", "Date attendue": "date_attendue", "Raison à trancher": "raison_a_trancher", "Statut manuel": "statut_manuel", "Corrections": "corrections", "Recevant court": "recevant_court", "Visiteur court": "visiteur_court", "Alerte traitée": "alerte_traitee_sig", "Mode transport": "mode_transport"};
+const SB_MATCH_COLS = {"UID": "uid", "Source": "source", "Saison": "saison", "Format": "format", "Statut": "statut", "Date match": "date_match", "Heure/RDV": "heure_rdv", "Niveau administratif": "niveau_administratif", "Type compétition": "type_competition", "Code compétition": "code_competition", "Libellé compétition": "libelle_competition", "Poule / phase compétition": "poule_phase_competition", "Genre": "genre", "Catégorie d'âge": "categorie_d_age", "N° rencontre": "n_rencontre", "Recevant": "recevant", "Code club recevant": "code_club_recevant", "N° équipe recevant": "n_equipe_recevant", "Visiteur / événement": "visiteur_evenement", "Code club visiteur": "code_club_visiteur", "Salle": "salle", "Adresse": "adresse", "Ville": "ville", "Téléphone salle": "telephone_salle", "Code e-Marque": "code_e_marque", "Mon rôle": "mon_role", "Collègue nom": "collegue_nom", "Collègue rôle": "collegue_role", "Collègue téléphone": "collegue_telephone", "Contact collègue": "contact_collegue", "Club du collègue (groupement)": "club_du_collegue_groupement", "Km aller collègue": "km_aller_collegue", "Indemnité collègue": "indemnite_collegue", "Référent 3x3": "referent_3x3", "Observateur": "observateur", "OTM Chronométreur": "otm_chronometreur", "OTM Chronométreur tirs": "otm_chronometreur_tirs", "OTM Marqueur": "otm_marqueur", "OTM Aide-marqueur": "otm_aide_marqueur", "Km A/R stats": "km_a_r_stats", "Indemnité totale": "indemnite_totale", "Indemnisé par": "indemnise_par", "Paiement Type": "paiement_type", "Statut paiement": "statut_paiement", "Date paiement": "date_paiement", "Attendu recevant": "attendu_recevant", "Reçu recevant": "recu_recevant", "Mode recevant": "mode_recevant", "Date reçu recevant": "date_recu_recevant", "Attendu visiteur": "attendu_visiteur", "Reçu visiteur": "recu_visiteur", "Mode visiteur": "mode_visiteur", "Date reçu visiteur": "date_recu_visiteur", "Montant reçu": "montant_recu", "Date réception": "date_reception", "Mode paiement": "mode_paiement", "Mode paiement OTM": "mode_paiement_otm", "À trancher": "a_trancher", "Note paiement": "note_paiement", "Correspondant recevant (nom + tél)": "correspondant_recevant_nom_tel", "Maillot recevant": "maillot_recevant", "Correspondant visiteur (nom + tél)": "correspondant_visiteur_nom_tel", "Maillot visiteur": "maillot_visiteur", "Warning général": "warning_general", "Warning finance": "warning_finance", "Warning FBI": "warning_fbi", "Agenda Event ID": "agenda_event_id", "Dernière MAJ": "derniere_maj", "Sujet mail": "sujet_mail", "Gmail Message ID": "gmail_message_id", "Régime": "regime", "Date attendue": "date_attendue", "Raison à trancher": "raison_a_trancher", "Statut manuel": "statut_manuel", "Corrections": "corrections", "Recevant court": "recevant_court", "Visiteur court": "visiteur_court", "Alerte traitée": "alerte_traitee_sig", "Mode transport": "mode_transport"};
 const SB_DATES = { date_match: 1, date_paiement: 1, date_reception: 1, date_recu_recevant: 1, date_recu_visiteur: 1, date_attendue: 1 };
 const SB = {
   get session() { try { return JSON.parse(localStorage.getItem(SB_STORE) || "null"); } catch (e) { return null; } },
@@ -1597,6 +1598,14 @@ function rtFonctionsOtmLire_() {
     if (avant !== p.officiel) { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} }
   }).catch(() => {});
 }
+/* b235 (audit 20/12) — répartiteur lu dans le profil (profils.repartiteur_tel / repartiteur_email) : un 2e appareil le retrouve.
+   Colonnes absentes (base pas à jour) : l'appareil garde la main, comme avant. */
+function rtRepartiteurLire_() {
+  SB.get("profils?select=repartiteur_tel,repartiteur_email&limit=1").then(l => {
+    const p = (l && l[0]) || {}; if (!p.repartiteur_tel && !p.repartiteur_email) return;
+    try { if (p.repartiteur_tel) localStorage.setItem("rt_rep_tel", p.repartiteur_tel); if (p.repartiteur_email) localStorage.setItem("rt_rep_mail", p.repartiteur_email); } catch (e) {}
+  }).catch(() => {});
+}
 function profilCorps_() {
   const officiel = val("pfOfficiel"), niveauOtm = val("pfNiveauOtm");   // b191 — OTM Tracker : « Mes fonctions » et niveau OTM
   return {
@@ -1616,6 +1625,7 @@ function saveProfil(corps) {
   // b229 — répartiteur gardé aussi sur l'appareil (le moteur ne l'enregistre pas encore), comme « Mes fonctions ».
   try { ["rt_rep_tel", "rt_rep_mail"].forEach((k, i) => { const v = i ? p.repartiteur_email : p.repartiteur_tel; if (v) localStorage.setItem(k, v); else if (v === "") localStorage.removeItem(k); }); } catch (e) {}
   try { if (p.officiel) localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
+  if ("repartiteur_tel" in p || "repartiteur_email" in p) { try { SB.write("POST", "rpc/rt_profil_repartiteur", { p_tel: p.repartiteur_tel || "", p_email: p.repartiteur_email || "" }).catch(() => {}); } catch (e) {} }   // b235 — répartiteur côté serveur
   if (p.officiel) { try { SB.write("POST", "rpc/rt_profil_otm", { p_officiel: p.officiel, p_niveau_otm: p.niveau_otm || "" }).catch(() => {}); } catch (e) {} }   // b230 — trou 6
   return envoyer("settings.profil", corps, "Profil enregistré.").then(res => { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} return res; });   // b191 : onglets et marque suivent « Mes fonctions »
 }
@@ -2360,7 +2370,7 @@ const ONBOARD = {
     } else {
       b.innerHTML = '<h2>Notifications</h2><p>Sois prévenu d\'une nouvelle désignation, d\'un paiement sur place ou d\'une échéance dépassée.</p>' +
         '<button type="button" class="rt-btn" id="onbPush">Activer les notifications</button><p class="rt-help" id="onbPushEtat"></p>' +
-        '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>' +
+        (PUSH.standaloneIos() ? '<p class="rt-help">Sur iPhone, ouvre d\'abord l\'app depuis l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil).</p>' : "") +
         '<p class="rt-help">Facultatif : tu peux passer cette étape et les activer ou les couper à tout moment dans Mon profil.</p>';
       const bt = document.getElementById("onbPush");
       bt.addEventListener("click", async () => { const et = document.getElementById("onbPushEtat"); try { await PUSH.activer(); et.textContent = "Notifications activées ✓"; bt.disabled = true; } catch (err) { et.textContent = err.message || "Impossible d'activer ici."; } });

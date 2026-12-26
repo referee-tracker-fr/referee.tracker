@@ -6560,3 +6560,28 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-info-txt .brief-act .small-btn { min-height: 44px; display: inline-flex; align-items: center; }
 /* b230 — lien « Terminer mon inscription d'arbitre » sous le message de connexion */
 .rt-login-msg .rt-login-lien { display: inline-block; margin-top: 8px; color: var(--gold, #F5B800); font-weight: 700; text-decoration: underline; }
+
+/* b238 — « Corriger le match » : pinceau en haut à droite de la carte ouverte, formulaire court par blocs */
+.modif-crayon-ligne { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.modif-crayon { position: relative; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.modif-crayon:hover, .modif-crayon:focus-visible { color: var(--text); border-color: var(--text); }
+.modif-crayon.is-corr { color: #2563eb; border-color: #2563eb; }
+.modif-crayon.is-corr::after { content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; }
+.modif-tete { display: grid; gap: 2px; }
+.modif-tete strong { font-size: 17px; color: var(--text); }
+.modif-tete span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.modif-grp { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.modif-grp h4 { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.modif-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modif-l small { color: #2563eb; }
+
+/* Fiches par zone (Mon espace) */
+.fz { margin: 14px 0 22px; }
+.fz-t { margin: 18px 0 6px; font-size: 18px; }
+.fz .cc-card { margin: 0; }
+.fz-etat { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.fz-txt { white-space: pre-wrap; }
+.fz-vieux { color: #b45309; font-weight: 700; }
+:root[data-theme="dark"] .fz-vieux { color: #fbbf24; }
+.fz-lien { border: 0; background: none; padding: 0; min-height: 40px; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.fz [data-fz-proposer] { margin-top: 10px; }

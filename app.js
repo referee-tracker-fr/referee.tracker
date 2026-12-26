@@ -32,7 +32,8 @@ const RT_ACTIONS_LECTURE = ["ping", "matchs", "stats", "config", "classements", 
 const estTel_ = () => window.innerWidth <= 767;
 /* b131 — animations « de réaction » permises seulement juste après un geste (pas lors d'un rafraîchissement automatique). */
 (function () { let t = null; const geste = () => { document.documentElement.classList.add("rt-geste"); clearTimeout(t); t = setTimeout(() => document.documentElement.classList.remove("rt-geste"), 800); };
-  ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, geste, { capture: true, passive: true })); })();
+  // « click » et pas « pointerdown » : sur iPhone, une animation relancée avant le clic fait annuler ce clic par WebKit (boutons muets).
+  ["click", "keydown"].forEach(ev => document.addEventListener(ev, geste, { capture: true, passive: true })); })();
 let state = {
   cartesOuvertes: new Set(),   // b67 : UID des cartes de match dépliées (survit aux re-rendus)
   allRows: [],
@@ -709,6 +710,7 @@ function loadData() {
       _plus(loadPrixCarburant, "Prix carburant", 1200);
       try { chargerFonctions_(); } catch (e) {}   // b80
       try { if (window.rtAbonnement) window.rtAbonnement.charger(); } catch (e) {}   // b173
+      if (window.rtFichesZone) _plus(() => window.rtFichesZone.charger(true).then(rerenderPerso_), "Fiches de zone", 900);
       if (CLASSEMENTS_ACTIFS_) { _plus(loadClassements, "Classements", 2200); _plus(loadEnjeux, "Enjeux", 3500); _plus(chargerResultatsFfbb_, "Résultats (classements)", 1600); }   // b70 : désactivé (source non autorisée, données périmées)
       // b19 : page Indispos supprimée.
     })
@@ -1820,9 +1822,52 @@ document.addEventListener("click", async e => {
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
   const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
+    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" data-match-club>Saisir le match</button></p>
     <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
 });
+/* b235 (audit 20/12) — match de club sans convocation : date, heure, salle, ville, poste, montant, payeur, club.
+   Le moteur (action « match.ajouter », ZB235.gs) contrôle tout et crée le match comme une convocation. */
+const CLUB_POSTES_ = [["arbitre", "Arbitre"], ["marqueur", "OTM – Marqueur"], ["aide-marqueur", "OTM – Aide-marqueur"], ["chrono", "OTM – Chronométreur"], ["chrono-tirs", "OTM – Chronométreur des tirs"]];
+const CLUB_PAYEURS_ = [["club", "Le club (en salle ou par virement)"], ["deux-clubs", "Les deux clubs, moitié chacun"], ["comite", "Le comité départemental"], ["ligue", "La ligue"]];
+function ouvrirMatchClub_() {
+  const vieux = document.getElementById("rtMatchClub"); if (vieux) vieux.remove();
+  try { const i = document.getElementById("rtInfoOv"); if (i) i.remove(); } catch (e) {}
+  const otmPar = typeof officielUtilisateur_ === "function" && officielUtilisateur_() === "otm";
+  const opt = (l, v) => l.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${escapeHtml(t)}</option>`).join("");
+  const ov = document.createElement("div"); ov.id = "rtMatchClub"; ov.className = "rt-brief-ov";
+  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtMatchClubT"><header class="rt-brief-h"><strong id="rtMatchClubT">Match de club</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header>
+    <div class="rt-brief-c modif-c"><p class="modif-sous">Pour un match sans convocation de la fédération : tournoi, amical, table de marque pour un club.</p>
+      <label class="modif-l"><span>Date</span><input type="date" data-mc="date" required></label>
+      <label class="modif-l"><span>Heure du match</span><input type="time" data-mc="heure"></label>
+      <label class="modif-l"><span>Club qui organise ou reçoit</span><input type="text" maxlength="120" data-mc="club" placeholder="ex. S.I.G" required></label>
+      <label class="modif-l"><span>Compétition <small>(facultatif)</small></span><input type="text" maxlength="80" data-mc="competition" placeholder="ex. Tournoi de Noël"></label>
+      <label class="modif-l"><span>Salle</span><input type="text" maxlength="120" data-mc="salle"></label>
+      <label class="modif-l"><span>Ville</span><input type="text" maxlength="80" data-mc="ville"></label>
+      <label class="modif-l"><span>Mon poste</span><select data-mc="poste">${opt(CLUB_POSTES_, otmPar ? "marqueur" : "arbitre")}</select></label>
+      <label class="modif-l"><span>Montant prévu (€) <small>(vide = bénévole)</small></span><input type="text" inputmode="decimal" data-mc="montant" placeholder="ex. 25"></label>
+      <label class="modif-l"><span>Qui te paie</span><select data-mc="payeur">${opt(CLUB_PAYEURS_, "club")}</select></label>
+      <p class="modif-err" role="alert" hidden></p></div>
+    <footer class="modif-pied"><button type="button" class="rt-btn" id="mcOk">Ajouter le match</button></footer></div>`;
+  document.body.appendChild(ov);
+  const ok = ov.querySelector("#mcOk"), err = ov.querySelector(".modif-err");
+  const fermer = () => { ov.remove(); document.removeEventListener("keydown", echap); };
+  const echap = e => { if (e.key === "Escape") fermer(); };
+  document.addEventListener("keydown", echap);
+  ov.addEventListener("click", e => { if (e.target === ov || e.target.closest(".rt-brief-x")) fermer(); });
+  ok.addEventListener("click", async () => {
+    const v = {}; ov.querySelectorAll("[data-mc]").forEach(i => { v[i.dataset.mc] = i.value.trim(); });
+    if (!v.date || !v.club) { err.textContent = !v.date ? "Indique la date du match." : "Indique le club."; err.hidden = false; return; }
+    ok.disabled = true; ok.textContent = "Enregistrement…"; err.hidden = true;
+    try {
+      const res = await jsonp("match.ajouter", v);
+      if (!res || res.success === false) throw new Error((res && res.error) || "Le serveur a refusé le match");
+      fermer(); setStatus("Match ajouté.", "ok"); loadData();
+    } catch (e) { err.textContent = e.message || "Échec"; err.hidden = false; ok.disabled = false; ok.textContent = "Ajouter le match"; }
+  });
+  setTimeout(() => { try { ov.querySelector('[data-mc="date"]').focus(); } catch (e) {} }, 50);
+}
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-match-club]")) ouvrirMatchClub_(); });
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-copier-adr]"); if (!b) return;
   const v = b.dataset.copierAdr;
@@ -2040,7 +2085,7 @@ function briefHtml_(r) {
     + ligne("Cette salle", h.salle.n ? h.salle.n + " fois · dernière le " + h.salle.der._date.toLocaleDateString("fr-FR") : "première fois"));
   // 3. Équipe arbitrale / table
   const col = cleanText(get(r, "Collègue nom")), tel = normalizePhoneFr(get(r, "Collègue téléphone"));
-  const gens = [["Collègue", col, cleanText(get(r, "Collègue rôle"))], ["Observateur", cleanText(get(r, "Observateur")), ""], ["Chronométreur", cleanText(get(r, "OTM Chronométreur")), ""], ["Chrono des tirs", cleanText(get(r, "OTM Chronométreur tirs")), ""], ["Référent 3x3", cleanText(get(r, "Référent 3x3")), ""]].filter(x => x[1]);
+  const gens = [["Collègue", col, cleanText(get(r, "Collègue rôle"))], ["Observateur", cleanText(get(r, "Observateur")), ""], ["Marqueur", cleanText(get(r, "OTM Marqueur")), ""], ["Aide-marqueur", cleanText(get(r, "OTM Aide-marqueur")), ""], ["Chronométreur", cleanText(get(r, "OTM Chronométreur")), ""], ["Chrono des tirs", cleanText(get(r, "OTM Chronométreur tirs")), ""], ["Référent 3x3", cleanText(get(r, "Référent 3x3")), ""]].filter(x => x[1]);
   const b3 = bloc(3, otm ? "La table et les arbitres" : "L'équipe arbitrale et la table", (gens.length ? gens.map(([lib, nom, rl]) => `<div class="brief-l"><span>${escapeHtml(lib)}${rl ? " · " + escapeHtml(rl) : ""}</span><strong>${escapeHtml(nom)}</strong></div>`).join("") : nd(otm ? "Collègues de table non indiqués sur la convocation." : "Collègue et table non indiqués sur la convocation."))
     + (tel ? `<div class="brief-act"><a class="small-btn secondary" href="tel:${tel}">Appeler</a><a class="small-btn secondary" href="sms:${tel}">SMS</a></div>` : "") + (col ? briefInviter_(col, tel) : ""));
   // 4. Salle + note privée
@@ -2099,7 +2144,11 @@ function repartiteur_() {
 }
 function ouvrirEmpeche_(uid) {
   const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
-  const rep = repartiteur_(), rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement"));
+  const perso = repartiteur_(), zone = window.rtFichesZone && r._format !== "3x3" ? window.rtFichesZone.pour(niveauRencontre(r), dossierEstOtm_(r)) : null;
+  // La fiche du bon niveau (comité, ligue, France) d'abord ; Mon profil complète ce qui manque, sous son propre nom.
+  const rep = zone || perso, plus = { tel: zone && !zone.tel ? perso.tel : "", mail: zone && !zone.mail ? perso.mail : "" };
+  const manque = [!rep.tel && !plus.tel && "le téléphone", !rep.mail && !plus.mail && "l'e-mail"].filter(Boolean);
+  const rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement"));
   const quoi = [niveauCarte(r).badge, [rec, vis].filter(Boolean).join(" – ")].filter(Boolean).join(" "), role = cleanText(get(r, "Mon rôle"));
   const quand = [r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "", fmtHeure(heureDe_(r))].filter(Boolean).join(" à ");
   const num = get(r, "N° rencontre") ? " (rencontre n° " + cleanText(get(r, "N° rencontre")) + ")" : "";
@@ -2108,9 +2157,12 @@ function ouvrirEmpeche_(uid) {
   const sms = encodeURIComponent("Bonjour, je ne pourrai pas être présent(e) au match " + quoi + " du " + quand + ". Le répartiteur est prévenu.");
   const telClub = normalizePhoneFr((String(get(r, "Correspondant recevant (nom + tél)") || "").match(/(?:\+33|0)[\d .-]{8,}/) || [""])[0]);
   const autres = [[cleanText(get(r, "Collègue nom")) || "Collègue", normalizePhoneFr(get(r, "Collègue téléphone"))], ["Club recevant", telClub]].filter(x => x[1].length === 10);
+  const appel = (t, lib) => t ? `<a class="small-btn" href="tel:${escapeHtml(t)}">${lib}</a>` : "";
+  const ecrire = (m, lib) => m ? `<a class="small-btn secondary" href="mailto:${encodeURIComponent(m)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}">${lib}</a>` : "";
   ouvrirInfo_("Je ne peux pas venir", `<p><strong>Le règlement demande de prévenir le répartiteur par mail ET par téléphone</strong>, le plus tôt possible.</p>
-    ${rep.tel || rep.mail ? `<div class="brief-act">${rep.tel ? `<a class="small-btn" href="tel:${rep.tel}">Appeler le répartiteur</a>` : ""}${rep.mail ? `<a class="small-btn secondary" href="mailto:${encodeURIComponent(rep.mail)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}">Écrire au répartiteur</a>` : ""}</div>` : ""}
-    ${!rep.tel || !rep.mail ? `<p>${rep.tel || rep.mail ? "Il manque " + (rep.tel ? "l'e-mail" : "le téléphone") + " du répartiteur" : "Téléphone et e-mail du répartiteur pas encore renseignés"} : ajoute-les dans Mon profil pour les avoir ici en un geste.</p><p><button type="button" class="small-btn secondary" data-empeche-profil>Remplir dans Mon profil</button></p>` : ""}
+    ${zone ? `<p>Pour ce match : <strong>${escapeHtml(zone.titre)}</strong>${zone.a_verifier ? " (pas encore vérifié cette saison)" : ""}</p>` : ""}
+    ${manque.length < 2 ? `<div class="brief-act">${appel(rep.tel, "Appeler le répartiteur")}${ecrire(rep.mail, "Écrire au répartiteur")}${appel(plus.tel, "Appeler (Mon profil)")}${ecrire(plus.mail, "Écrire (Mon profil)")}</div>` : ""}
+    ${manque.length ? `<p>Il manque ${manque.join(" et ")} du répartiteur : ajoute-${manque.length > 1 ? "les" : "le"} dans Mon profil pour l'avoir ici en un geste.</p><p><button type="button" class="small-btn secondary" data-empeche-profil>Remplir dans Mon profil</button></p>` : ""}
     ${autres.length ? `<p>Préviens aussi :</p><div class="brief-act">${autres.map(([n, t]) => `<a class="small-btn secondary" href="sms:${t}?&body=${sms}">SMS · ${escapeHtml(n)}</a>`).join("")}</div>` : `<p>Préviens aussi les autres officiels et le club${dossierEstOtm_(r) ? " (les autres OTM de la table)" : ""} : leurs numéros ne sont pas sur la convocation.</p>`}`);
 }
 document.addEventListener("click", e => {
@@ -2819,6 +2871,7 @@ function renderMatchCard(row) {
         <span class="mrow-chev" aria-hidden="true"></span>
       </div>
       <div class="card-body">
+        ${crayonModif_(row)}
         ${renderMoneyStrip(row._amount, cost, net)}
         ${creneau3x3Html_(row)}
         ${renderTransport_(row, uid)}
@@ -2988,9 +3041,15 @@ function renderDetails(row) {
 
 /* b228 — « Modifier le match » : 8 champs ; le moteur (action match.modifier, ZB228.gs) contrôle les valeurs, garde celles
    de la convocation dans « Corrections » et ne réécrit plus un champ corrigé quand la convocation revient. */
-const MODIF_CHAMPS_ = [["Heure/RDV", "Début du match", "time"], ["Salle", "Salle", "text"], ["Adresse", "Adresse", "text"], ["Ville", "Ville", "text"],
-  ["Km A/R stats", "Km aller-retour", "km"], ["Collègue nom", "Collègue", "text"], ["Collègue téléphone", "Téléphone du collègue", "tel"], ["Indemnité totale", "Indemnité (€)", "euros"]];
+// b238 (retour de Clément, 20/12) : seulement ce qui est le plus souvent faux sur une convocation. Le moteur accepte encore les autres champs.
+const MODIF_CHAMPS_ = [["Heure/RDV", "Début du match", "time"], ["Salle", "Salle", "text"], ["Adresse", "Adresse", "text"],
+  ["Km A/R stats", "Km aller-retour", "km"], ["Indemnité totale", "Indemnité (€)", "euros"]];
 const MODIF_LIB_CHAMP_ = { "Salle": "Salle", "Adresse": "Adresse", "Ville": "Ville", "KM A/R": "Km A/R stats", "Collègue": "Collègue nom", "Tél. collègue": "Collègue téléphone" };
+function crayonModif_(row) {   // b238 — retour de Clément : petit pinceau discret plutôt qu'un gros bouton
+  if (cleanText(get(row, "Statut")) === "Annulé" || row._format === "Alerte") return "";
+  const n = Object.keys(correctionsDe_(row)).length;
+  return `<div class="modif-crayon-ligne"><button type="button" class="modif-crayon${n ? " is-corr" : ""}" data-modifier-match="${escapeHtml(get(row, "UID"))}" aria-label="Corriger le match${n ? " (déjà corrigé)" : ""}" title="Corriger le match"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Corriger</span></button></div>`;
+}
 function correctionsDe_(row) { try { const o = JSON.parse(get(row, "Corrections") || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
 function modifValeur_(row, champ) {
   const v = get(row, champ);
@@ -3004,11 +3063,16 @@ function ouvrirModifier_(uid) {
   const corr = correctionsDe_(r), paye = /^(Reçu|Reçu partiel)$/.test(cleanText(get(r, "Statut paiement")));
   const attr = t => t === "time" ? 'type="time"' : t === "km" ? 'type="number" inputmode="numeric" min="0" max="2000"' : t === "tel" ? 'type="tel" inputmode="tel" autocomplete="off"' : t === "euros" ? 'type="text" inputmode="decimal"' : 'type="text" maxlength="120"';
   const ov = document.createElement("div"); ov.id = "rtModif"; ov.className = "rt-brief-ov";
-  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtModifT"><header class="rt-brief-h"><strong id="rtModifT">Modifier le match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header>
-    <div class="rt-brief-c modif-c"><p class="modif-sous">${escapeHtml([niveauCarte(r).badge, [cleanText(get(r, "Recevant")), cleanText(get(r, "Visiteur / événement"))].filter(Boolean).join(" – ")].filter(Boolean).join(" · "))}</p>
-      ${MODIF_CHAMPS_.map(([c, lib, t]) => `<label class="modif-l"><span>${escapeHtml(lib)}${corr[c] !== undefined ? ` <i class="corr-pt" aria-label="corrigé par toi"></i><small>convocation : ${escapeHtml(String(corr[c] === "" ? "vide" : corr[c]))}</small>` : ""}</span>
-        <input ${attr(t)} data-modif="${escapeHtml(c)}" value="${escapeHtml(modifValeur_(r, c))}"${c === "Indemnité totale" && paye ? ' disabled title="Match déjà payé"' : ""}></label>`).join("")}
-      <p class="modif-note">Tes corrections restent même si la convocation est renvoyée. La date, le rôle et les équipes viennent de la convocation.</p>
+  const champ = ([c, lib, t]) => `<label class="modif-l"><span>${escapeHtml(lib)}${corr[c] !== undefined ? ` <i class="corr-pt" aria-label="corrigé par toi"></i>` : ""}</span>
+        <input ${attr(t)} data-modif="${escapeHtml(c)}" value="${escapeHtml(modifValeur_(r, c))}"${c === "Indemnité totale" && paye ? ' disabled title="Match déjà payé"' : ""}>${corr[c] !== undefined ? `<small>Sur la convocation : ${escapeHtml(String(corr[c] === "" ? "vide" : corr[c]))}</small>` : ""}</label>`;
+  const ch = k => champ(MODIF_CHAMPS_.find(x => x[0] === k));
+  const titreM = [cleanText(get(r, "Recevant court") || get(r, "Recevant")), cleanText(get(r, "Visiteur court") || get(r, "Visiteur / événement"))].filter(Boolean).join(" – ");
+  ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtModifT"><header class="rt-brief-h"><strong id="rtModifT">Corriger le match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header>
+    <div class="rt-brief-c modif-c"><div class="modif-tete"><strong>${escapeHtml(titreM || "Mission")}</strong><span>${escapeHtml([r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "", niveauCarte(r).badge].filter(Boolean).join(" · "))}</span></div>
+      <p class="modif-note">Corrige seulement ce qui est faux. La convocation suivante ne l'écrasera pas.</p>
+      <div class="modif-grp"><h4>Horaire</h4>${ch("Heure/RDV")}</div>
+      <div class="modif-grp"><h4>Lieu</h4>${ch("Salle")}${ch("Adresse")}</div>
+      <div class="modif-grp"><h4>Argent</h4><div class="modif-2">${ch("Km A/R stats")}${ch("Indemnité totale")}</div>${paye ? '<p class="modif-note">Match déjà payé : l\'indemnité ne se change plus.</p>' : ""}</div>
       <p class="modif-err" role="alert" hidden></p></div>
     <footer class="modif-pied"><button type="button" class="rt-btn" id="modifOk" disabled>Enregistrer</button>${Object.keys(corr).length ? '<button type="button" class="action-link secondary" id="modifAnnul">Annuler mes corrections</button>' : ""}</footer></div>`;
   const depart = {}; ov.querySelectorAll("[data-modif]").forEach(i => { depart[i.dataset.modif] = i.value; });
@@ -3393,7 +3457,9 @@ function renderActions(row) {
     sub.push(`<button type="button" class="action-link secondary" data-annuler-mission="${escapeHtml(get(row, "UID"))}">Signaler une annulation</button>`);
   }
   // b228 — l'arbitre corrige son match (horaire, lieu, km, collègue, indemnité) ; la convocation qui revient ne l'écrase plus.
-  if (cleanText(get(row, "Statut")) !== "Annulé") sub.push(`<button type="button" class="action-link secondary" data-modifier-match="${escapeHtml(get(row, "UID"))}">Modifier le match${Object.keys(correctionsDe_(row)).length ? " · corrigé" : ""}</button>`);
+  // 24/12 — « Je ne peux pas venir » dès que le match est là : il n'était que dans le dossier de match, ouvert 2 jours avant seulement.
+  if (row._format !== "Alerte" && t && !row._isPast && cleanText(get(row, "Statut")) !== "Annulé") sub.push(`<button type="button" class="action-link secondary" data-empeche="${escapeHtml(get(row, "UID"))}">Je ne peux pas venir</button>`);
+  // b238 — « Modifier le match » devient un petit pinceau en haut à droite de la carte ouverte (crayonModif_).
   // b20 — 3x3 : supprimer une mission créée par erreur (passe en « Annulé », agenda nettoyé).
   if (row._format === "3x3" && paie !== "Reçu" && paie !== "Reçu partiel") {
     sub.push(`<button type="button" class="action-link secondary act-danger-btn" data-supprimer-mission="${escapeHtml(get(row, "UID"))}">Supprimer</button>`);
@@ -3793,13 +3859,13 @@ function renderArgentTel_(root, rows) {
   };
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
-    ${dontOtm_(rows)}
     <div class="tel-kpis">
-      <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
+      <div class="tel-kpi ${retards.length ? "tel-kpi--ko" : ""}"><strong>${formatMoney(sum(retards, "_reste"))}</strong><span>en retard${retards.length ? " · " + retards.length : ""}</span></div>
       <div class="tel-kpi tel-kpi--att"><strong>${formatMoney(sum(aVenir, "_reste"))}</strong><span>à venir</span></div>
-      <div class="tel-kpi ${retards.length ? "tel-kpi--ko" : ""}"><strong>${formatMoney(sum(retards, "_reste"))}</strong><span>en retard</span></div>
+      <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
     </div>
     <p class="pay-mois-l pay-mois-l--tel">${moisEtSuivant_()}</p>
+    ${dontOtm_(rows)}
     ${echeancesTel_()}
     ${bloc("tel-retard", "En retard", retards, true, "is-retard")}
     ${bloc("tel-avenir", "À percevoir", aVenir, true)}
@@ -4308,7 +4374,8 @@ function virementZone_(root) {
       <div id="virL" class="vir-l"></div>
       <div id="virH" class="vir-h"></div>
     </div>`;
-  const tete = root.querySelector(":scope > h2, :scope > .section-title, :scope > .page-head, :scope > header");   // b98 — le titre de la page reste en haut
+  // b238 (retour de Clément) : sur téléphone, le bouton « J'ai reçu un virement » vient après les chiffres et les virements attendus.
+  const tete = (estTel_() && (root.querySelector(":scope > .ech-tel") || root.querySelector(":scope > .pay-mois-l--tel"))) || root.querySelector(":scope > h2, :scope > .section-title, :scope > .page-head, :scope > header");   // b98 — le titre de la page reste en haut
   if (tete) tete.after(z); else root.prepend(z);
   if (state._virOuvert) z.open = true;
   z.addEventListener("toggle", () => { state._virOuvert = z.open; if (!z.open) state._virMsg = ""; });
@@ -6012,7 +6079,7 @@ function ouvrirModaleEdition_(cfg) {
   ov.id = "rtmDialog"; ov.className = "rtm-ov";
   const champ = f => {
     const id = "rtm_" + f.id;
-    const ctrl = f.type === "textarea" ? `<textarea id="${id}" rows="${f.rows || 5}">${escapeHtml(f.value || "")}</textarea>`
+    const ctrl = f.type === "textarea" ? `<textarea id="${id}" rows="${f.rows || 5}"${f.required ? " required" : ""}>${escapeHtml(f.value || "")}</textarea>`
       : f.type === "select" ? `<select id="${id}">${f.options.map(o => `<option${o === f.value ? " selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`
       : `<input id="${id}" type="${f.type || "text"}" value="${escapeHtml(f.value || "")}"${f.required ? " required" : ""} />`;
     return `<div class="field${f.large ? " rtm-large" : ""}"><label for="${id}">${escapeHtml(f.label)}</label>${ctrl}</div>`;
@@ -6020,7 +6087,8 @@ function ouvrirModaleEdition_(cfg) {
   ov.innerHTML = `<div class="rtm" role="dialog" aria-modal="true" aria-label="${escapeHtml(cfg.titre)}">
     <div class="rtm-head"><h3>${escapeHtml(cfg.titre)}</h3><button type="button" class="rtm-x" aria-label="Fermer">×</button></div>
     <form class="rtm-form">${cfg.champs.map(champ).join("")}
-      <div class="rtm-act"><span class="card-sub rtm-msg"></span><button type="submit" class="small-btn">Enregistrer</button></div>
+      ${cfg.note ? `<p class="card-sub rtm-large">${escapeHtml(cfg.note)}</p>` : ""}
+      <div class="rtm-act"><span class="card-sub rtm-msg"></span><button type="submit" class="small-btn">${escapeHtml(cfg.libOk || "Enregistrer")}</button></div>
     </form>
     ${cfg.onDelete ? `<div class="rtm-del"><button type="button" class="rtm-delbtn">${escapeHtml(cfg.libSuppr || "Supprimer")}</button></div>` : ""}
   </div>`;
@@ -6169,6 +6237,7 @@ function renderContactsPanel_() {
       <input id="contactsSearchInput" type="search" placeholder="Rechercher un nom, un club, un numéro…" value="${escapeHtml(state.contactsSearch || "")}" aria-label="Rechercher" />
       <select id="contactsTriSel" aria-label="Trier par">${[["organisation", "Par organisation"], ["nom", "Par nom"], ["role", "Par rôle"], ["championnat", "Par championnat"]].map(o => `<option value="${o[0]}"${o[0] === tri ? " selected" : ""}>${o[1]}</option>`).join("")}</select>
     </div>
+    ${window.rtFichesZone ? window.rtFichesZone.html("contact", q) : ""}
     ${liste}
     ${collegues}`;
 }
@@ -6272,6 +6341,7 @@ function renderProceduresPanel_() {
       <input id="procSearchInput" type="search" placeholder="Rechercher une procédure, une personne…" value="${escapeHtml(state.proceduresSearch || "")}" aria-label="Rechercher" />
       <select id="procTriSel" aria-label="Trier par"><option value="categorie"${tri === "categorie" ? " selected" : ""}>Par catégorie</option><option value="importance"${tri === "importance" ? " selected" : ""}>Par importance</option><option value="titre"${tri === "titre" ? " selected" : ""}>Par titre</option></select>
     </div>
+    ${window.rtFichesZone ? window.rtFichesZone.html("procedure", q) : ""}
     ${corps}`;
 }
 

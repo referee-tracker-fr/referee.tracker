@@ -12,6 +12,7 @@ Pas dans la copie : les **fichiers** des espaces de stockage (PDF importés, pho
 5. Actions › « Sauvegarde quotidienne » › Run workflow, essai = **oui** : essai de restauration de bout en bout sur la base d'essai (voir plus bas). Il doit finir en vert.
 6. Actions › « Sauvegarde quotidienne » › Run workflow, essai = non : vérifier que 3 fichiers `rt-AAAA-MM-JJ.*` apparaissent dans R2.
 Tant que les secrets ne sont pas posés, la tâche se termine sans rien faire.
+7. **Le jour de l'ouverture** : GitHub › Settings › Secrets and variables › Actions › onglet **Variables** : `SAUVEGARDE_OBLIGATOIRE` = `oui`. Dès lors, un secret manquant fait ÉCHOUER la tâche (croix rouge et mail de GitHub) au lieu de la laisser verte sans rien sauvegarder.
 
 ## Essai de restauration automatique (essai = oui)
 GitHub copie la **base d'essai** (jamais la production : le job le vérifie), puis la chiffre avec une clé jetable créée pour l'occasion. Il vérifie qu'une copie abîmée est refusée, déchiffre la bonne et la restaure dans une base Supabase neuve lancée sur sa machine. Il compare enfin le nombre de lignes de chaque table et des comptes. Rien n'est envoyé dans R2. À relancer tous les 3 mois, et après chaque grosse mise à jour de Supabase.

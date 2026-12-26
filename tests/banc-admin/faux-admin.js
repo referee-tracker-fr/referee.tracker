@@ -59,6 +59,7 @@
       convocations: { j7: m.filter((x) => x.created_at >= iso(now - 7 * J)).length, j30: m.filter((x) => x.created_at >= iso(now - 30 * J)).length },
       appareils: a.min ? 1 : 0, push: { n: a.min ? 1 : 0, echecs: i === 3 ? 4 : 0, last_ok: a.min ? iso(now - J) : null }, tickets_ouverts: i === 0 ? 1 : 0,
       inscription: { user_id: a.id, statut: a.statut === "inscrit" ? "recue" : "acceptee", erreur: null } }; });
+  const SITE_TXT = { n: 1, L: [["Titre de l'onglet", "Page inventée du banc"], ["Description pour Google", "Une description inventée, assez longue pour ressembler à une vraie description de page."], ["Grand titre", "Un grand titre"], ["Grand titre", "en deux morceaux."], ["Paragraphe", "Un paragraphe d'essai, pour voir comment un texte plus long s'affiche dans la zone de saisie et passe à la ligne."], ["Lien ou bouton", "Essayer gratuitement"], ["Titre", "Un titre de partie"], ["Ligne de liste", "Première ligne de la liste"], ["Ligne de liste", "Deuxième ligne\u00a0: avec une espace insécable"], ["Question", "Une question fréquente ?"]] };
   const TICKETS = VIDE ? [] : [
     { id: 11, user_id: A[0].id, categorie: "Bug", gravite: "Bloquant", statut: "Ouvert", titre: "Le virement ne s'enregistre pas", description: "Quand je saisis 120,50 € rien ne se passe. <script>alert(1)</script>", page: "paiements", version: "b184", created_at: iso(now - 2 * J), reponse: null },
     { id: 10, user_id: A[1].id, categorie: "Idée", gravite: "Mineur", statut: "Fermé", titre: "Ajouter les plateaux U11", description: "Ce serait pratique.", page: "matchs", version: "b183", created_at: iso(now - 9 * J), reponse: "Merci, c'est noté.", repondu_le: iso(now - 8 * J) },
@@ -338,6 +339,9 @@
       case "notes.liste": return ok({ data: NOTES.filter((n) => n.user_id === uid) });
       case "note.ajouter": return ok();
       case "seo.google": return seoGoogle(b);
+      case "site.page.lire": return ok({ configure: true, chemin: b.chemin, sha: "sha-banc-" + SITE_TXT.n, morceaux: SITE_TXT.L.map((x, k) => ({ i: 10 + k * 3, genre: x[0], texte: x[1] })) });   // b282 : textes inventés
+      case "site.page.publier": { if (b.sha !== "sha-banc-" + SITE_TXT.n) return { ok: false, error: "La page a changé depuis que tu l'as ouverte : recharge-la avant de publier", _status: 409 };
+        (b.modifs || []).forEach((m) => { const x = SITE_TXT.L[(m.i - 10) / 3]; if (x && x[1] === m.avant) x[1] = m.apres; }); SITE_TXT.n++; return ok({ configure: true, n: (b.modifs || []).length, commit: "abc123def456" }); }
       case "seo.bing": return ok({ configure: true, donnees: { site: "https://exemple.test/", genere: new Date().toISOString(),   // b281 : chiffres Bing inventés
         jours: Array.from({ length: 56 }, (_, i) => ({ jour: new Date(Date.now() - (55 - i) * 864e5).toISOString().slice(0, 10), clics: i % 5 === 0 ? 2 : i > 28 ? 1 : 0, impressions: 8 + (i % 7) * 3 + (i > 28 ? 6 : 0) })),
         requetes: [{ k: "arbitre basket application", clics: 9, impressions: 140, position: 4.2 }, { k: "feuille de match arbitre", clics: 4, impressions: 96, position: 7.8 }, { k: "sifflet arbitre", clics: 1, impressions: 60, position: 12.1 }] } });

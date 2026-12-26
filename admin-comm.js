@@ -174,7 +174,7 @@
   // ---------- b282 — Communication › E-mails (demandes de Clément des 23 et 24/12 : « emailing en entonnoir », « un assistant où j'écris ce que je veux ») ----------
   // Trois choses sur une page, sans rien dupliquer : 1. écrire en une phrase ce qu'on veut envoyer (l'IA prépare, l'envoi se valide dans Envois, avec ses
   // garde-fous) ; 2. l'entonnoir : les mails automatiques rangés par étape, en simple lecture (ils se règlent dans Automatismes) ; 3. les résultats.
-  const ENTONNOIR = [["Accueillir", "de la demande d'inscription au compte prêt", /futur inscrit|nouvel inscrit|nouveaux inscrits/], ["Convertir", "l'essai, l'abonnement, la boutique", /abonn|essai|client/], ["Fidéliser", "les arbitres déjà là", /./]];
+  const ENTONNOIR = [["Accueillir", "de la demande d'inscription au compte prêt", /futur inscrit|nouvel inscrit|nouveaux inscrits/], ["Abonner", "l'essai, puis l'abonnement", /abonn|essai/], ["Vendre en boutique", "de la commande à la livraison", /client/], ["Fidéliser", "les arbitres déjà là", /./]];
   /** Mails automatiques par étape : [{ nom, sous, L: [{ n, k (on | off | panne | creer…) }] }]. Les mails « pour toi » ne sont pas de la communication. */
   function entonnoirMails(catalogue, etat) {
     const M = (catalogue || []).filter((a) => a.c === "mail" && a.a !== "toi"), pris = new Set();
@@ -189,11 +189,12 @@
     const now = Date.now(), auj = jourIso(now), G = A.autos ? entonnoirMails(A.autos.CATALOGUE, (a) => (E ? A.autos.etatDe(a, E, now).k : "inconnu")) : [];
     const prevus = L.filter((x) => fam(x.canal)[0] === "mails" && x.statut !== "publie" && x.date >= auj).sort((a, b) => a.date.localeCompare(b.date));
     const pt = { on: "green", panne: "red" }, mot = { on: "allumé", off: "éteint", panne: "en panne", creer: "à créer", attente: "pas en service", verifier: "à vérifier", inconnu: "état inconnu" };
+    const li = (x) => '<li><i class="sema ' + (pt[x.k] || "gray") + '" aria-hidden="true"></i><span>' + esc(x.n) + "</span><small>" + (mot[x.k] || "toujours actif") + "</small></li>";
     el.innerHTML = '<div class="card ms-chat"><label class="f" for="emDem"><b>✦ Dis ce que tu veux envoyer</b></label><div class="ms-chat-l"><textarea id="emDem" rows="2" maxlength="1500" placeholder="Ex. : préviens les arbitres du Grand Est que la boutique ouvre lundi, par mail"></textarea><button class="btn pri" id="emGo">Préparer le mail</button></div>' +
         '<p class="mut tiny">L\'IA choisit les destinataires et écrit le texte ; tu relis et tu envoies dans Envois. Rien ne part d\'ici.</p></div>' +
       '<div class="card"><div class="card-head"><h3>L\'entonnoir des e-mails</h3><span class="sub">les mails qui partent tout seuls, étape par étape</span><a class="btn sm" href="#auto">Les régler dans Automatismes ›</a></div><div class="em-ent">' +
         G.map((g) => { const c = (k) => g.L.filter((x) => x.k === k).length; return '<section><h4>' + esc(g.nom) + ' <small>' + esc(g.sous) + '</small></h4><p class="em-n"><b>' + c("on") + "</b> allumé(s) · " + (g.L.length - c("on")) + " à l'arrêt ou à créer</p><ul>" +
-          g.L.map((x) => '<li><i class="sema ' + (pt[x.k] || "gray") + '" aria-hidden="true"></i><span>' + esc(x.n) + '</span><small>' + (mot[x.k] || "toujours actif") + "</small></li>").join("") + "</ul></section>"; }).join("") + "</div></div>" +
+          g.L.slice(0, 7).map(li).join("") + "</ul>" + (g.L.length > 7 ? '<details><summary class="tiny">' + (g.L.length - 7) + " autres</summary><ul>" + g.L.slice(7).map(li).join("") + "</ul></details>" : "") + "</section>"; }).join("") + "</div></div>" +
       '<div class="card sans"><div class="card-head"><h3>E-mails prévus au planning</h3><span class="sub">' + prevus.length + ' à venir</span><a class="btn sm" href="#comm">Ouvrir le planning ›</a></div>' + (prevus.length ? '<table class="dense comm-t"><tbody>' +
         prevus.slice(0, 8).map((x) => '<tr><td class="comm-date">' + esc(fmtJ(x.date)) + '</td><td><span class="comm-canal" style="--c:' + fam(x.canal)[2] + '">' + esc(canal(x.canal)[1]) + "</span></td><td><b>" + esc(x.titre) + "</b></td><td>" + badge(statut(x.statut)[1], statut(x.statut)[2]) + "</td></tr>").join("") + "</tbody></table>"
         : '<p class="vide">Aucun e-mail prévu. Ajoute-le dans le planning, type « E-mails ».</p>') + "</div>" +

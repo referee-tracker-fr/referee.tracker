@@ -1558,3 +1558,14 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .dp-f > * { min-height: 38px; margin: 0; min-width: 0; }
 @media (max-width: 1100px) { .dp-f { grid-template-columns: 1fr 1fr; } .dp-f > button { grid-column: 1 / -1; } }
 @media (max-width: 520px) { .dp-f { grid-template-columns: 1fr; } }
+
+/* ===== b282 — Site web › Modifier une page : un texte par ligne, la barre de mise en ligne reste en bas de l'écran ===== */
+.st-l { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.st-l:last-of-type { border-bottom: 0; }
+.st-g { font-size: 11.5px; font-weight: 700; color: var(--muted); padding-top: 9px; text-transform: uppercase; letter-spacing: .03em; }
+.st-l textarea { width: 100%; resize: vertical; line-height: 1.45; font-family: inherit; }
+.st-l.modif textarea { border-color: var(--gold, #F6B100); box-shadow: inset 3px 0 0 var(--gold, #F6B100); }
+.st-l.modif .st-g::after { content: " · modifié"; color: var(--gold, #B26A00); }
+.st-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 -6px 18px rgba(0, 0, 0, .12); }
+@media (max-width: 700px) { .st-l { grid-template-columns: 1fr; gap: 4px; } .st-g { padding-top: 0; } .st-bar { bottom: 64px; } }
+.em-ent details { margin-top: 6px; } .em-ent details summary { cursor: pointer; color: var(--muted); } .em-ent details ul { margin-top: 6px; }

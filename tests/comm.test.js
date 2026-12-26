@@ -15,6 +15,6 @@ assert.deepStrictEqual(Object.keys(A.rendus).sort(), ["comclubs", "comm", "comma
 // b282 — entonnoir des mails automatiques : chaque mail dans UNE étape, les mails « pour toi » dehors
 const G = A.comm.entonnoirMails([{ id: "a", c: "mail", a: "futur inscrit", n: "Liste d'attente" }, { id: "b", c: "mail", a: "abonnés", n: "Fin d'essai" }, { id: "c", c: "mail", a: "client", n: "Commande confirmée" },
   { id: "d", c: "mail", a: "arbitres", n: "Bilan du mois" }, { id: "e", c: "mail", a: "toi", n: "Alertes" }, { id: "f", c: "notif", a: "arbitres", n: "Rappel" }, { id: "g", c: "mail", a: "anciens essais qui acceptent les offres", n: "Relance" }], (x) => (x.id === "b" ? "on" : "off"));
-assert.deepStrictEqual(G.map((g) => [g.nom, g.L.map((x) => x.n)]), [["Accueillir", ["Liste d'attente"]], ["Convertir", ["Fin d'essai", "Commande confirmée", "Relance"]], ["Fidéliser", ["Bilan du mois"]]]);
+assert.deepStrictEqual(G.map((g) => [g.nom, g.L.map((x) => x.n)]), [["Accueillir", ["Liste d'attente"]], ["Abonner", ["Fin d'essai", "Relance"]], ["Vendre en boutique", ["Commande confirmée"]], ["Fidéliser", ["Bilan du mois"]]]);
 assert.strictEqual(G[1].L[0].k, "on");
 console.log("comm : OK (chiffres des publicités, un seul planning)");

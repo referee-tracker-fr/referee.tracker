@@ -61,7 +61,7 @@
     const box = ev.currentTarget, b = ev.target.closest("button"); if (!b || !box.contains(b)) return;
     if (b.dataset.mod != null) { filtre = b.dataset.mod; dessiner(box); }
     else if (b.dataset.fait != null) { const p = (box._points || [])[Number(b.dataset.fait)]; if (!p) return; try { localStorage.setItem(CLE_FAITS, JSON.stringify(lireFaits().concat([p.brut]))); } catch (e) { return A.toast("Ton navigateur refuse de garder ce choix", "err"); }
-      if (etat) etat.points = etat.points.filter((x) => x.cle !== p.cle); A.toast("Rappel retiré", "ok"); }
+      if (etat) etat.points = etat.points.filter((x) => x.cle !== p.cle); dessiner(box); A.toast("Rappel retiré", "ok"); }
     else if (b.dataset.tard != null) { const p = (box._points || [])[Number(b.dataset.tard)]; if (!p || p.s === 1) return; const t = lireTard(); t[p.cle] = Date.now() + DUREE_TARD; ecrireTard(t); dessiner(box); A.toast("Remis à plus tard : ce point revient dans 24 h, ou avant s'il change", "ok"); }
     else if (b.dataset.tout != null) { box._tout = !box._tout; dessiner(box); }
     else if (b.dataset.reaff != null) { ecrireTard({}); dessiner(box); }

@@ -37,8 +37,9 @@
     const chemin = (u) => String(u || "").replace(/^https?:\/\/[^/]+/i, "") || "/", prep = si.preparation || { pages: DEPART, exclues: [] };
     const voilee = (u) => !JAMAIS.includes(u) && ((prep.pages || []).includes("*") ? !(prep.exclues || []).some((p) => (p.endsWith("/") ? u.startsWith(p) : u === p)) : (prep.pages || []).some((p) => (p.endsWith("/") ? u.startsWith(p) : u === p)));
     const PL = PAGES.map((p) => ({ u: chemin(p.url), t: String(p.titre || p.url).split(/ — | : | \| /)[0], d: String(p.description || ""), pb: Array.isArray(p.problemes) ? p.problemes.length : 0 })).filter((p) => !/404/.test(p.u));
-    const ligneP = (p) => "<tr><td><b>" + esc(p.t) + '</b><br><span class="mut tiny">' + esc(p.u) + "</span></td><td>" + (voilee(p.u) ? badge("voilée", "orange") : JAMAIS.includes(p.u) ? badge("toujours visible", "gray") : badge("visible", "green")) + "</td><td>" + (p.d ? (p.d.length < 70 || p.d.length > 160 ? badge("description " + p.d.length + " car.", "orange") : badge("ok", "green")) : badge("sans description", "red")) + (p.pb ? " " + badge(p.pb + " point(s)", "orange") : "") + '</td><td class="right"><a class="btn sm" target="_blank" rel="noopener" href="' + esc(SITE + p.u) + '">Ouvrir</a></td></tr>';
+    const ligneP = (p) => "<tr><td><b>" + esc(p.t) + '</b><br><span class="mut tiny">' + esc(p.u) + "</span></td><td>" + (voilee(p.u) ? badge("voilée", "orange") : JAMAIS.includes(p.u) ? badge("toujours visible", "gray") : badge("visible", "green")) + "</td><td>" + (p.d ? (p.d.length < 70 || p.d.length > 160 ? badge("description " + p.d.length + " car.", "orange") : badge("ok", "green")) : badge("sans description", "red")) + (p.pb ? " " + badge(p.pb + " point(s)", "orange") : "") + '</td><td class="right"><a class="btn sm pri" href="#sitetxt" data-ed="' + esc(p.u) + '">Modifier le texte</a><a class="btn sm" target="_blank" rel="noopener" href="' + esc(SITE + p.u) + '">Ouvrir</a></td></tr>';
     const FR = PL.filter((p) => !p.u.startsWith("/en/")), EN = PL.filter((p) => p.u.startsWith("/en/"));
+    A.cache.sitePL = PL.map((p) => ({ u: p.u, t: p.t }));   // b282 : la page « Modifier une page » propose les mêmes pages
     const cartePages = PL.length ? '<div class="card sans"><div class="card-head"><h3>Pages du site</h3><span class="sub">' + PL.length + " page(s) · " + PL.filter((p) => voilee(p.u)).length + ' voilée(s)</span><span class="sp"></span><a class="btn sm" href="#config/site_preparation">Voiler ou dévoiler</a><a class="btn sm" href="#seo">Référencement</a></div>' +
         '<table class="dense"><thead><tr><th>Page</th><th>État</th><th>Référencement</th><th></th></tr></thead><tbody>' + FR.map(ligneP).join("") + "</tbody></table>" +
         (EN.length ? '<details><summary class="tiny">Pages en anglais (' + EN.length + ')</summary><table class="dense"><tbody>' + EN.map(ligneP).join("") + "</tbody></table></details>" : "") + "</div>"
@@ -66,6 +67,7 @@
       try { await A.admin("boutique.config.set", { actif: !ouverte }); A.cache.config = null; A.toast(ouverte ? "Boutique remise en préparation" : "Vente ouverte"); A.rendus.site(true); }
       catch (e) { A.toast(e.message, true); }
     };
+    el.querySelectorAll("[data-ed]").forEach((a) => (a.onclick = () => { A.cache.sitePageEd = a.dataset.ed; }));   // b282 : ouvre la page choisie dans « Modifier une page »
   };
   // ---------- Pages en préparation (D30, b231) : pub.site.preparation, lu par le Worker du site ----------
   // { pages: [préfixes FR et EN] | ["*"], exclues: [préfixes], titre, message, bouton_texte, bouton_lien, titre_en?, message_en?, bouton_texte_en? }

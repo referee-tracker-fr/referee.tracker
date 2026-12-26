@@ -169,16 +169,14 @@
   /** Compte les valeurs d'une colonne : [{ l, v }], la plus fréquente d'abord. */
   const compterPar = (L, f) => compte(L.reduce((o, x) => { const k = f(x); if (k) o[k] = (o[k] || 0) + 1; return o; }, {})).map(([l, v]) => ({ l, v }));
   A.otm = { estOtm, otmActivite, otmAbos, compterPar };   // lu par tests/officiel.test.js et tests/otm.test.js
-  // Toutes les lignes d'une liste de la base, par pages de 50. shortcut: 1 000 lignes au plus (au-delà : null, « pas encore mesuré ») ; à remplacer par des totaux dans otm.stats.
-  async function toutLire(quoi, o) { const lire = A.serveur(quoi, o), L = []; for (let page = 0; page < 20; page++) { const r = await lire({ q: "", page, parPage: 50, cases: [] }); L.push(...(r.lignes || [])); if (L.length >= r.total || !(r.lignes || []).length) return L; } return null; }
 
   A.SECTIONS.otm = "OTM Tracker";
   A.rendus.otm = async function (force) {
     const el = $("sec-otm"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const [L, OS, seuls, M] = await Promise.all([arbitres(force), sur(A.admin("otm.stats")), sur(toutLire("arbitres", { filtres: () => ({ officiel: ["otm"] }) })), sur(toutLire("matchs", { jours: () => 14 }))]);
+    const [L, OS] = await Promise.all([arbitres(force), sur(A.admin("otm.stats"))]);
     if (A.courant() !== "otm") return;
     const O = L.filter(estOtm), S = otmActivite(O), deux = O.filter((a) => A.officielDe(a) === "les-deux" || /deux/i.test(String((a.profil || {}).officiel || ""))).length, aDire = O.filter((a) => !(a.profil || {}).officiel), t = Date.now();
-    const V = M && M.filter((m) => /^otm/i.test(String(m.mon_role || ""))), R = V && compterPar(V, (m) => String(m.mon_role).replace(/^otm\s*[-:·]?\s*/i, "") || "Rôle non précisé"), C = V && compterPar(V, (m) => m.recevant), som = (k) => (seuls ? seuls.reduce((n, a) => n + (Number(a[k]) || 0), 0) : null), eur = A.eur;
+    const V = (OS && OS.a_venir) || null, R = V && compterPar(V, (m) => String(m.mon_role).replace(/^otm\s*[-:·]?\s*/i, "") || "Rôle non précisé"), C = V && compterPar(V, (m) => m.recevant), som = (k) => (OS && OS.argent_otm ? Number(OS.argent_otm[k]) || 0 : null), eur = A.eur;
     const neufs = (a, b) => O.filter((x) => x.cree && t - new Date(x.cree) < a * J && t - new Date(x.cree) >= b * J).length, n30 = neufs(30, 0), avant = neufs(60, 30), OA = (OS && OS.avant) || {}, liste = (X) => X.slice(0, 6).map((a) => '<a href="#arbitres/' + esc(a.id) + '">' + esc(nomA(a)) + "</a>").join(", ") + (X.length > 6 ? "…" : "");
     const pct = S.n ? Math.round((S.a30 * 100) / S.n) : null, parMois = OS && Array.isArray(OS.par_mois) ? OS.par_mois : null;
     el.innerHTML = (!O.length ? A.encadre("info", "Aucun officiel de table pour l'instant.", "Ils apparaissent tout seuls dès leur premier match à la table.")

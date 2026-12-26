@@ -1,19 +1,19 @@
 /* Referee Tracker — service worker : notifications push (PWA iPhone / Android / desktop)
    + b66 : cache de l'application (ouverture instantanée, lecture hors-ligne de la coquille).
    Les données (matchs, paiements) restent gérées par le site (localStorage) : rien d'autre n'est intercepté. */
-const VERSION = "2026-12-26-b282";                  // même valeur que <meta name="rt-version"> (rt-deploy.sh la remplace)
+const VERSION = "2026-12-26-b283";                  // même valeur que <meta name="rt-version"> (rt-deploy.sh la remplace)
 const CACHE = "rt-" + VERSION;
-const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./rt-marque.js?v=" + VERSION, "./app.js?v=" + VERSION, "./nouveautes.js?v=" + VERSION, "./rt-format.js?v=" + VERSION, "./rt-auth.js?v=" + VERSION, "./rt-abonnement.js?v=" + VERSION, "./rt-fiches-zone.js?v=" + VERSION, "./rt-stats.js?v=" + VERSION, "./rt-equipement.js?v=" + VERSION,
+const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./rt-marque.js?v=" + VERSION, "./app.js?v=" + VERSION, "./nouveautes.js?v=" + VERSION, "./rt-format.js?v=" + VERSION, "./rt-auth.js?v=" + VERSION, "./rt-decouverte.js?v=" + VERSION, "./rt-abonnement.js?v=" + VERSION, "./rt-fiches-zone.js?v=" + VERSION, "./rt-stats.js?v=" + VERSION, "./rt-equipement.js?v=" + VERSION,
   "./style.css?v=" + VERSION, "./manifest.json?v=" + VERSION, "./favicon-32.png?v=" + VERSION, "./apple-touch-icon.png?v=" + VERSION,
   "./img/logo-icon.png?v=" + VERSION, "./img/icon-192.png", "./img/icon-512.png",
   // b211 — habillage OTM Tracker, lisible hors ligne aussi
   "./img/otm/logo-icon.png?v=" + VERSION, "./img/otm/favicon-32.png?v=" + VERSION, "./manifest-otm.json?v=" + VERSION,
   // b70 — polices et bibliothèques auto-hébergées (plus aucune requête tierce)
-  "./fonts/fonts.css?v=2026-12-26-b282", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
+  "./fonts/fonts.css?v=2026-12-26-b283", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
   "./fonts/jetbrains-mono-latin-500-normal.woff2", "./fonts/jetbrains-mono-latin-700-normal.woff2", "./vendor/leaflet.css", "./vendor/leaflet.js", "./vendor/chart.umd.min.js"];
 
 self.addEventListener("install", e => {
-  // b282 — sans les fichiers vitaux, la nouvelle version ne remplace pas l'ancienne (réseau instable pendant une mise à jour).
+  // b283 — sans les fichiers vitaux, la nouvelle version ne remplace pas l'ancienne (réseau instable pendant une mise à jour).
   const vital = u => /index\.html|\.js\?|style\.css/.test(u);
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(COQUILLE.map(u => vital(u) ? c.add(u) : c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
@@ -31,7 +31,7 @@ self.addEventListener("fetch", e => {
   // 1) Fichiers versionnés (?v=) et polices : cache d'abord (contenu immuable pour une version donnée).
   if (req.mode !== "navigate" && ((memeOrigine && url.searchParams.has("v")) || police)) {
     e.respondWith(caches.match(req, { ignoreVary: true }).then(hit => hit || fetch(req).then(r => {
-      if (r && (r.ok || r.type === "opaque")) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(req, copie)); }   // b282 — copie faite avant de rendre la réponse, sinon rien n'était gardé
+      if (r && (r.ok || r.type === "opaque")) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(req, copie)); }   // b283 — copie faite avant de rendre la réponse, sinon rien n'était gardé
       return r;
     })));
     return;
@@ -46,7 +46,7 @@ self.addEventListener("fetch", e => {
     if (r && r.ok && sansSecret) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(req, copie)); }
     return r;
   });
-  // b282 — gymnase mal couvert : au bout de 6 s sans réponse, la page gardée s'ouvre (s'il y en a une ; sinon on attend le réseau).
+  // b283 — gymnase mal couvert : au bout de 6 s sans réponse, la page gardée s'ouvre (s'il y en a une ; sinon on attend le réseau).
   const tard = page ? new Promise(ok => setTimeout(ok, 6000)).then(secours).then(hit => hit || reseau) : reseau;
   e.respondWith(Promise.race([reseau, tard]).catch(secours));
 });
@@ -75,7 +75,7 @@ self.addEventListener("notificationclick", e => {
   e.waitUntil(caches.open("cible-notif").then(c => c.put(CIBLE_NOTIF_, new Response(JSON.stringify({ url: cible, t: Date.now() })))).catch(() => {})
     .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
     .then(liste => {
-      const c = liste.find(x => "focus" in x && /^\/(index\.html)?$/.test(new URL(x.url).pathname));   // b282 — l'app, pas l'admin ni une page légale
+      const c = liste.find(x => "focus" in x && /^\/(index\.html)?$/.test(new URL(x.url).pathname));   // b283 — l'app, pas l'admin ni une page légale
       if (c) { c.postMessage({ type: "rt-notif-ouvrir", url: cible }); return caches.open("cible-notif").then(k => k.delete(CIBLE_NOTIF_)).catch(() => {}).then(() => c.focus()); }
       return self.clients.openWindow(cible);
     }));

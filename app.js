@@ -557,7 +557,7 @@ function setActiveTab(tab) {
   if (ongletAvant !== tab) animerEntree_(document.getElementById(tab), sensNavigation_(ongletAvant, tab));
   placerIndicateurOnglet_();
   RECH.majBouton();
-  if (tab === "qcm" && !state.qcmStats) loadQcmStats();
+  if (tab === "qcm" && !state.qcmStats && !(window.rtAbonnement && !window.rtAbonnement.permis("qcm"))) loadQcmStats();   // b239 : sinon la réponse effaçait la page d'exemple
   if (progressionVisible_() && !state.qcmStats) loadQcmStats();
 }
 /* b115 — animation d'arrivée sur une page : blocs qui montent en cascade, chiffres qui défilent,
@@ -663,6 +663,7 @@ function accSaisonCarte_(saison, aVenir, recuS, attS) {
 /* b67 — sur PC, Progression est une sous-vue de la page Analyse (state.activeTab === "stats") :
    les chargements asynchrones doivent re-rendre dans les deux cas. */
 function progressionVisible_() {
+  if (window.rtAbonnement && !window.rtAbonnement.permis("progression")) return false;   // b239 — page fermée : ne pas dessiner par-dessus
   return state.activeTab === "progression" || (state.activeTab === "stats" && state.statsSubView === "progression");
 }
 
@@ -672,6 +673,7 @@ function loadData() {
   if (state._loadEnCours) return;   // b67 : ↻, tirer-pour-rafraîchir, retour en ligne… ne se cumulent plus
   state._loadEnCours = true;
   setStatus(state.allRows.length ? "Actualisation des données…" : "Chargement des données…", "");
+  try { if (!state._dejaAnime) window.rtAbonnement.reprendre(); } catch (e) {}   // b239 — dernière formule connue, avant le premier affichage
   jsonp("matchs")
     .then(res => {
       if (!res.success) throw new Error(res.error || "Erreur API");
@@ -699,7 +701,7 @@ function loadData() {
       // l'écran. C'est l'inverse qui se produisait — une erreur dans
       // loadStats() sautait le rendu et laissait la page à zéro match.
       const premier = !state._dejaAnime; state._dejaAnime = true;   // b157 — animation au lancement de l'app, une seule fois
-      if (premier) { fenetreAnimGraphes_(); renderAll(); } else renderAllSoon_();   // b282 — jamais de redessin pendant une saisie (le montant tapé disparaissait)
+      if (premier) { fenetreAnimGraphes_(); renderAll(); } else renderAllSoon_();   // b283 — jamais de redessin pendant une saisie (le montant tapé disparaissait)
       if (premier) animerEntree_(document.getElementById(state.activeTab || "accueil"));
 
       // Chargements secondaires étalés : on évite 4 appels Apps Script
@@ -746,7 +748,7 @@ function showApiError(err) {
   state._chargementRate = true;
   renderTab_(state.activeTab || "accueil");
 }
-/* b282 — rien n'a pu être chargé : on le dit, au lieu d'afficher « 0 € » et « aucun match à venir ». */
+/* b283 — rien n'a pu être chargé : on le dit, au lieu d'afficher « 0 € » et « aucun match à venir ». */
 const PAGES_MATCHS_ = { accueil: 1, matchs: 1, troisx3: 1, paiements: 1, stats: 1, alertes: 1, export: 1 };
 function renderChargementRate_(tab) {
   if (!state._chargementRate || state.allRows.length || !PAGES_MATCHS_[tab]) return false;
@@ -995,7 +997,7 @@ function normalizeRows(rows) {
     r._benevole = cleanText(get(r, "Statut paiement")) === "Bénévole";
     r._amountTheorique = toNumber(get(r, "Indemnité totale"));
     r._amount = r._benevole ? 0 : r._amountTheorique;
-    const recuVentile = round2(toNumber(get(r, "Reçu recevant")) + toNumber(get(r, "Reçu visiteur")));   // b282 — 20,06 + 20,07 = 40,13 pile
+    const recuVentile = round2(toNumber(get(r, "Reçu recevant")) + toNumber(get(r, "Reçu visiteur")));   // b283 — 20,06 + 20,07 = 40,13 pile
     r._recu = recuVentile || toNumber(get(r, "Montant reçu"));
     r._statutPaie = cleanText(get(r, "Statut paiement"));
     if (r._statutPaie === "Reçu" && !r._recu) r._recu = r._amount;
@@ -1199,7 +1201,7 @@ function renderReglement() {
   const hist = reglHistLoad_();
   const vueFav = state.reglVue === "fav", favs = reglFavsCat_();
   if (!state._reglFavs && !state._reglFavEnCours) { state._reglFavEnCours = true; reglFavCharger_().then(() => { state._reglFavEnCours = false; if (state.activeTab === "reglement") renderReglement(); }); }
-  const tape = (document.getElementById("reglInput") || {}).value || "";   // b282 — question en cours de frappe gardée
+  const tape = (document.getElementById("reglInput") || {}).value || "";   // b283 — question en cours de frappe gardée
   const docsInfo = state._reglDocs;
   const nbDocs = docsInfo && docsInfo.docs ? docsInfo.docs.filter(d => d.lisible && /3\s*[x×]\s*3/i.test(String(d.nom || "")) === ((state.reglCat || "5x5") === "3x3")).length : null;
   root.innerHTML = `
@@ -1830,10 +1832,11 @@ const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout
 document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
+  const dec = rtDecouverte.actif;   // b239
   const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
-    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" data-match-club>Saisir le match</button></p>
-    <p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>
+    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" ${dec && officielUtilisateur_() !== "otm" ? `data-dec="ajout">Saisir le match</button> ${rtDecouverte.pastille("essentiel")}` : "data-match-club>Saisir le match</button>"}</p>
+    ${dec ? "" : `<p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>`}
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
 });
 /* b235 (audit 20/12) — match de club sans convocation : date, heure, salle, ville, poste, montant, payeur, club.
@@ -1899,13 +1902,14 @@ function renderMatchsTel_() {
   // b199 — filtre en interrupteur à 3 cases de même largeur, affiché seulement si l'arbitre a des matchs 5×5 ET 3×3 ;
   // plus de nombre de matchs dans le titre.
   const seg = (v, l) => `<button type="button" role="tab" aria-selected="${f === v}" class="tel-seg-b${f === v ? " is-on" : ""}" data-tel-format="${v}">${l}</button>`;
+  const suite = rtDecouverte.ensuite();   // b239
   root.innerHTML = `
     <h2 class="section-title titre-ajout">À venir${BTN_AJOUT_MATCH_}</h2>
     ${n5 && n3 ? `<div class="tel-seg" role="tablist" aria-label="Format des matchs">${seg("tous", "Tous")}${seg("5x5", "5×5")}${seg("3x3", "3×3")}</div>` : ""}
-    ${upcoming.length ? renderWeekendGroups(upcoming, false) : empty("Aucun match à venir pour cette saison.")}
+    ${upcoming.length ? renderWeekendGroups(upcoming, false) : suite ? "" : empty("Aucun match à venir pour cette saison.")}${suite}
     ${past.length ? `<details class="past-block" data-panel="matchs"${ouvert ? " open" : ""}>
         <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Passés</span><span class="count">${past.length}</span></span></summary>
-        <div class="past-body">${(tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}`;
+        <div class="past-body">${(tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}${rtDecouverte.anciens()}`;
   root.querySelectorAll("[data-passes-tous]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); state.telTousPasses = !tousPasses; PASSES_OUVERTS.matchs = true; renderMatchsTel_(); }));
   root.querySelectorAll("[data-tel-format]").forEach(b => b.addEventListener("click", () => { state.telFormat = b.dataset.telFormat; renderMatchsTel_(); }));
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root);
@@ -1923,11 +1927,11 @@ function renderMatchPanel(rootId, format, label) {
   const upcoming = rows.filter(r => !r._isPast);
   const past = rows.filter(r => r._isPast).sort(sortByDateDesc);
 
-  const ouvert = PASSES_OUVERTS[rootId] === true;
+  const ouvert = PASSES_OUVERTS[rootId] === true, suite = rtDecouverte.ensuite(format);   // b239
 
   root.innerHTML = `
     <h2 class="section-title titre-ajout">${label} à venir <span class="count">${upcoming.length}</span>${BTN_AJOUT_MATCH_}</h2>
-    ${upcoming.length ? renderWeekendGroups(upcoming, false) : empty(`Aucun match ${label} à venir pour cette saison.`)}
+    ${upcoming.length ? renderWeekendGroups(upcoming, false) : suite ? "" : empty(`Aucun match ${label} à venir pour cette saison.`)}${suite}
     ${past.length ? `
       <details class="past-block" data-panel="${rootId}"${ouvert ? " open" : ""}>
         <summary class="past-summary">
@@ -1941,6 +1945,7 @@ function renderMatchPanel(rootId, format, label) {
       </details>`
       : `<h2 class="section-title">${label} passés <span class="count">0</span></h2>
          ${empty(`Aucun match ${label} passé pour cette saison.`)}`}
+    ${rtDecouverte.anciens(format)}
   `;
   attachCardListeners(root);
   attachPaymentListeners(root);
@@ -2253,7 +2258,7 @@ function renderAccueil() {
 
   // --- Hero prochain match (b52 : nouveau design) ---
   const hero = (() => {
-    if (!prochain) return `<div class="acc-hero acc-hero--vide">Aucun match à venir.</div>`;
+    if (!prochain) return `<div class="acc-hero acc-hero--vide">${rtDecouverte.aVenir() ? "Aucun match 5x5 à venir." : "Aucun match à venir."}</div>`;
     const r = prochain;
     const uid = escapeHtml(get(r, "UID"));
     const debut = startDT_(r);
@@ -2385,27 +2390,30 @@ function renderAccueil() {
       <div class="we-list">${rows.map(ligne).join("")}</div>
     </div>`;
   };
-  const matchsHtml = jours.length ? `<div class="we-days">${jours.map(carteJour).join("")}</div>` : empty("Aucun match ce week-end. Repos mérité.");
+  const weReduits = rtDecouverte.ensuite("", start, end);   // b239 — Découverte : la date des autres matchs du week-end
+  const matchsHtml = jours.length ? `<div class="we-days">${jours.map(carteJour).join("")}</div>` : weReduits ? "" : empty("Aucun match ce week-end. Repos mérité.");
 
   // --- Bandeau saison (style tableau de bord) ---
   const saison = state.filteredRows.filter(r => r._isActive && r._format !== "Alerte");
   const aVenir = saison.filter(r => !r._isPast);
   const recuS = saison.reduce((t, r) => t + (r._encaisse || 0), 0);
   const attS = saison.reduce((t, r) => t + (r._reste || 0), 0);
-  const saisonHtml = accSaisonCarte_(saison, aVenir, recuS, attS);
+  const dec = rtDecouverte.actif;   // b239 — Découverte : récap du mois à la place de la saison (sous les matchs sur téléphone)
+  const saisonHtml = dec ? rtDecouverte.recap(true) : accSaisonCarte_(saison, aVenir, recuS, attS);
   root.innerHTML = `
     ${bienvenue}
     ${accSilence_(actifs)}
     ${accChecklist_(actifs)}
-    ${saisonHtml}
+    ${dec && estTel_() ? "" : saisonHtml}
     <div class="acc-grid${compteurs ? "" : " acc-grid--solo"}">
       ${hero}
       ${compteurs}
     </div>
     <section class="acc-bloc acc-we">
       <h2 class="section-title">Mes matchs du week-end${nb ? ` <span class="count">${nb}</span>` : ""}</h2>
-      ${matchsHtml}
+      ${matchsHtml}${weReduits}
     </section>
+    ${dec && estTel_() ? saisonHtml : ""}
   `;
   // b97 — l'accueil ne montre plus ni annonces, ni « à faire », ni observations (rubrique Progression) :
   // les annonces et les choses à faire vont dans le centre de notifications (cloche de l'en-tête).
@@ -2420,7 +2428,7 @@ function renderAccueil() {
 function accSilence_(actifs) {
   const m = new Date().getMonth(); if (m === 5 || m === 6 || m === 7) return "";
   const auj = new Date(); auj.setHours(0, 0, 0, 0);
-  if (!actifs.length || actifs.some(r => r._date && r._date >= auj)) return "";
+  if (!actifs.length || rtDecouverte.aVenir() || actifs.some(r => r._date && r._date >= auj)) return "";
   const dernier = actifs.filter(r => r._date).reduce((d, r) => (r._date > d ? r._date : d), new Date(0));
   const j = Math.floor((auj - dernier) / 86400000);
   if (j < 30) return "";
@@ -2870,7 +2878,7 @@ function renderMatchCard(row) {
     : [get(row, "Visiteur / événement"), get(row, "Ville")].filter(Boolean).join(" · ");
   const etatPaie = isBenevole ? ["Bénévole", "gray"] : isPaid ? ["Payé", "green"] : paiement === "Annulé" ? ["Annulé", "gray"] : [paiement, paiement === "À recevoir" ? "gold" : "orange"];
   return `
-    <article class="match-card match-card--niveau mrow-card ${niv.classe}${reglement ? " match-card--reglement" : ""}${examCF ? " is-exam" : ""}${row._isPast ? " is-past" : ""}${state.cartesOuvertes.has(uid) ? " open" : ""}" data-uid="${uid}">
+    <article class="match-card match-card--niveau mrow-card ${niv.classe}${reglement ? " match-card--reglement" : ""}${examCF ? " is-exam" : ""}${row._isPast ? " is-past" : ""}${rtDecouverte.reduite(get(row, "UID")) ? " dec-carte" : ""}${state.cartesOuvertes.has(uid) ? " open" : ""}" data-uid="${uid}">
       <div class="card-head mrow" role="button" tabindex="0" aria-expanded="${state.cartesOuvertes.has(uid) ? "true" : "false"}">
         <div class="mrow-date">${row._date ? `<span class="mrow-cal"><b>${escapeHtml(jourCourt)}</b><strong>${row._date.getDate()}</strong><i>${escapeHtml(row._date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""))}</i></span>` : `<strong>${escapeHtml(date)}</strong>`}${time ? `<span class="mrow-h">${escapeHtml(time)}</span>` : ""}</div>
         <div class="mrow-main">
@@ -3774,7 +3782,7 @@ function moisPaiementsData_() {
   let ancien = 0;
   const moyC = k => par[k].delais.length ? par[k].delais.reduce((a, b) => a + b, 0) / par[k].delais.length : null;
   let predMois = 0, predOk = false;
-  // b282 — délai réel de chaque payeur (jours entre le match et le virement), saison en cours : calculé avant la prévision qui s'en sert.
+  // b283 — délai réel de chaque payeur (jours entre le match et le virement), saison en cours : calculé avant la prévision qui s'en sert.
   state.allRows.forEach(r => { if (r._isActive && r._format !== "Alerte" && !r._benevole && r._season === saison && r._date) paVersements_(r).forEach(v => { const j = Math.round((v.d - r._date) / 86400000); if (!v.estime && j >= 0 && j < 400) (par[payeurAffiche_(r)] || par.club).delais.push(j); }); });
   state.allRows.forEach(r => {
     if (!r._isActive || r._format === "Alerte" || r._benevole) return;
@@ -4480,7 +4488,7 @@ function virementZone_(root) {
       renderAll();
     });
   };
-  P.addEventListener("change", maj); let attente = 0; M.addEventListener("input", () => { clearTimeout(attente); L.querySelectorAll("#virGo").forEach(b => { b.disabled = true; }); attente = setTimeout(maj, 250); }); D.addEventListener("change", maj); maj();   // b282 — 250 ms après la frappe ; bouton bloqué tant que les matchs ne sont pas recalculés
+  P.addEventListener("change", maj); let attente = 0; M.addEventListener("input", () => { clearTimeout(attente); L.querySelectorAll("#virGo").forEach(b => { b.disabled = true; }); attente = setTimeout(maj, 250); }); D.addEventListener("change", maj); maj();   // b283 — 250 ms après la frappe ; bouton bloqué tant que les matchs ne sont pas recalculés
   M.addEventListener("input", () => { if (state._virMsg) { state._virMsg = ""; const r = z.querySelector(".vir-reussi"); if (r) r.remove(); } });
   virHistorique_(z);
 }
@@ -7760,7 +7768,7 @@ function rencontreLabel(row) {
   return `${recevant} ${row._format === "3x3" ? "—" : "vs"} ${adverse}`;
 }
 
-/* b282 — nom du fichier exporté = la période réellement choisie (avant : la saison, même pour une année civile ou une plage de dates). */
+/* b283 — nom du fichier exporté = la période réellement choisie (avant : la saison, même pour une année civile ou une plage de dates). */
 function exportSuffixe_() {
   if (state.exportMode === "year") return "annee-" + (Number(state.exportYear) || new Date().getFullYear());
   if (state.exportMode === "range") return (state.exportFrom || "debut") + "_" + (state.exportTo || "fin");
@@ -9058,7 +9066,7 @@ function calculerEstimation_() {
   const perso = estimMoisParMois_(dts(faits), dts(avenir), [dts(prev), dts(prev2)], Y, auj);
   const mm = perso || estimProfilType_(dts(faits), dts(avenir), Y, auj);
   const ratio = mm.ratio, marge = mm.marge;
-  const finie = auj > fin;   // b282 — saison passée : plus rien à prévoir
+  const finie = auj > fin;   // b283 — saison passée : plus rien à prévoir
   const restantCentral = finie ? 0 : Math.max(avenir.length, Math.round(mm.total - faits.length));
   const methode = perso ? "calendrier connu + ton rythme mois par mois (saisons passées x" + ratio.toFixed(2).replace(".", ",") + ")"
     : "calendrier connu + répartition type d'une saison (pas de saison passée suffisante dans l'app)";
@@ -9523,7 +9531,7 @@ function groupMonths(rows, seasonFilter) {
     const m = map.get(key);
     m.net += r._net; m.carburant += r._carburant; m.brut += r._brut;
     m.km += (r._kmEff != null ? r._kmEff : r._km); m.heures += r._heuresTotal; m.count++;
-    m.recu += r._encaisse || 0; m.du += r._reste || 0;   // b282 — paiements partiels compris
+    m.recu += r._encaisse || 0; m.du += r._reste || 0;   // b283 — paiements partiels compris
   });
 
   return [...map.values()].sort((a, b) => {
@@ -10244,7 +10252,7 @@ function loadHotels() {
       state._hotelsEnCours = false;
       renderAllSoon_();
     })
-    .catch(() => { state._hotelsEnCours = false; state._hotelsErreur = true; if (!state.hotels) state.hotels = []; renderAllSoon_(); });   // b282 — panne signalée, plus « aucune nuit »
+    .catch(() => { state._hotelsEnCours = false; state._hotelsErreur = true; if (!state.hotels) state.hotels = []; renderAllSoon_(); });   // b283 — panne signalée, plus « aucune nuit »
 }
 
 function hotelWeekend_(date, vus) {
@@ -11255,7 +11263,7 @@ function rfDonnees_(c, e, signaturePng) {
   return { champs, cases, description: e.description, signatureImage: signaturePng || null };
 }
 async function rfGenerer_(root, enregistrer) {
-  // b282 — l'onglet d'aperçu s'ouvre au moment de l'appui : l'iPhone bloque une fenêtre ouverte après une attente
+  // b283 — l'onglet d'aperçu s'ouvre au moment de l'appui : l'iPhone bloque une fenêtre ouverte après une attente
   const fen = enregistrer ? null : window.open("", "_blank");
   try { return await rfGenererSuite_(root, enregistrer, fen); } catch (e) { if (fen) fen.close(); throw e; }
 }
@@ -11535,7 +11543,7 @@ function initSignature_(root) {
   const cv = root.querySelector("#rappSign");
   if (!cv) return;
   const g = cv.getContext("2d"), etat = state.rappForm;
-  // b282 — la signature survit à un redessin de la page (avant : le PDF sortait sans elle, sans avertir)
+  // b283 — la signature survit à un redessin de la page (avant : le PDF sortait sans elle, sans avertir)
   if (etat && etat.signature) { cv.dataset.signe = "1"; const im = new Image(); im.onload = () => g.drawImage(im, 0, 0); im.src = etat.signature; }
   const garder = () => { if (etat) etat.signature = cv.dataset.signe === "1" ? cv.toDataURL("image/png") : ""; };
   g.lineWidth = 2; g.lineCap = "round"; g.strokeStyle = "#111";
@@ -11646,7 +11654,7 @@ function attachPersoListeners_(root) {
       e.preventDefault();
       const m = root.querySelector("#rappMsg");
       const sel = root.querySelector("#rappMatch"), go = rf.querySelector('[type="submit"]');
-      if (rf.dataset.envoi === "1") return; rf.dataset.envoi = "1"; if (go) go.disabled = true;   // b282 — pas de double envoi
+      if (rf.dataset.envoi === "1") return; rf.dataset.envoi = "1"; if (go) go.disabled = true;   // b283 — pas de double envoi
       try {
         if (!sel || !sel.value) throw new Error("Choisis un match");
         if (!choisi) throw new Error("Ajoute un fichier ou une photo");
@@ -11993,7 +12001,7 @@ function renderClassementMatch_(row) {
         const enLigne = m && m[1], locale = window.RT_VERSION;
         if (!enLigne || !locale || enLigne === locale) return;
         let deja = ""; try { deja = sessionStorage.getItem("rt-maj-tentee") || ""; } catch (e) {}
-        if (saisieEnCours_() || state.qcmSession || (state.rappForm && state.rappForm.id) || state.rappAssist) return;   // b282 — rapport ou examen en cours : la mise à jour attend le prochain retour
+        if (saisieEnCours_() || state.qcmSession || (state.rappForm && state.rappForm.id) || state.rappAssist) return;   // b283 — rapport ou examen en cours : la mise à jour attend le prochain retour
         if (deja === enLigne) return;   // une seule tentative par version (pas de boucle)
         try { sessionStorage.setItem("rt-maj-tentee", enLigne); } catch (e) {}
         try { setStatus("Mise à jour de l'application…", ""); } catch (e) {}

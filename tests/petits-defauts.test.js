@@ -1,4 +1,4 @@
-// b282 — petits défauts de l'audit : durées, franchise, noms d'exports, paiements partiels. Lancer : node tests/petits-defauts.test.js
+// b283 — petits défauts de l'audit : durées, franchise, noms d'exports, paiements partiels. Lancer : node tests/petits-defauts.test.js
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 const bloc = nom => { const i = src.indexOf("\nfunction " + nom + "("); assert.ok(i >= 0, nom + " introuvable"); return src.slice(i, src.indexOf("\n}\n", i) + 3); };

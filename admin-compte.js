@@ -15,7 +15,7 @@
     if (!venteOuverte || !a) return { arbitre: true, otm: true, clips: true, pourquoi: venteOuverte ? "aucune ligne d'abonnement : accès complet" : "vente pas ouverte : accès complet pour tous" };
     const plein = a.pack === "complet" || a.pack === "elite", lecture = a.pack === "lecture_seule";
     const clips = plein || ((a.option_clips || a.formule === "clips") && a.payee_jusqu_au && new Date(a.payee_jusqu_au) > new Date());
-    return { arbitre: !lecture, otm: !lecture, clips: !!clips, pourquoi: lecture ? (a.formule === "clips" ? "REF CLIPS seul : l'app reste en lecture" : "rien de payé : app en lecture seule") : a.etat === "essai" ? "essai jusqu'au " + date(a.essai_fin) : "formule " + (PACKS[a.formule] || a.formule || a.pack) };
+    return { arbitre: !lecture, otm: !lecture, clips: !!clips, pourquoi: lecture ? (a.formule === "clips" ? "REF CLIPS seul : l'app reste en lecture" : "rien de payé : app en lecture seule") : a.pack === "decouverte" ? "Découverte (gratuit)" : a.etat === "essai" ? "essai jusqu'au " + date(a.essai_fin) : "formule " + (PACKS[a.formule] || a.formule || a.pack) };
   }
   async function donnees(cle) {
     if (!A.cache.arbitres) A.cache.arbitres = (await A.admin("arbitres.liste")).data || [];

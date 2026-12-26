@@ -67,7 +67,7 @@ function apiUrlUtilisateur_(pourEcriture) {
   let cache = null; try { cache = JSON.parse(localStorage.getItem(cle) || "null"); } catch (e) {}
   if (cache && cache.prenom) window.RT_AUTH.prenom = cache.prenom;
   const frais = SB.get("profils?select=api_url,prenom&limit=1").then(l => {
-    if (Array.isArray(l) && !l.length && MFA_U.incertain) throw rtErreurProfil_("Connexion trop lente : réessaie dans un instant.");   // b282 — code de sécurité pas encore demandé, la base cache la fiche
+    if (Array.isArray(l) && !l.length && MFA_U.incertain) throw rtErreurProfil_("Connexion trop lente : réessaie dans un instant.");   // b283 — code de sécurité pas encore demandé, la base cache la fiche
     if (Array.isArray(l) && !l.length) {   // b171 — aucune fiche d'arbitre (compte d'administration, par exemple) : pas d'accès à l'espace arbitre
       try { localStorage.removeItem(cle); } catch (e) {}
       rtCompteSansFiche_();
@@ -441,7 +441,7 @@ const SB = {
       .catch(err => {
         const actuelle = this.session;
         if (actuelle && actuelle.refresh_token && actuelle.refresh_token !== rt && actuelle.expires_at - Math.floor(Date.now() / 1000) > 60) return actuelle;   // un autre onglet a renouvelé
-        if (!err || [400, 401, 403].indexOf(err.status) === -1) throw err;   // b282 — seul un vrai refus déconnecte : une panne (réseau, 429, 5xx) garde la session et les brouillons
+        if (!err || [400, 401, 403].indexOf(err.status) === -1) throw err;   // b283 — seul un vrai refus déconnecte : une panne (réseau, 429, 5xx) garde la session et les brouillons
         this.clear();
         throw new Error("AUTH_REQUIRED");
       })
@@ -767,7 +767,7 @@ function sb_valeurColonne_(col, v) {
 }
 function jsonp(action, extra = {}) {
   // b173 — compte en lecture seule : aucune modification (le serveur, lui, ne lit plus les nouvelles convocations).
-  if (window.rtAbonnement && window.rtAbonnement.lectureSeule() && (ECRITURES[action] || SB_ECRITURES[action])) return Promise.resolve({ success: false, error: window.rtAbonnement.MSG_LECTURE });
+  if (window.rtAbonnement && (ECRITURES[action] || SB_ECRITURES[action])) { const refus = window.rtAbonnement.refusEcriture(action); if (refus) return Promise.resolve({ success: false, error: refus }); }   // b239 : Découverte aussi
   if (action === "stats") { const local = _statsLocal(extra); if (local) return local; }
   if (action === "payment.update") {
     /* b57 (audit F04/F05) — UN SEUL moteur et UN SEUL écrivain pour les paiements : le serveur
@@ -1058,7 +1058,7 @@ function buildLoginOverlay() {
 /* b47 — arrivée par le lien de réinitialisation : formulaire « nouveau mot de passe ». */
 function showRecovery(type) {
   buildLoginOverlay();
-  // b282 — compte tout neuf : recharger la page ne dispense plus de choisir son mot de passe (un oubli de mot de passe, lui, garde l'ancien).
+  // b283 — compte tout neuf : recharger la page ne dispense plus de choisir son mot de passe (un oubli de mot de passe, lui, garde l'ancien).
   if (type === "invite" || type === "signup") { try { localStorage.setItem("rt_mdp_a_choisir", type); } catch (e) {} }
   document.getElementById("rtLogin").classList.add("is-visible");
   document.getElementById("rtLoginForm").style.display = "none";
@@ -1116,7 +1116,7 @@ async function logout() {
    roulait à cette date. Aucune modification n'est rétroactive. */
 
 var Profil = { email: "", config: null };
-var Couts = null;   // null tant que le serveur n'a pas répondu (b282 : un ajout avant la réponse effaçait l'historique) — carburant & entretien par périodes (serveur)
+var Couts = null;   // null tant que le serveur n'a pas répondu (b283 : un ajout avant la réponse effaçait l'historique) — carburant & entretien par périodes (serveur)
 
 function esc(v) {
   return String(v == null ? "" : v)
@@ -1290,7 +1290,7 @@ function renderProfile() {
       </details>
     </section>
 
-    <section class="rt-sect rt-pc-only">
+    <section class="rt-sect rt-pc-only" id="pfAgenda">
       <h3>Agenda</h3>
       <p class="rt-help">Tes matchs dans Calendrier (iPhone), Google Agenda ou Outlook, mis à jour automatiquement. Lien personnel : ne le partage pas.</p>
       <button type="button" class="rt-btn" id="pfIcs">Ajouter mes matchs à mon agenda</button>
@@ -1631,7 +1631,7 @@ function saveProfil(corps) {
   // b229 — répartiteur gardé aussi sur l'appareil (le moteur ne l'enregistre pas encore), comme « Mes fonctions ».
   try { ["rt_rep_tel", "rt_rep_mail"].forEach((k, i) => { const v = i ? p.repartiteur_email : p.repartiteur_tel; if (v) localStorage.setItem(k, v); else if (v === "") localStorage.removeItem(k); }); } catch (e) {}
   try { if (p.officiel) localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
-  const envois = [];   // b282 — un refus n'est plus caché derrière « Profil enregistré. »
+  const envois = [];   // b283 — un refus n'est plus caché derrière « Profil enregistré. »
   if ("repartiteur_tel" in p || "repartiteur_email" in p) envois.push(SB.write("POST", "rpc/rt_profil_repartiteur", { p_tel: p.repartiteur_tel || "", p_email: p.repartiteur_email || "" }));   // b235 — répartiteur côté serveur
   if (p.officiel) envois.push(SB.write("POST", "rpc/rt_profil_otm", { p_officiel: p.officiel, p_niveau_otm: p.niveau_otm || "" }));   // b230 — trou 6
   const suite = Promise.all(envois).then(() => true, () => false);
@@ -1737,7 +1737,7 @@ function changePassword() {
   if (!anc || !nouv) return toast("Remplis les deux champs.", true);
   if (nouv.length < 12) return toast("12 caractères minimum.", true);
   // b47 (A03) — l'ancien mot de passe est vérifié par une connexion Supabase, puis le nouveau est posé.
-  // b282 — double authentification : la session déjà validée par code est gardée (la base refuse tout à une session « mot de passe seul »).
+  // b283 — double authentification : la session déjà validée par code est gardée (la base refuse tout à une session « mot de passe seul »).
   SB.login(Session.email, anc, MFA_U.aal() !== "aal2")
     .catch(e => { throw new Error(e && e.status === 400 ? "Mot de passe actuel incorrect." : "Le service ne répond pas. Réessaie dans un instant."); })
     .then(() => MFA_U.porte(true))
@@ -2129,7 +2129,7 @@ function cablerPremiereConnexion_() {
       if (!r.ok || !j.ok || !j.token_hash) throw new Error(j.error === "TROP_ESSAIS" ? "Trop d'essais : réessaie dans 15 minutes." : "Code refusé : vérifie l'e-mail et le code, ou demande un nouveau code à l'administrateur.");
       const avant = String(window.__rtDernierEmail || window.__rtEmail || Session.email || "").toLowerCase();
       await SB.verifyOtp(j.token_hash, "recovery");
-      window.__rtAutreCompte = !!avant && avant !== email;   // b282
+      window.__rtAutreCompte = !!avant && avant !== email;   // b283
       Session.save("", email);
       try { localStorage.setItem("rt_premiere_connexion", "1"); } catch (e) {}
       document.getElementById("rtFirstStep1").style.display = "none"; document.getElementById("rtFirstStep2").style.display = "";
@@ -2147,7 +2147,7 @@ function cablerPremiereConnexion_() {
       const u = await SB.setPassword(p1);
       Session.save("", (u && u.email) || SB.emailDuJeton() || "");
       msg("Mot de passe créé. Bienvenue !");
-      setTimeout(() => { if (window.__rtAutreCompte) { location.reload(); return; } hideLogin(); startApp(); }, 600);   // b282 — autre compte sur cet appareil : page neuve, comme à la connexion
+      setTimeout(() => { if (window.__rtAutreCompte) { location.reload(); return; } hideLogin(); startApp(); }, 600);   // b283 — autre compte sur cet appareil : page neuve, comme à la connexion
     } catch (e) { msg(e.message || "Échec", true); b.disabled = false; }
   });
 }
@@ -2862,7 +2862,7 @@ async function avisBeta_() {
   el.addEventListener("click", (ev) => { if (ev.target === el) fermer(); });
 }
 
-/* b282 — réglages d'appareil qui survivent à la déconnexion (notes de salle, fonction, visite faite, notifications coupées) :
+/* b283 — réglages d'appareil qui survivent à la déconnexion (notes de salle, fonction, visite faite, notifications coupées) :
    rangés au nom du compte quand un AUTRE compte se connecte, et rendus à leur propriétaire quand il revient. */
 function rtReglagesDuCompte_(sub) {
   const PERSO = /^(rt-note-salle:|rt_officiel$|rt_niveau_otm$|rt_tour_fait$|rt_push_off$)/;
@@ -2963,7 +2963,7 @@ function marquerActivite_(force) {
   const n = Date.now(); if (!force && n - _activiteT_ < 60000) return; _activiteT_ = n;
   try { if (SB.actif) localStorage.setItem(CLE_ACTIVITE_, String(n)); } catch (e) {}
 }
-/* b282 — deux onglets : déconnexion ou changement de compte dans l'un, l'autre repart d'une page neuve (un simple renouvellement ne change rien). */
+/* b283 — deux onglets : déconnexion ou changement de compte dans l'un, l'autre repart d'une page neuve (un simple renouvellement ne change rien). */
 addEventListener("storage", e => {
   if (e.key !== SB_STORE) return;
   const qui = v => { try { return JSON.parse(atob(JSON.parse(v).access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub || ""; } catch (x) { return ""; } };

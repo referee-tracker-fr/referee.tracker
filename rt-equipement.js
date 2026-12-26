@@ -164,7 +164,7 @@
     if (inp) inp.addEventListener("change", async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
       ST.fichier = f;
-      const lu = id => { const c = root.querySelector("#" + id); return c ? c.value.trim() : ""; };   // b282 — ce qui est déjà tapé est gardé
+      const lu = id => { const c = root.querySelector("#" + id); return c ? c.value.trim() : ""; };   // b283 — ce qui est déjà tapé est gardé
       const tape = { date: lu("eqDate"), fournisseur: lu("eqFour"), categorie: lu("eqCat"), libelle: lu("eqLib"), total: num(lu("eqMt").replace(",", ".")), port: num(lu("eqPort").replace(",", ".")), numero: lu("eqNum") };
       ST.brouillon = Object.assign({}, ST.brouillon || {}, Object.fromEntries(Object.entries(tape).filter(([, v]) => v)));
       if (f.type === "application/pdf") {
@@ -263,7 +263,7 @@
       && (r._date.getFullYear() + "-" + String(r._date.getMonth() + 1).padStart(2, "0")) === mois);
     if (!rows.length) throw new Error("Aucun match passé en voiture ce mois-ci");
     const km = rows.map(r => r._kmEff != null ? r._kmEff : r._km), tk = km.reduce((a, b) => a + b, 0);
-    // b282 — nouvelles lignes créées d'un seul bloc, anciennes retirées ensuite : une coupure ne fait plus perdre le relevé.
+    // b283 — nouvelles lignes créées d'un seul bloc, anciennes retirées ensuite : une coupure ne fait plus perdre le relevé.
     const finMois = new Date(Number(mois.slice(0, 4)), Number(mois.slice(5)), 0).getDate();
     const anciens = await SB.get("depenses?select=id&categorie=eq.telepeage&date_achat=gte." + mois + "-01&date_achat=lte." + mois + "-" + finMois);
     const lignes = [];

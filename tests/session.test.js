@@ -1,4 +1,4 @@
-// Session et réglages d'appareil (b282) : une panne ne déconnecte jamais, un vrai refus oui ; deux comptes sur un appareil. Lancer : node tests/session.test.js
+// Session et réglages d'appareil (b283) : une panne ne déconnecte jamais, un vrai refus oui ; deux comptes sur un appareil. Lancer : node tests/session.test.js
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "rt-auth.js"), "utf8");
 const jeton = (sub, aal) => "x." + Buffer.from(JSON.stringify({ sub, email: sub + "@example.com", aal: aal || "aal1" })).toString("base64") + ".y";

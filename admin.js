@@ -4190,7 +4190,7 @@
   // b170 — rapports DMARC : qui envoie des mails au nom de referee-tracker.fr, et sont-ils authentifiés ?
   // b215 — noms affichés des formules : ceux de la liste officielle (ETUDES-2026-12-12/liste-officielle-packs.json, D14 corrigée : « Élite »). Les codes restent ceux de la base.
   const PACKS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", option_clips: "Option REF CLIPS", clips: "REF CLIPS seul", fondateur: "Fondateur" };
-  /* b176 — Abonnements : vente ouverte ou non, places Fondateur, état de chaque arbitre (même règle que l'app). null = base pas encore créée. */
+  /* b176 — Abonnements : vente ouverte ou non, nombre de Fondateurs, état de chaque arbitre (même règle que l'app). null = base pas encore créée. */
   const aboCarteHtml = (D, seul) => {   // seul : la ligne d'un seul arbitre, dans sa fiche
     const ETAT = { complet: ["Accès complet", "blue"], elite: [PACKS.elite, "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], decouverte: ["Découverte", "blue"], lecture_seule: ["Lecture seule", "orange"] };
     const NOMS = PACKS;
@@ -4202,7 +4202,7 @@
     return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3><span class="mut tiny">' + (P.actif ? "vente ouverte" : "vente fermée : tout le monde garde l'accès complet") + (Array.isArray(D.testeurs) && D.testeurs.length ? " · " + D.testeurs.length + " compte(s) de test" : "") + "</span></div>" +
       (seul ? "" : '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", PACKS.elite], ["decouverte", "Découverte (gratuit)"], ["lecture_seule", "lecture seule"]]
         .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
-      "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>") +
+      "<div><b>" + L.filter((a) => a.formule === "fondateur" && a.payee_jusqu_au).length + "</b><span>Fondateurs</span></div></div>") +
       '<p class="mut tiny" id="aboMsg" role="status"></p>' +
       '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th><th></th></tr></thead><tbody>' +
       L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +

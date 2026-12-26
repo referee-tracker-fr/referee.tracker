@@ -12,4 +12,13 @@ const L = A.clientsBoutique([
 assert.strictEqual(L.length, 2, "un client par mail, casse et espaces ignorés ; commande sans mail ignorée");
 assert.deepStrictEqual([L[0].nom, L[0].n, L[0].net, L[0].derniere], ["Alex M.", 2, 5700, "2027-02-01"], "commande remboursée non comptée, remboursements déduits, nom de la dernière commande");
 assert.strictEqual(L[1].encours, 1);
-console.log("clients : OK (regroupement par client)");
+// lot 2 (26/12) : première commande, panier moyen, délai entre achats, retours, abonné
+const L2 = A.clientsBoutique([
+  { email: "a@example.com", total: 4000, statut: "livree", cree_le: "2027-01-01T10:00:00Z", user_id: "u1", mails: { avis: "x" } },
+  { email: "a@example.com", total: 2000, statut: "livree", cree_le: "2027-01-21T10:00:00Z", retractations: [{ le: "2027-01-25" }] },
+  { email: "b@example.com", total: 900, statut: "livree", cree_le: "2027-02-01T10:00:00Z" }],
+  [{ email: "A@example.com", motif: "echange" }, { email: "a@example.com", motif: "question" }], new Set(["u1"]));
+const a = L2.find((x) => x.email === "a@example.com"), b = L2.find((x) => x.email === "b@example.com");
+assert.deepStrictEqual([a.premiere, a.moyen, a.entre, a.retours, a.abonne, a.avis], ["2027-01-01T10:00:00Z", 3000, 20, 2, true, true]);
+assert.deepStrictEqual([b.entre, b.retours, b.abonne], [null, 0, false], "une seule commande : délai pas encore mesuré");
+console.log("clients : OK (regroupement par client, analyses du lot 2)");

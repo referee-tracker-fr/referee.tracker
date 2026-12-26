@@ -264,7 +264,7 @@
     { id: "achats", ic: "achats", nom: "Fournisseurs", pages: ["bqfourn", "bons"] },
     { g: "Logiciels" },
     { id: "rt", ic: "#257de0", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "userstats", "abos", "suivi", "moteurs", "qualite", "agenda", "paiements", "alertes", "messages"] },
-    { id: "otm", ic: "#0FB5AE", nom: "OTM Tracker", pages: ["otm", "otmoff"] },
+    { id: "otm", ic: "#0FB5AE", nom: "OTM Tracker", pages: ["otm", "otmoff", "otmact", "otmniv", "otmabo", "otmsav"] },
     { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Argent" },
@@ -332,7 +332,7 @@
   // Nom court de chaque page dans les onglets de son module.
   const ONGLETS = { compub: "À valider", commails: "E-mails", recettes: "Recettes", charges: "Dépenses", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons solidaires",
-    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcvideos: "Vidéos et exports", rctech: "Versions et erreurs", rcsignal: "Signalements", otm: "Vue d'ensemble", otmoff: "Officiels de table" };
+    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcvideos: "Vidéos et exports", rctech: "Versions et erreurs", rcsignal: "Signalements", otm: "Vue d'ensemble", otmoff: "Officiels de table", otmact: "Activité", otmniv: "Niveaux et rôles", otmabo: "Abonnements", otmsav: "Tickets" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
   const SOUS_PAGES = { abos: ["suivi"], moteurs: ["qualite", "agenda"], appstats: ["usage"], arbitres: ["inscriptions"], colis: ["bqexped"], station: ["materiel"], charges: ["services"] };
   const parentDe = (p) => Object.keys(SOUS_PAGES).find((k) => SOUS_PAGES[k].includes(p));

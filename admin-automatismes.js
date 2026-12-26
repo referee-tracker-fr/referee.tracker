@@ -34,7 +34,7 @@
     // Referee Tracker et OTM Tracker (même app, mêmes moteurs) — serveur
     { id: "rappel_brief", n: "Rappel la veille d'un match", p: RT, c: "notif", a: "arbitres", q: "chaque soir, 18 h", tache: "rt-rappel-brief", cle: "pub.rappel_brief", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_brief.envoye"], r: "notif", trace: "rappel_brief.envoye", silence: 3, page: "agenda", d: "Une notification par match 5x5 du lendemain, avec le lien vers le brief. Chaque arbitre peut la couper dans Mon profil." },
-    { id: "bilan_mensuel", n: "Bilan du mois", p: RT, c: "mail", a: "arbitres", q: "le 1er à 8 h, puis les 2 et 3 pour ceux qui ne l'ont pas reçu", cle: "pub.bilan_mensuel", tache: "rt-bilan-mensuel", sw: "bilan", ecrit: "aux arbitres",
+    { id: "bilan_mensuel", n: "Bilan du mois", p: RT, c: "mail", a: "arbitres", q: "le 1er à 8 h, puis les 2 et 3 pour ceux qui ne l'ont pas reçu", cle: "pub.bilan_mensuel", tache: "rt-bilan-mensuel", sw: "bilan", ecrit: "aux arbitres", verifier: "bilan",
       j: ["bilan.envoye"], r: "bilan", trace: "bilan.envoye", silence: 40, page: "messages", d: "Matchs, indemnités, reçu et reste à percevoir du mois passé. L'arbitre peut l'arrêter en un clic." },
     { id: "rappel_convoc", n: "Rappel « aucune convocation »", p: RT, c: "mail", a: "arbitres", q: "lundi, 8 h", cle: "pub.rappel_convoc", tache: "rt-rappel-convocs", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_convoc.envoye"], r: "rappel", page: "analyses", d: "Après 21 jours sans convocation, pour faire vérifier le transfert des mails. Jamais en été." },
@@ -165,6 +165,9 @@
   // Fonction « boutique » : aperçu des textes et tâche du matin (mêmes appels que l'ancienne carte des réglages de la boutique).
   const bqFn = async (action) => { const r = await fetch(A.SB_URL + "/functions/v1/boutique", { method: "POST", headers: { apikey: A.SB_KEY, Authorization: "Bearer " + (await A.jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
     const j = await r.json().catch(() => ({})); if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED"); if (!r.ok || j.ok === false) throw new Error(j.error || "Erreur " + r.status); return j; };
+  // b282 — « Vérifier avant le 1er » (demande de la session Automatismes) : le programme fait toutes ses lectures et dit qui recevrait, sans rien envoyer.
+  const VERIFIER = { bilan: async () => { const j = await A.bilanApi("controle", {}); if (!j || j.controle !== true) throw new Error("le serveur ne sait pas encore faire ce contrôle");
+    return "bilan de " + j.mois + " : " + j.a_ecrire + " arbitre(s) le recevraient · " + j.deja_recu + " l'ont déjà · " + j.ont_coupe + " l'ont coupé" + (j.allume ? "" : " · attention, l'envoi est éteint"); } };
   const LANCER = {
     ia: async () => { const j = await A.rapportApi("lancer", {}); if (j && j.ok === false) throw new Error(j.erreur || j.erreur_mail || "échec"); A.cache.acSynth = null; return "faite"; },
     matin: async () => { const x = (await bqFn("admin.tache")).resultat || {}; return "retards prévenus : " + (x.retard || 0) + " · nouvelles : " + (x.nouvelles || 0) + " · avis demandés : " + (x.avis || 0) + (x.recap ? " · récap envoyé" : "") + (x.compta ? " · bilan envoyé" : ""); }
@@ -273,7 +276,7 @@
     const droite = reglable(a, s) ? '<button type="button" class="am-sw" role="switch" aria-checked="' + (s.on ? "true" : "false") + '" aria-label="' + esc(a.n) + '"></button>'
       : '<span class="am-p">' + (PASTILLE[s.k] || (s.k === "off" ? (a.vente ? "avec la vente" : a.boutique ? "avec la boutique" : "arrêté") : "toujours")) + "</span>";
     const lien = a.lien || a.page, bout = (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn sm" data-act="lancer">Lancer maintenant</button>' : "") +
-      (a.apercu ? '<button type="button" class="btn sm" data-act="apercu">Voir les textes</button>' : "") + (lien ? '<a class="btn sm" href="#' + esc(lien) + '">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "");
+      (a.verifier ? '<button type="button" class="btn sm" data-act="verifier">Vérifier avant le 1er</button>' : "") + (a.apercu ? '<button type="button" class="btn sm" data-act="apercu">Voir les textes</button>' : "") + (lien ? '<a class="btn sm" href="#' + esc(lien) + '">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "");
     return '<div class="am-r am-' + (COUL[s.k] || "vide") + '" data-id="' + esc(a.id) + '"><button type="button" class="am-n" aria-expanded="false"><i></i><b>' + esc(a.n) + "</b><span>" + esc([a.a, a.q].filter(Boolean).join(" · ")) + "</span></button>" +
       '<span class="am-x' + cx + '"' + (s.d && s.d.at ? ' title="' + esc(fmt(s.d.at)) + '"' : "") + ">" + esc(txt) + '</span><span class="am-s">' + droite + '<button type="button" class="am-m" data-act="blocs" aria-label="Voir et modifier : ' + esc(a.n) + '" title="Voir et modifier">⋯</button></span>' +
       '<div class="am-d" hidden>' + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (bout ? '<div class="row">' + bout + "</div>" : "") + "</div></div>";
@@ -330,7 +333,7 @@
       bloc("a", "Pour", "<b>" + esc(a.a || "toi") + "</b>" + cadenas) +
       bloc("f", "Alors", "<b>" + esc(VERBE[a.c] || "faire") + " « " + esc(a.n) + " »</b>" + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (a.apercu ? '<button type="button" class="btn sm" data-b="apercu">Voir les textes</button>' : "")) +
       bloc("e", "État", etat) + "</div>" +
-      '<div class="row" style="margin-top:12px">' + (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn" data-b="lancer">Lancer maintenant</button>' : "") +
+      '<div class="row" style="margin-top:12px">' + (a.verifier ? '<button type="button" class="btn" data-b="verifier">Vérifier avant le 1er</button>' : "") + (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn" data-b="lancer">Lancer maintenant</button>' : "") +
         (lien ? '<a class="btn" href="#' + esc(lien) + '" data-b="ouvrir">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "") + "</div>" +
       '<p class="mut tiny">Les blocs marqués « fixe » sont écrits dans le programme du serveur : ils ne se changent pas encore d\'ici.</p>', (z) => {
       z.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { const act = b.dataset.b; A.fermerDlg(); if (act !== "ouvrir") agir(page, a, act, b).catch(erreur); }));
@@ -340,6 +343,7 @@
   async function agir(page, a, act, b) {
     if (occupe) return;
     const s = etatDe(a, A.cache.auto, Date.now()), v = !s.on, serveur = (m) => (/Action inconnue|pas encore installé|injoignable|NOT_FOUND|introuvable/i.test(m) ? "Pas encore possible : la partie serveur n'est pas installée" : m);
+    if (act === "verifier") { occupe = true; try { toast(a.n + " : " + (await VERIFIER[a.verifier]()), "ok"); } catch (e) { if (AUTH.test(e.message)) throw e; toast(a.n + " : " + serveur(e.message), "err"); } finally { occupe = false; } return; }   // lecture seule : pas de confirmation
     if (act === "apercu") { occupe = true; try { const r = await bqFn("admin.apercu");
       A.dialogue("Mails au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") || '<p class="mut">Aucun texte reçu.</p>'); }
       catch (e) { if (AUTH.test(e.message)) throw e; toast(serveur(e.message), "err"); } finally { occupe = false; } return; }

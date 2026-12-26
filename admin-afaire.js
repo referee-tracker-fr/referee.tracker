@@ -28,7 +28,7 @@
         const L = await Promise.race([Promise.resolve().then(() => src.lire(force)), new Promise((_, non) => setTimeout(() => non(new Error("délai dépassé")), DELAI))]);
         (Array.isArray(L) ? L : []).forEach((x) => { if (!x || !x.t) return;
           const l = /^#[a-z]+(\/[\w.%-]+)?$/.test(x.l || "") ? x.l : "#accueil";
-          e.points.push({ cle: src.id + "|" + (x.cle || x.t), s: [1, 2, 3, 4].includes(x.s) ? x.s : 3, t: String(x.t), d: String(x.d || ""), l, mod: x.mod || moduleDePage(l) }); });
+          e.points.push({ cle: src.id + "|" + (x.cle || x.t), s: [1, 2, 3, 4].includes(x.s) ? x.s : 3, t: String(x.t), d: String(x.d || ""), l, mod: x.mod || moduleDePage(l), fait: x.fait === true, brut: String(x.cle || "") }); });
       } catch (err) { e.pannes.push(src.nom || src.id); }
       e.attente--; if (etat === e && progres) progres(e);
     })).then(() => { if (enCours === p) enCours = null; return e; }));
@@ -48,6 +48,7 @@
     box.innerHTML = '<div class="card-head"><h2>Mes tâches</h2><span class="sub">' + (vus.length ? pl(vus.length, "point") + (urgents ? " · " + pl(urgents, "urgent") : "") : etat.attente ? "" : "rien en attente") + (etat.attente ? (vus.length ? " · " : "") + "vérification en cours…" : "") + "</span></div>" +
       (mods.length > 1 && box._tout ? '<div class="af-f" role="group" aria-label="Filtrer par module">' + [""].concat(mods).map((m) => '<button type="button" class="af-m' + (m === filtre ? " on" : "") + '" data-mod="' + esc(m) + '" aria-pressed="' + (m === filtre) + '">' + esc(m || "Tout") + " <b>" + (m ? vus.filter((p) => p.mod === m).length : vus.length) + "</b></button>").join("") + "</div>" : "") +
       (L.length ? '<ul class="af-l">' + Lv.map((p, i) => '<li class="af-i"><a href="' + esc(p.l) + '"><i style="background:' + SEV[p.s][1] + '" title="' + SEV[p.s][0] + '"></i><span class="af-t"><b>' + esc(p.t) + "</b><small>" + esc(p.mod + (p.d ? " · " + p.d : "")) + '</small></span><em aria-hidden="true">›</em></a>' +
+          (p.fait ? '<button type="button" class="btn sm af-tard" data-fait="' + i + '" title="Ne plus montrer ce rappel">C\'est fait</button>' : "") +
           (p.s > 1 ? '<button type="button" class="btn sm af-tard" data-tard="' + i + '" title="Masquer ce point pendant 24 heures (dans ce navigateur)">Plus tard</button>' : "") + "</li>").join("") + "</ul>"
         : etat.attente ? '<p class="mut af-0">Vérification des modules…</p>' : '<p class="ac-ok">✓ Rien à faire. Tout tourne.</p>') +
       (L.length > 5 ? '<p class="af-plus"><button type="button" class="btn sm" data-tout>' + (court ? "Voir les " + (L.length - 5) + " autres" : "Réduire") + "</button></p>" : "") +
@@ -59,6 +60,8 @@
   function clic(ev) {
     const box = ev.currentTarget, b = ev.target.closest("button"); if (!b || !box.contains(b)) return;
     if (b.dataset.mod != null) { filtre = b.dataset.mod; dessiner(box); }
+    else if (b.dataset.fait != null) { const p = (box._points || [])[Number(b.dataset.fait)]; if (!p) return; try { localStorage.setItem(CLE_FAITS, JSON.stringify(lireFaits().concat([p.brut]))); } catch (e) { return A.toast("Ton navigateur refuse de garder ce choix", "err"); }
+      if (etat) etat.points = etat.points.filter((x) => x.cle !== p.cle); A.toast("Rappel retiré", "ok"); }
     else if (b.dataset.tard != null) { const p = (box._points || [])[Number(b.dataset.tard)]; if (!p || p.s === 1) return; const t = lireTard(); t[p.cle] = Date.now() + DUREE_TARD; ecrireTard(t); dessiner(box); A.toast("Remis à plus tard : ce point revient dans 24 h, ou avant s'il change", "ok"); }
     else if (b.dataset.tout != null) { box._tout = !box._tout; dessiner(box); }
     else if (b.dataset.reaff != null) { ecrireTard({}); dessiner(box); }
@@ -74,5 +77,24 @@
     dessiner(box);
   }
 
-  A.aFaire = { ajouter: (src) => { if (src && src.id && typeof src.lire === "function" && !sources.some((x) => x.id === src.id)) sources.push(src); }, monter, lire, sources: () => sources.map((s) => s.id), etat: () => etat };
+  // b282 — rappels pour Clément : des démarches à faire HORS de l'admin (transmises par la session Automatismes le 26/12), plus la liste d'attente
+  // qui traîne. Un rappel coché « C'est fait » ne revient plus (gardé dans ce navigateur). shortcut: liste écrite ici, à ranger en base si elle grandit.
+  const CLE_FAITS = "rt_admin_rappels_faits", lireFaits = () => { try { return JSON.parse(localStorage.getItem(CLE_FAITS) || "[]") || []; } catch (e) { return []; } };
+  const RAPPELS = [
+    { cle: "rappel|smtp", s: 2, t: "Clé d'envoi pour « mot de passe oublié »", d: "à coller toi-même dans Supabase (fiche AUTH-SMTP-RESEND) : sans elle, ces mails peuvent ne pas arriver", l: "#sante" },
+    { cle: "rappel|linkedin-api", avant: "2027-01-15", t: "Formulaire LinkedIn « Community Management API »", d: "à envoyer avec le SIRET : sans lui, pas de publication automatique sur la page", l: "#compub" },
+    { cle: "rappel|resend", comptes: 400, s: 2, t: "Offre payante de Resend", d: "à prendre avant 500 arbitres : l'offre gratuite limite les envois par jour", l: "#services" }];
+  /** Les rappels à montrer : auj (AAAA-MM-JJ), faits (clés cochées), comptes (nombre de comptes, null si inconnu). */
+  function rappelsDus(auj, faits, comptes) {
+    return RAPPELS.filter((r) => !faits.includes(r.cle) && (r.comptes == null || (comptes != null && comptes >= r.comptes))).map((r) => {
+      const j = r.avant ? Math.round((Date.parse(r.avant) - Date.parse(auj)) / 864e5) : null;
+      return { cle: r.cle, fait: true, mod: "Pour toi", l: r.l, t: r.t, s: j == null ? r.s : j <= 7 ? 1 : 2, d: (j == null ? "" : j < 0 ? "en retard de " + pl(-j, "jour") + " · " : "avant le " + r.avant.split("-").reverse().join("/") + " (" + pl(j, "jour") + ") · ") + r.d }; });
+  }
+  sources.push({ id: "rappels", nom: "Pour toi", lire: async () => {
+    const auj = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), sur = (p) => p.then((v) => v, (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return null; });
+    const [I, C] = await Promise.all([sur(A.cache.inscriptions ? Promise.resolve(A.cache.inscriptions) : A.admin("inscriptions.liste").then((j) => j.data || [])), sur(A.cache.arbitres ? Promise.resolve(A.cache.arbitres) : A.admin("arbitres.liste").then((j) => (A.cache.arbitres = j.data || [])))]);
+    const vieux = (I || []).filter((i) => i.statut === "attente" && Date.now() - new Date(i.created_at) > 48 * 3600e3);
+    return (vieux.length ? [{ cle: "attente48|" + vieux.map((i) => i.id).join(), s: 2, mod: "Pour toi", t: pl(vieux.length, "personne") + " en liste d'attente depuis plus de 48 h", d: "à accepter une par une dans Inscriptions", l: "#inscriptions" }] : []).concat(rappelsDus(auj, lireFaits(), C ? C.length : null));
+  } });
+  A.aFaire = { rappelsDus, ajouter: (src) => { if (src && src.id && typeof src.lire === "function" && !sources.some((x) => x.id === src.id)) sources.push(src); }, monter, lire, sources: () => sources.map((s) => s.id), etat: () => etat };
 });

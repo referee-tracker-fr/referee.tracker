@@ -454,7 +454,7 @@
   function automatismes(b) {
     if (AUTO === "ancien") return { _status: 404, message: "Could not find the function public.rt_automatismes in the schema cache" };
     const t = (nom, horaire, minutes) => ({ nom, horaire, actif: true, dernier: iso(now - minutes * 6e4), statut: "succeeded", message: "1 row" });
-    const taches = [t("rt-bilan-mensuel", "0 6,7 1 * *", 5 * 1440), t("rt-envois-programmes", "*/10 * * * *", 4), t("rt-rappel-convocs", "0 6,7 * * 1", 6 * 1440), t("rt-rappel-brief", "0 16,17 * * *", 900)];
+    const taches = [t("rt-bilan-mensuel", "0 6,7 1-3 * *", 5 * 1440), t("rt-envois-programmes", "*/10 * * * *", 4), t("rt-rappel-convocs", "0 6,7 * * 1", 6 * 1440), t("rt-rappel-brief", "0 16,17 * * *", 900)];
     if (AUTO !== "sansrapport") taches.push(t("rt-rapport-ia", "59 * * * *", 31));
     const journal = VIDE ? {} : { "bilan.envoye": { at: iso(now - 5 * J), details: { mois: "2026-11", envoyes: 4, echecs: ["Sam"] } },
       "nouveautes.envoyer": { at: iso(now - 9 * J), details: { sujet: "Nouveautés <b>de décembre</b>", envoyes: 5, echecs: [], mode: "programme" } },
@@ -521,6 +521,7 @@
     if (/\/functions\/v1\/admin-ia/.test(u)) return repondre({ success: true, result: { texte: corps.mode === "redaction" ? "Texte proposé par le banc." : corps.question ? "**Réponse du banc** : 3 arbitres actifs cette semaine.\n\n- point 1\n- point <img src=x onerror=alert(1)>" : '{"meteo":"Calme","titre":"Rien d\'urgent","points":["Un moteur lent (ARB-3)."],"actions":[]}', objet: "Objet du banc", corps: "Texte du banc" } });
     if (/\/functions\/v1\/rapport-ia/.test(u)) { const r = rapportIa(corps); const st = r._status; delete r._status; return repondre(r, st); }   // b202
     if (/\/functions\/v1\/admin-nouveautes/.test(u)) return repondre({ ok: true, envoyes: 0, liste: [] });
+    if (/\/functions\/v1\/bilan-mensuel/.test(u) && corps.action === "controle") return repondre({ ok: true, controle: true, mois: "2026-12", allume: true, a_ecrire: 5, deja_recu: 0, ont_coupe: 1 });   // b282
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) { if (corps.action === "activer") autoReg["pub.bilan_mensuel"] = { actif: corps.actif === true, maj: iso(Date.now()) };   // b203
       return repondre({ ok: true, apercu: "<p>Bilan du banc</p>", envoyes: 0, actif: autoReg["pub.bilan_mensuel"].actif }); }
     if (/\/functions\/v1\/boutique/.test(u)) { const r = window.__banqueBoutique.fonction(corps), st = r._status; delete r._status; return repondre(r, st); }   // b212

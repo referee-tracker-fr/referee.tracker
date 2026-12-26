@@ -38,7 +38,7 @@ jobs:
       - name: Pages légales complètes (aucun trou à remplir)
         run: |
           set -e
-          reste=$(grep -lE "\[(DATE|SIRET|ADRESSE DE DOMICILIATION|MÉDIATEUR|NOM ET PRÉNOM|TÉLÉPHONE)\]" *.html || true)
+          reste=$(grep -lE "\[(DATE|SIRET|ADRESSE|MÉDIATEUR|NOM ET PRÉNOM|TÉLÉPHONE)\]" *.html || true)
           if [ -n "$reste" ]; then echo "::error::Informations à compléter avant la mise en ligne :"; echo "$reste"; exit 1; fi
 
       - name: Syntaxe JavaScript

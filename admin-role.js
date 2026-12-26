@@ -20,7 +20,7 @@
   const RUBAN = {
     rt: [["Inviter un arbitre", "#arbitres", "#invEmail"], ["Exporter (CSV)", "#arbitres", "#btnCsvArb", "clic"]],
     ia: [["Nouvelle question", "#assistant", "#asQ"]],
-    compta: [["Nouvelle dépense", "#charges", "#dpAjouter", "clic"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Réglages", "#config/admin.compta"]],
+    compta: [["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Réglages", "#config/admin.compta"]],
   };
   const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.concat(m.caches || []).includes(p)) || {}).id;
   const bouton = (x, i, attr) => '<button type="button" class="btn sm" ' + attr + '="' + i + '">' + esc(x[0]) + "</button>";

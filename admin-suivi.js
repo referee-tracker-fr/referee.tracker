@@ -1,9 +1,10 @@
-/* Arbitres à relancer (b213) : qui décroche, pourquoi, et un message prêt. Délais et textes : Paramètres › Arbitres à relancer.
-   Rien ne part tout seul. « Déjà relancé » vient des notes du serveur (action suivi.relances) et, en secours, de cet appareil.
-   25/12/2026 : raison « ne reçoit aucune notification » (aucun téléphone enregistré) et bouton « Tout relancer par e-mail », après une seule confirmation. */
+/* À RELANCER, MATCHS À VENIR, PAIEMENTS, convocations mal lues (b289, revue de Clément du 26/12/2026).
+   À relancer : un groupe replié par raison et une seule fenêtre pour tout préparer. Délais et textes : Paramètres › Arbitres à relancer. Rien ne part tout seul.
+   « Déjà relancé » vient des notes du serveur (action suivi.relances) et, en secours, de cet appareil.
+   Matchs et Paiements : listes calculées par la base (A.listeLue, admin-abonnes.js). Alertes : plus de page, seulement des points dans « À faire ». */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
-  const { $, esc, badge, toast, confirmer, regle } = A, CLE = "rt_admin_relances", J = 864e5;
+  const { $, esc, badge, toast, dialogue, fermerDlg, regle, VZ } = A, CLE = "rt_admin_relances", J = 864e5;
   const ici = () => { try { return JSON.parse(localStorage.getItem(CLE) || "{}") || {}; } catch (e) { return {}; } };
   const lireR = () => Object.assign(ici(), A.cache.relances || {});
   const noter = (id) => { if (A.cache.relances) A.cache.relances[id] = Date.now(); try { const o = ici(); o[id] = Date.now(); localStorage.setItem(CLE, JSON.stringify(o)); } catch (e) { /* stockage refusé : le serveur garde la note */ } };
@@ -28,36 +29,130 @@
   A.suivi = { liste };
   const charger = async (force) => { if (force || !A.cache.relances) A.cache.relances = await A.admin("suivi.relances").then((r) => r.data || {}, () => ({}));   // serveur pas à jour : on garde la mémoire de cet appareil
     if (force || !A.cache.arbitres) A.cache.arbitres = (await A.admin("arbitres.liste")).data || []; return A.cache.arbitres; };
-  const message = (x) => String(regle("admin.suivi")["msg_" + x.r.k] || (x.r.k === "sansapp" ? SANS_APP : "")).replace(/\{prenom\}/g, (x.a.profil || {}).prenom || "");
+  // ---------- À relancer ----------
+  const pl = (n, un, plus) => VZ.n(n) + " " + (n > 1 ? plus || un + "s" : un), nom = (a) => A.nomDe(a.profil, a.email), nomL = (x) => A.nomDe({ prenom: x.prenom, nom_ffbb: x.nom }, x.email || "Sans nom");
+  const tuile = (c, v, l, s) => '<div class="tile ' + c + '"><b>' + v + "</b><span>" + l + "</span><small>" + s + "</small></div>", attendre = (el) => { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>'; };
+  const GROUPES = [["jamais", "N'ont jamais ouvert l'app"], ["absent", "Ne viennent plus"], ["convoc", "Ne reçoivent plus de convocation"], ["sansapp", "Ne reçoivent aucune notification"]], SUJET = "On prend de tes nouvelles";
+  const modele = (k) => String(regle("admin.suivi")["msg_" + k] || (k === "sansapp" ? SANS_APP : "")), avecPrenom = (texte, a) => texte.replace(/\{prenom\}/g, (a.profil || {}).prenom || "");
+  // Le serveur écrit déjà « Bonjour Prénom, » en tête du mail : le salut du message est retiré.
+  const sansSalut = (s) => s.trim().replace(/^(salut|bonjour)\s+[^,\n]{1,30},\s*/i, "");
+  const brouillon = {};   // ce que tu as modifié dans la fenêtre « Tout préparer » : gardé si tu la fermes
+  /** Les envois à faire : un par arbitre gardé, avec le message de son groupe. etats : { k: { on, texte, sans: Set d'identifiants retirés } }. */
+  const envois = (L, etats) => L.filter((x) => { const e = etats[x.r.k]; return e && e.on && !e.sans.has(x.a.id); }).map((x) => ({ x, texte: sansSalut(avecPrenom(etats[x.r.k].texte, x.a)) })).filter((o) => o.texte);
+  A.suivi.envois = envois;   // lu par tests/suivi.test.js
+  const noterRelance = async (x, par) => { noter(x.a.id); await A.admin("note.ajouter", { user_id: x.a.id, categorie: "suivi", texte: "Relancé (" + par + ") : " + x.r.t + ", " + x.r.d + "." }).catch(() => {}); };
+  const envoyer = (x, texte) => A.admin("message.envoyer", { cible: x.a.id, sujet: SUJET, texte, canal: "mail", type: "service" });
+  A.SECTIONS.suivi = "À relancer";
   A.rendus.suivi = async function (force) {
-    const el = $("sec-suivi"); if (force || !A.cache.arbitres) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>'; await charger(force); } if (A.courant() !== "suivi") return;
-    const { pause, L, vus } = liste(A.cache.arbitres); A.compter("suivi", L.length);
-    el.innerHTML = '<div class="tiles"><div class="tile ' + (L.length ? "orange" : "green") + '"><b>' + L.length + '</b><span>À relancer</span><small>jamais venus, inactifs, sans convocation</small></div><div class="tile"><b>' + vus.length + '</b><span>Déjà relancés</span><small>reviennent après ' + regle("admin.suivi").repos_j + ' jours</small></div><div class="tile"><b>' + (A.cache.arbitres || []).length + '</b><span>Comptes suivis</span></div></div>' +
-      '<div class="toolbar"><span class="mut tiny">' + (pause ? "Pause d'été : personne n'est signalé en juin, juillet et août." : L.length ? L.length + " arbitre(s) à relancer. Relis le message avant de l'envoyer." : "Personne à relancer.") + '</span><span class="sp"></span>' + (L.length > 1 ? '<button class="btn sm pri" id="suTous">Tout relancer par e-mail (' + L.length + ")</button>" : "") + '<a class="btn sm" href="#config/admin.suivi">Changer les délais et les textes</a></div>' +
-      (L.length ? "" : '<div class="card"><p class="ok-l">✓ ' + (pause ? "Rien à faire avant la rentrée." : "Tous les arbitres actifs viennent et reçoivent leurs convocations.") + "</p></div>") +
-      '<div class="su">' + L.map((x, i) => { const p = x.a.profil || {}, w = A.waNum(p.telephone); return '<article class="card" data-i="' + i + '"><div class="card-head"><h3><button type="button" class="af-lien" data-f>' + esc(A.nomDe(p, x.a.email)) + "</button></h3>" + badge(x.r.t, x.r.c) + '</div><p class="mut tiny">' + esc(x.r.d) + (p.niveau ? " · " + esc(p.niveau) : "") + '</p><textarea rows="4" maxlength="600" aria-label="Message">' + esc(message(x)) + '</textarea><div class="row">' +
-        (w ? '<a class="btn sm wa-btn" data-w target="_blank" rel="noopener" href="https://wa.me/' + w + '">WhatsApp</a>' : "") + '<button class="btn sm pri" data-m>Envoyer par e-mail…</button><button class="btn sm" data-ia>✦ Adapter</button><button class="btn sm" data-v>C\'est fait</button></div></article>'; }).join("") + "</div>" +
-      (vus.length ? '<p class="mut tiny">Déjà relancés (ils reviennent après ' + regle("admin.suivi").repos_j + " jours si rien ne change) : " + esc(vus.map((x) => A.nomDe(x.a.profil, x.a.email)).join(", ")) + "</p>" : "");
-    const sansSalut = (s) => s.trim().replace(/^(salut|bonjour)\s+[^,\n]{1,30},\s*/i, "");
-    // Relance groupée : une seule confirmation qui nomme chacun ; chaque arbitre reçoit le message affiché sur sa carte (modifié ou non). Un échec n'arrête pas les autres.
-    if ($("suTous")) $("suTous").onclick = async (e) => { const b = e.currentTarget, lot = L.map((x, i) => ({ x, texte: sansSalut(el.querySelector('[data-i="' + i + '"] textarea').value) })).filter((o) => o.texte);
-      if (!(await confirmer("Relancer " + lot.length + " arbitres", "Cette action écrit aux arbitres. Chacun reçoit par e-mail le message affiché sur sa carte :<br><br>" + lot.map((o) => "<strong>" + esc(A.nomDe(o.x.a.profil, o.x.a.email)) + "</strong> : " + esc(o.x.r.t)).join("<br>"), "Envoyer les " + lot.length + " e-mails"))) return;
-      b.disabled = true; let ok = 0; const rates = [];
-      for (const o of lot) { b.textContent = "Envoi " + (ok + rates.length + 1) + " sur " + lot.length + "…";
-        try { await A.admin("message.envoyer", { cible: o.x.a.id, sujet: "On prend de tes nouvelles", texte: o.texte, canal: "mail", type: "service" }); ok++; noter(o.x.a.id);
-          await A.admin("note.ajouter", { user_id: o.x.a.id, categorie: "suivi", texte: "Relancé (e-mail, envoi groupé) : " + o.x.r.t + ", " + o.x.r.d + "." }).catch(() => {}); }
-        catch (y) { rates.push(A.nomDe(o.x.a.profil, o.x.a.email) + " (" + y.message + ")"); } }
-      A.cache.journal = null; toast(ok + " relance(s) envoyée(s)" + (rates.length ? " · échec : " + rates.join(", ") : " ✓"), rates.length ? "err" : "ok"); A.rendus.suivi(false).catch(A.erreur); };
-    el.querySelectorAll("[data-i]").forEach((z) => { const x = L[Number(z.dataset.i)], txt = z.querySelector("textarea"), q = (s) => z.querySelector(s), a = x.a;
-      const fini = async (par) => { noter(a.id); await A.admin("note.ajouter", { user_id: a.id, categorie: "suivi", texte: "Relancé (" + par + ") : " + x.r.t + ", " + x.r.d + "." }).catch(() => {}); A.rendus.suivi(false).catch(A.erreur); };
-      q("[data-f]").onclick = () => A.ouvrirFiche(a.id);
-      q("[data-v]").onclick = () => fini("à la main");
-      if (q("[data-w]")) q("[data-w]").onclick = (e) => { e.currentTarget.href = "https://wa.me/" + A.waNum(a.profil.telephone) + "?text=" + encodeURIComponent(txt.value.trim()); toast("WhatsApp s'ouvre. Clique sur « C'est fait » une fois le message envoyé.", ""); };
-      q("[data-ia]").onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = "L'IA écrit…"; try { txt.value = await A.ia.rediger("Réécris ce message pour relancer un arbitre : chaleureux, 2 ou 3 phrases, sans reproche, sans signature. Garde le prénom s'il y est.", "Situation : " + x.r.t + ", " + x.r.d + "\nMessage de départ : " + txt.value); } catch (y) { toast("IA indisponible : " + y.message, "err"); } b.disabled = false; b.textContent = "✦ Adapter"; };
-      q("[data-m]").onclick = async (e) => { const b = e.currentTarget, texte = txt.value.trim().replace(/^(salut|bonjour)\s+[^,\n]{1,30},\s*/i, ""); if (!texte) return toast("Le message est vide", "err"); b.disabled = true;
-        try { if (await confirmer("Envoyer la relance", "Envoyer cet e-mail à <strong>" + esc(A.nomDe(a.profil, a.email)) + "</strong> ?<br><br>Bonjour " + esc((a.profil || {}).prenom || "") + ",<br>" + esc(texte), "Envoyer")) { await A.admin("message.envoyer", { cible: a.id, sujet: "On prend de tes nouvelles", texte, canal: "mail", type: "service" }); toast("Relance envoyée ✓", "ok"); A.cache.journal = null; return fini("e-mail"); } } catch (y) { toast(y.message, "err"); } b.disabled = false; };
-    });
+    const el = $("sec-suivi"); attendre(el); await charger(force); if (A.courant() !== "suivi") return;
+    const { pause, L, vus } = liste(A.cache.arbitres), R = regle("admin.suivi"), par = GROUPES.map(([k, t]) => ({ k, t, G: L.filter((x) => x.r.k === k) })).filter((g) => g.G.length); A.compter("suivi", L.length);
+    el.innerHTML = (pause ? A.encadre("ok", "Pause d'été", "Personne n'est signalé en juin, juillet et août.") : L.length ? A.encadre("info", pl(L.length, "arbitre") + " à relancer", par.map((g) => esc(g.t.toLowerCase()) + " : " + g.G.length).join(" · "), '<button type="button" class="btn pri" id="suTous">Tout préparer</button>') : A.encadre("ok", "Personne à relancer", "Tous les arbitres actifs viennent et reçoivent leurs convocations.")) +
+      par.map((g) => '<div id="su-' + g.k + '"></div>').join("") + (vus.length ? '<div id="suVus"></div>' : "") + '<p class="mut">Un arbitre relancé sort de la liste pendant ' + esc(R.repos_j) + ' jours. <a href="#config/admin.suivi">Changer les délais et les textes</a></p>';
+    par.forEach((g) => A.tableau($("su-" + g.k), [{ t: "Arbitre", k: (x) => nom(x.a), r: (x) => "<strong>" + esc(nom(x.a)) + '</strong><br><span class="mut">' + esc(x.r.d) + "</span>" }, { t: "Depuis", k: (x) => x.r.n, cl: "num right col-moyen", r: (x) => (x.r.k === "sansapp" ? "—" : pl(x.r.n, "jour")) }, { t: "Niveau", k: (x) => (x.a.profil || {}).niveau || "", cl: "col-moyen", r: (x) => esc((x.a.profil || {}).niveau || "—") }, { t: "", cl: "actions", r: () => '<button type="button" class="btn sm" data-act="ecrire">Écrire</button>' }],
+      g.G, { titre: g.t, resume: pl(g.G.length, "arbitre"), tri: "Depuis", sens: -1, texte: (x) => nom(x.a) + " " + (x.a.profil || {}).niveau, recherche: A.recherche, clic: (x) => A.ouvrirFiche(x.a.id), action: (act, x) => ecrire(x) }));
+    if (vus.length) { const V = lireR(); A.tableau($("suVus"), [{ t: "Arbitre", k: (x) => nom(x.a), r: (x) => "<strong>" + esc(nom(x.a)) + "</strong>" }, { t: "Raison", k: (x) => x.r.t, r: (x) => esc(x.r.t) }, { t: "Relancé", k: (x) => V[x.a.id], r: (x) => esc(A.depuis(new Date(V[x.a.id]).toISOString())) }], vus, { titre: "Déjà relancés", resume: pl(vus.length, "arbitre") + ", de retour après " + R.repos_j + " jours si rien ne change", tri: "Relancé", sens: -1, texte: (x) => nom(x.a), recherche: A.recherche, clic: (x) => A.ouvrirFiche(x.a.id) }); }
+    if ($("suTous")) $("suTous").onclick = () => preparer(par, L);
   };
+
+  // La fenêtre « Tout préparer » : un message par raison, ses destinataires, un exemple, et UN envoi. Cette action écrit aux arbitres : rien ne part sans le dernier bouton.
+  function preparer(par, L) {
+    par.forEach((g) => { brouillon[g.k] = brouillon[g.k] || { on: true, texte: modele(g.k), sans: new Set() }; });
+    dialogue("Tout préparer", '<p class="mut">Un message par raison. {prenom} devient le prénom de chacun. Seul le bouton du bas écrit aux arbitres cochés.</p>' + par.map((g) => { const e = brouillon[g.k]; return '<fieldset class="card" data-g="' + g.k + '"><label class="chk"><input type="checkbox" data-on' + (e.on ? " checked" : "") + "><b>" + esc(g.t) + "</b></label>" +
+      '<label class="f">Message<textarea rows="4" maxlength="600">' + esc(e.texte) + '</textarea></label><p class="mut" data-ex></p><details><summary data-n></summary><div class="case-l">' + g.G.map((x) => '<label><input type="checkbox" data-id="' + esc(x.a.id) + '"' + (e.sans.has(x.a.id) ? "" : " checked") + "><span>" + esc(nom(x.a)) + ' <span class="mut">' + esc(x.r.d) + "</span></span></label>").join("") + "</div></details></fieldset>"; }).join("") +
+      '<p class="err" id="suErr" role="status"></p><div class="dlg-actions"><button type="button" class="btn" id="suNon">Fermer</button><button type="button" class="btn pri" id="suOui"></button></div>', (b) => {
+        const maj = () => { par.forEach((g) => { const z = b.querySelector('[data-g="' + g.k + '"]'), e = brouillon[g.k], G = g.G.filter((x) => !e.sans.has(x.a.id)); z.querySelector("[data-n]").textContent = pl(G.length, "destinataire") + " sur " + g.G.length; z.querySelector("[data-ex]").innerHTML = G.length && sansSalut(e.texte) ? "Exemple : « Bonjour " + esc((G[0].a.profil || {}).prenom || "") + ", " + esc(sansSalut(avecPrenom(e.texte, G[0].a))) + " »" : "Personne ne recevra ce message."; });
+          const n = envois(L, brouillon).length, o = b.querySelector("#suOui"); o.textContent = n ? "Envoyer " + pl(n, "e-mail") : "Rien à envoyer"; o.disabled = !n; };
+        b.oninput = (ev) => { const z = ev.target.closest("[data-g]"); if (!z) return; const e = brouillon[z.dataset.g], c = ev.target; if (c.dataset.id) e.sans[c.checked ? "delete" : "add"](c.dataset.id); else if (c.type === "checkbox") e.on = c.checked; else e.texte = c.value; maj(); }; maj();
+        b.querySelector("#suNon").onclick = fermerDlg;
+        b.querySelector("#suOui").onclick = async (ev) => { const o = ev.currentTarget, T = envois(L, brouillon); o.disabled = true;
+          if (A.seuils && A.seuils.envoi(T.length) && !(await A.valider({ titre: "Relancer " + pl(T.length, "arbitre"), lignes: ["Cette action écrit aux arbitres : un e-mail chacun."] }))) return maj();
+          b.oninput = null; b.querySelectorAll("input,textarea").forEach((c) => (c.disabled = true)); let ok = 0; const rates = [];
+          // shortcut: un appel par arbitre (environ une seconde chacun), la page doit rester ouverte ; à remplacer par un envoi groupé côté serveur au-delà d'une centaine.
+          for (const { x, texte } of T) { o.textContent = "Envoi " + (ok + rates.length + 1) + " sur " + T.length + "…";
+            try { await envoyer(x, texte); ok++; await noterRelance(x, "e-mail, envoi groupé"); } catch (y) { rates.push(nom(x.a) + " (" + y.message + ")"); if (/AUTH_REQUIRED|MFA_REQUIRED/.test(y.message)) break; } }
+          A.cache.journal = null; GROUPES.forEach(([k]) => delete brouillon[k]);
+          if (rates.length) { b.querySelector("#suErr").textContent = pl(ok, "envoyé") + " sur " + T.length + ". Pas partis : " + rates.join(", ") + ". Ils restent dans la liste."; o.textContent = "Terminé"; } else { fermerDlg(); toast(pl(ok, "relance envoyée", "relances envoyées"), "ok"); }
+          if (A.courant() === "suivi") A.rendus.suivi(false).catch(A.erreur); };
+      });
+  }
+  /** Un seul arbitre : e-mail, WhatsApp, ou reformuler avec l'IA. */
+  function ecrire(x) {
+    const a = x.a, w = A.waNum((a.profil || {}).telephone);
+    dialogue("Écrire à " + nom(a), "<p>" + badge(x.r.t, x.r.c) + ' <span class="mut">' + esc(x.r.d) + '</span></p><label class="f">Message<textarea id="suT" rows="6" maxlength="600">' + esc(avecPrenom(modele(x.r.k), a)) + '</textarea></label><p class="err" id="suE" role="status"></p><div class="row"><button type="button" class="btn sm" id="suIa">Reformuler avec l\'IA</button>' + (w ? '<a class="btn sm" id="suW" target="_blank" rel="noopener" href="https://wa.me/' + w + '">Ouvrir WhatsApp</a>' : "") + '</div><div class="dlg-actions"><button type="button" class="btn" id="suF">C\'est fait</button><button type="button" class="btn pri" id="suM">Envoyer l\'e-mail à ' + esc((a.profil || {}).prenom || a.email) + "</button></div>", (b) => {
+      const q = (s) => b.querySelector(s), txt = q("#suT"), fini = async (par) => { fermerDlg(); await noterRelance(x, par); toast(nom(a) + " sort de la liste", "ok"); if (A.courant() === "suivi") await A.rendus.suivi(false).catch(A.erreur); };
+      q("#suF").onclick = () => fini("à la main"); if (w) q("#suW").onclick = (e) => { e.currentTarget.href = "https://wa.me/" + w + "?text=" + encodeURIComponent(txt.value.trim()); q("#suE").textContent = "Une fois le message envoyé dans WhatsApp, clique sur « C'est fait »."; };
+      q("#suIa").onclick = async (e) => { const o = e.currentTarget; o.disabled = true; o.textContent = "L'IA écrit…"; try { txt.value = await A.ia.rediger("Réécris ce message pour relancer un arbitre : chaleureux, 2 ou 3 phrases, sans reproche, sans signature. Garde le prénom s'il y est.", "Situation : " + x.r.t + ", " + x.r.d + "\nMessage de départ : " + txt.value); } catch (y) { q("#suE").textContent = "IA indisponible : " + y.message; } o.disabled = false; o.textContent = "Reformuler avec l'IA"; };
+      q("#suM").onclick = async (e) => { const o = e.currentTarget, texte = sansSalut(txt.value); if (!texte) return (q("#suE").textContent = "Le message est vide."); o.disabled = true; try { await envoyer(x, texte); A.cache.journal = null; await fini("e-mail"); } catch (y) { q("#suE").textContent = "L'e-mail n'est pas parti : " + y.message; o.disabled = false; } };
+    });
+  }
+
+  // ---------- Matchs à venir ----------
+  let horizon = 14;
+  /** Un nombre par jour, jours sans match compris, du jour « de » (AAAA-MM-JJ) et sur n jours. */
+  const chaqueJour = (P, de, n) => { const par = Object.fromEntries((P || []).map((x) => [String(x.jour).slice(0, 10), Number(x.n) || 0])); return Array.from({ length: n + 1 }, (_, i) => { const d = new Date(Date.parse(de + "T12:00:00Z") + i * J).toISOString().slice(0, 10); return { d, n: par[d] || 0 }; }); };
+  A.suivi.chaqueJour = chaqueJour;
+  const jourLong = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }), paire = (L) => ({ valeurs: () => (L() || []).map((x) => x[0]), nom: (v) => ((L() || []).find((x) => x[0] === v) || [0, "?"])[1] || "Sans nom" }), sansNom = (v) => (v === "—" ? "Non précisé" : v);
+  A.rendus.agenda = async function () {
+    const el = $("sec-agenda"), n = horizon; attendre(el); let V = {}, vue = null;
+    const lu = await A.listeLue("matchs", { cases: ["arbitre", "date", "division", "payeur"], jours: () => n, recu: (j) => { V = j.valeurs || V; } }); if (A.courant() !== "agenda" || n !== horizon) return;
+    const C = lu.j.comptes || {}, T = chaqueJour(lu.j.par_jour, A.jourIso(), n), max = T.reduce((m, x) => (x.n > m.n ? x : m), T[0]), we = T.filter((x) => [0, 6].includes(new Date(x.d + "T12:00:00Z").getUTCDay())).reduce((s, x) => s + x.n, 0);
+    el.innerHTML = '<div class="toolbar"><label class="row">Sur les <select id="agJ">' + [7, 14, 30, 60].map((k) => '<option value="' + k + '"' + (k === n ? " selected" : "") + ">" + k + " prochains jours</option>").join("") + "</select></label></div>" +
+      '<div class="tiles">' + tuile("navy", VZ.n(C.tous), "Matchs à venir", "pour " + pl(C.arbitres || 0, "arbitre")) + tuile("green", esc(A.eur(C.du)), "Indemnités", "prévues sur ces matchs") + tuile(C.sans_indemnite ? "orange" : "green", VZ.n(C.sans_indemnite), "Sans indemnité", C.sans_indemnite ? "montant pas encore connu" : "tous les montants sont connus") + (C.km != null ? tuile("", VZ.n(Math.round(C.km)) + " km", "Kilomètres", "aller-retour, tous les matchs") : "") + "</div>" +
+      (C.tous ? '<div class="vz-g2">' + VZ.carte("Matchs par jour", "", VZ.aire([{ nom: "Matchs", v: T.map((x) => x.n) }], T.map((x) => x.d.slice(8) + "/" + x.d.slice(5, 7)), { h: 180 }) + A.dit("Le jour le plus chargé est " + esc(jourLong(max.d)) + " avec " + pl(max.n, "match") + ".")) +
+        VZ.carte("Week-end ou semaine", "", VZ.anneau([{ l: "Week-end", v: we, c: "#2563EB" }, { l: "Semaine", v: C.tous - we, c: "#F59E0B" }], Math.round(we / C.tous * 100) + " %", "le week-end") + A.dit(pl(we, "match") + " le week-end, " + VZ.n(C.tous - we) + " en semaine.")) + "</div>" : "") +
+      '<div id="agT"></div>' + A.replier({ titre: "Carte des matchs", cle: "agCarte", resume: "les 50 premiers matchs, avec les filtres choisis", corps: '<div class="card"><p class="mut" id="agEtat"></p><div id="agMap" class="ag-map"></div></div>' });
+    $("agJ").onchange = (e) => { horizon = Number(e.target.value); A.rendus.agenda().catch(A.erreur); };
+    // La carte suit la recherche et les filtres du tableau ; elle ne se dessine que dépliée (une salle par seconde au plus : règle d'OpenStreetMap).
+    const pli = el.querySelector('[data-repli="agCarte"]'); let dessinee = "", tour = 0;
+    const carte = async () => { const c = JSON.stringify([vue && vue.q, vue && vue.cases]); if (!pli.open || c === dessinee) return; dessinee = c; const t = ++tour, l = (await lu.serveur(Object.assign({ q: "", cases: [] }, vue, { page: 0, parPage: 50 }))).lignes; if (t !== tour || !pli.isConnected) return;
+      $("agMap").outerHTML = '<div id="agMap" class="ag-map"></div>'; $("agEtat").textContent = l.length ? "Une épingle par salle, clique pour voir les matchs." : "Aucun match à placer."; if (l.length) await A.agCarte($("agMap"), $("agEtat"), l); };
+    A.tableau($("agT"), [
+      { t: "Date", r: (x) => "<strong>" + esc(A.fmtD(x.date_match)) + '</strong><br><span class="mut">' + esc(x.heure_rdv || "") + "</span>" }, { t: "Arbitre", r: (x) => esc(nomL(x)) + '<br><span class="mut">' + esc([x.mon_role, x.collegue_nom && "avec " + x.collegue_nom].filter(Boolean).join(", ")) + "</span>" },
+      { t: "Match", r: (x) => esc([x.recevant, x.visiteur_evenement].filter(Boolean).map(A.casseNom).join(" – ")) + '<br><span class="mut">' + esc(A.casseNom([x.salle, x.ville].filter(Boolean).join(" · "))) + "</span>" }, { t: "Division", cl: "col-moyen", r: (x) => esc(sansNom(x.division)) + '<br><span class="mut">' + esc(x.libelle_competition || x.format || "") + "</span>" }, { t: "Payeur", cl: "col-moyen", r: (x) => esc(sansNom(x.payeur)) },
+      { t: "Km", cl: "num right col-moyen", r: (x) => esc(x.km_a_r_stats || "—") }, { t: "Indemnité", cl: "num right", r: (x) => (x.indemnite_totale != null ? esc(A.eur(x.indemnite_totale)) : "—") }],
+    [], { titre: "Liste des matchs", resume: (l, t) => (t === C.tous ? pl(t, "match", "matchs") : pl(t, "match trouvé", "matchs trouvés")), chercher: "Chercher un arbitre, une équipe, une ville", recherche: A.recherche, clic: (x) => A.ouvrirFiche(x.user_id), vide: "Aucun match avec ces filtres",
+      cases: [Object.assign({ t: "Arbitre" }, paire(() => V.arbitre)), { t: "Date", valeurs: () => V.date || [], nom: jourLong }, { t: "Division", valeurs: () => V.division || [], nom: sansNom }, { t: "Payeur", valeurs: () => V.payeur || [], nom: sansNom }], serveur: async (r) => { const x = await lu.serveur(r); vue = r; carte().catch(A.erreur); return x; } });
+    pli.addEventListener("toggle", () => carte().catch(A.erreur));
+  };
+
+  // ---------- Paiements ----------
+  const nomMois = (m) => new Date(m + "-15T12:00:00Z").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  /** La phrase sous l'évolution : le dernier mois complet comparé à celui d'avant. auj : « AAAA-MM ». */
+  function direMois(P, auj) { const F = (P || []).filter((x) => x.mois < auj), a = F[F.length - 1], b = F[F.length - 2]; if (!a) return "Pas encore un mois complet à comparer."; const suit = b && Date.parse(a.mois + "-01") - Date.parse(b.mois + "-01") < 32 * J;
+    return "En " + nomMois(a.mois) + ", les arbitres ont reçu " + A.eur(a.recu) + (suit ? ", " + A.evolution(Number(a.recu), Number(b.recu), "le mois d'avant", A.eur) : "") + (a.delai != null ? ". Ils ont été payés en " + pl(a.delai, "jour") + (suit && b.delai != null && b.delai !== a.delai ? " (" + b.delai + " le mois d'avant)" : "") : "") + "."; }
+  A.suivi.direMois = direMois;
+  A.SECTIONS.paiements = "Paiements";
+  A.rendus.paiements = async function () {
+    const el = $("sec-paiements"); attendre(el); let V = {};
+    const lu = await A.listeLue("paiements", { cases: ["payeur", "arbitre"], recu: (j) => { V = j.valeurs || V; } }); if (A.courant() !== "paiements") return;
+    const C = lu.j.comptes || {}, P = lu.j.par_payeur || [], M = lu.j.par_mois || [], pire = P.find((x) => x.retard > 0), lent = P.filter((x) => x.n_payes >= 3).sort((a, b) => b.delai_median - a.delai_median)[0], tot = (Number(C.recu) || 0) + (Number(C.attendu) || 0) + (Number(C.retard) || 0), j = (v) => A.mesure(v, (x) => pl(Math.round(x), "jour"));
+    el.innerHTML = (C.n_retard ? A.encadre("info", esc(A.eur(C.retard)) + " en retard", pl(C.n_retard, "match", "matchs") + " pour " + pl(C.arbitres_retard, "arbitre") + (pire ? ". Le plus gros retard vient de " + esc(sansNom(pire.payeur)) + " : " + esc(A.eur(pire.retard)) : "") + ".") : A.encadre("ok", "Aucun paiement en retard", "Tous les matchs passés sont payés ou encore dans les délais.")) +
+      '<div class="tiles">' + tuile("navy", esc(A.eur(C.attendu)), "À recevoir", "encore dans les délais") + tuile(C.n_retard ? "red" : "green", esc(A.eur(C.retard)), "En retard", "date de paiement dépassée") + tuile("gold", j(C.delai_median), "Délai habituel", C.n_payes ? "la moitié des paiements arrivent avant" : "aucun paiement daté") + tuile("green", tot ? Math.round(C.recu / tot * 100) + " %" : A.mesure(null), "Déjà payé", esc(A.eur(C.recu)) + " reçus") + "</div>" +
+      '<div class="vz-g2"><div class="card"><div class="card-head"><h3>Qui paie vite, qui paie tard</h3></div><div id="paP"></div>' + A.dit(lent ? "Le plus lent est " + esc(sansNom(lent.payeur)) + " : " + pl(Math.round(lent.delai_median), "jour") + " en général, contre " + pl(Math.round(C.delai_median), "jour") + " pour l'ensemble." : "Pas encore assez de paiements datés pour comparer les payeurs.") + '</div>' +
+      (M.length ? VZ.carte("Argent reçu par les arbitres", "12 derniers mois", VZ.aire([{ nom: "Reçu", v: M.map((x) => Number(x.recu) || 0), c: "#16A34A" }], M.map((x) => x.mois.slice(5) + "/" + x.mois.slice(2, 4)), { h: 220 }) + A.dit(esc(direMois(M, A.jourIso().slice(0, 7))))) : "") +
+'</div><div id="paR"></div><p class="mut">Un ancien match jamais pointé compte comme un retard : dans la fiche de l\'arbitre, « Solder l\'historique » le corrige.</p><div id="paA"></div>';
+    A.tableau($("paP"), [{ t: "Payeur", k: "payeur", r: (x) => "<strong>" + esc(sansNom(x.payeur)) + '</strong><br><span class="mut">' + pl(x.n, "match", "matchs") + '<span class="si-etroit">, ' + (x.delai_median == null ? "délai pas mesuré" : "payés en " + pl(Math.round(x.delai_median), "jour")) + "</span></span>" }, { t: "Délai habituel", k: "delai_median", cl: "right col-moyen", r: (x) => (x.delai_median == null ? '<span class="mut">pas mesuré</span>' : pl(Math.round(x.delai_median), "jour")) }, { t: "En retard", k: "retard", cl: "num right", r: (x) => (x.n_retard ? '<strong class="err">' + esc(A.eur(x.retard)) + '</strong><br><span class="mut">' + pl(x.n_retard, "match", "matchs") + "</span>" : '<span class="mut">aucun</span>') }, { t: "À recevoir", k: "attendu", cl: "num right col-moyen", r: (x) => esc(A.eur(x.attendu)) }], P, { tri: "En retard", sens: -1, parPage: 10, vide: "Aucun payeur pour l'instant", texte: (x) => x.payeur });
+    A.tableau($("paR"), [{ t: "Arbitre", r: (x) => "<strong>" + esc(nomL(x)) + '</strong><br><span class="mut">' + esc(sansNom(x.payeur)) + "</span>" }, { t: "Match", cl: "col-moyen", r: (x) => esc(A.fmtD(x.date)) + '<br><span class="mut">' + esc([x.recevant, x.visiteur].filter(Boolean).map(A.casseNom).join(" – ") || x.competition || "") + "</span>" }, { t: "Retard", cl: "right", r: (x) => pl(x.jours, "jour") + (x.attendue ? '<br><span class="mut">prévu le ' + esc(A.fmtD(x.attendue)) + "</span>" : "") }, { t: "Montant", cl: "num right", r: (x) => esc(A.eur(x.montant)) }],
+      [], { titre: "Matchs en retard", resume: (l, t) => (t ? pl(t, "match", "matchs") + ", le plus ancien d'abord" : "aucun"), chercher: "Chercher un retard", recherche: A.recherche, vide: "Aucun retard", clic: (x) => A.ouvrirFiche(x.user_id), cases: [{ t: "Payeur", valeurs: () => V.payeur || [], nom: sansNom }, Object.assign({ t: "Arbitre" }, paire(() => V.arbitre))], serveur: lu.serveur });
+    A.tableau($("paA"), [{ t: "Arbitre", r: (x) => "<strong>" + esc(nomL(x)) + "</strong>" }, { t: "En retard", cl: "num right", r: (x) => (x.retard ? '<strong class="err">' + esc(A.eur(x.retard)) + '</strong><br><span class="mut">' + pl(x.n_retard, "match", "matchs") + "</span>" : '<span class="mut">aucun</span>') }, { t: "À recevoir", cl: "num right", r: (x) => esc(A.eur(x.attendu)) }, { t: "Reçu", cl: "num right", r: (x) => esc(A.eur(x.recu)) }],
+      [], { titre: "Détail par arbitre", resume: (l, t) => pl(t, "arbitre") + ", le plus gros retard d'abord", tri: "En retard", sens: -1, clic: (x) => A.ouvrirFiche(x.id), serveur: A.serveur("arbitres", { tris: { "Arbitre": "prenom", "En retard": "retard", "À recevoir": "attendu", "Reçu": "recu" } }) });
+  };
+
+  // ---------- Convocations mal lues : plus de page « Alertes », un point par arbitre dans « À faire » ----------
+  // Gardé : ce qu'il faut compléter dans la fiche. Laissé de côté : annulations, écarts de barème et « pas ta convocation » (rien à corriger, l'arbitre les voit dans son app).
+  const CAUSES = [[/indemnit[ée] manquante/i, "indemnité"], [/kilom[ée]trage manquant/i, "kilométrage"], [/adresse salle manquante/i, "adresse de la salle"], [/bloc arbitre .* non trouv/i, "arbitre introuvable dans la convocation"], [/indemniseur non reconnu/i, "payeur"], [/part fixe inconnue/i, "part fixe"], [/date lue par l'IA/i, "date à vérifier"], [/import erron/i, "import à refaire"], [/pdf|pi[èe]ce jointe|illisible/i, "PDF illisible"]];
+  /** items (alertes.global) → un point « À faire » par arbitre, un match à venir d'abord. auj : AAAA-MM-JJ. */
+  function malLues(items, auj) {
+    const par = new Map();
+    (items || []).filter((x) => x.section !== "infos").forEach((x) => { const c = (x.alertes || []).flatMap((a) => String(a).split("|")).filter((m) => !/pas ta convocation/i.test(m)).map((m) => (CAUSES.find((k) => k[0].test(m)) || [])[1]).filter(Boolean); if (!c.length) return;
+      const g = par.get(x.user_id) || par.set(x.user_id, { id: x.user_id, nom: nomL(x), uids: [], causes: new Set(), avenir: false }).get(x.user_id); g.uids.push(x.uid); c.forEach((k) => g.causes.add(k)); if (String(x.date || "") >= auj) g.avenir = true; });
+    return [...par.values()].map((g) => ({ cle: g.id + "|" + g.uids.join(), s: g.avenir ? 2 : 3, t: "Convocation mal lue : " + g.nom, d: "à corriger dans sa fiche : " + [...g.causes].join(", ") + (g.uids.length > 1 ? " (" + g.uids.length + " matchs)" : ""), l: "#arbitres/" + g.id }));
+  }
+  A.suivi.malLues = malLues;
+  A.rendus.alertes = async () => location.replace("#accueil");
+  A.aFaire.ajouter({ id: "convocations", nom: "Convocations mal lues", lire: async (force) => { if (force || !A.cache.alertesG) A.cache.alertesG = await A.admin("alertes.global"); return malLues(A.cache.alertesG.items, A.jourIso()); } });
+
+  // ---------- Points « À faire » de cette page ----------
   A.aFaire.ajouter({ id: "suivi", nom: "Arbitres à relancer", lire: async (force) => { const { L } = liste(await charger(force)); A.compter("suivi", L.length); const n = L.length;
     return n ? [{ cle: L.map((x) => x.a.id + x.r.k).join(), s: 3, t: n + (n > 1 ? " arbitres à relancer" : " arbitre à relancer"), d: L.slice(0, 3).map((x) => A.nomDe(x.a.profil, x.a.email) + " " + x.r.t).join(" · "), l: "#suivi" }] : []; } });
   // Tickets qui attendent depuis trop longtemps, et coût de l'IA (mêmes chiffres que Services & coûts).

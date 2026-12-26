@@ -93,11 +93,11 @@
   const auj = new Date(), saisonEnCours = auj.getMonth() >= 8 ? auj.getFullYear() : auj.getFullYear() - 1;
   const mois1 = (d) => { const a = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), k = a + "-" + m; return { cle: "mois:" + k, du: k + "-01", au: k + "-" + String(new Date(a, d.getMonth() + 1, 0).getDate()).padStart(2, "0"), mois: [k], nom: d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) }; };
   const CHOIX = [periode("annee:" + auj.getFullYear()), periode("saison:" + saisonEnCours), mois1(auj), mois1(new Date(auj.getFullYear(), auj.getMonth() - 1, 1)), periode("annee:" + (auj.getFullYear() - 1)), periode("saison:" + (saisonEnCours - 1))];
-  let choix = CHOIX[0].cle, cherche = "", type = "", page = 0;
+  let choix = CHOIX[0].cle;
   const lire = async (du, au, force) => { A.cache.ca = (!force && A.cache.ca) || {}; const k = du + "|" + au; return A.cache.ca[k] || (A.cache.ca[k] = await A.comptaSource.recettes(du, au)); };
   const nomMois = (m) => new Date(m + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), n2 = (v) => (v / 100).toFixed(2).replace(".", ",");
   const P0 = () => CHOIX.find((p) => p.cle === choix), tete = (bouton) => '<div class="ct-tete"><label class="chk">Période <select id="caP">' + CHOIX.map((p) => '<option value="' + p.cle + '"' + (p.cle === choix ? " selected" : "") + ">" + esc(p.nom) + "</option>").join("") + '</select></label><span class="sp"></span>' + (bouton || '<button class="btn pri" id="dpAjouter" type="button">Ajouter une dépense</button>') + "</div>";
-  const brancherTete = (id) => { $("sec-" + id).querySelector("#caP").onchange = (e) => { choix = e.target.value; page = 0; A.rendus[id](false).catch(A.erreur); }; const b = $("sec-" + id).querySelector("#dpAjouter"); if (b) b.onclick = () => A.compta.nouvelleDepense(); };
+  const brancherTete = (id) => { $("sec-" + id).querySelector("#caP").onchange = (e) => { choix = e.target.value; A.rendus[id](false).catch(A.erreur); }; const b = $("sec-" + id).querySelector("#dpAjouter"); if (b) b.onclick = () => A.compta.nouvelleDepense(); };
   const incomplet = (O) => (O.stripe ? "" : '<p class="ct-dit ct-att"><b>Chiffres incomplets.</b> Stripe ne répond pas ou la vente n\'est pas ouverte : les abonnements manquent, seule la boutique est comptée.</p>');
   // Une seule page de ce groupe est gardée dans le document : les boutons portent le même nom d'une page à l'autre.
   const seule = (id) => ["ca", "recettes", "charges"].forEach((p) => { if (p !== id) $("sec-" + p).innerHTML = ""; });
@@ -128,21 +128,17 @@
     brancherTete("ca");
   };
 
+  const factureDe = (x) => (x.compte === 627 ? "relevé Stripe" : x.compte > 700 ? "automatique" : x.facture === null ? "boutique" : x.facture ? "jointe" : "manquante");
   // Opérations : tout ce qui rentre (automatique) et tout ce qui sort, dans une seule liste.
   A.rendus.recettes = async function (force) {
     const el = $("sec-recettes"), P = P0(), voulu = choix; if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture des opérations…</p>';
     const O = await A.finance.operations(P.du, P.au, force); if (A.courant() !== "recettes" || voulu !== choix) return; seule("recettes");
     el.innerHTML = tete() + incomplet(O) + '<p class="ct-dit">' + (O.L.length ? "<b>" + esc(eur(O.entre)) + "</b> rentrés et <b>" + esc(eur(O.sorti)) + "</b> sortis sur la période (" + esc(P.nom) + "). " : "Aucune opération sur la période (" + esc(P.nom) + "). ") + "Les recettes arrivent toutes seules depuis Stripe et la boutique. Les dépenses entrent avec leur facture.</p>" +
-      '<div class="card"><div class="toolbar"><input id="caQ" type="search" placeholder="Nom, objet, numéro…" aria-label="Rechercher une opération" value="' + esc(cherche) + '">' + [["", "Tout"], ["e", "Recettes"], ["s", "Dépenses"]].map(([k, t]) => '<button type="button" class="pill' + (type === k ? " on" : "") + '" data-t="' + k + '">' + t + "</button>").join("") + '<span class="sp"></span><button class="btn sm" id="caLCsv">Exporter (CSV)</button></div><div id="caL"></div></div>';
-    const q = () => cherche.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), dans = (x) => (!type || (type === "e" ? x.compte > 700 : x.compte < 700)) && (!cherche || (x.lib + " " + x.genre + " " + (x.piece || "")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q()));
-    const dessiner = () => { const L = O.L.filter(dans); page = Math.min(page, Math.max(0, Math.ceil(L.length / 25) - 1));
-      $("caL").innerHTML = L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Opération</th><th>Nature</th><th>Facture</th><th class="right">Montant</th></tr></thead><tbody>' + L.slice(page * 25, page * 25 + 25).map((x) => "<tr><td>" + esc(x.le.split("-").reverse().join("/")) + "</td><td><b>" + esc(x.lib) + "</b>" + (x.piece ? '<br><small class="mut">' + esc(x.piece) + "</small>" : "") + "</td><td>" + esc(x.genre) + "</td><td>" +
-        (x.facture === null ? (x.compte === 627 ? '<span class="mut">relevé Stripe</span>' : x.compte > 700 ? '<span class="mut">automatique</span>' : '<a href="#charges">Boutique</a>') : x.facture ? '<a href="#charges">jointe</a>' : '<a href="#charges">' + badge("manquante", "red") + "</a>") + '</td><td class="num right"><b' + (x.v > 0 ? ' style="color:var(--green)"' : "") + ">" + (x.v > 0 ? "+" : x.v < 0 ? "−" : "") + esc(eur(Math.abs(x.v))) + "</b></td></tr>").join("") + "</tbody></table></div>" + A.compta.pagesHtml(page, L.length, 25, "cap") : '<p class="vide">Aucune opération pour ce choix.</p>';
-      el.querySelectorAll("[data-cap]").forEach((b) => (b.onclick = () => { page = Number(b.dataset.cap); dessiner(); })); };
-    dessiner(); brancherTete("recettes");
-    $("caQ").oninput = (e) => { cherche = e.target.value.trim(); page = 0; dessiner(); };
-    el.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { type = b.dataset.t; page = 0; el.querySelectorAll("[data-t]").forEach((y) => y.classList.toggle("on", y === b)); dessiner(); }));
-    $("caLCsv").onclick = () => A.csv([["Date", "Opération", "Nature", "Pièce", "Facture", "Montant (€)"]].concat(O.L.filter(dans).map((x) => [x.le.split("-").reverse().join("/"), x.lib, x.genre, x.piece || "", x.facture === false ? "manquante" : "", n2(x.v)])), "operations-" + P.nom.replace(/\s+/g, "-") + ".csv");
+      '<div class="card"><div id="caL"></div><p><button class="btn sm" id="caLCsv">Exporter (CSV)</button></p></div>';
+    A.tableau($("caL"), [{ t: "Date", k: "le", r: (x) => esc(x.le.split("-").reverse().join("/")) }, { t: "Opération", k: "lib", r: (x) => "<b>" + esc(x.lib) + "</b>" + (x.piece ? '<br><small class="mut">' + esc(x.piece) + "</small>" : "") }, { t: "Nature", k: "genre", r: (x) => esc(x.genre) }, { t: "Facture", k: factureDe, r: (x) => (x.compte < 700 && x.compte !== 627 ? '<a href="#charges">' + (x.facture === false ? badge("manquante", "red") : factureDe(x)) + "</a>" : '<span class="mut">' + factureDe(x) + "</span>") },
+      { t: "Montant", k: "v", cl: "num right", r: (x) => "<b" + (x.v > 0 ? ' style="color:var(--green)"' : "") + ">" + (x.v > 0 ? "+" : x.v < 0 ? "−" : "") + esc(eur(Math.abs(x.v))) + "</b>" }], O.L, { chercher: "Trouver une opération", texte: (x) => x.lib + " " + x.genre + " " + (x.piece || ""), vide: "Aucune opération pour ce choix.", cases: [{ t: "Sens", v: (x) => (x.compte > 700 ? "Recettes" : "Dépenses") }, { t: "Nature", v: (x) => x.genre }, { t: "Facture", v: factureDe }] });
+    brancherTete("recettes");
+    $("caLCsv").onclick = () => A.csv([["Date", "Opération", "Nature", "Pièce", "Facture", "Montant (€)"]].concat(O.L.map((x) => [x.le.split("-").reverse().join("/"), x.lib, x.genre, x.piece || "", factureDe(x), n2(x.v)])), "operations-" + P.nom.replace(/\s+/g, "-") + ".csv");
   };
 
   // Factures : celles que tu reçois (dépenses). Celles que tes clients reçoivent sont faites par Stripe.

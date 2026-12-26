@@ -195,25 +195,22 @@
   const periodeDe = (an) => (an && typeof an === "object" ? { nom: an.nom, dans: (j) => String(j).slice(0, 10) >= an.du && String(j).slice(0, 10) <= an.au } : { nom: String(an), dans: (j) => String(j).startsWith(String(an)) });
   const jourP = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
   // 26/12/2026 (revue de Clément, lot 3) — page Factures : ce qui est à vérifier d'abord, puis la liste par pages de 25. Une dépense sans facture se voit.
-  const aPiece = (d) => !!(d.sha256 || PDF_OK.test(d.pdf_url || "")), PAR_PAGE = 25;
+  const aPiece = (d) => !!(d.sha256 || PDF_OK.test(d.pdf_url || ""));
   A.compta.sansPiece = (d) => !["a_verifier", "annule"].includes(d.statut) && !d.justificatif && !aPiece(d);
-  let dpVue = "", dpQ = "", dpPage = 0;
-  const ligneDep = (d, achats) => "<tr" + (d.statut === "a_verifier" ? ' class="dp-av"' : d.statut === "annule" ? ' class="dp-an"' : "") + "><td>" + esc(A.fmtD(d.le)) + "</td><td><b>" + esc(d.quoi) + "</b>" + (d.piece ? ' <span class="mut tiny">n° ' + esc(d.piece) + "</span>" : "") + (d.note ? '<br><small class="mut">' + esc(d.note) + "</small>" : "") + achatHtml(d, achats) + "</td><td>" + esc(d.cat) + (d.mode ? '<br><small class="mut">' + esc(d.mode) + "</small>" : "") + "</td><td>" +
-    (d.statut === "annule" ? badge("annulée", "gray") : d.statut === "a_verifier" ? badge("à vérifier", "orange") : d.justificatif ? badge("déjà comptée ailleurs", "gray") : aPiece(d) ? badge("en ordre", "green") : badge("facture manquante", "red")) + '</td><td class="num right">' + (d.montant == null ? badge("à lire", "orange") : esc(bq.eurC(d.montant))) + '</td><td class="dp-b">' +
-    (aPiece(d) ? '<button type="button" class="btn sm" data-dpf="' + esc(d.id) + '">Voir</button>' : d.statut === "annule" ? "" : '<button type="button" class="btn sm" data-dpj="' + esc(d.id) + '">Joindre</button>') +
-    (d.statut === "annule" ? "" : (d.statut === "a_verifier" && d.montant != null ? '<button class="btn sm pri" data-dpok="' + esc(d.id) + '">Valider</button>' : "") + '<button class="btn sm" data-dpc="' + esc(d.id) + '">Corriger</button><button class="btn sm" data-dp="' + esc(d.id) + '">Annuler</button>') + "</td></tr>";
-  function depensesHtml(dep, an, achats) {
+  const ETAT_DEP = { "à vérifier": "orange", "facture manquante": "red", "en ordre": "green", "déjà comptée ailleurs": "gray", "annulée": "gray" };
+  const etatDep = (d) => (d.statut === "annule" ? "annulée" : d.statut === "a_verifier" ? "à vérifier" : d.justificatif ? "déjà comptée ailleurs" : aPiece(d) ? "en ordre" : "facture manquante");
+  const boutonDep = (act, d, t, pri) => '<button type="button" class="btn sm' + (pri ? " pri" : "") + '" data-dep="' + act + '" data-id="' + esc(d.id) + '">' + t + "</button>";
+  const colsDep = (achats) => [{ t: "Date", k: "le", r: (d) => esc(A.fmtD(d.le)) },
+    { t: "Quoi", k: "quoi", r: (d) => "<b>" + esc(d.quoi) + "</b>" + (d.piece ? ' <span class="mut tiny">n° ' + esc(d.piece) + "</span>" : "") + (d.note ? '<br><small class="mut">' + esc(d.note) + "</small>" : "") + achatHtml(d, achats) },
+    { t: "Poste", k: "cat", r: (d) => esc(d.cat) + (d.mode ? '<br><small class="mut">' + esc(d.mode) + "</small>" : "") }, { t: "État", k: etatDep, r: (d) => badge(etatDep(d), ETAT_DEP[etatDep(d)]) },
+    { t: "Montant", k: "montant", cl: "num right", r: (d) => (d.montant == null ? badge("à lire", "orange") : esc(bq.eurC(d.montant))) },
+    { t: "Actions", k: () => 0, cl: "dp-b", r: (d) => (aPiece(d) ? boutonDep("voir", d, "Voir") : d.statut === "annule" ? "" : boutonDep("joindre", d, "Joindre")) + (d.statut === "annule" ? "" : (d.statut === "a_verifier" && d.montant != null ? boutonDep("valider", d, "Valider", true) : "") + boutonDep("corriger", d, "Corriger") + boutonDep("annuler", d, "Annuler")) }];
+  function depensesHtml(dep, an) {
     if (dep.err) return '<div class="card"><p class="mut">' + (/Action inconnue|compta_depenses/.test(dep.err.message) ? "Prêt, mais pas encore installé sur le serveur." : "Lecture impossible : " + esc(dep.err.message)) + "</p></div>";
-    const PE = periodeDe(an), T = dep.L.filter((d) => PE.dans(d.le)), sans = T.filter(A.compta.sansPiece), av = T.filter((d) => d.statut === "a_verifier"), tot = T.filter(compte).reduce((t, d) => t + d.montant, 0);
-    const q = dpQ.toLowerCase(), L = T.filter((d) => (dpVue === "av" ? d.statut === "a_verifier" : dpVue === "sans" ? sans.includes(d) : true) && (!q || (d.quoi + " " + (d.fournisseur || "") + " " + d.cat + " " + (d.piece || "")).toLowerCase().includes(q)));
-    const pages = Math.max(1, Math.ceil(L.length / PAR_PAGE)); dpPage = Math.min(dpPage, pages - 1);
-    const pill = (k, t) => '<button type="button" class="pill' + (dpVue === k ? " on" : "") + '" data-dpv="' + k + '">' + t + "</button>";
-    return '<p class="ct-dit">' + (!T.length ? "Aucune facture sur la période (" + esc(PE.nom) + "). Ajoute la première avec le bouton ci-dessus." : "<b>" + esc(bq.eurC(tot)) + "</b> de dépenses sur la période (" + esc(PE.nom) + "), " + T.length + " facture(s). " + (av.length || sans.length ? [av.length ? av.length + " à vérifier" : "", sans.length ? sans.length + " sans facture jointe" : ""].filter(Boolean).join(", ") + "." : "Tout est en ordre.")) + "</p>" +
-      (T.length ? '<div class="card"><div class="toolbar"><input type="search" id="dpQ" placeholder="Fournisseur, objet, numéro…" aria-label="Rechercher une facture" value="' + esc(dpQ) + '">' + pill("", "Toutes") + pill("av", "À vérifier (" + av.length + ")") + pill("sans", "Sans facture (" + sans.length + ")") + '<span class="sp"></span><button class="btn sm" id="dpCsv">Exporter (CSV)</button></div>' +
-        (L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Quoi</th><th>Poste</th><th>État</th><th class="right">Montant</th><th></th></tr></thead><tbody>' + L.slice(dpPage * PAR_PAGE, (dpPage + 1) * PAR_PAGE).map((d) => ligneDep(d, achats)).join("") + "</tbody></table></div>" : '<p class="vide">Aucune facture pour ce choix.</p>') + A.compta.pagesHtml(dpPage, L.length, PAR_PAGE, "dpp") + "</div>" : "");
+    const PE = periodeDe(an), T = dep.L.filter((d) => PE.dans(d.le)), sans = T.filter(A.compta.sansPiece).length, av = T.filter((d) => d.statut === "a_verifier").length, tot = T.filter(compte).reduce((t, d) => t + d.montant, 0);
+    return '<p class="ct-dit">' + (!T.length ? "Aucune facture sur la période (" + esc(PE.nom) + "). Ajoute la première avec le bouton ci-dessus." : "<b>" + esc(bq.eurC(tot)) + "</b> de dépenses sur la période (" + esc(PE.nom) + "), " + T.length + " facture(s). " + (av || sans ? [av ? av + " à vérifier" : "", sans ? sans + " sans facture jointe" : ""].filter(Boolean).join(", ") + "." : "Tout est en ordre.")) + "</p>" +
+      (T.length ? '<div class="card"><div id="dpT"></div><p><button class="btn sm" id="dpCsv">Exporter (CSV)</button></p></div>' : "");
   }
-  /** Barre « 1 à 25 sur 240 » avec Précédent / Suivant ; rien si tout tient sur une page. */
-  A.compta.pagesHtml = (page, n, par, nom) => (n <= par ? "" : '<div class="row ct-pages"><button type="button" class="btn sm" data-' + nom + '="' + (page - 1) + '"' + (page ? "" : " disabled") + ">Précédent</button><span class=\"mut tiny\">" + (page * par + 1) + " à " + Math.min(n, (page + 1) * par) + " sur " + n + '</span><button type="button" class="btn sm" data-' + nom + '="' + (page + 1) + '"' + ((page + 1) * par < n ? "" : " disabled") + ">Suivant</button></div>");
 
   // ---------- Dépense = facture d'abord : photo ou fichier → lecture automatique → vérification → enregistrement ----------
   // Tout devient un PDF ici, dans l'appareil : une seule sorte de fichier pour les archives, Pennylane et le robot. Redessiner la photo l'allège et
@@ -288,22 +285,15 @@
     });
   }
   function brancherDepenses(el, dep, relire2, annee) {
-    if (dep.err) return; const relire = () => { A.cache.depenses = null; return relire2(); }, an = annee, redessiner = () => { el.querySelector("#dpZ").innerHTML = depensesHtml(dep, annee, dep.achats); brancherDepenses(el, dep, relire2, annee); };   // tri et pages : sans rappeler le serveur
-    el.querySelectorAll("[data-dpv]").forEach((b) => (b.onclick = () => { dpVue = b.dataset.dpv; dpPage = 0; redessiner(); }));
-    el.querySelectorAll("[data-dpp]").forEach((b) => (b.onclick = () => { dpPage = Number(b.dataset.dpp); redessiner(); }));
-    const q = el.querySelector("#dpQ"); if (q) q.oninput = () => { dpQ = q.value; dpPage = 0; redessiner(); const n = el.querySelector("#dpQ"); if (n) { n.focus(); n.setSelectionRange(dpQ.length, dpQ.length); } };
-    el.querySelectorAll("[data-dpj]").forEach((b) => (b.onclick = () => joindre(trouve(b.dataset.dpj), relire)));
-    el.querySelectorAll("[data-dpf]").forEach((b) => (b.onclick = () => voirPiece(trouve(b.dataset.dpf))));
+    if (dep.err) return; const relire = () => { A.cache.depenses = null; return relire2(); }, an = annee, T = dep.L.filter((d) => periodeDe(an).dans(d.le)), z = el.querySelector("#dpT"); if (!z) return;
+    A.tableau(z, colsDep(dep.achats), T, { chercher: "Trouver une facture", texte: (d) => d.quoi + " " + (d.fournisseur || "") + " " + d.cat + " " + (d.piece || ""), cases: [{ t: "État", v: etatDep }, { t: "Poste", v: (d) => d.cat }] });
     const trouve = (id) => dep.L.find((x) => String(x.id) === String(id));
-    el.querySelectorAll("[data-dp]").forEach((b) => (b.onclick = async () => { const d = trouve(b.dataset.dp); if (!(await A.confirmer("Annuler la dépense", esc(d.quoi) + (d.montant == null ? "" : " · " + esc(bq.eurC(d.montant))) + ". Elle sort des totaux mais reste dans la liste, marquée annulée : en comptabilité, rien ne s'efface.", "Marquer annulée", true))) return; try { await A.admin("compta.depenses.supprimer", { id: d.id }); await relire(); } catch (x) { toast(x.message, "err"); } }));
-    el.querySelectorAll("[data-dpc]").forEach((b) => (b.onclick = () => corriger(trouve(b.dataset.dpc), relire)));
-    const lier = async (id, achat) => { try { await A.admin("compta.depenses.lier", { id: Number(id), achat_id: achat }); toast(achat ? "Facture rattachée à l'achat ✓" : "Facture détachée", "ok"); await relire(); }
-      catch (x) { toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore rattacher une facture : la fonction « admin » doit être mise à jour." : x.message, "err"); } };   // b237
-    el.querySelectorAll("[data-lier]").forEach((s) => (s.onchange = () => { if (s.value) lier(s.dataset.lier, Number(s.value)); }));
-    el.querySelectorAll("[data-delier]").forEach((b) => (b.onclick = () => lier(b.dataset.delier, null)));
-    el.querySelectorAll("[data-dpok]").forEach((b) => (b.onclick = async () => { const d = trouve(b.dataset.dpok); b.disabled = true;
-      try { await A.admin("compta.depenses.corriger", { id: d.id, le: d.le, quoi: d.quoi, cat: d.cat, montant: d.montant, fournisseur: d.fournisseur || "", piece: d.piece || "", justificatif: !!d.justificatif, mode: d.mode || MODES[0] }); toast("Validée ✓", "ok"); await relire(); }
-      catch (x) { b.disabled = false; toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore valider : la fonction « admin » doit être mise à jour." : x.message, "err"); } }));
+    const lier = async (id, achat) => { try { await A.admin("compta.depenses.lier", { id: Number(id), achat_id: achat }); toast(achat ? "Facture rattachée à l'achat ✓" : "Facture détachée", "ok"); await relire(); } catch (x) { toast(pasAJour(x, "rattacher une facture"), "err"); } };   // b237
+    const FAIRE = { voir: voirPiece, joindre: (d) => joindre(d, relire), corriger: (d) => corriger(d, relire),
+      annuler: async (d) => { if (!(await A.confirmer("Annuler la dépense", esc(d.quoi) + (d.montant == null ? "" : " · " + esc(bq.eurC(d.montant))) + ". Elle sort des totaux mais reste dans la liste, marquée annulée : en comptabilité, rien ne s'efface.", "Marquer annulée", true))) return; await A.admin("compta.depenses.supprimer", { id: d.id }); await relire(); },
+      valider: async (d) => { await A.admin("compta.depenses.corriger", { id: d.id, le: d.le, quoi: d.quoi, cat: d.cat, montant: d.montant, fournisseur: d.fournisseur || "", piece: d.piece || "", justificatif: !!d.justificatif, mode: d.mode || MODES[0] }); toast("Validée ✓", "ok"); await relire(); } };
+    z.onclick = async (e) => { const b = e.target.closest("[data-dep]"), l = e.target.closest("[data-delier]"); if (l) return lier(l.dataset.delier, null); if (!b) return; b.disabled = true; try { await FAIRE[b.dataset.dep](trouve(b.dataset.id)); } catch (x) { toast(pasAJour(x, "faire ça"), "err"); } finally { b.disabled = false; } };
+    z.onchange = (e) => { const x = e.target.closest("[data-lier]"); if (x && x.value) lier(x.dataset.lier, Number(x.value)); };
     const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Fournisseur", "N° de pièce", "Catégorie", "Mode de règlement", "Montant", "Compté dans les totaux", "État", "PDF"]].concat(dep.L.filter((d) => periodeDe(an).dans(d.le)).map((d) => [A.fmtD(d.le), d.quoi, d.fournisseur || "", d.piece || "", d.cat, d.mode || "", d.montant == null ? "" : (d.montant / 100).toFixed(2).replace(".", ","), compte(d) ? "oui" : "non", d.statut === "a_verifier" ? "à vérifier" : d.statut === "annule" ? "annulée" : "", d.pdf_url || ""])), "depenses-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
   }
   // ---------- Robot RT Compta (D33/D34) : état écrit par la fonction compta-entree dans config_globale « admin.compta_robot » ----------
@@ -431,7 +421,7 @@
     if (!box.isConnected) return;
     const achats = (bout.d || {}).achats || [], A2 = achats.filter((a) => a.statut !== "annule" && periodeDe(annee).dans(jourP(a.cree_le)));
     dep.achats = bout.d ? achats : null;
-    box.innerHTML = '<div id="dpZ">' + depensesHtml(dep, annee, dep.achats) + "</div>" + '<details class="card pli"><summary class="card-head"><h3>Achats de la boutique</h3><span class="sub">' + (A2.length ? A2.length + " commande(s) chez les fournisseurs, " + esc(bq.eurC(A2.reduce((t, a) => t + (Number(a.cout) || 0), 0))) : "aucun achat fournisseur sur la période") + "</span></summary>" + achatsHtml(A2, annee) + "</details>";
+    box.innerHTML = depensesHtml(dep, annee) + '<details class="card pli"><summary class="card-head"><h3>Achats de la boutique</h3><span class="sub">' + (A2.length ? A2.length + " commande(s) chez les fournisseurs, " + esc(bq.eurC(A2.reduce((t, a) => t + (Number(a.cout) || 0), 0))) : "aucun achat fournisseur sur la période") + "</span></summary>" + achatsHtml(A2, annee) + "</details>";
     brancherDepenses(box, dep, relire, annee);
     const b = box.querySelector("#cpAch"), an = annee; if (b) b.onclick = () => A.csv([["Date", "Fournisseur", "Référence", "Montant TTC", "Note"]].concat(A2.map((a) => [A.fmtD(a.cree_le), a.fournisseur, a.ref || "", a.cout == null ? "" : n2(a.cout), a.note || ""])), "registre-achats-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
   };

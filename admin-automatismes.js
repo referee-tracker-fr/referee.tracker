@@ -274,14 +274,16 @@
     const lien = a.lien || a.page, bout = (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn sm" data-act="lancer">Lancer maintenant</button>' : "") +
       (a.apercu ? '<button type="button" class="btn sm" data-act="apercu">Voir les textes</button>' : "") + (lien ? '<a class="btn sm" href="#' + esc(lien) + '">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "");
     return '<div class="am-r am-' + (COUL[s.k] || "vide") + '" data-id="' + esc(a.id) + '"><button type="button" class="am-n" aria-expanded="false"><i></i><b>' + esc(a.n) + "</b><span>" + esc([a.a, a.q].filter(Boolean).join(" · ")) + "</span></button>" +
-      '<span class="am-x' + cx + '"' + (s.d && s.d.at ? ' title="' + esc(fmt(s.d.at)) + '"' : "") + ">" + esc(txt) + '</span><span class="am-s">' + droite + "</span>" +
+      '<span class="am-x' + cx + '"' + (s.d && s.d.at ? ' title="' + esc(fmt(s.d.at)) + '"' : "") + ">" + esc(txt) + '</span><span class="am-s">' + droite + '<button type="button" class="am-m" data-act="blocs" aria-label="Voir et modifier : ' + esc(a.n) + '" title="Voir et modifier">⋯</button></span>' +
       '<div class="am-d" hidden>' + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (bout ? '<div class="row">' + bout + "</div>" : "") + "</div></div>";
   }
-  const F = { auto: { p: "", k: "" }, mails: { p: "", k: "" } };   // filtres de chaque page : produit, état
+  // b281 (retour de Clément du 26/12 : « pas de doublons entre Automatismes et Mails automatiques ») — une seule page ; « Mails » est un filtre.
+  const F = { auto: { p: "", k: "", c: "" } };   // filtres : produit, état, type (mail, notif, tache)
+  const TYPES_C = [["", "Tout"], ["mail", "Mails"], ["notif", "Notifications"], ["tache", "Tâches"]];
   function dessiner(page) {
     const el = $("sec-" + page), E = A.cache.auto, f = F[page], now = Date.now();
     const S = new Map(CATALOGUE.map((a) => [a.id, etatDe(a, E, now)])), k = (a) => S.get(a.id).k;
-    const base = CATALOGUE.filter((a) => (page === "auto" || a.c === "mail") && (!f.p || a.p.includes(f.p)));
+    const base = CATALOGUE.filter((a) => (!f.c || a.c === f.c) && (!f.p || a.p.includes(f.p)));
     const n = (x) => base.filter((a) => k(a) === x).length, vus = base.filter((a) => !f.k || k(a) === f.k);
     const rang = (a) => (k(a) === "panne" ? 0 : reglable(a, S.get(a.id)) ? 1 : k(a) === "on" ? 3 : 2);
     const carte = (titre, L, plie) => {
@@ -291,23 +293,47 @@
       return '<section class="card am-g"><h3>' + esc(titre) + (resume ? " <small>" + esc(resume) + "</small>" : "") + "</h3>" + devant.map((a) => ligne(a, S.get(a.id))).join("") +
         (replis.length ? '<details class="am-plus"><summary>' + nb(replis.length, "autre") + ", toujours actif" + (replis.length > 1 ? "s" : "") + "</summary>" + replis.map((a) => ligne(a, S.get(a.id))).join("") + "</details>" : "") + "</section>";
     };
-    const faits = vus.filter((a) => k(a) !== "creer"), plie = page === "auto" && !f.k;
+    const faits = vus.filter((a) => k(a) !== "creer"), plie = !f.c && !f.k;
     const groupes = f.p ? carte(PRODUITS.find((x) => x[0] === f.p)[1], faits, plie)
       : PRODUITS.map(([id, nom]) => carte(id === "rt" ? "Referee Tracker et OTM Tracker" : nom, faits.filter((a) => a.p[0] === id), plie)).join("");
     const tuile = (x, lib, cl) => '<button type="button" class="' + cl + (x === "panne" && n(x) ? " y" : "") + '" data-k="' + x + '" aria-pressed="' + (f.k === x ? "true" : "false") + '"><b>' + n(x) + "</b><span>" + lib + "</span></button>";
     el.innerHTML = '<div class="am-top">' + tuile("on", "Allumés", "on") + tuile("off", "Éteints", "off") + tuile("panne", "En panne", "panne") + "</div>" +
       '<div class="filtres">' + [["", "Tous"]].concat(PRODUITS).map(([id, nom]) => '<button type="button" data-p="' + id + '" class="' + (f.p === id ? "on" : "") + '">' + nom + "</button>").join("") +
       '<span class="sp"></span><button type="button" class="btn sm" data-act="relire" aria-label="Relire l\'état">↻</button></div>' +
+      '<div class="filtres">' + TYPES_C.map(([id, nom]) => '<button type="button" data-c="' + id + '" class="' + (f.c === id ? "on" : "") + '">' + nom + (id ? " (" + CATALOGUE.filter((a) => a.c === id && (!f.p || a.p.includes(f.p))).length + ")" : "") + "</button>").join("") + "</div>" +
       (E.complet ? "" : '<div class="card au-note">L\'état des minuteurs n\'est pas lisible pour l\'instant. Les interrupteurs, eux, sont justes.</div>') +
       (groupes + carte("À créer", vus.filter((a) => k(a) === "creer"), false) || '<p class="mut">Rien ici pour l\'instant.</p>');
-    el.onclick = (ev) => { const t = ev.target.closest("[data-p], [data-k], .am-n, .am-sw, [data-act]"); if (!t || !el.contains(t)) return;
+    el.onclick = (ev) => { const t = ev.target.closest("[data-p], [data-k], [data-c], .am-n, .am-sw, [data-act]"); if (!t || !el.contains(t)) return;
       const r = t.closest(".am-r"), a = r && CATALOGUE.find((x) => x.id === r.dataset.id);
       if (t.dataset.p !== undefined) { f.p = t.dataset.p; dessiner(page); }
       else if (t.dataset.k) { f.k = f.k === t.dataset.k ? "" : t.dataset.k; dessiner(page); }
+      else if (t.dataset.c !== undefined) { f.c = t.dataset.c; dessiner(page); }
+      else if (t.dataset.act === "blocs" && a) blocs(page, a);
       else if (t.classList.contains("am-n")) { const d = r.querySelector(".am-d"); d.hidden = !d.hidden; t.setAttribute("aria-expanded", String(!d.hidden)); }
       else if (t.dataset.act === "relire") A.rendus[page](true).catch(erreur);
       else if (a) agir(page, a, t.classList.contains("am-sw") ? "regler" : t.dataset.act, t).catch(erreur);
     };
+  }
+  // b281 (retour du 26/12 : « ajoute des … pour modifier, avec une interface simple comme Scratch ») — l'automatisme en quatre blocs emboîtés :
+  // QUAND (le déclencheur), POUR (à qui), ALORS (ce qui est fait), ÉTAT (allumé ou non). Ce qui se règle d'ici se règle dans le bloc ;
+  // ce qui est écrit dans le programme du serveur (l'heure, les destinataires, le texte) est montré avec un cadenas, pas avec un faux champ.
+  // shortcut: seul l'état se change dans la fenêtre ; pour changer l'heure ou le texte d'ici, il faut que chaque programme du serveur lise ses réglages dans la base.
+  const VERBE = { mail: "envoyer le mail", notif: "envoyer la notification", tache: "lancer la tâche" };
+  function blocs(page, a) {
+    const s = etatDe(a, A.cache.auto, Date.now()), lien = a.lien || a.page, cadenas = '<i class="bl-c" title="Écrit dans le programme du serveur">fixe</i>';
+    const etat = reglable(a, s) ? '<button type="button" class="am-sw" role="switch" aria-checked="' + (s.on ? "true" : "false") + '" aria-label="' + esc(a.n) + '" data-b="regler"></button><b>' + (s.on ? "allumé" : "éteint") + "</b>"
+      : "<b>" + esc(PASTILLE[s.k] || (s.k === "off" ? (a.vente ? "suit l'ouverture de la vente" : a.boutique ? "suit l'ouverture de la boutique" : "arrêté") : "toujours actif")) + "</b>" + cadenas;
+    const bloc = (cl, mot, corps) => '<div class="bl-b bl-' + cl + '"><small>' + mot + "</small><div>" + corps + "</div></div>";
+    A.dialogue(a.n, '<div class="bl">' +
+      bloc("q", "Quand", "<b>" + esc(a.q || "à chaque fois que l'action a lieu") + "</b>" + cadenas) +
+      bloc("a", "Pour", "<b>" + esc(a.a || "toi") + "</b>" + cadenas) +
+      bloc("f", "Alors", "<b>" + esc(VERBE[a.c] || "faire") + " « " + esc(a.n) + " »</b>" + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (a.apercu ? '<button type="button" class="btn sm" data-b="apercu">Voir les textes</button>' : "")) +
+      bloc("e", "État", etat) + "</div>" +
+      '<div class="row" style="margin-top:12px">' + (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn" data-b="lancer">Lancer maintenant</button>' : "") +
+        (lien ? '<a class="btn" href="#' + esc(lien) + '" data-b="ouvrir">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "") + "</div>" +
+      '<p class="mut tiny">Les blocs marqués « fixe » sont écrits dans le programme du serveur : ils ne se changent pas encore d\'ici.</p>', (z) => {
+      z.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { const act = b.dataset.b; A.fermerDlg(); if (act !== "ouvrir") agir(page, a, act, b).catch(erreur); }));
+    });
   }
   let occupe = false;
   async function agir(page, a, act, b) {
@@ -338,6 +364,4 @@
   };
   A.SECTIONS.auto = "Automatismes";
   A.rendus.auto = rendu("auto");
-  A.SECTIONS.mails = "Mails automatiques";
-  A.rendus.mails = rendu("mails");
 });

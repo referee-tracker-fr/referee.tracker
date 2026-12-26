@@ -1480,3 +1480,67 @@ details.cat-tc > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 .dp-vite { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto auto; gap: 8px; margin: 0 0 12px; align-items: center; }
 @media (max-width: 820px) { .dp-vite { grid-template-columns: 1fr 1fr; } .dp-vite input[name=quoi] { grid-column: 1 / -1; } }
 .doc-pdf { flex-wrap: wrap; gap: 8px; }
+
+/* ===== b281 (retour de Clément du 26/12) — menu de gauche : les rubriques sont des boutons qui se plient, toutes visibles sans défiler ===== */
+.nav button.nav-g { display: flex; align-items: center; gap: 8px; height: auto; min-height: 36px; width: calc(100% - 4px); margin: 6px 2px 2px; padding: 9px 10px; border: 0; border-radius: 9px; background: rgba(127, 140, 170, .13); color: var(--menu-tx); font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: .2px; text-transform: uppercase; text-align: left; cursor: pointer; }
+.nav button.nav-g:hover { background: rgba(127, 140, 170, .22); }
+.nav button.nav-g:focus-visible { outline: 2px solid var(--gold, #F6B100); outline-offset: 1px; }
+.nav button.nav-g > span { flex: 1; min-width: 0; line-height: 1.25; }   /* un nom long passe sur deux lignes, il n'est pas coupé */
+.nav button.nav-g[aria-expanded="true"] { background: transparent; color: var(--menu-g); }
+.nav button.nav-g[aria-expanded="true"] .nav-count { display: none; }   /* ouverte : chaque module montre déjà le sien */
+.nav-chev { width: 7px; height: 7px; flex: none; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 3px; opacity: .7; }
+.nav button.nav-g[aria-expanded="true"] .nav-chev { transform: rotate(45deg); }
+.nav .nav-bloc { display: flex; flex-direction: column; gap: 1px; }
+.nav .nav-bloc.plie { display: none; }
+/* menu réduit aux pictos (701 à 1100 px) : pas de pliage, la rubrique redevient un simple trait */
+@media (max-width: 1100px) and (min-width: 701px) {
+  .nav .nav-bloc.plie { display: flex; }
+  .nav button.nav-g { font-size: 0; height: 1px; min-height: 0; padding: 0; margin: 10px 14px 6px; width: auto; background: var(--line); pointer-events: none; }
+  .nav button.nav-g > *, .nav button.nav-g .nav-count { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .nav-chev { transition: none; } }
+
+/* ===== b281 (retours de Clément du 26/12, captures 2, 4, 5, 6 et 7) — barres de boutons : une seule rangée, qui passe à la ligne proprement ===== */
+/* Une barre au-dessus d'une liste : filtres, champ de recherche, boutons. Avant : aucune règle, chaque élément tombait sur sa propre ligne. */
+.barre-liste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px; }
+.barre-liste .filtres, .barre-liste .seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.barre-liste .filtre-txt, .barre-liste input[type="search"] { flex: 1 1 200px; width: auto; max-width: 340px; min-height: 34px; }
+.barre-liste .btn, .barre-liste a.btn { flex: none; }
+/* Carte sans marge intérieure (tableau bord à bord) : son titre et ses boutons gardent une marge, ils ne touchent plus les bords. */
+.card.sans > .card-head { padding: 12px 14px 0; margin-bottom: 10px; }
+.card.sans > p, .card.sans > details, .card.sans > form { margin-left: 14px; margin-right: 14px; }
+.card.sans > details { margin-bottom: 10px; }
+/* Champs posés dans l'en-tête d'une carte : largeur à leur contenu, pas toute la ligne (journal, listes). */
+.card-head > select, .card-head > input:not([type="checkbox"]):not([type="radio"]) { width: auto; flex: 0 1 230px; min-width: 150px; }
+.card-head > .btn, .card-head > a.btn { flex: none; }
+/* Ajout rapide d'une dépense : une rangée de champs de même hauteur, qui se replie en deux colonnes puis une. */
+.dp-vite { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: stretch; margin: 0 14px 12px; }
+.dp-vite > * { min-height: 38px; margin: 0; }
+@media (max-width: 1000px) { .dp-vite { grid-template-columns: 1fr 1fr; } .dp-vite > button { grid-column: 1 / -1; } }
+@media (max-width: 520px) { .dp-vite { grid-template-columns: 1fr; } }
+/* Case à cocher dans un tableau : une vraie case de 16 px (avant : un grand carré gris, elle prenait le style des champs de texte). */
+table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; padding: 0; flex: none; accent-color: var(--gold, #F6B100); }
+
+/* ===== b281 — planning unique : les « agendas » à cocher, une couleur par type (comme les agendas de Google Agenda) ===== */
+.agendas { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 320px; }
+.agenda { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.agenda > i { width: 13px; height: 13px; border-radius: 4px; border: 2px solid var(--c); background: transparent; flex: none; }
+.agenda.on { color: var(--text); border-color: color-mix(in srgb, var(--c) 55%, var(--line)); }
+.agenda.on > i { background: var(--c); }
+.agenda > b { font-weight: 800; font-size: 11.5px; color: var(--muted); }
+.agenda:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.cal-e { border-left-width: 4px; background: color-mix(in srgb, var(--c) 22%, transparent); font-weight: 600; }
+
+/* ===== b281 — automatismes : le bouton « … » et la vue en blocs emboîtés (quand, pour, alors, état) ===== */
+.am-s { display: inline-flex; align-items: center; gap: 8px; }
+.am-m { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 18px; line-height: 1; cursor: pointer; flex: none; }
+.am-m:hover { background: var(--surface-2); } .am-m:focus-visible { outline: 2px solid var(--gold, #F6B100); outline-offset: 2px; }
+.bl { display: flex; flex-direction: column; gap: 3px; max-width: 520px; }
+.bl-b { position: relative; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px 14px; border-radius: 12px; color: #fff; background: var(--c); }
+.bl-b + .bl-b::before { content: ""; position: absolute; top: -7px; left: 30px; width: 26px; height: 8px; border-radius: 0 0 6px 6px; background: var(--p); }   /* l'ergot du bloc du dessus */
+.bl-b > small { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .9; padding-top: 2px; }
+.bl-b > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.bl-b b { font-size: 14px; overflow-wrap: anywhere; } .bl-b p { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 1.45; opacity: .95; }
+.bl-c { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, .22); }
+.bl-b .btn { background: rgba(255, 255, 255, .92); color: #1b2233; border-color: transparent; }
+.bl-q { --c: #B26A00; } .bl-a { --c: #1C64C8; --p: #B26A00; } .bl-f { --c: #6741D9; --p: #1C64C8; } .bl-e { --c: #2B8A3E; --p: #6741D9; }

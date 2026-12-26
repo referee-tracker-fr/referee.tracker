@@ -272,16 +272,16 @@
     { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
     { g: "Site web" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
-    // b268 — la communication est un thème à elle seule (retour du 23/12) : un planning, puis une entrée par levier.
+    // b268 — la communication est un thème à elle seule (retour du 23/12). b281 (retour du 26/12) : UN seul planning, qui montre tout avec une
+    // couleur par type ; les pages qui n'étaient que ce planning filtré (réseaux, e-mails prévus, WhatsApp et SMS) sont retirées.
     { g: "Communication" },
     { id: "comm", ic: "communication", nom: "Planning", pages: ["comm"] },
-    { id: "reseaux", ic: "abonnes", nom: "Réseaux sociaux", pages: ["compub", "comreseaux"] },
-    { id: "pubs", ic: "promos", nom: "Ads (publicités payantes)", pages: ["compubs"] },
-    { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["commails", "communication"] },
-    { id: "telephone", ic: "tickets", nom: "WhatsApp et SMS", pages: ["comtel"] },
+    { id: "reseaux", ic: "abonnes", nom: "Publications à valider", pages: ["compub"] },
+    { id: "pubs", ic: "promos", nom: "Ads (publicités)", pages: ["compubs"] },
+    { id: "emailing", ic: "mails", nom: "Annonces dans l'app", pages: ["communication"] },
     { id: "clubs", ic: "catalogue", nom: "Clubs", pages: ["comclubs"] },
     { g: "Contrôle" },
-    { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages", "mails"] },
+    { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages"] },
     { id: "tech", ic: "tech", nom: "Santé technique", pages: ["sante", "tech", "journal"] }
   ];
   // b246 — icônes du menu (traits simples, même style que le prototype) ; une clé inconnue affiche la clé telle quelle.
@@ -329,7 +329,7 @@
     rapports: "Les chiffres du jour, de la semaine ou du mois, comparés à la période d'avant. À télécharger en Excel ou en PowerPoint.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { compub: "À valider", comreseaux: "Planning", recettes: "Recettes", charges: "Charges", comm: "Planning", commails: "E-mails prévus", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Vue d'ensemble", compta: "URSSAF et plafonds", finance: "Trésorerie et écritures", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
+  const ONGLETS = { compub: "À valider", recettes: "Recettes", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Vue d'ensemble", compta: "URSSAF et plafonds", finance: "Trésorerie et écritures", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons solidaires",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcvideos: "Vidéos et exports", rctech: "Versions et erreurs", rcsignal: "Signalements", otm: "Vue d'ensemble", otmoff: "Officiels de table" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
@@ -350,12 +350,27 @@
     document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { const p = a.dataset.page; let n = Number(compteurs[p]) || 0;
       if (SOUS_PAGES[p] && !a.parentElement.querySelector('a.sous2[data-page="' + SOUS_PAGES[p][0] + '"]')) n += SOUS_PAGES[p].reduce((t, q) => t + (COMPTE_INFO[q] ? 0 : Number(compteurs[q]) || 0), 0);
       a.querySelector(".nav-count").textContent = n || ""; });
+    // b281 : une rubrique pliée montre le total de ses modules, pour qu'aucune alerte ne soit cachée
+    document.querySelectorAll("#nav button.nav-g").forEach((b) => { b.querySelector(".nav-count").textContent = [...b.nextElementSibling.querySelectorAll("a[data-mod] > .nav-count")].reduce((t, x) => t + (Number(x.textContent) || 0), 0) || ""; });
     document.dispatchEvent(new Event("rt-compteurs"));   // b216 : tuiles « Mes activités » de l'accueil
   }
   function dessinerMenu() {
     const caches = regle("admin.interface").masques || [], vus = MODULES.filter((m) => m.g || m.id === "accueil" || m.id === "config" || !caches.includes(m.id));   // b213 : modules masqués par réglage
-    $("nav").innerHTML = vus.filter((m, i) => !m.g || (vus[i + 1] && !vus[i + 1].g)).map((m) => (m.g ? '<p class="nav-g">' + esc(m.g) + "</p>"
-      : '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '">' + icone(m.ic) + "<span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>')).join("");
+    // b281 (retour de Clément du 26/12) — chaque rubrique est un bouton qui se plie : les 8 rubriques tiennent à l'écran sans défiler.
+    // Ouverte : la rubrique de la page affichée (naviguer) et celles que Clément a ouvertes (gardées dans ce navigateur). Pliée, elle porte le total de ses compteurs.
+    const lien = (m) => '<a href="#' + esc(m.pages[0]) + '" data-mod="' + esc(m.id) + '" title="' + esc(m.nom) + '">' + icone(m.ic) + "<span>" + esc(m.nom) + '</span><b class="nav-count"></b></a>';
+    const G = [{ g: "", L: [] }]; vus.forEach((m) => { if (m.g) G.push({ g: m.g, L: [] }); else G[G.length - 1].L.push(m); });
+    let ouvertes = []; try { ouvertes = JSON.parse(localStorage.getItem("rt_admin_menu") || "[]"); } catch (e) { ouvertes = []; }
+    $("nav").innerHTML = G.filter((x) => x.L.length).map((x) => (!x.g ? x.L.map(lien).join("")
+      : '<button type="button" class="nav-g" data-g="' + esc(x.g) + '" aria-expanded="' + ouvertes.includes(x.g) + '"><span>' + esc(x.g) + '</span><b class="nav-count"></b><i class="nav-chev" aria-hidden="true"></i></button><div class="nav-bloc' + (ouvertes.includes(x.g) ? "" : " plie") + '" data-g="' + esc(x.g) + '">' + x.L.map(lien).join("") + "</div>")).join("");
+    $("nav").querySelectorAll("button.nav-g").forEach((b) => (b.onclick = () => plierRubrique(b.dataset.g)));
+  }
+  // ouvrir = true / false ; absent = inverser. La mémoire ne garde que les rubriques ouvertes à la main.
+  function plierRubrique(g, ouvrir, memoriser) {
+    const b = [...document.querySelectorAll("#nav button.nav-g")].find((x) => x.dataset.g === g), bloc = b && b.nextElementSibling; if (!bloc) return;
+    const o = ouvrir == null ? bloc.classList.contains("plie") : ouvrir; bloc.classList.toggle("plie", !o); b.setAttribute("aria-expanded", String(o));
+    if (memoriser === false) return;
+    try { const L = new Set(JSON.parse(localStorage.getItem("rt_admin_menu") || "[]")); if (o) L.add(g); else L.delete(g); localStorage.setItem("rt_admin_menu", JSON.stringify([...L])); } catch (e) { /* stockage refusé : le menu marche quand même */ }
   }
   // b213 — réglages décrits dans admin-reglages.js, lus partout par regle("admin.atelier").stock_bas (valeurs d'origine si rien n'est enregistré).
   const REGLES = {}, regle = (cle) => REGLES[cle] || {};
@@ -379,6 +394,10 @@
     // avec ses pages ; sur grand écran, ce sous-menu remplace la rangée d'onglets (gardée sur tablette et téléphone).
     document.querySelectorAll("#nav .nav-sous").forEach((x) => x.remove());
     const lienMod = document.querySelector('#nav a[data-mod="' + mod.id + '"]');
+    // b281 : la rubrique de la page s'ouvre ; les autres se replient, sauf celles que Clément a ouvertes lui-même (gardées en mémoire)
+    { let gardees = []; try { gardees = JSON.parse(localStorage.getItem("rt_admin_menu") || "[]"); } catch (e) { gardees = []; }
+      const active = lienMod && lienMod.parentElement.classList.contains("nav-bloc") ? lienMod.parentElement.dataset.g : "";
+      document.querySelectorAll("#nav .nav-bloc").forEach((x) => plierRubrique(x.dataset.g, x.dataset.g === active || gardees.includes(x.dataset.g), false)); }
     if (lienMod && mod.pages.length > 1) lienMod.insertAdjacentHTML("afterend", '<div class="nav-sous">' + liensPages(mod, sec, true) + "</div>");
     const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
@@ -979,7 +998,7 @@
         fTuile({ titre: "Commandes moteur", sous: "en attente / erreur 7 j", val: (F.commandes_attente ?? 0) + " / " + (F.commandes_erreur_7j ?? 0), etat: F.commandes_erreur_7j ? "err" : "ok", lien: "#moteurs" }),
         fTuile({ titre: "Push en échec", sous: "appareils", val: F.push_echecs ?? 0, etat: F.push_echecs ? "warn" : "ok", lien: "#sante" }),
       ]) +
-      '<div class="card ck-card"><div class="card-head"><h2>Moniteur d\'alertes</h2><span class="sub">règles évaluées à chaque actualisation · clique pour agir</span></div><div id="ckAl"></div></div>' +
+      '<details class="card ck-card pli"><summary class="card-head"><h2>Moniteur d\'alertes</h2>' + (AL.length ? Object.keys(SEV).map((k) => [k, AL.filter((x) => String(x.s) === String(k)).length]).filter((x) => x[1]).map(([k, n]) => badge(n + " " + SEV[k][0].toLowerCase(), SEV[k][1])).join(" ") : badge("aucune alerte", "green")) + '<span class="sub">clique pour déplier</span></summary><div id="ckAl"></div></details>' +
       '<div class="card ck-card"><div class="card-head"><h2>Vue système : moteurs</h2><span class="sub">bande = heures de la journée où le moteur a publié son état (heure de Paris)</span></div><div id="ckMo"></div></div>' +
       '<div class="grid-2"><div class="card ck-card"><div class="card-head"><h2>Erreurs applicatives</h2><span class="sub">7 jours · messages anonymisés</span></div><div id="ckEr"></div></div>' +
       '<div class="card ck-card"><div class="card-head"><h2>Performances</h2><span class="sub">7 jours</span></div><div id="ckPf"></div></div>' +
@@ -3640,7 +3659,7 @@
     anneau(parts, centre, sous) {   // [{l, v, c}] → anneau + légende
       const tot = parts.reduce((t, p) => t + (p.v || 0), 0), R = 54, C = 2 * Math.PI * R; let off = 0;
       const arcs = tot ? parts.map((p, k) => { const L = (p.v || 0) / tot * C; const s = '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke="' + (p.c || VZ.pal[k]) + '" stroke-width="18" stroke-dasharray="' + L.toFixed(2) + " " + (C - L).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"/>'; off += L; return s; }).join("") : '<circle r="' + R + '" cx="70" cy="70" fill="none" class="vz-vide" stroke-width="18"/>';
-      return '<div class="vz-anneau"><svg viewBox="0 0 140 140" width="150" height="150">' + arcs + '<text x="70" y="68" text-anchor="middle" class="vz-ac">' + esc(centre) + '</text><text x="70" y="86" text-anchor="middle" class="vz-as">' + esc(sous || "") + "</text></svg>" +
+      return '<div class="vz-anneau"><svg viewBox="0 0 140 140" width="150" height="150">' + arcs + '<text x="70" y="68" text-anchor="middle" class="vz-ac" style="font-size:' + Math.max(9, Math.min(20, Math.floor(80 / (String(centre == null ? "" : centre).length * 0.66 || 1)))) + 'px">' + esc(centre) + '</text><text x="70" y="86" text-anchor="middle" class="vz-as">' + esc(sous || "") + "</text></svg>" +
         '<ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + (p.c || VZ.pal[k]) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul></div>";
     },
     barresH(items, fmtV) {   // [{l, v, c, s}] → barres horizontales colorées, triées
@@ -4395,10 +4414,9 @@
     if (force || !cache.seo || !cache.seo.f) {   // b252 : la page Site web ne lit que les chiffres Google (f absent) ; ici on complète avec la fiche du site
       el.innerHTML = '<p class="mut">Chargement…</p>';
       const forcer = seoForcer; seoForcer = false;
-      const [g, f] = await Promise.all([
-        admin("seo.google", forcer ? { forcer: true } : {}).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { erreurAppel: e.message }; }),
-        seoFiche()]);
-      cache.seo = { g, f };
+      const sur = (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { erreurAppel: e.message }; };
+      const [g, f, bg] = await Promise.all([admin("seo.google", forcer ? { forcer: true } : {}).catch(sur), seoFiche(), admin("seo.bing", forcer ? { forcer: true } : {}).catch(sur)]);   // b281 : + Bing
+      cache.seo = { g, f, bg };
     }
     if (courant !== "seo") return;
     const { g, f } = cache.seo, D = g.donnees || null, S = f.s || null;
@@ -4406,8 +4424,8 @@
       (D ? " · Google : relevé du " + fmt(D.genere) + ", chiffres jusqu'au " + fmtD(D.fenetre && D.fenetre.fin) : "") + (S ? " · contrôle du site : " + fmt(S.controle) : "") + "</span>" +
       (D ? '<span class="rc-per">' + [[28, "28 jours"], [90, "90 jours"]].map(([n, l]) => '<button class="btn sm' + (n === seoJours ? " pri" : "") + '" data-seoj="' + n + '">' + l + "</button>").join("") + "</span>" : "") +
       (g.configure ? '<button class="btn" id="seoRelire" title="Redemander les chiffres à Google (au plus toutes les 10 minutes)">↻ Relire Google</button>' : "") +
-      '<a class="btn" href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console ›</a></div>' +
-      seoGoogle(g) + seoTechnique(f);
+      '<a class="btn" href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console ›</a><a class="btn" href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster ›</a></div>' +
+      seoGoogle(g) + seoBing(cache.seo.bg || { erreurAppel: "Action inconnue" }) + seoTechnique(f);
     el.querySelectorAll("[data-seoj]").forEach((b) => b.onclick = () => { seoJours = Number(b.dataset.seoj); rendus.seo(false).catch(erreur); });
     const rl = $("seoRelire"); if (rl) rl.onclick = () => { rl.disabled = true; seoForcer = true; rendus.seo(true).catch(erreur); };
     if (D) {
@@ -4456,6 +4474,23 @@
       VZ.carte("Recherches qui font apparaître le site", "28 jours", '<div id="seoReq"></div>') +
       VZ.carte("Appareils", "part des affichages, 28 jours", A.some((x) => x.v) ? VZ.anneau(A, VZ.n(T.impressions), "affichages") : '<p class="vide">Pas encore de données</p>') +
       "</div>" + VZ.carte("Pages du site dans Google", "28 jours", '<div id="seoPag"></div>');
+  }
+  // b281 (retour de Clément du 26/12 : « la page référencement ne prend pas en compte celui de Bing ») — Bing Webmaster, en lecture seule :
+  // clics et affichages sur 28 jours face aux 28 d'avant, et les recherches qui amènent sur le site. Action serveur « seo.bing ».
+  function seoBing(b) {
+    const titre = '<h2 class="seo-t">Dans Bing</h2>', D = b.donnees;
+    if (b.erreurAppel && !/Action inconnue/i.test(b.erreurAppel)) return titre + '<div class="card"><p>Chiffres Bing indisponibles : ' + esc(b.erreurAppel) + "</p></div>";
+    if (!D) return titre + '<div class="card seo-guide"><p><b>Pas encore relié à Bing.</b> ' + (b.erreurAppel ? "La partie Bing du serveur n'est pas encore en ligne. " : "") + "Bing compte aussi pour les réponses de Copilot et de ChatGPT, qui s'appuient sur son index. À faire une seule fois, toi-même :</p><ol>" +
+      '<li>Ouvre <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> avec le compte du projet, puis « Importer depuis Google Search Console » : le site est ajouté et vérifié sans rien poser de plus.</li>' +
+      "<li>Dans Bing Webmaster Tools : Paramètres (la roue) › Accès à l'API › « Clé d'API » › Générer.</li>" +
+      '<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class="mono">BING_WEBMASTER_CLE</span> et colle la clé. Ne la colle jamais dans le chat ni sur GitHub.</li></ol></div>';
+    const J = D.jours || [], som = (L, k) => L.reduce((t, x) => t + (Number(x[k]) || 0), 0), A1 = J.slice(-28), A0 = J.slice(-56, -28);
+    const ev = (k) => { const a = som(A1, k), p = som(A0, k); return A0.length && p > 0 ? (a >= p ? "+ " : "− ") + Math.abs(Math.round(((a - p) / p) * 100)) + " % face aux 28 jours d'avant" : "28 derniers jours"; };
+    const clics = som(A1, "clics"), imp = som(A1, "impressions"), R = D.requetes || [];
+    return titre + (b.erreur ? '<p class="err">' + esc(b.erreur) + " Chiffres du dernier relevé réussi.</p>" : "") +
+      VZ.kpis([{ v: VZ.n(clics), l: "Clics Bing", pied: ev("clics"), c: "#0C8484" }, { v: VZ.n(imp), l: "Affichages", pied: ev("impressions"), c: "#257de0" }, { v: imp ? seoPct(clics / imp) : "—", l: "Taux de clic", c: "#F2B705" }, { v: VZ.n(R.length), l: "Recherches vues", pied: "relevé du " + fmt(D.genere), c: "#64748B" }]) +
+      '<div class="card sans"><div class="card-head"><h3>Recherches dans Bing</h3><span class="sub">les ' + R.length + ' premières</span></div>' + (R.length ? '<div class="tbl"><table class="dense"><thead><tr><th>Recherche</th><th class="right">Clics</th><th class="right">Affichages</th><th class="right">Position</th></tr></thead><tbody>' +
+        R.map((x) => "<tr><td>" + esc(x.k) + '</td><td class="num right">' + VZ.n(x.clics) + '</td><td class="num right">' + VZ.n(x.impressions) + '</td><td class="num right">' + seoPos(x.position) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Bing n\'a encore rien relevé pour ce site.</p>') + "</div>";
   }
   function seoTechnique(f) {
     const titre = '<h2 class="seo-t">État technique du site</h2>';

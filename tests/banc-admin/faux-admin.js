@@ -338,6 +338,9 @@
       case "notes.liste": return ok({ data: NOTES.filter((n) => n.user_id === uid) });
       case "note.ajouter": return ok();
       case "seo.google": return seoGoogle(b);
+      case "seo.bing": return ok({ configure: true, donnees: { site: "https://exemple.test/", genere: new Date().toISOString(),   // b281 : chiffres Bing inventés
+        jours: Array.from({ length: 56 }, (_, i) => ({ jour: new Date(Date.now() - (55 - i) * 864e5).toISOString().slice(0, 10), clics: i % 5 === 0 ? 2 : i > 28 ? 1 : 0, impressions: 8 + (i % 7) * 3 + (i > 28 ? 6 : 0) })),
+        requetes: [{ k: "arbitre basket application", clics: 9, impressions: 140, position: 4.2 }, { k: "feuille de match arbitre", clics: 4, impressions: 96, position: 7.8 }, { k: "sifflet arbitre", clics: 1, impressions: 60, position: 12.1 }] } });
       case "auto.regler":   // b203 — interrupteur d'un automatisme (liste fermée côté serveur)
         if (AUTO === "sansserveur") return { ok: false, error: "Action inconnue", _status: 400 };
         if (!["rappel_convoc", "rappel_brief"].includes(b.id) || typeof b.actif !== "boolean") return { ok: false, error: "Automatisme inconnu", _status: 400 };

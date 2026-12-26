@@ -11,5 +11,6 @@ assert.strictEqual(v(x({ pack: "pro", formule: "pro" }, true)), "true,true,false
 assert.strictEqual(v(x({ pack: "pro", formule: "pro", option_clips: true, payee_jusqu_au: demain }, true)), "true,true,true", "Pro + option payée");
 assert.strictEqual(v(x({ pack: "pro", formule: "pro", option_clips: true, payee_jusqu_au: hier }, true)), "true,true,false", "option échue");
 assert.strictEqual(v(x({ pack: "lecture_seule", formule: "clips", payee_jusqu_au: demain }, true)), "false,false,true", "REF CLIPS seul");
+assert.strictEqual(v(x({ pack: "decouverte", etat: "essai", essai_fin: hier }, true)), "true,true,false", "b239 : Découverte ouvre l'app, pas REF CLIPS");
 assert.strictEqual(v(x({ pack: "lecture_seule" }, true)), "false,false,false", "rien de payé");
 console.log("compte : OK (accès arbitre, OTM et REF CLIPS)");

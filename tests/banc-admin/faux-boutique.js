@@ -63,6 +63,7 @@
       if (b.action === "catalogue.set") { const i = FICHES.findIndex((x) => x.id === b.fiche.id); if (i < 0) FICHES.push(b.fiche); else FICHES[i] = b.fiche; return ok(); }
       if (b.action === "catalogue.supprimer") { FICHES.splice(FICHES.findIndex((x) => x.id === b.id), 1); return ok(); }
       if (b.action === "admin.rembourser") { const c = trouver(b.session); c.rembourse += b.montant; c.remboursements.push({ le: iso(0), montant: b.montant }); c.statut = c.rembourse >= c.total ? "remboursee" : "remboursee_partiel"; return ok(); }
+      if (b.action === "admin.sav_repondre") { const x = SAV.find((y) => y.id === b.id); if (!x || !String(b.texte || "").trim()) return ko("VALIDATION"); x.reponses = (x.reponses || []).concat([{ le: iso(0), texte: b.texte }]); x.statut = b.statut || "en_cours"; (window.__banc.envois || []).push({ action: "boutique.sav_repondre", a: x.email }); return ok({ statut: x.statut }); }   // b236
       if (b.action === "admin.apercu") return ok({ mails: [{ sujet: "Ta commande est lancée (banc)", texte: "Texte inventé." }] });
       if (b.action === "admin.tache") return ok({ resultat: { retard: 0, nouvelles: 1, avis: 1 } });
       return ko("BOXTAL_ABSENT");

@@ -268,7 +268,7 @@ const RT_STATS = (function () {
   proche = m;
   }
   });
-  return PRIX_E10_HISTORIQUE[proche];
+  return HISTO[proche];
   }
   // 3. Match à venir : prix temps réel s'il est en cache
   const actuel = lirePrixActuel_();

@@ -10,6 +10,8 @@ const { remplir } = require(path.join(racine, "rt-formulaires.js"));
 const { PDFDocument, PDFTextField, PDFCheckBox } = global.PDFLib;
 const cartes = JSON.parse(fs.readFileSync(path.join(racine, "data/formulaires-rapports.json"), "utf8"));
 const app = fs.readFileSync(path.join(racine, "app.js"), "utf8");
+// b238 — « Générer » et « Aperçu » muets sur iPhone : rt-geste posé avant le clic relançait l'animation du formulaire, et WebKit annulait le clic.
+assert.ok(!/"pointerdown"[^\n]*addEventListener\(ev, geste/.test(app), "rt-geste doit être posé au clic, pas au pointerdown");
 const PNG_1PX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const LONG = "Texte volontairement long pour vérifier le retour à la ligne, avec des accents éèàç, une apostrophe ’ et un tiret — ".repeat(3);
 const uniques = (liste, quoi) => { const vus = new Set(); liste.forEach(x => { assert.ok(!vus.has(x), quoi + " en double : " + x); vus.add(x); }); };

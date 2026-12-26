@@ -7,6 +7,10 @@ Lancer (PowerShell, depuis la racine du dépôt) :
 
     powershell -ExecutionPolicy Bypass -File tests/banc/serveur.ps1 -Racine . -Banc tests/banc -Port 8792
 
+Sur Mac (b228) :
+
+    node tests/banc/serveur.mjs 8792
+
 Puis ouvrir :
 - http://localhost:8792/banc.html : l'app avec le faux serveur (ajouter `?sans_hotel=1` pour une saison sans nuit d'hôtel) ;
 - http://localhost:8792/__test/banc.html puis, dans la console, `await lancerTest("virement.test.js")` : les tests Node
@@ -27,6 +31,11 @@ Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") :
 - `await lancerTest("bareme.test.js")` vérifie ce que la carte envoie (délai, jour fixe du mois suivant, calendrier de périodes).
 - Le calcul des montants et des dates se fait dans le moteur, qui n'est pas dans ce dépôt : ses essais sont rangés avec lui.
 
+## Formule Découverte (b239)
+- http://localhost:8792/banc.html?formule=decouverte : l'app vue par une personne en gratuit. `&otm=1` : OTM seul. `&abonne=1` : fin d'un abonnement.
+  `?formule=essentiel` (ou `pro`, `elite`, `lecture_seule`) : les autres formules.
+  Le faux serveur n'envoie que la date des matchs réduits ; leur club s'appelle « SECRET » : ce mot ne doit apparaître nulle part dans l'app.
+
 ## Moteur lent, moteur muet, pannes (b205)
 - http://localhost:8792/banc.html?moteur_lent=6000 : le faux moteur met 6 secondes à répondre (valeur en millisecondes). Sert à voir ce que
   l'arbitre a sous les yeux pendant l'attente. `?moteur_panne=1` : le moteur ne répond jamais.
@@ -34,3 +43,7 @@ Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") :
   mesures techniques (`rt_telemetrie` : erreurs, fermeture anormale).
 - La saison inventée contient deux matchs de coupe (« CPE U15M T2 1/8ème », « CPE CMUT. SM - 1er ») pour vérifier l'étiquette.
 - `await lancerTest("retours.test.js")` : étiquette de coupe sur les libellés réels, témoin de fermeture anormale.
+
+## Première connexion (b279)
+- http://localhost:8792/banc.html?premiere=arbitre (ou `?premiere=otm`) : quelqu'un qui vient de s'inscrire sur le site. L'app doit montrer deux réglages
+  (convocations, notifications), puis la visite guidée, et ne jamais ouvrir « Mets ta fiche à jour ».

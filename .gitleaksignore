@@ -32,3 +32,11 @@ a9a707041c8632c3718cadebbf56ed31eaec9c15:app.js:rt-id-google:10358
 2fa91ac8cf6972ab7913b268c5496f265d31048d:admin.js:rt-email:1963
 # Le commentaire ci-dessus citait l'adresse en clair dans le commit 3ec99df (corrigé ensuite) :
 3ec99df124aa4bee61e6a96a6f922f1f3f904dbb:.gitleaksignore:rt-email:18
+# Première connexion et confidentialité v14 : adresse de contact publique, adresses et téléphone d'exemple. Aucun secret
+# ni donnée personnelle ; vérifiés un par un et marqués le 26/12/2026 avec l'accord de Clément.
+4a86be82140aa8d351186bf39bec1878e290422d:rt-auth.js:rt-email:2263
+4a86be82140aa8d351186bf39bec1878e290422d:tests/banc/faux-serveur.js:rt-email:75
+4a86be82140aa8d351186bf39bec1878e290422d:tests/premiere-connexion.test.js:rt-email:21
+4a86be82140aa8d351186bf39bec1878e290422d:tests/premiere-connexion.test.js:rt-telephone:21
+e01718b80e60ab054db22ba2f3ee9f6b35806f3b:confidentialite.html:rt-email:122
+e01718b80e60ab054db22ba2f3ee9f6b35806f3b:confidentialite.html:rt-email:132

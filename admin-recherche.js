@@ -12,6 +12,7 @@
     ["Produits", "catalogue", async () => { const d = await bq.catalogue(); return (d.produits || []).map((p) => ({ t: [].concat((p.fiche || {}).nom || p.id)[0], d: (p.fiche || {}).visible === false ? "masqué" : "en vente", x: p.id, l: "#catalogue/" + p.id })); }],
     ["Tickets", "tickets", async () => { if (!A.cache.tickets) A.cache.tickets = (await A.admin("tickets.liste")).data || []; return A.cache.tickets.map((t) => ({ t: (t.categorie || "Ticket") + " · " + (t.statut || "Ouvert"), d: String(t.description || "").slice(0, 90), x: t.id_ref, l: "#tickets/" + t.user_id })); }],
     ["Matchs à venir", "agenda", async () => { if (!A.cache.rechMatchs) A.cache.rechMatchs = (await A.admin("matchs.avenir", { jours: 30 })).data || []; return A.cache.rechMatchs.map((m) => ({ t: [m.recevant, m.visiteur_evenement].filter(Boolean).join(" – ") || m.libelle_competition, d: [A.fmtD(m.date_match), m.heure_rdv, m.prenom, m.ville].filter(Boolean).join(" · "), x: [m.libelle_competition, m.salle].join(" "), l: "#agenda" })); }],
+    ["Codes promo", "bqpromos", async () => { const d = await bq.charger(false); return (d.promos || []).map((p) => ({ t: String(p.code || p.id || ""), d: [p.pourcent ? p.pourcent + " %" : "", p.montant ? bq.eurC(p.montant) : "", p.actif === false ? "éteint" : "actif"].filter(Boolean).join(" · "), x: p.id, l: "#bqpromos" })); }],
     ["Pages et réglages", null, async () => Object.keys(A.SECTIONS).filter((k) => A.rendus[k]).map((k) => { const m = A.MODULES.find((x) => x.pages && x.pages.includes(k)); return { t: A.SECTIONS[k], d: m && m.nom !== A.SECTIONS[k] ? m.nom : "page", x: A.ONGLETS[k], l: "#" + k }; }).concat(A.reglages.liste().map((r) => ({ t: r.titre, d: "Paramètres", x: r.mots, l: "#config/" + encodeURIComponent(r.id) })))],
   ];
   let index = null, vus = [], rang = -1, tour = 0;
@@ -45,4 +46,5 @@
   boite.addEventListener("mousedown", (e) => e.preventDefault());   // le champ garde la main : sinon la liste se ferme avant le clic
   boite.addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) aller(vus[Number(b.dataset.i)]); });
   champ.addEventListener("blur", () => setTimeout(fermer, 120));
+  addEventListener("hashchange", fermer);   // b256 : changer de page ferme le panneau de résultats
 });

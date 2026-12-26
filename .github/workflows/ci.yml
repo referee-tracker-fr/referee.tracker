@@ -44,7 +44,7 @@ jobs:
       - name: Syntaxe JavaScript
         run: |
           set -e
-          for f in app.js rt-marque.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js; do   # b157 : admin et modules vérifiés aussi
+          for f in app.js rt-marque.js rt-auth.js rt-stats.js sw.js admin.js admin-afaire.js admin-ensuite.js admin-fournisseurs.js admin-achats.js admin-stock.js admin-production.js admin-expedition.js admin-clients.js admin-ventes.js admin-comm.js admin-publier.js admin-sitepages.js admin-pret.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-fiches-zone.js admin-finance.js admin-ca.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js rt-fiches-zone.js rt-decouverte.js; do   # b157 : admin et modules vérifiés aussi
             [ -f "$f" ] && node --check "$f" && echo "OK $f"
           done
 
@@ -62,8 +62,21 @@ jobs:
 
       - name: Page d'administration (menu, sections, versions, protections)
         run: node tests/admin.test.js
+
+      - name: Pilotage (parcours des commandes, délai promis)
+        run: node tests/ensuite.test.js
+
+      - name: Fournisseurs (franco des bons, facture rattachée à l'achat)
+        run: node tests/fournisseurs.test.js
+
+      - name: Stock (codes-barres Code 128 des étiquettes)
+        run: node tests/stock.test.js
+
+      - name: Production et expédition (file de flocage, colis prêts)
+        run: node tests/production.test.js && node tests/expedition.test.js && node tests/clients.test.js
+
       - name: Comptabilité et codes-barres de l'admin
-        run: node tests/gestion.test.js && node tests/assistant.test.js && node tests/compte.test.js && node tests/documents.test.js && node tests/finance.test.js && node tests/validations.test.js && node tests/bord.test.js && node tests/officiel.test.js
+        run: node tests/gestion.test.js && node tests/assistant.test.js && node tests/compte.test.js && node tests/documents.test.js && node tests/finance.test.js && node tests/ca.test.js && node tests/validations.test.js && node tests/bord.test.js && node tests/officiel.test.js
 
       - name: Tests des classements (doublons, départage FFBB, phases)
         run: node tests/classement.test.js
@@ -71,20 +84,25 @@ jobs:
       - name: QCM selon le niveau (haut niveau / autres championnats)
         run: node tests/qcm-niveau.test.js
       - name: Abonnements (pages ouvertes selon la formule)
-        run: node tests/abonnement.test.js
+        run: node tests/abonnement.test.js && node tests/fiches-zone.test.js && node tests/fiches-zone-admin.test.js && node tests/arret.test.js
       - name: Barèmes des autres comités (ce que la carte Argent envoie)
         run: node tests/bareme.test.js
       - name: Adresse du moteur acceptée (moteur Google ou moteur central)
-        run: node tests/moteur-adresse.test.js
+        run: node tests/moteur-adresse.test.js && node tests/session.test.js && node tests/hors-ligne.test.js && node tests/petits-defauts.test.js
+      - name: Admin, essais ajoutés depuis la b262 (achats, automatismes, communication, moteur central, prêt à vendre, publications, rappels, réassort, pages du site, suivi)
+        run: node tests/achats.test.js && node tests/automatismes.test.js && node tests/comm.test.js && node tests/moteur-central.test.js && node tests/pret.test.js && node tests/publier.test.js && node tests/rappels.test.js && node tests/reassort.test.js && node tests/sitepages.test.js && node tests/suivi.test.js
       - name: Retours du terrain (étiquette des coupes, témoin de fermeture anormale)
         run: node tests/retours.test.js
+
+      - name: Première connexion (étapes déjà remplies sur le site)
+        run: node tests/premiere-connexion.test.js
 
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |
           set -e
           grep -q 'http-equiv="Content-Security-Policy"' index.html || { echo "::error::CSP absente de index.html"; exit 1; }
           if grep -nP '<script(?![^>]*\bsrc=)' index.html; then echo "::error::script inline dans index.html (interdit par la CSP)"; exit 1; fi
-          if grep -nE '\son[a-z]+="' index.html app.js rt-auth.js admin.html admin.js admin-afaire.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-finance.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js; then echo "::error::gestionnaire d'événement inline (onclick=…)"; exit 1; fi
+          if grep -nE '\son[a-z]+="' index.html app.js rt-auth.js admin.html admin.js admin-afaire.js admin-ensuite.js admin-fournisseurs.js admin-achats.js admin-stock.js admin-production.js admin-expedition.js admin-clients.js admin-ventes.js admin-comm.js admin-publier.js admin-sitepages.js admin-pret.js admin-automatismes.js admin-reglages.js admin-assistant.js admin-suivi.js admin-applis.js admin-compte.js admin-role.js admin-documents.js admin-fiches-zone.js admin-finance.js admin-ca.js admin-validations.js admin-bord.js admin-gestion.js admin-scan.js admin-recherche.js; then echo "::error::gestionnaire d'événement inline (onclick=…)"; exit 1; fi
           grep -q 'http-equiv="Content-Security-Policy"' admin.html || { echo "::error::CSP absente de admin.html"; exit 1; }
           if grep -nP '<script(?![^>]*\bsrc=)' admin.html; then echo "::error::script inline dans admin.html (interdit par la CSP)"; exit 1; fi
           echo "OK page"

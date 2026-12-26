@@ -70,3 +70,4 @@ graphify-out/
 # --- Cloudflare (wrangler dev) ---
 .wrangler/
 .dev.vars
+!scripts/rt-backup-public.pem

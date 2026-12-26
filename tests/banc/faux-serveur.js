@@ -8,6 +8,8 @@
   try { navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); navigator.serviceWorker.register = () => Promise.reject(new Error("banc : pas de service worker")); } catch (e) {}
   // b204 — arbitre d'un autre comité : /banc.html?zone=CD35-BRE (comité-ligue). Sans paramètre : CD67 / LRGEB.
   const ZQ = (location.search.match(/[?&]zone=([A-Za-z0-9]{3,6})-([A-Za-z0-9]{2,8})\b/) || []), ZONES = { cd: (ZQ[1] || "CD67").toUpperCase(), ligue: (ZQ[2] || "LRGEB").toUpperCase(), cf: true };
+  // b279 — inscrit depuis le site, première connexion : /banc.html?premiere=arbitre ou ?premiere=otm
+  const PREMIERE = (location.search.match(/[?&]premiere=(arbitre|otm)\b/) || [])[1];
   const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
   const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
   const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", exp }) + ".banc";
@@ -16,7 +18,7 @@
     localStorage.setItem("rt_session_email", EMAIL);
     localStorage.setItem("rt_session_since", String(Date.now()));
     localStorage.setItem("rt_derniere_activite", String(Date.now()));
-    localStorage.setItem("rt_tour_fait", "1");
+    if (PREMIERE) { localStorage.removeItem("rt_tour_fait"); localStorage.setItem("rt_premiere_connexion", "1"); } else localStorage.setItem("rt_tour_fait", "1");
     localStorage.setItem("rt_avis_plus_tard", String(Date.now() + 30 * 864e5));
   } catch (e) {}
 
@@ -48,7 +50,21 @@
   // b205 — deux matchs de coupe (le code « CPE » seul ne dit pas le niveau : l'étiquette doit afficher « CPE U15M » et « CPE SM »)
   match({ date_match: "2026-12-12", code_competition: "CPE", libelle_competition: "CPE U15M T2 1/8ème", recevant: "FURDENHEIM BC", visiteur_evenement: "ILLKIRCH BC", recevant_court: "Furdenheim", visiteur_court: "Illkirch", salle: "Gymnase", ville: "Furdenheim", km_a_r_stats: 36, indemnite_totale: 44.4, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", type_competition: "Coupe", date_attendue: "2027-01-11", heure_rdv: "14:00" });
   match({ date_match: "2026-11-18", code_competition: "CPE", libelle_competition: "CPE CMUT. SM - 1er", recevant: "SCHWEIGHOUSE BC", visiteur_evenement: "MORSCHWILLER BC", recevant_court: "Schweighouse", visiteur_court: "Morschwiller", salle: "Complexe sportif", ville: "Schweighouse-sur-Moder", km_a_r_stats: 70, indemnite_totale: 60, indemnise_par: "LE COMITE DEPARTEMENTAL", paiement_type: "Comité départemental (CD67)", regime: "cd67", niveau_administratif: "Départemental", type_competition: "Coupe", date_attendue: "2026-12-11", heure_rdv: "20:30" });
+  // b229 — un match OTM à venir (code e-Marque, correspondant du club) : dossier OTM, « Mon sac », « Je ne peux pas venir ».
+  match({ date_match: "2026-12-27", heure_rdv: "20:00", niveau_administratif: "Départemental", code_competition: "DM2", libelle_competition: "DM2 (Poule A)", recevant: "ILLKIRCH BC", visiteur_evenement: "FURDENHEIM BC", recevant_court: "Illkirch", visiteur_court: "Furdenheim", salle: "Gymnase", ville: "Illkirch-Graffenstaden", km_a_r_stats: 16, indemnite_totale: 18, indemnise_par: "LE CLUB RECEVANT", paiement_type: "Club recevant", regime: "cd67", mon_role: "OTM – Marqueur", code_e_marque: "BANC7Q2X", correspondant_recevant_nom_tel: "M. EXEMPLE 03 88 00 00 00", otm_chronometreur: "LAMBERT Noé", collegue_nom: "WEBER Léa", collegue_role: "Arbitre n°1" });
   if (/[?&]sans_hotel\b/.test(location.search)) for (let i = M.length - 1; i >= 0; i--) if (M[i].km_a_r_stats >= 400) M.splice(i, 1);
+  /* b239 — formule Découverte : /banc.html?formule=decouverte (&otm=1 : OTM seul ; &abonne=1 : fin d'abonnement au lieu de fin d'essai).
+     Même règle que la base (rt_decouverte.sql) : un match réduit ne part pas vers l'app, seulement sa date. */
+  const DEC = /[?&]formule=decouverte\b/.test(location.search), OTM = /[?&]otm=1\b/.test(location.search), FIN = "2026-10-15T10:00:00Z";
+  const jourDans = n => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  if (DEC) {
+    [[3, "5x5"], [10, "5x5"], [16, "3x3"], [17, "5x5"]].forEach(([n, format], i) => match({ date_match: jourDans(n), format, code_competition: "RM2", libelle_competition: "RM2 (Poule C)", recevant: format === "3x3" ? "" : "SECRET " + i, visiteur_evenement: format === "3x3" ? "SECRET 3x3" : "REININGUE BC", salle: "Salle polyvalente", ville: "Morschwiller", km_a_r_stats: 40, indemnite_totale: 60, statut: i === 3 ? "Annulé" : "Actif" }));
+    try { if (OTM) localStorage.setItem("rt_officiel", "otm"); else localStorage.removeItem("rt_officiel"); } catch (e) {}
+  }
+  function ouverts() {
+    const auj = jourDans(0), pro = M.filter(r => r.format === "5x5" && r.statut === "Actif" && r.date_match >= auj).map(r => r.date_match).sort()[0];
+    return new Set(M.filter(r => r.source === "MANUEL" || r.date_match < FIN.slice(0, 10) || (r.format === "5x5" && (r.date_match === pro || (r.date_match.slice(0, 7) === auj.slice(0, 7) && r.date_match <= auj)))).map(r => r.uid));
+  }
   // Classement (NF3 poule H, 4 équipes inventées autour du match du 06/12)
   const R = [["2026-09-13", "DUTTLENHEIM LC - 1", "S.I. GRAFFENSTADEN - 1", 62, 64], ["2026-09-13", "US WITTENHEIM", "SCHIRRHEIN C.S.C.SN", 56, 64],
     ["2026-09-20", "S.I. GRAFFENSTADEN - 1", "US WITTENHEIM", 66, 49], ["2026-09-20", "SCHIRRHEIN C.S.C.SN", "DUTTLENHEIM LC - 1", 62, 60],
@@ -68,9 +84,17 @@
     hotels: [], contacts: [], procedures: [], niveaux: [], formations: [], elicence: [], annonces: [], confirmations: [], reglement_favoris: [],
     baremes_proposes: [], config_globale: [], push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
   };
+  if (PREMIERE) Object.assign(T.profils[0], { fiche_maj_le: null, officiel: PREMIERE, adresse_reception: "alex@referee-tracker.fr", fournisseur_mail: "gmail" }, PREMIERE === "otm" ? { niveau: null, niveau_otm: "Régional" } : {});
   window.__banc = { tables: T, appels: [], ecritures: [], rpc: [],
     parrainage: { actif: true, code: "RT7K3M9P", saison: "2026/2027", max: 3, comptes: 2, valides: 1, ambassadeur: false,
       filleuls: [{ prenom: "Marc", initiale: "D", etat: "paye" }, { prenom: "Julie", initiale: "L", etat: "valide" }] },
+    fiches: /[?&]sans_fiches\b/.test(location.search) ? null : { cd: ZONES.cd.toLowerCase(), ligue: ZONES.ligue.toLowerCase(), cf: true, fiches: ZONES.cd !== "CD67" ? [] : [
+      ["contact", "comite", "repartition", "Répartition du comité", "Pour toute question sur une désignation départementale.", "0300000001", "comite@example.com", "2026-09-10"],
+      ["contact", "ligue", "repartition", "Répartition de la ligue", "Désignations régionales. Prévenir par mail et par téléphone.", "", "ligue@example.com", "2026-09-12"],
+      ["contact", "ligue", "discipline", "Commission de discipline", "", "", "discipline@example.com", null],
+      ["contact", "france", "repartition", "Répartition du secteur Nord-Est", "Championnat de France, jeunes et seniors.", "0300000003", "france@example.com", "2026-09-12"],
+      ["procedure", "ligue", "discipline", "Rapport après une faute disqualifiante", "1. Prévenir la ligue le soir même.\n2. Envoyer le rapport sous 24 h.", "", "discipline@example.com", "2026-09-12"]
+    ].map((x, i) => ({ id: i + 1, genre: x[0], niveau: x[1], pour: "tous", fonction: x[2], titre: x[3], contenu: x[4], telephone: x[5], email: x[6], lien: "", importance: "Importante", verifie_le: x[7], a_verifier: !x[7], signalee: false })) },
     points: { actif: true, saison: "2026/2027", plafond: 1000, solde: 930, usage_saison: 530, mois_saison: 0, mouvements: [], recompenses: [] } };
   let favId = 100;
 
@@ -81,7 +105,14 @@
     const u = new URL(url), table = u.pathname.replace("/rest/v1/", ""), m = (opts && opts.method || "GET").toUpperCase(), q = u.searchParams;
     if (table.indexOf("rpc/") === 0) {
       { let corps = null; try { corps = JSON.parse((opts && opts.body) || "null"); } catch (e) {} window.__banc.rpc.push({ nom: table.slice(4), corps }); }   // b205 : appels de fonctions de la base, pour les tests
+      const F = (/[?&]formule=(essentiel|pro|elite|lecture_seule)\b/.exec(location.search) || [])[1];
+      if (F && table === "rpc/rt_mon_acces") return rep({ pack: F, formule: F === "lecture_seule" ? null : F, etat: "actif", paiement_actif: true, decouverte_ouverte: true, payee_jusqu_au: "2027-09-01T00:00:00Z", periode: "saison" });
+      if (DEC && table === "rpc/rt_mon_acces") return rep({ pack: "decouverte", etat: /[?&]abonne=1/.test(location.search) ? "resilie" : "essai", paiement_actif: true, decouverte_ouverte: true, decouverte_depuis: FIN });
+      if (DEC && table === "rpc/rt_decouverte") { const o = ouverts(); return rep({ reduits: M.filter(r => !o.has(r.uid)).map(r => ({ date: r.date_match, format: r.format, annule: r.statut !== "Actif" })), essai: M.filter(r => r.date_match < FIN.slice(0, 10)).map(r => r.uid) }); }
+      if (table === "rpc/rt_fiche_maj") { T.profils[0].fiche_maj_le = new Date().toISOString(); return rep({ ok: true, niveau: T.profils[0].niveau, cf: true }); }
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
+      // Fiches par zone : données inventées (le vrai choix est dans la base, SUPABASE/fiches-zone)
+      if (table === "rpc/rt_mes_fiches") return window.__banc.fiches ? rep(window.__banc.fiches) : rep({ message: "fonction absente" }, 404);
       // b200 — parrainage et points : données inventées (le vrai calcul est dans la base, SUPABASE/parrainage-points)
       if (table === "rpc/rt_mes_parrainages") return rep(window.__banc.parrainage);
       if (table === "rpc/rt_mes_points") return rep(window.__banc.points);
@@ -99,6 +130,7 @@
     if (m === "GET" || m === "HEAD") {
       if (Number(q.get("offset") || 0) > 0) return rep([]);
       let l = rows.slice();
+      if (DEC && table === "matchs") { const o = ouverts(); l = l.filter(r => o.has(r.uid)); }
       if (table === "config_globale") return rep(rows);   // b204 : vide par défaut, remplie par un test (window.__banc.tables.config_globale)
       if (table === "consentements") { const v = (q.get("version") || "").replace(/^eq\./, ""); return rep(v ? [{ version: v }] : [{ version: "banc" }]); }
       for (const [k, v] of q.entries()) { if (/^(select|order|limit|offset)$/.test(k)) continue; if (/^eq\./.test(v)) l = l.filter(r => String(r[k]) === v.slice(3)); if (v === "is.null") l = l.filter(r => r[k] == null); }
@@ -124,6 +156,7 @@
     let b = {}; try { b = JSON.parse(opts && opts.body || "{}"); } catch (e) {}
     const a = b.action || "";
     window.__banc.appels.push(a);
+    if (DEC && !/^(me|ping|config|settings\.|couts\.get|onboarding\.|ticket\.|notif\.test|mails\.sync|alertes?\.|setContact|mission\.(annuler|ecarter)|elicence|emarque\.|sb\.sync|logout)/.test(a) && !(OTM && a === "match.ajouter")) return rep({ success: false, error: "Cette fonction n'est pas incluse dans ta formule.", formule: true });
     const ok = x => rep(Object.assign({ success: true }, x || {}));
     switch (a) {
       case "me":   // b204 : comme le vrai moteur, la session rend aussi les réglages (dont le comité et la ligue)
@@ -139,6 +172,29 @@
         application: ["Arrête le jeu et signale la " + nom.toLowerCase() + ".", "2 lancers francs pour le joueur victime de la faute, puis remise en jeu en zone avant, côté opposé à la table."], proche: false, sources: [], ms: { total: 1200, ia: 1100 }, passages: 12 } }); }
       case "hotels": return ok({ data: [] });
       case "ping": return ok({ pong: true });
+      // b228 — « Modifier le match » : même règle que le vrai moteur (ZB228.gs) pour les valeurs d'origine gardées.
+      // b235 — match de club sans convocation : contrôles essentiels du vrai moteur (ZB235.gs), ligne ajoutée à la table matchs du banc.
+      case "match.ajouter": {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "")) return rep({ success: false, error: "Date du match manquante ou illisible" });
+        if (!(b.club || "").trim()) return rep({ success: false, error: "Club à indiquer (celui qui organise ou reçoit)" });
+        const POSTES = { arbitre: "Arbitre", marqueur: "OTM – Marqueur", "aide-marqueur": "OTM – Aide-marqueur", chrono: "OTM – Chronométreur", "chrono-tirs": "OTM – Chronométreur des tirs" };
+        const uid = "MANUEL_" + b.date.replace(/-/g, "") + "_banc" + (T.matchs.length + 1);
+        T.matchs.push({ uid, source: "MANUEL", format: "5x5", statut: "Actif", saison: "2026/2027", date_match: b.date, heure_rdv: b.heure || "",
+          recevant: b.club, salle: b.salle || "", ville: b.ville || "", mon_role: POSTES[b.poste] || "Arbitre", indemnite_totale: b.montant || "",
+          libelle_competition: b.competition || "Match de club", niveau_administratif: "Club", user_id: UID });
+        return ok({ row: null });
+      }
+      case "match.modifier": {
+        let lignes = []; try { lignes = state.allRows; } catch (e) {}   // « state » est une constante de app.js, pas une propriété de window
+        const brut = (lignes || []).map(window.rawOf_).find(r => r && r.UID === b.uid);
+        if (!brut) return rep({ success: false, error: "Match introuvable" });
+        const r = Object.assign({}, brut); let corr = {}; try { corr = JSON.parse(r.Corrections || "{}"); } catch (e) {}
+        if (typeof b.champs === "string") { try { b.champs = JSON.parse(b.champs); } catch (e) { b.champs = {}; } }   // comme le vrai moteur : champs arrive en texte
+        if (b.annuler === "1") { Object.keys(corr).forEach(c => { r[c] = corr[c]; }); corr = {}; }
+        else Object.keys(b.champs || {}).forEach(c => { if (!(c in corr)) corr[c] = r[c] == null ? "" : r[c]; r[c] = b.champs[c]; });
+        r.Corrections = Object.keys(corr).length ? JSON.stringify(corr) : "";
+        return ok({ result: { modifies: Object.keys(b.champs || corr).length }, row: r });
+      }
       default: return ok({ data: [], result: { ok: true } });
     }
   }

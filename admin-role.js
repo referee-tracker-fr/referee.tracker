@@ -7,6 +7,7 @@
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { esc, bq } = A, $ = (id) => document.getElementById(id);
   // Ouvre une page, puis vise un élément quand la page l'a dessiné (4 s au plus) : « focus » ou « clic ».
+  A.aller = aller;   // b231 : aussi pour les boutons des pages (Noter une dépense)
   function aller(h, sel, mode) {
     if (location.hash !== h) location.hash = h; else if (!sel) A.rendus[A.courant()] && A.rendus[A.courant()](false);
     if (!sel) return;
@@ -14,19 +15,15 @@
   }
   // [libellé, adresse, élément visé, "clic" si on appuie sur le bouton existant]
   const NOUVEAU = [["Message aux arbitres", "#messages", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#invEmail"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
-    ["Dépense", "#compta", "#dpF input[name=quoi]"], ["Question à l'assistant", "#assistant", "#asQ"]];
-  const RUBAN = {
-    accueil: [["Tableau de bord comparé", "#bord"], ["✦ Synthèse du jour", "#synthese"], ["Rapports semaine et mois", "#rapports"], ["Applications", "#apps"]],
-    apps: [["Rapports", "#rapports"], ["Services et coûts", "#services"]],
-    assistant: [["Nouvelle question", "#assistant", "#asQ"], ["Synthèse du jour", "#synthese"], ["Rapports", "#rapports"]],
-    arbitres: [["Inviter un arbitre", "#arbitres", "#invEmail"], ["À relancer", "#suivi"], ["Inscriptions", "#inscriptions"], ["Exporter (CSV)", "#arbitres", "#btnCsvArb", "clic"]],
-    argent: [["Paiements en retard", "#paiements"], ["Alertes", "#alertes"], ["Matchs à venir", "#agenda"]],
-    echanges: [["Nouveau message", "#messages", "#msSujet"], ["Tickets", "#tickets"], ["Exporter les tickets", "#tickets", "#btnCsvTk", "clic"]],
-    boutique: [["Atelier", "#atelier"], ["Nouveau produit", "#catalogue/nouveau"], ["Nouveau code promo", "#bqpromos", "#bqPCode"], ["Service client", "#bqsav"], ["Stock", "#bqstock"]],
-    abos: [["Comptabilité", "#compta"], ["Réglages de l'abonnement", "#config"]],
-    compta: [["Grand livre", "#finance"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Registre des documents", "#docs"], ["Nouvelle dépense", "#compta", "#dpF input[name=quoi]"], ["Exporter le livre des recettes", "#compta", "[data-recettes]", "clic"], ["Registre des achats", "#compta", "#cpAch", "clic"], ["Réglages de la comptabilité", "#config/admin.compta"]],
-    technique: [["Moteurs", "#moteurs"], ["Services et coûts", "#services"], ["Alertes pour toi", "#config/admin.alertes"]],
-    refclips: [["Signalements", "#rcsignal"], ["Versions et erreurs", "#rctech"]],
+    ["Dépense", "#charges", "#dpF input[name=quoi]"], ["Question à l'assistant", "#assistant", "#asQ"]];
+  const RUBAN = {   // b256 : clés = identifiants des modules (b246) ; avant, le ruban avait disparu de presque toutes les pages
+    rt: [["Inviter un arbitre", "#arbitres", "#invEmail"], ["À relancer", "#suivi"], ["Inscriptions", "#inscriptions"], ["Paiements en retard", "#paiements"], ["Rapports", "#rapports"], ["Exporter (CSV)", "#arbitres", "#btnCsvArb", "clic"]],
+    ia: [["Nouvelle question", "#assistant", "#asQ"], ["Synthèse du jour", "#synthese"], ["Rapports", "#rapports"]],
+    sav: [["Nouveau message", "#messages", "#msSujet"], ["Tickets", "#tickets"], ["Retours et échanges", "#retours"], ["Exporter les tickets", "#tickets", "#btnCsvTk", "clic"]],
+    ventes: [["Atelier", "#atelier"], ["Nouveau produit", "#catalogue/nouveau"], ["Nouveau code promo", "#bqpromos", "#bqPCode"], ["Service client", "#bqsav"], ["Stock", "#articles"]],
+    compta: [["Nouvelle dépense", "#charges", "#dpF input[name=quoi]"], ["Prochaine déclaration", "#compta"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Réglages", "#config/admin.compta"]],
+    tech: [["Moteurs", "#moteurs"], ["Services et coûts", "#services"], ["Alertes pour toi", "#config/admin.alertes"]],
+    clips: [["Signalements", "#rcsignal"], ["Versions et erreurs", "#rctech"]],
     config: [["Vue d'ensemble", "#config/vue"], ["Alertes pour toi", "#config/admin.alertes"], ["Automatismes", "#auto"]],
   };
   const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.includes(p)) || {}).id;
@@ -68,10 +65,7 @@
   }
   const dessinerAccueil = A.rendus.accueil;
   A.rendus.accueil = async function (force) {
-    await dessinerAccueil(force); ruban();
-    const el = $("sec-accueil"); if (A.courant() !== "accueil" || !el) return;
-    if (!$("acActiv")) { const c = document.createElement("div"); c.id = "acActiv"; c.className = "card vz-card"; const h = el.querySelector(".vz-hero"); if (h) h.after(c); else el.prepend(c); }
-    activites().catch(() => {});
+    await dessinerAccueil(force); ruban();   // b248 : les tuiles « Mes activités » ont quitté l'accueil (tout est dans À faire et le menu)
   };
-  document.addEventListener("rt-compteurs", () => { if (A.courant() === "accueil") activites().catch(() => {}); });
+
 });

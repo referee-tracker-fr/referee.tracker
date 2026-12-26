@@ -58,7 +58,7 @@ window.RT_COMMUNS = (function () {
       opts : texte(ligne), filtre(ligne), tri, sens, clic(ligne), action(nom, ligne, bouton), vide, recherche() — comme avant, plus :
         titre, resume      → tableau replié sous ce titre ; resume = texte, ou fonction (lignes trouvées) → texte
         chercher           → champ de recherche visible au-dessus, tolérant aux fautes (« Trouver un arbitre ») ; écrire dedans ouvre le tableau
-        cases              → filtres à cases, comme Excel : [{ t: "Arbitre", v: ligne → valeur }] ; plusieurs choix par filtre
+        cases              → filtres à cases, comme Excel : [{ t: "Arbitre", v: ligne → valeur }] ; plusieurs choix par filtre. Avec « serveur » : { t, valeurs: () => […], nom: valeur → texte }
         parPage            → 25 par défaut
         serveur            → async ({ q, tri, sens, page, parPage, cases }) → { lignes, total } : recherche, tri et pages faits par la base (rows est alors ignoré) */
   function tableau(cible, cols, rows, opts) {
@@ -104,7 +104,7 @@ window.RT_COMMUNS = (function () {
     if (champ) champ.addEventListener("input", () => { clearTimeout(minuteur); minuteur = setTimeout(() => { if (pli && champ.value.trim()) pli.open = true; rendre(); }, opts.serveur ? 250 : 80); });
     cible.querySelectorAll(".case").forEach((d) => { const i = Number(d.dataset.case), C = opts.cases[i], S = choix[i], m = d.querySelector(".case-m");
       d.addEventListener("toggle", () => { if (!d.open) return; cible.querySelectorAll(".case[open]").forEach((x) => { if (x !== d) x.open = false; });
-        const V = C.valeurs || [...new Set(rows.map((r) => String(C.v(r) ?? "—")))].sort((a, b) => a.localeCompare(b, "fr", { numeric: true })), nom = C.nom || ((v) => v);
+        const V = (typeof C.valeurs === "function" ? C.valeurs() : C.valeurs) || [...new Set(rows.map((r) => String(C.v(r) ?? "—")))].sort((a, b) => a.localeCompare(b, "fr", { numeric: true })), nom = C.nom || ((v) => v);
         m.innerHTML = '<input type="search" placeholder="Chercher…" aria-label="Chercher dans ' + esc(C.t) + '"><div class="case-l">' + V.map((v) => '<label><input type="checkbox" value="' + esc(v) + '"' + (S.has(v) ? " checked" : "") + "><span>" + esc(nom(v)) + "</span></label>").join("") + "</div>";
         m.querySelector("input[type=search]").oninput = (e) => m.querySelectorAll("label").forEach((l) => { l.hidden = !!e.target.value.trim() && !correspond(l.textContent, e.target.value); });
         m.onchange = (e) => { if (e.target.type !== "checkbox") return; if (e.target.checked) S.add(e.target.value); else S.delete(e.target.value); if (pli) pli.open = true; rendre(); }; }); });

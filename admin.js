@@ -2331,7 +2331,7 @@
   // =====================================================================
   const JOUR_MS = 864e5;
   // x : pièce retirée de la préparation (rétractée avant l'envoi, ou remboursée à part) : elle ne compte plus nulle part (05/12).
-  const lignesAt = (c) => (c.lignes || []).map((_, i) => { const x = ((c.atelier || {}).l || [])[i] || {}; return { a: x.a == null ? null : Number(x.a), s: x.s === true, r: x.r === true, m: x.m === true, x: x.x === true }; });
+  const lignesAt = (c) => (c.lignes || []).map((_, i) => { const x = ((c.atelier || {}).l || [])[i] || {}; return { a: x.a == null ? null : Number(x.a), b: x.b == null ? null : Number(x.b), s: x.s === true, r: x.r === true, m: x.m === true, x: x.x === true }; });
   // Ce que vaut une rétractation (prix payé des pièces, remise répartie ; port compris si toute la commande) : même calcul que le serveur.
   const valeurRetractee = (c) => { const R = new Set(); (c.retractations || []).forEach((r) => { if (r.articles === "tout") (c.lignes || []).forEach((_, i) => R.add(i)); else (r.articles || []).forEach((i) => R.add(Number(i))); });
     const L = c.lignes || []; if (!R.size) return 0; if (R.size === L.length) return Number(c.total) || 0;
@@ -2358,7 +2358,7 @@
     if (j != null && j <= R.rouge_j) return [j < 0 ? "date d'expédition promise dépassée" : "date promise dans " + j + " j", "red"];
     if (age >= R.expedier_j) return ["pas encore expédiée à J+" + age, "red"];
     if (age >= R.recevoir_j && !L.every((x) => x.r)) return ["pièces pas encore reçues à J+" + age, "orange"];
-    if (age >= R.commander_j && !L.every((x) => x.a != null || x.r)) return ["pas encore commandée au fournisseur à J+" + age, "orange"];
+    if (age >= R.commander_j && !L.every((x) => x.a != null || x.b != null || x.r)) return ["pas encore commandée au fournisseur à J+" + age, "orange"];
     return null;
   };
   // Prix d'étiquette estimé (TTC, tarifs publics relevés le 03/12/2026) : Boxtal → Mondial Relay en point relais ; Colissimo en ligne à domicile.
@@ -2411,7 +2411,7 @@
     const retractees = (c) => { const s = new Set(); (c.retractations || []).forEach((r) => { if (r.articles === "tout") (c.lignes || []).forEach((_, i) => s.add(i)); else (r.articles || []).forEach((i) => s.add(Number(i))); });
       lignesAt(c).forEach((x, i) => { if (x.x) s.add(i); }); return s; };   // + pièces retirées de la préparation (05/12)
     C.forEach((c) => { const L = lignesAt(c), R = retractees(c);
-      (c.lignes || []).forEach((l, i) => { if (R.has(i)) return; if (L[i].a == null && !L[i].r) aCommander.push({ c, l, i }); else if (L[i].r && !L[i].m) aFloquer.push({ c, l, i }); });
+      (c.lignes || []).forEach((l, i) => { if (R.has(i)) return; if (L[i].a == null && L[i].b == null && !L[i].r) aCommander.push({ c, l, i }); else if (L[i].r && !L[i].m) aFloquer.push({ c, l, i }); });
       const actives = L.filter((_, i) => !R.has(i)); if (actives.length && actives.every((x) => x.m)) aExpedier.push(c); });
     const enCours = achats.filter((a) => a.statut === "commande");
     const risque = C.filter((c) => alerteCmd(c)).sort((a, b) => (joursAvant(a) ?? 99) - (joursAvant(b) ?? 99));
@@ -2437,7 +2437,7 @@
 
     // --- commandes en cours (avancement + date limite)
     const avancement = (c) => { const T = lignesAt(c), L = T.filter((x) => !x.x), n = L.length || 1, ret = T.length - L.length;
-      const cmd = L.filter((x) => x.a != null || x.r).length, rec = L.filter((x) => x.r).length, flo = L.filter((x) => x.m).length;
+      const cmd = L.filter((x) => x.a != null || x.b != null || x.r).length, rec = L.filter((x) => x.r).length, flo = L.filter((x) => x.m).length;
       const ou = flo === n ? "tout est floqué" : rec === n ? flo + " sur " + n + " floquée(s)" : cmd === n ? rec + " sur " + n + " reçue(s)" : cmd + " sur " + n + " commandée(s)";
       return '<span class="at-prog" title="' + cmd + "/" + n + " commandée(s) · " + rec + "/" + n + " reçue(s) · " + flo + "/" + n + " floquée(s)" + (ret ? " · " + ret + " retirée(s)" : "") + '"><i style="width:' + Math.round((cmd + rec + flo) / (3 * n) * 100) + '%"></i></span><span class="tiny">' + ou + "</span>"; };
     tableau(el.querySelector("#atC"), [
@@ -4625,7 +4625,13 @@
   const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
   const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
-  const OUTILS = { icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  /** Branche un tableau sur une liste calculée par la base (action « liste » : arbitres, matchs, paiements). Rend la fonction attendue par tableau(…, { serveur }).
+      o : { tris: { "Titre de colonne": "nom_du_champ" }, cases: ["statut", …] (même ordre que les cases du tableau), filtres: () => ({ … }) toujours appliqués, jours: () => n, recu: (réponse entière) => … } */
+  const serveur = (quoi, o) => async (r) => { const F = Object.assign({}, o.filtres ? o.filtres() : null); (o.cases || []).forEach((k, i) => { if ((r.cases[i] || []).length) F[k] = r.cases[i]; });
+    let j; try { j = await admin("liste", { quoi, q: r.q, tri: (o.tris || {})[r.tri], sens: r.sens, page: r.page, par: r.parPage, jours: o.jours ? o.jours() : undefined, filtres: F }); }
+    catch (e) { throw /Action inconnue/.test(e.message) ? new Error("le serveur de l'admin doit d'abord recevoir sa mise à jour") : e; }
+    if (o.recu) o.recu(j); return { lignes: j.lignes || [], total: j.total || 0 }; };
+  const OUTILS = { serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

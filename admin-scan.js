@@ -39,7 +39,7 @@
   function piece(c, l, i, code) {
     const e = bq.lignesAt(c)[i], encours = bq.ENCOURS.includes(c.statut), at = (bq.fiche(l.id) || {}).atelier || {};
     const op = !encours || e.x || e.m ? null : e.r ? ["marque", "Floquée ✓"] : ["recu", "Reçue ✓"];
-    const etat = e.x ? ["retirée de la préparation", "red"] : e.m ? ["déjà floquée", "green"] : e.r ? ["à floquer", "gold"] : e.a != null ? ["attendue du fournisseur", "blue"] : ["pas encore commandée", "orange"];
+    const etat = e.x ? ["retirée de la préparation", "red"] : e.m ? ["déjà floquée", "green"] : e.r ? ["à floquer", "gold"] : e.a != null || e.b != null ? ["attendue du fournisseur", "blue"] : ["pas encore commandée", "orange"];
     A.dialogue(code, '<div class="sc"><p class="sc-t">' + esc(bq.ligneTxt(l)) + "</p><p>" + (encours ? badge(etat[0], etat[1]) : bq.badge(c.statut)) + " " + esc(c.nom || "") + " " + bq.delai(c) + "</p>" +
       '<dl class="kv"><dt>Marquage</dt><dd>' + esc(bq.marquage(l) || "voir la fiche du produit") + "</dd><dt>Presse</dt><dd>" + esc(at.presse || "réglages à noter dans le Catalogue") + "</dd>" + (at.note ? "<dt>Note</dt><dd>" + esc(at.note) + "</dd>" : "") + "</dl>" +
       (op && A.regle("admin.atelier").double ? '<p class="mut tiny">Scanne la même pièce une 2e fois pour valider sans la souris.</p>' : "") + '<p id="scErr" class="err tiny" role="alert"></p><div class="dlg-actions"><button class="btn" id="scNon">Fermer</button>' + (op ? '<button class="btn pri" id="scOui">' + op[1] + "</button>" : "") + "</div></div>", (bo) => {

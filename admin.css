@@ -1109,7 +1109,7 @@ dialog.vr { max-width: 520px; } .vr-a { color: #B91C1C; font-weight: 700; margin
   .side .brand div, .side .side-foot .mut { display: block; } .side .brand { justify-content: flex-start; }
   .mob-voile:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 26; background: rgba(11, 31, 59, .45); }
   .mob { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(10, 31, 68, .08); }
-  .mob a, .mob button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 50px; border: 0; background: none; border-radius: 10px; color: var(--muted); font: 600 11px/1.1 inherit; text-decoration: none; cursor: pointer; }
+  .mob a, .mob button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 50px; border: 0; background: none; border-radius: 10px; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.1; text-decoration: none; cursor: pointer; }
   .mob i { font-style: normal; font-size: 19px; line-height: 1; }
   .mob .on { color: var(--navy-700); background: var(--surface-2); } :root[data-theme="dark"] .mob .on { color: #fff; }
   .mob-n:empty { display: none; } .mob-n { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 10px; line-height: 17px; text-align: center; }
@@ -1251,6 +1251,7 @@ body.st-on #sec-station{position:fixed;inset:0;z-index:24;overflow:auto;backgrou
 @media (max-width: 700px) { .vz-kpi .vz-v { font-size: 20px; } .vz-spark { width: 38%; } .vz-kpi-pied > span:last-child { display: none; } }
 @media (max-width: 1100px) and (min-width: 701px) { .nav-g { font-size: 0; margin: 10px 14px 4px; height: 1px; background: var(--line); } }
 @media (max-width: 700px) { .top { height: auto; flex-wrap: wrap; padding: 8px 14px 10px; margin: 0 -14px 12px; row-gap: 8px; } .top h1 { flex: 1 1 auto; } .search { order: 3; flex: 1 1 100%; width: auto; } }
+@media (max-width: 600px) { .top { margin-inline: -10px; padding-inline: 10px; } }   /* même marge que .main à cette largeur, sinon la page glisse de 4 px */
 .top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 90px; } .top .search { margin-right: auto; }
 .top .rt-tout { color: var(--text); }
 /* ===== b247 (D39 lot 2) — ventes : bandeau de couleurs, pastilles de filtre, actions groupées, barre d'étapes en flèches, « Et maintenant » dans la fiche ===== */

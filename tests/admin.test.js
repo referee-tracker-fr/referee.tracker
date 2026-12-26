@@ -94,6 +94,7 @@
   ok(!/minutes <= 90|minutes > 360|battement_min < 75|battement_min < 180|j > 21;/.test(coeur), "un seuil d'alerte est de nouveau écrit en dur (utiliser SEUILS)");
   ok(/admin\("secrets\.etat"\)/.test(coeur) && !/Deno\.env|SERVICE_ROLE/.test(js), "état des clés : doit passer par l'action serveur « secrets.etat », sans rien lire d'autre");
   ok(!/[A-Z][A-Z0-9]+_(API_KEY|SECRET|SECRET_KEY|TOKEN|PASS)\b/.test(js), "un nom de clé du serveur est écrit dans les scripts publics de l'admin (les noms viennent du serveur)");
+  ok(!/fondateur_restantes|places Fondateur/.test(js), "l'offre Fondateur est sans limite de places (décision du 26/12) : plus de places restantes à afficher");
   // 5. Aucun identifiant de section en double dans admin.html.
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]), doublons = ids.filter((x, i) => ids.indexOf(x) !== i);
   ok(!doublons.length, "identifiants en double dans admin.html : " + [...new Set(doublons)].join(", "));

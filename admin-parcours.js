@@ -25,7 +25,7 @@
     if (!act.length) return null;
     if (act.every((p) => p.x.m)) return { k: "expedier" };
     if (act.every((p) => p.x.r)) return { k: "floquer", pieces: act.filter((p) => !p.x.m).map((p) => p.i) };
-    const libres = act.filter((p) => !p.x.r && p.x.a == null && !couvre(c.session, p.i));
+    const libres = act.filter((p) => !p.x.r && p.x.a == null && p.x.b == null && !couvre(c.session, p.i));   // b : bon passé à « commandé » (SITE ADMIN, 26/12)
     if (libres.length) return { k: "commander", pieces: libres.map((p) => p.i) };
     const bons = [...new Set(act.filter((p) => !p.x.r).map((p) => couvre(c.session, p.i)).filter(Boolean).map((b) => b.id))];
     return { k: "attente", bons };

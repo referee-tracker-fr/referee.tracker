@@ -15,6 +15,7 @@ assert.deepStrictEqual(etape(c, [P({ a: 3 }), P({ r: true })], aucun), { k: "att
 assert.deepStrictEqual(etape(c, [P({ r: true }), P({ r: true, m: true })], aucun), { k: "floquer", pieces: [0] }, "tout reçu : à floquer ce qui ne l'est pas");
 assert.deepStrictEqual(etape(c, [P({ r: true, m: true }), P({ x: true })], aucun), { k: "expedier" }, "pièce retirée ignorée : à expédier");
 assert.strictEqual(etape(c, [P({ x: true })], aucun), null, "tout retiré : pas de carte");
+assert.deepStrictEqual(etape(c, [P({ b: 9 }), P({ r: true })], aucun), { k: "attente", bons: [] }, "pièce marquée b (bon commandé, bon refermé ou hors liste) : en attente");
 console.log("parcours : OK");
 // Retours à traiter : Reçue → Acceptée → Colis en route → Contrôlé → Remboursé ou échangé
 (0, eval)(fs.readFileSync(path.join(__dirname, "..", "admin-retours.js"), "utf8"));

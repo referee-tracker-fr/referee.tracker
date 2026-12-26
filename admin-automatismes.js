@@ -52,7 +52,7 @@
     { id: "m_carburant", n: "Prix du carburant", p: RT, c: "tache", q: "lundi, 6 h", moteur: "majPrixCarburant", page: "moteurs" },
     { id: "m_classements", horsCentral: "pas repris par le moteur central", n: "Classements des équipes", p: RT, c: "tache", q: "lundi, 7 h", moteur: "majClassementsFFBB", page: "moteurs" },
     { id: "m_sauvegarde", horsCentral: "sans objet : les données sont dans la base", n: "Sauvegarde des données de chaque arbitre", p: RT, c: "tache", q: "chaque nuit, 3 h", moteur: "SAUVEGARDE_DONNEES", page: "moteurs" },
-    { id: "m_menage", n: "Ménage des vieilles alertes", p: RT, c: "tache", q: "chaque nuit, 4 h", moteur: "PURGER_ALERTES_OBSOLETES", page: "alertes" },
+    { id: "m_menage", n: "Ménage des vieilles alertes", p: RT, c: "tache", q: "chaque nuit, 4 h", moteur: "PURGER_ALERTES_OBSOLETES", page: "accueil" },
     { id: "m_rgpd", n: "Effacement des anciens numéros de téléphone", p: RT, c: "tache", q: "chaque nuit", moteur: "PURGE_RGPD", page: "moteurs", d: "Efface les téléphones des autres personnes des saisons anciennes (RGPD)." },
     // — moteurs Google : à chaque mail lu
     { id: "n_nouveau", n: "Nouveau match ajouté", p: RT, c: "notif", a: "arbitres", q: "à chaque convocation lue" },

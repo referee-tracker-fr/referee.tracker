@@ -149,7 +149,6 @@
     return [...par.values()].map((g) => ({ cle: g.id + "|" + g.uids.join(), s: g.avenir ? 2 : 3, t: "Convocation mal lue : " + g.nom, d: "à corriger dans sa fiche : " + [...g.causes].join(", ") + (g.uids.length > 1 ? " (" + g.uids.length + " matchs)" : ""), l: "#arbitres/" + g.id }));
   }
   A.suivi.malLues = malLues;
-  A.rendus.alertes = async () => location.replace("#accueil");
   A.aFaire.ajouter({ id: "convocations", nom: "Convocations mal lues", lire: async (force) => { if (force || !A.cache.alertesG) A.cache.alertesG = await A.admin("alertes.global"); return malLues(A.cache.alertesG.items, A.jourIso()); } });
 
   // ---------- Points « À faire » de cette page ----------

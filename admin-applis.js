@@ -52,9 +52,9 @@
       '<div class="card"><div class="card-head"><h3>Boutique du site</h3>' + (ouverte ? badge("ouverte : la vente est possible", "green") : badge("en préparation : page floutée", "orange")) + "</div>" +
         '<p class="tiny">' + (ouverte ? "Les visiteurs voient les articles et peuvent acheter." : "Les visiteurs voient la collection floutée avec « La boutique arrive bientôt » ; rien ne s'achète.") + "</p>" +
         (enDur ? '<p class="mut tiny">Pour l\'instant, la page boutique en ligne est la page d\'attente fixe : ce bouton agira dès que la vraie boutique sera installée sur le site.</p>' : "") +
-        '<div class="row"><button type="button" class="btn sm ' + (ouverte ? "" : "pri") + '" id="siBq">' + (ouverte ? "Remettre en préparation (flou)" : "Ouvrir la vente") + '</button><a class="btn sm" href="#catalogue">Fiches articles</a><a class="btn sm" href="#boutique">Réglages de la boutique</a>' + lien("/boutique/", "Voir la page") + "</div></div>" +
+        '<div class="row"><a class="btn sm" href="#pret">' + (ouverte ? "Fermer la vente" : "Ouvrir la vente") + '</a><a class="btn sm" href="#catalogue">Fiches articles</a><a class="btn sm" href="#boutique">Réglages de la boutique</a>' + lien("/boutique/", "Voir la page") + "</div></div>" +
       '<div class="card"><div class="card-head"><h3>Bandeau du site</h3>' + (bandeau ? badge("affiché", "green") : badge("aucun", "gray")) + "</div>" +
-        (bandeau ? '<p class="tiny"><b>' + esc(si.texte) + "</b>" + (si.lien ? ' <span class="mut">→ ' + esc(si.lien) + "</span>" : "") + "</p>" : '<p class="mut tiny">Une phrase en haut de toutes les pages du site : nouveauté, maintenance, boutique fermée pour les fêtes…</p>') +
+        (bandeau ? '<p class="tiny"><b>' + esc(si.texte) + "</b>" + (si.lien ? ' <span class="mut">→ ' + esc(si.lien) + "</span>" : "") + "</p>" : '<p class="mut tiny">Une phrase en bas de toutes les pages du site : nouveauté, maintenance, boutique fermée pour les fêtes…</p>') +
         '<div class="row"><a class="btn sm pri" href="#config/pub.site">' + (bandeau ? "Modifier" : "Écrire un bandeau") + "</a></div></div>" +
       '<div class="card"><div class="card-head"><h3>Pages en préparation</h3>' + (A.prep.nombre(si) ? badge(A.prep.nombre(si), "orange") : badge("aucune", "gray")) + "</div>" +
         '<p class="mut tiny">Flouter une page du site (ou tout le site) avec un message, comme Tarifs et Boutique avant leur ouverture.</p><div class="row"><a class="btn sm pri" href="#config/site_preparation">Choisir les pages</a></div></div>' +
@@ -62,12 +62,6 @@
         lien("/", "Accueil") + lien("/application/", "Referee Tracker") + lien("/otm/", "OTM Tracker") + lien("/boutique/", "Boutique") + '<a class="btn sm" target="_blank" rel="noopener" href="https://clips.referee-tracker.fr/">REF CLIPS</a>' + lien("/en/", "Version anglaise") +
         '</div><div class="row"><a class="btn sm" href="#seo">Référencement (Google)</a></div></div>' +
       "</div>";
-    if (!ouverte && A.pret) A.pret.garder($("siBq"), "boutique");   // b283 : pas d'ouverture tant que « Prêt à vendre » dit non pour la boutique
-    $("siBq").onclick = async () => {
-      if (!confirm(ouverte ? "Remettre la boutique en préparation ? Les visiteurs verront la page floutée et ne pourront plus acheter." : "Ouvrir la vente sur le site ? Les visiteurs pourront acheter tout de suite.")) return;
-      try { await A.admin("boutique.config.set", { actif: !ouverte }); A.cache.config = null; A.toast(ouverte ? "Boutique remise en préparation" : "Vente ouverte"); A.rendus.site(true); }
-      catch (e) { A.toast(e.message, true); }
-    };
     el.querySelectorAll("[data-ed]").forEach((a) => (a.onclick = () => { A.cache.sitePageEd = a.dataset.ed; }));   // b282 : ouvre la page choisie dans « Modifier une page »
   };
   // ---------- Pages en préparation (D30, b231) : pub.site.preparation, lu par le Worker du site ----------

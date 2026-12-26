@@ -102,7 +102,7 @@ label.chk input { width: 16px; min-height: 0; height: 16px; accent-color: var(--
 
 /* Badges */
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; line-height: 1.6; background: #EAEEF5; color: #445069; }
-:root[data-theme="dark"] .badge { background: var(--surface-2); color: var(--muted); }
+:where(:root[data-theme="dark"]) .badge { background: var(--surface-2); color: var(--muted); }
 .badge.red { color: var(--danger); background: var(--red-soft); } .badge.green { color: var(--green); background: var(--green-soft); }
 .badge.orange { color: var(--orange); background: var(--orange-soft); } .badge.gold { color: #8A6400; background: var(--gold-soft); } .badge.navy { color: #fff; background: var(--navy-700); }
 :root[data-theme="dark"] .badge.gold { color: #FFD9A8; }
@@ -1601,3 +1601,24 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .ct-sim{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
 .ct-sim label{font-size:12px;color:var(--muted);display:grid;gap:4px}
 .sec .btn.sm{white-space:nowrap}
+
+/* 26/12 — messages, bandeaux, ouverture de la vente, abonnés */
+.rg-e .pr-int { justify-content: flex-start; flex-wrap: wrap; min-height: 52px; gap: 2px 8px; }
+.ap-bd { --c: #2563EB; display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; padding: 10px 14px; border-radius: 12px; border-left: 4px solid var(--c); background: var(--surface-2); font-size: 14px; font-weight: 600; } .ap-bd > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ap-bd.succes { --c: #16A34A; } .ap-bd.alerte { --c: #EA580C; } .ap-bd .btn { flex: none; pointer-events: none; }
+.ap-site { margin: 4px 0 12px; padding: 10px 14px; border-radius: 10px; background: #0B1F3B; color: #fff; font-weight: 600; text-align: center; overflow-wrap: anywhere; } .ap-site.alerte { background: #B45309; } .ap-site.promo { background: #F5B400; color: #060D1F; }
+.ms-vues button { white-space: normal; } [data-vue] > * + *, .repli-c > .f, .repli-c > .form-grid { margin-top: 12px; }
+.dlg .liste-edit .row { flex-wrap: wrap; } .dlg .liste-edit .row > * { flex: 1 1 120px; min-width: 0; } .dlg .liste-edit .row > [data-x] { flex: none; }
+.an-l li > .sp { flex: 1 1 240px; }
+@media (min-width: 1251px) { .si-etroit { display: none; } }
+/* Tableau de plus de quatre colonnes sur téléphone : une fiche par ligne, chaque valeur précédée de son titre ; les titres restent en haut pour trier. */
+@media (max-width: 700px) {
+  .tbl.tab-f table, .tbl.tab-f tbody { display: block; min-width: 0; width: 100%; }
+  .tbl.tab-f thead { display: block; overflow-x: auto; } .tbl.tab-f thead tr { display: flex; width: max-content; }
+  .tbl.tab-f tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .tbl.tab-f tbody td { display: block; padding: 0; border: 0; max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; } .tbl.tab-f tbody td:first-child { flex: 1 1 100%; }
+  .tbl.tab-f tbody td[data-l]:not(:first-child):not(:empty)::before { content: attr(data-l) " : "; color: var(--muted); font-size: 11px; } .tbl.tab-f tbody td[data-l=""]::before { content: none !important; } .tbl.tab-f tbody td:empty { display: none; }
+}
+/* Téléphone : deux chiffres par ligne, et le bouton d'un encadré sous son texte. */
+@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; } .tiles .tile { padding: 10px 12px; } .tiles .tile b { font-size: 21px; overflow-wrap: anywhere; } .tiles .tile span { overflow-wrap: anywhere; } .pi-ensuite { flex-wrap: wrap; } .pi-ensuite > .pi-t { flex: 1 1 200px; min-width: 0; } .pi-ensuite > .btn { flex: 1 1 100%; justify-content: center; } }
+@media (max-width: 700px) { .repli > summary { position: relative; padding-right: 44px; } .repli > summary svg { position: absolute; right: 14px; top: 16px; } .top h1 { font-size: 16px; } .top .btn { padding-left: 9px; padding-right: 9px; } }

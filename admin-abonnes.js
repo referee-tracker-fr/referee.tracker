@@ -80,7 +80,6 @@
       catch (x) { toast(x.message, "err"); } b.disabled = false; };
     quandOuvert(el, "arStats", chiffres);
   };
-  A.rendus.userstats = async () => location.replace("#arbitres");   // « Tableau des arbitres » : réuni avec cette page
 
   async function ajouter(titre, phrase, libelle, action, fait) {
     const email = await A.saisir(titre, "Son adresse e-mail :", "prenom.nom@exemple.fr", (v) => (/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v) ? null : "Cette adresse n'a pas l'air complète"), "Continuer"); if (!email) return;

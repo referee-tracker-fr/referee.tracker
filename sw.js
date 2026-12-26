@@ -40,10 +40,15 @@ self.addEventListener("fetch", e => {
   // b82 — pages : on revalide toujours auprès du serveur (sinon une ancienne version de l'admin peut rester affichée).
   // b163 — une adresse avec d'autres paramètres que ?v= (lien signé du questionnaire, ?recu=…) n'est jamais gardée en cache.
   const sansSecret = [...url.searchParams.keys()].every(k => k === "v");
-  e.respondWith(fetch(req, req.mode === "navigate" ? { cache: "no-cache" } : undefined).then(r => {
+  const page = req.mode === "navigate";
+  const secours = () => caches.match(req, { ignoreSearch: page }).then(hit => hit || (page ? caches.match("./index.html") : undefined));
+  const reseau = fetch(req, page ? { cache: "no-cache" } : undefined).then(r => {
     if (r && r.ok && sansSecret) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(req, copie)); }
     return r;
-  }).catch(() => caches.match(req, { ignoreSearch: req.mode === "navigate" }).then(hit => hit || (req.mode === "navigate" ? caches.match("./index.html") : undefined))));
+  });
+  // b282 — gymnase mal couvert : au bout de 6 s sans réponse, la page gardée s'ouvre (s'il y en a une ; sinon on attend le réseau).
+  const tard = page ? new Promise(ok => setTimeout(ok, 6000)).then(secours).then(hit => hit || reseau) : reseau;
+  e.respondWith(Promise.race([reseau, tard]).catch(secours));
 });
 self.addEventListener("push", e => {
   let d = {};

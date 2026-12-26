@@ -2215,7 +2215,14 @@ function ouvrirBrief_(uid) {
     const t = setInterval(() => {
       if (!document.getElementById("rtBrief") || ++essais > 60) return clearInterval(t);
       const n = manque(); if (n === avant) return;
-      avant = n; const c = ov.querySelector(".rt-brief-c"); if (c) c.innerHTML = briefHtml_(r);
+      const c = ov.querySelector(".rt-brief-c"), actif = document.activeElement;
+      if (c && actif && c.contains(actif) && actif.matches("input,textarea,select")) return;   // en train d'écrire : on redessine après
+      avant = n;
+      if (c) {
+        const saisie = [...c.querySelectorAll("[data-dos-note]")].map(i => [i.dataset.dosNote, i.value]);   // note pas encore enregistrée : gardée
+        c.innerHTML = briefHtml_(r);
+        saisie.forEach(([k, v]) => { const i = c.querySelector(`[data-dos-note="${k}"]`); if (i && i.value !== v) { i.value = v; i.closest("details").open = true; } });
+      }
       if (!n) clearInterval(t);
     }, 500);
   }
@@ -2470,7 +2477,7 @@ function accEvals_(z) {
   const ev = (state.evaluations || []).filter(e => Number(e.note20) > 0).map(e => ({ e, d: parseFrDate(e.dateEval || e.dateMatch) })).filter(x => x.d).sort((a, b) => b.d - a.d);
   if (!ev.length) { z.innerHTML = ""; return; }
   const der = ev[0].e, saison = getCurrentSeason();
-  const saisonDe_ = d => { const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return y + "/" + (y + 1); };
+  const saisonDe_ = d => normalizeSeason("", d);   // bascule au 30 juillet, comme les matchs
   const sais = ev.filter(x => saisonDe_(x.d) === saison);
   const moy = sais.length ? sais.reduce((t, x) => t + Number(x.e.note20), 0) / sais.length : null;
   const prec = ev[1] ? Number(ev[1].e.note20) : null, delta = prec !== null ? Number(der.note20) - prec : null;
@@ -2612,8 +2619,9 @@ const HISTO_CLE_ = "rt-histo-masque";
 let _histoCompte_ = null;
 async function histoCompter_() {
   if (_histoCompte_) return _histoCompte_;
-  const n = async t => { try { const l = await SB.get(t + "?select=user_id&limit=1"); return (l || []).length; } catch (e) { return 0; } };
+  const n = async t => { try { const l = await SB.get(t + "?select=user_id&limit=1"); return (l || []).length; } catch (e) { return null; } };
   const [ev, el, ni] = await Promise.all([n("evaluations"), n("elicence"), n("niveaux")]);
+  if (ev === null || el === null || ni === null) return null;   // lecture en échec : on ne dit pas « rien », on réessaiera
   _histoCompte_ = { ev, el, ni }; return _histoCompte_;
 }
 function accHistorique_(z) {
@@ -2622,6 +2630,7 @@ function accHistorique_(z) {
   const saisons = [...new Set((state.allRows || []).map(r => r._season).filter(Boolean))].sort();
   const passees = saisons.length > 1;
   histoCompter_().then(c => {
+    if (!c) return;
     const pts = [
       { ok: passees, t: "Ton historique de convocation", d: passees ? saisons.length + " saisons dans l'app" : "Fais suivre tes anciennes convocations : l'app reconstruit tes saisons.", go: "", lib: "", adr: true },
       { ok: c.ev > 0, t: "Tes observations", d: c.ev > 0 ? c.ev + " fiche(s) analysée(s)" : "Dépose tes fiches d'observation en PDF.", go: "progression", lib: "Déposer mes fiches" },
@@ -3765,6 +3774,8 @@ function moisPaiementsData_() {
   let ancien = 0;
   const moyC = k => par[k].delais.length ? par[k].delais.reduce((a, b) => a + b, 0) / par[k].delais.length : null;
   let predMois = 0, predOk = false;
+  // b282 — délai réel de chaque payeur (jours entre le match et le virement), saison en cours : calculé avant la prévision qui s'en sert.
+  state.allRows.forEach(r => { if (r._isActive && r._format !== "Alerte" && !r._benevole && r._season === saison && r._date) paVersements_(r).forEach(v => { const j = Math.round((v.d - r._date) / 86400000); if (!v.estime && j >= 0 && j < 400) (par[payeurAffiche_(r)] || par.club).delais.push(j); }); });
   state.allRows.forEach(r => {
     if (!r._isActive || r._format === "Alerte" || r._benevole) return;
     const cl = payeurAffiche_(r), c = par[cl] || par.club;
@@ -4469,7 +4480,7 @@ function virementZone_(root) {
       renderAll();
     });
   };
-  P.addEventListener("change", maj); M.addEventListener("input", maj); D.addEventListener("change", maj); maj();
+  P.addEventListener("change", maj); let attente = 0; M.addEventListener("input", () => { clearTimeout(attente); L.querySelectorAll("#virGo").forEach(b => { b.disabled = true; }); attente = setTimeout(maj, 250); }); D.addEventListener("change", maj); maj();   // b282 — 250 ms après la frappe ; bouton bloqué tant que les matchs ne sont pas recalculés
   M.addEventListener("input", () => { if (state._virMsg) { state._virMsg = ""; const r = z.querySelector(".vir-reussi"); if (r) r.remove(); } });
   virHistorique_(z);
 }
@@ -4806,7 +4817,7 @@ function renderAnalyseTel_() {
   const periode = state.selectedSeason || "Toutes les saisons";
   if (!rows.length) { root.innerHTML = `<h2 class="section-title">Analyse</h2>${empty("Aucun match sur cette période.")}`; return; }
   const gross = rows.reduce((t, r) => t + (r._amount || 0), 0), cost = rows.reduce((t, r) => t + realFuelCostClient(r._kmEff, r._date), 0);
-  const km = rows.reduce((t, r) => t + (r._kmEff || 0), 0), recu = rows.reduce((t, r) => t + (r._recu || 0), 0);
+  const km = rows.reduce((t, r) => t + (r._kmEff || 0), 0), recu = rows.reduce((t, r) => t + (r._encaisse || 0), 0);
   const retard = rows.filter(paiementEnRetard).reduce((t, r) => t + Math.max(0, (r._amount || 0) - (r._recu || 0)), 0);   // b211 — même règle qu'Argent (avant : seul le statut posé par le moteur, 24 retards sur 114)
   const fmt0 = v => Math.round(v).toLocaleString("fr-FR") + " €";
   // gains par mois (mois de la saison, dans l'ordre)
@@ -5341,7 +5352,7 @@ function renderEvalTel_(evals) {
   const obs = notees.filter(evalEstMatch_), base = obs.length ? obs : notees;
   const der = base[base.length - 1], prec = base[base.length - 2];
   const delta = prec ? Math.round((der.note20 - prec.note20) * 10) / 10 : null;
-  const saison = getCurrentSeason(), saisonDe_ = d => { const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return y + "/" + (y + 1); };
+  const saison = getCurrentSeason(), saisonDe_ = d => normalizeSeason("", d);
   const sais = base.filter(ev => saisonDe_(evalDate_(ev)) === saison);
   const moy = sais.length ? Math.round(sais.reduce((t, ev) => t + Number(ev.note20), 0) / sais.length * 10) / 10 : null;
   const f1 = v => Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -7709,10 +7720,10 @@ function exportRecap_(rows) {
 /* b86 — franchise des arbitres (loi 2006-1294, art. L.241-16 CSS et 81 du CGI) : par année civile, les sommes versées
    pour l'arbitrage sont exonérées de cotisations et d'impôt jusqu'à 14,5 % du plafond annuel de la Sécurité sociale (PASS).
    Au-delà : tout devient imposable. Information indicative, à vérifier sur service-public.fr. */
-const PASS_ANNUEL_ = { 2024: 46368, 2025: 47100, 2026: 48060 };
+const PASS_ANNUEL_ = { 2022: 41136, 2023: 43992, 2024: 46368, 2025: 47100, 2026: 48060, 2027: 48900 };
 function renderFranchise_(annee, total) {
   // b152 — carte aérée : 3 chiffres lisibles, la barre, puis une seule phrase d'explication
-  const pass = PASS_ANNUEL_[annee] || PASS_ANNUEL_[Math.max.apply(null, Object.keys(PASS_ANNUEL_).map(Number))];
+  const connues = Object.keys(PASS_ANNUEL_).map(Number), reference = PASS_ANNUEL_[annee] ? annee : Math.max(...connues), pass = PASS_ANNUEL_[reference];
   const plafond = round2(pass * 0.145), part = plafond ? Math.min(100, Math.round(total / plafond * 100)) : 0, depasse = total > plafond;
   const eq = typeof window.rtEquipementAnnee === "function" ? window.rtEquipementAnnee(annee) : 0;
   return `<div class="table-card franchise${depasse ? " is-over" : part >= 80 ? " is-near" : ""}">
@@ -7723,7 +7734,7 @@ function renderFranchise_(annee, total) {
       <div><span>${depasse ? "Dépassement" : "Il te reste"}</span><b class="${depasse ? "fr-rouge" : "fr-vert"}">${formatMoney(Math.abs(plafond - total))}</b></div>
     </div>
     <div class="franchise-bar"><i style="width:${part}%"></i></div>
-    <p class="card-sub fr-note">${depasse ? "Plafond dépassé : tes indemnités de l'année peuvent devenir soumises à cotisations et à l'impôt. Vérifie ta situation auprès de ton comité, de l'Urssaf ou des impôts." : `Tes indemnités sont exonérées de cotisations et d'impôt jusqu'à 14,5 % du plafond de la Sécurité sociale ${PASS_ANNUEL_[annee] ? annee : "2026 (celui de " + annee + " n'est pas encore dans l'app)"}.`} Information indicative.</p>
+    <p class="card-sub fr-note">${depasse ? "Plafond dépassé : tes indemnités de l'année peuvent devenir soumises à cotisations et à l'impôt. Vérifie ta situation auprès de ton comité, de l'Urssaf ou des impôts." : `Tes indemnités sont exonérées de cotisations et d'impôt jusqu'à 14,5 % du plafond de la Sécurité sociale ${reference}${reference === annee ? "" : " (celui de " + annee + " n'est pas dans l'app)"}.`} Calcul fait sur les matchs joués en ${annee}, même payés l'année suivante. Information indicative.</p>
     ${eq ? `<p class="card-sub fr-note">Équipement acheté en ${annee} : ${formatMoney(eq)} (suivi à part, non déduit).</p>` : ""}
   </div>`;
 }
@@ -7749,6 +7760,12 @@ function rencontreLabel(row) {
   return `${recevant} ${row._format === "3x3" ? "—" : "vs"} ${adverse}`;
 }
 
+/* b282 — nom du fichier exporté = la période réellement choisie (avant : la saison, même pour une année civile ou une plage de dates). */
+function exportSuffixe_() {
+  if (state.exportMode === "year") return "annee-" + (Number(state.exportYear) || new Date().getFullYear());
+  if (state.exportMode === "range") return (state.exportFrom || "debut") + "_" + (state.exportTo || "fin");
+  return state.exportMonth || (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"));
+}
 function exportPeriodLabel() {
   if (state.exportMode === "year") return `Année civile ${Number(state.exportYear) || new Date().getFullYear()}`;
   if (state.exportMode === "range") {
@@ -8115,7 +8132,7 @@ function downloadExportCsv() {
   const a = document.createElement("a");
   a.href = url;
   try { window.rtUsage && rtUsage.action("export_csv"); } catch (e) {}
-  a.download = `${MARQUE.fichier}-export-${state.exportMode === "range" ? (state.exportFrom || "debut") + "_" + (state.exportTo || "fin") : (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"))}.csv`;
+  a.download = `${MARQUE.fichier}-export-${exportSuffixe_()}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -8257,8 +8274,7 @@ function generateExportPdf() {
   try { ajouterCarteSallesPdf_(doc, rows, { navy, gold, grey, green }); }
   catch (e) { console.warn("Carte PDF ignorée :", e && e.message); }
 
-  const suffix = state.exportMonth || (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"));
-  doc.save(`${MARQUE.fichier}-${suffix}.pdf`);
+  doc.save(`${MARQUE.fichier}-${exportSuffixe_()}.pdf`);
   setStatus(`PDF généré — ${rows.length} mission(s)`, "ok");
 }
 
@@ -8765,7 +8781,7 @@ function renderAnalyse() {
       ${kpi("Indemnité par km", money(eurKmGlobal))}
       ${kpi("Temps sur la route", formatHeures(heuresRoute), `sur ${formatHeures(heuresTotal)} au total`)}
       ${kpi("Distance parcourue", formatNumber(kmTotal, " km"), `${formatNumber(kmTotal / rows.length, " km")} par mission`)}
-      ${kpi("Part absorbée par le carburant", (100 - partGardee).toFixed(1) + " %")}
+      ${kpi("Part absorbée par le carburant", brut > 0 ? (100 - partGardee).toFixed(1) + " %" : "—")}
       ${kpi("Reste à percevoir", formatMoney(montantDu), `${nonPayes.length} mission(s)`)}
       ${kpi("Litres consommés", formatNumber(litresTotal(rows), " L"))}
     </div>
@@ -9429,10 +9445,10 @@ function resoudreSaison_(courante, rows) {
 }
 
 function renderAnalyseHero(brut, carburant, net, partGardee, nb, kmTotal, heuresTotal) {
-  const partCarburant = 100 - partGardee;
+  const garde = Math.max(0, Math.min(100, partGardee)), partCarburant = 100 - garde;   // carburant plus cher que l'indemnité : barre pleine, jamais négative
   return `
     <div class="analysis-hero">
-      <div class="eyebrow">Ce que l'arbitrage rapporte vraiment · ${escapeHtml(state.selectedSeason)}</div>
+      <div class="eyebrow">Ce que l'arbitrage rapporte vraiment · ${escapeHtml(AN.saison)}</div>
       <div class="big">${formatMoney(net)}</div>
       <div class="breakdown">
         <span><b>${formatMoney(brut)}</b> d'indemnités acquises</span>
@@ -9441,14 +9457,14 @@ function renderAnalyseHero(brut, carburant, net, partGardee, nb, kmTotal, heures
         <span><b>${formatNumber(kmTotal, " km")}</b> parcourus</span>
         <span><b>${formatHeures(heuresTotal)}</b> mobilisées</span>
       </div>
-      <div class="margin-bar">
-        <div class="kept" style="width:${partGardee.toFixed(1)}%"></div>
+      ${brut > 0 ? `<div class="margin-bar">
+        <div class="kept" style="width:${garde.toFixed(1)}%"></div>
         <div class="burned" style="width:${partCarburant.toFixed(1)}%"></div>
       </div>
       <div class="margin-legend">
-        <span><i style="background:var(--gold)"></i>${partGardee.toFixed(1)} % conservés</span>
+        <span><i style="background:var(--gold)"></i>${garde.toFixed(1)} % conservés</span>
         <span><i style="background:var(--red)"></i>${partCarburant.toFixed(1)} % au carburant</span>
-      </div>
+      </div>` : ""}
     </div>
   `;
 }
@@ -9466,9 +9482,8 @@ function litresTotal(rows) {
 
 function formatHeures(h) {
   const n = Number(h) || 0;
-  if (n < 1) return Math.round(n * 60) + " min";
-  const heures = Math.floor(n);
-  const min = Math.round((n - heures) * 60);
+  if (Math.round(n * 60) < 60) return Math.round(n * 60) + " min";
+  const total = Math.round(n * 60), heures = Math.floor(total / 60), min = total % 60;   // arrondi d'abord : jamais « 1 h 60 »
   return min ? `${heures} h ${String(min).padStart(2, "0")}` : `${heures} h`;
 }
 
@@ -9508,7 +9523,7 @@ function groupMonths(rows, seasonFilter) {
     const m = map.get(key);
     m.net += r._net; m.carburant += r._carburant; m.brut += r._brut;
     m.km += (r._kmEff != null ? r._kmEff : r._km); m.heures += r._heuresTotal; m.count++;
-    if (r._paye) m.recu += r._brut; else m.du += r._brut;
+    m.recu += r._encaisse || 0; m.du += r._reste || 0;   // b282 — paiements partiels compris
   });
 
   return [...map.values()].sort((a, b) => {
@@ -10000,17 +10015,12 @@ function insightTranches(rows) {
 }
 
 function insightPaiements(rows) {
-  const nonPayes = rows.filter(r => !r._paye && !r._benevole);
+  const nonPayes = rows.filter(r => (r._reste || 0) > 0);
   if (!nonPayes.length) return `<div class="insight good">Tout est encaissé pour cette saison.</div>`;
 
-  const today = new Date();
-  const retard = nonPayes.filter(r => {
-    const d = parseFrDate(get(r, "Date paiement"));
-    return d && d < today;
-  });
-
-  const montantRetard = retard.reduce((t, r) => t + r._brut, 0);
-  const montantTotal = nonPayes.reduce((t, r) => t + r._brut, 0);
+  const retard = nonPayes.filter(paiementEnRetard);   // même règle que la page Argent
+  const montantRetard = retard.reduce((t, r) => t + r._reste, 0);
+  const montantTotal = nonPayes.reduce((t, r) => t + r._reste, 0);
 
   if (!retard.length) {
     return `<div class="insight">${formatMoney(montantTotal)} restent à percevoir sur ${nonPayes.length} mission(s), aucune échéance dépassée.</div>`;
@@ -10229,11 +10239,12 @@ function loadHotels() {
   state._hotelsEnCours = true;
   jsonp("hotels")
     .then(res => {
-      state.hotels = (res && res.success) ? (res.data || []) : [];
+      if (!res || !res.success) throw new Error((res && res.error) || "réponse illisible");
+      state.hotels = res.data || []; state._hotelsErreur = false;
       state._hotelsEnCours = false;
       renderAllSoon_();
     })
-    .catch(() => { state._hotelsEnCours = false; if (!state.hotels) state.hotels = []; renderAllSoon_(); });
+    .catch(() => { state._hotelsEnCours = false; state._hotelsErreur = true; if (!state.hotels) state.hotels = []; renderAllSoon_(); });   // b282 — panne signalée, plus « aucune nuit »
 }
 
 function hotelWeekend_(date, vus) {
@@ -10304,6 +10315,9 @@ function renderHotel() {
     const da = parseFrDate(a.date), db = parseFrDate(b.date);
     return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
   });
+  // Deux nuits de suite : le match du milieu ne compte qu'une fois, pour la première nuit.
+  const vus = new Set(), weekends = new Map();
+  hs.slice().reverse().forEach(h => { const d = parseFrDate(h.date); weekends.set(h, d ? hotelWeekend_(d, vus) : { n: 0, brut: 0, carb: 0 }); });
   const totHotel = hs.reduce((t, h) => t + h.prix, 0);
   const totRepas = hs.reduce((t, h) => t + h.repas, 0);
 
@@ -10356,8 +10370,7 @@ function renderHotel() {
     ${hs.length ? `<div class="table-card"><div class="table-wrap"><table>
       <thead><tr><th>Nuit du</th><th>Match</th><th>Lieu</th><th>Hôtel</th><th class="num">Prix</th><th class="num">Repas</th><th class="num">Indemnités WE</th><th class="num">Carburant WE</th><th class="num">Net WE</th><th>Facture</th><th></th></tr></thead>
       <tbody>${hs.map(h => {
-        const d = parseFrDate(h.date);
-        const w = d ? hotelWeekend_(d) : { n: 0, brut: 0, carb: 0 };
+        const w = weekends.get(h);
         const net = round2(w.brut - w.carb - h.prix - h.repas);
         return `<tr>
           <td>${escapeHtml(h.date)}</td><td>${(() => { const m = h.matchUid && rowByUid_(h.matchUid); return m ? `<a href="#" class="action-link" data-open-match="${escapeHtml(h.matchUid)}">${escapeHtml(cleanText(get(m, "Recevant")) || "Match")}</a>` : "—"; })()}</td><td>${escapeHtml(h.lieu || "—")}</td><td>${escapeHtml(h.hotel || "—")}</td>
@@ -10370,6 +10383,7 @@ function renderHotel() {
       }).join("")}</tbody>
     </table></div></div>
     <p class="card-sub">Net WE = indemnités des matchs de la nuit et du lendemain − carburant − hôtel − repas.</p>`
+    : state._hotelsErreur ? `<div class="table-card"><p class="card-sub" style="margin:0 0 8px">Tes nuits d'hôtel n'ont pas pu être chargées. Rien n'est perdu.</p><button type="button" class="small-btn secondary" id="hotelRecharger">Réessayer</button></div>`
     : empty("Aucune nuit d'hôtel enregistrée.")}
   `;
   state.hotelPrefill = null;
@@ -10407,6 +10421,7 @@ function renderHotel() {
     } catch (err) { setStatus("Erreur : " + err.message, "error"); }
     finally { form.dataset.envoi = ""; if (go) go.disabled = false; }
   });
+  const re = document.getElementById("hotelRecharger"); if (re) re.addEventListener("click", () => { state.hotels = null; renderAllSoon_(); });
   root.querySelectorAll("[data-del-hotel]").forEach(btn => btn.addEventListener("click", async () => {
     if (!confirm("Supprimer cette nuit ?")) return;
     try {
@@ -11688,7 +11703,7 @@ function attachPersoListeners_(root) {
   }));
   clic("[data-rapp-del]", async e => {
     if (!window.confirm("Supprimer cette ligne de suivi ? (le fichier reste dans Drive)")) return;
-    try { await jsonp("rapport.delete", { id: e.currentTarget.getAttribute("data-rapp-del") }); state.rapports = undefined; loadRapports(); rerenderPerso_(); }
+    try { const res = await jsonp("rapport.delete", { id: e.currentTarget.getAttribute("data-rapp-del") }); if (!res || res.success === false) throw new Error((res && res.error) || "suppression refusée"); state.rapports = undefined; loadRapports(); rerenderPerso_(); }
     catch (err) { setStatus("Erreur : " + err.message, "error"); }
   });
   clic("[data-rapp-send]", async e => {
@@ -11811,7 +11826,7 @@ async function chargerResultatsFfbb_(force) {
       if (c && c.s === sig && Date.now() - c.t < 6 * 3600e3 && Array.isArray(c.l)) { CLT.lignes = c.l; CLT.maj = c.m; CLT.cache = {}; renderAllSoon_(); return; }
     } catch (e) { /* stockage indisponible */ }
   }
-  if (!codes.length) { CLT.lignes = []; CLT.cache = {}; return; }   // aucun championnat à venir : rien à télécharger
+  if (!codes.length) { CLT.lignes = []; CLT.cache = {}; CLT.charge = false; return; }   // aucun championnat à venir : rien à télécharger
   try {
     const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&or=(" + encodeURIComponent(codes.map(c => "competition.ilike." + c + "*").join(",")) + ")&order=date.asc,id.asc");
     let m = null; try { const meta = await SB.get("ffbb_meta?select=last_update&order=last_update.desc&limit=1"); m = meta && meta[0] ? meta[0].last_update : null; } catch (e) {}

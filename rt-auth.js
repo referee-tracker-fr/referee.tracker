@@ -352,7 +352,7 @@ const SB_DATES = { date_match: 1, date_paiement: 1, date_reception: 1, date_recu
 const SB = {
   get session() { try { return JSON.parse(localStorage.getItem(SB_STORE) || "null"); } catch (e) { return null; } },
   save(s) { try { localStorage.setItem(SB_STORE, JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || (Math.floor(Date.now() / 1000) + (s.expires_in || 3600)) })); } catch (e) {} },
-  clear() { try { localStorage.removeItem(SB_STORE); } catch (e) {} },
+  clear() { try { localStorage.removeItem(SB_STORE); localStorage.removeItem("rt_mdp_a_choisir"); } catch (e) {} },
   get actif() { return !!(this.session && this.session.refresh_token); },
   /* b45 (A33) — tout appel Supabase a un délai borné (AbortController). */
   async _fetch(url, opts, delaiMs) {
@@ -1044,6 +1044,7 @@ function buildLoginOverlay() {
     (nouveau.length < 12 ? Promise.reject(new Error("12 caractères minimum")) : MFA_U.porte(true).then(() => SB.setPassword(nouveau)))
       .then(u => {
         Session.save("", (u && u.email) || SB.emailDuJeton() || "");
+        try { localStorage.removeItem("rt_mdp_a_choisir"); } catch (e) {}
         msgReset("Mot de passe réinitialisé.");
         document.getElementById("rtResetPwd").value = "";
         setTimeout(() => { hideLogin(); startApp(); }, 800);
@@ -1057,6 +1058,8 @@ function buildLoginOverlay() {
 /* b47 — arrivée par le lien de réinitialisation : formulaire « nouveau mot de passe ». */
 function showRecovery(type) {
   buildLoginOverlay();
+  // b282 — compte tout neuf : recharger la page ne dispense plus de choisir son mot de passe (un oubli de mot de passe, lui, garde l'ancien).
+  if (type === "invite" || type === "signup") { try { localStorage.setItem("rt_mdp_a_choisir", type); } catch (e) {} }
   document.getElementById("rtLogin").classList.add("is-visible");
   document.getElementById("rtLoginForm").style.display = "none";
   document.getElementById("rtResetForm").style.display = "";
@@ -2974,7 +2977,7 @@ document.addEventListener("visibilitychange", () => {
 });
 document.addEventListener("DOMContentLoaded", () => {
   buildLoginOverlay();
-  let arrivee = null;
+  let arrivee = null, mdpAChoisir = ""; try { mdpAChoisir = localStorage.getItem("rt_mdp_a_choisir") || ""; } catch (e) {}
   try { arrivee = SB.depuisHash(); } catch (e) { arrivee = null; }
   if (arrivee && arrivee.erreur) {
     // b57 (F10) : jamais d'entrée silencieuse avec un lien invalide.
@@ -2983,6 +2986,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // b57 (F10) — invitation : le mot de passe est OBLIGATOIREMENT choisi avant d'entrer dans l'app.
   else if (arrivee && (arrivee.type === "recovery" || arrivee.type === "invite" || arrivee.type === "signup")) showRecovery(arrivee.type);
   else if (SB.actif && inactifTropLongtemps_()) deconnexionInactivite_();   // b77 — 5 jours sans ouvrir l'app : mot de passe redemandé
+  else if (SB.actif && mdpAChoisir) showRecovery(mdpAChoisir);
   else if (SB.actif) startApp();
   else showLogin("");
   if (/[?&]desabonner=1\b/.test(location.search)) setTimeout(() => { try { if (SB.actif) showProfile(); } catch (e) {} }, 2500);   // b77 — lien « se désabonner »

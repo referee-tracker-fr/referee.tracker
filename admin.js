@@ -268,8 +268,9 @@
     { id: "clips", ic: "#f2a600", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcvideos", "rctech", "rcsignal"] },
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Argent" },
-    { id: "finance", ic: "finance", nom: "Finance", pages: ["ca", "recettes", "charges", "services", "dons"] },
-    { id: "compta", ic: "declarer", nom: "Comptabilité", pages: ["compta", "finance", "docs"] },
+    // b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — une seule rubrique, rangée comme les logiciels de comptabilité
+    // (Pennylane, QuickBooks, Indy) : tableau de bord, recettes, dépenses, déclarations, trésorerie, documents. Avant : deux modules qui se recoupaient.
+    { id: "compta", ic: "finance", nom: "Comptabilité", pages: ["ca", "recettes", "charges", "services", "compta", "finance", "docs", "dons"] },
     { g: "Site web" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "seo"] },
     // b268 — la communication est un thème à elle seule (retour du 23/12). b281 (retour du 26/12) : UN seul planning, qui montre tout avec une
@@ -278,7 +279,7 @@
     { id: "comm", ic: "communication", nom: "Planning", pages: ["comm"] },
     { id: "reseaux", ic: "abonnes", nom: "Publications à valider", pages: ["compub"] },
     { id: "pubs", ic: "promos", nom: "Ads (publicités)", pages: ["compubs"] },
-    { id: "emailing", ic: "mails", nom: "Annonces dans l'app", pages: ["communication"] },
+    { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["commails", "communication"] },
     { id: "clubs", ic: "catalogue", nom: "Clubs", pages: ["comclubs"] },
     { g: "Contrôle" },
     { id: "config", ic: "controle", nom: "Centre de contrôle", pages: ["config", "auto", "bqreglages"] },
@@ -329,7 +330,7 @@
     rapports: "Les chiffres du jour, de la semaine ou du mois, comparés à la période d'avant. À télécharger en Excel ou en PowerPoint.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { compub: "À valider", recettes: "Recettes", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Vue d'ensemble", compta: "URSSAF et plafonds", finance: "Trésorerie et écritures", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
+  const ONGLETS = { compub: "À valider", commails: "E-mails", recettes: "Recettes", charges: "Dépenses", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantités en vente", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Inscriptions", userstats: "Tableau des arbitres", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", alertes: "Alertes", messages: "Envois", communication: "Dans l'app", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons solidaires",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcvideos: "Vidéos et exports", rctech: "Versions et erreurs", rcsignal: "Signalements", otm: "Vue d'ensemble", otmoff: "Officiels de table" };
   // b253 (D39, retour « logiciels pauvres, un onglet par sujet ») — une sous-page n'apparaît dans le menu que lorsque son sujet (ou elle-même) est ouvert.
@@ -3488,6 +3489,8 @@
       appliquer: (r) => { if (r.sujet) $("msSujet").value = r.sujet; if (r.texte) $("msTxt").value = r.texte; $("msTxt").dispatchEvent(new Event("input")); } });
     // b270 — la demande en une phrase : on lit dans la phrase à qui et par où, l'IA écrit le sujet et le texte, tout reste modifiable avant l'envoi.
     // shortcut: destinataires et canal reconnus par mots-clés (noms complets, comités, ligues, niveaux connus) ; pour une vraie compréhension par l'IA, ajouter un format « envoi » à la fonction admin-ia.
+    setTimeout(() => { let dem = ""; try { dem = sessionStorage.getItem("rt_msg_demande") || ""; sessionStorage.removeItem("rt_msg_demande"); } catch (e) { dem = ""; }
+      if (dem && $("msDemande")) { msVue = "ecrire"; voirMs(); $("msDemande").value = dem; $("msDemGo").click(); } }, 0);   // b282
     $("msDemGo").addEventListener("click", async (ev) => {
       const t = $("msDemande").value.trim(), s = " " + sansAcc_(t).toLowerCase() + " ", a = (re) => re.test(s);
       if (t.length < 8) return toast("Écris ce que tu veux envoyer, en une phrase", "err");
@@ -4785,7 +4788,7 @@
   const livreJson = async (du, au) => { const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "recettes", du, au }) });
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status); return j; };
   const livreRecettes = async (du, au) => (await livreJson(du, au)).csv;
-  const OUTILS = { tableau, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { statsMailsCarte, tableau, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

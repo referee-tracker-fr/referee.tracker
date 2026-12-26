@@ -235,6 +235,7 @@
 
   // ---- Ce que les automatismes versent dans la liste « À faire » : tout ce qui est en panne. Tant que l'état n'est pas lisible : rien.
   const charger = async (force) => { if (force || !A.cache.auto) A.cache.auto = await lire(); return A.cache.auto; };
+  A.autos.charger = charger;   // b282 : la page Communication › E-mails lit l'état des mails automatiques (sans les redessiner : pas de doublon)
   if (A.aFaire) A.aFaire.ajouter({ id: "auto", nom: "Automatismes", lire: async (force) => {
     const E = await charger(force), now = Date.now(); if (!E.complet) return [];
     return CATALOGUE.map((a) => { const s = etatDe(a, E, now); return s.k === "panne" ? { cle: a.id + "|" + ((s.d && s.d.at) || s.pq), s: 2, t: a.n + " : en panne", d: s.pq, l: "#auto" } : null; }).filter(Boolean);

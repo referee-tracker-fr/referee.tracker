@@ -1544,3 +1544,17 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .bl-c { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, .22); }
 .bl-b .btn { background: rgba(255, 255, 255, .92); color: #1b2233; border-color: transparent; }
 .bl-q { --c: #B26A00; } .bl-a { --c: #1C64C8; --p: #B26A00; } .bl-f { --c: #6741D9; --p: #1C64C8; } .bl-e { --c: #2B8A3E; --p: #6741D9; }
+
+/* ===== b282 — Communication › E-mails : l'entonnoir en trois colonnes ===== */
+.em-ent { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.em-ent section { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.em-ent h4 { margin: 0 0 2px; font-size: 14px; } .em-ent h4 small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+.em-ent .em-n { margin: 6px 0 8px; font-size: 12.5px; color: var(--muted); } .em-ent .em-n b { color: var(--text); font-size: 15px; }
+.em-ent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.em-ent li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12.5px; } .em-ent li small { color: var(--muted); white-space: nowrap; }
+
+/* ===== b282 — onglet Dépenses : formulaire d'ajout sur une rangée (avant : chaque champ sur sa ligne) ===== */
+.dp-f { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: stretch; margin: 0 0 10px; }
+.dp-f > * { min-height: 38px; margin: 0; min-width: 0; }
+@media (max-width: 1100px) { .dp-f { grid-template-columns: 1fr 1fr; } .dp-f > button { grid-column: 1 / -1; } }
+@media (max-width: 520px) { .dp-f { grid-template-columns: 1fr; } }

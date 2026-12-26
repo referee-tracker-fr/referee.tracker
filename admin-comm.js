@@ -171,6 +171,37 @@
           L = L.map((y) => (y.id === x.id ? o : y)); try { await ecrire(); A.fermerDlg(); toast("Résultats enregistrés ✓", "ok"); } catch (er) { toast(er.message, "err"); } re(); };
       }); }));
   }
+  // ---------- b282 — Communication › E-mails (demandes de Clément des 23 et 24/12 : « emailing en entonnoir », « un assistant où j'écris ce que je veux ») ----------
+  // Trois choses sur une page, sans rien dupliquer : 1. écrire en une phrase ce qu'on veut envoyer (l'IA prépare, l'envoi se valide dans Envois, avec ses
+  // garde-fous) ; 2. l'entonnoir : les mails automatiques rangés par étape, en simple lecture (ils se règlent dans Automatismes) ; 3. les résultats.
+  const ENTONNOIR = [["Accueillir", "de la demande d'inscription au compte prêt", /futur inscrit|nouvel inscrit|nouveaux inscrits/], ["Convertir", "l'essai, l'abonnement, la boutique", /abonn|essai|client/], ["Fidéliser", "les arbitres déjà là", /./]];
+  /** Mails automatiques par étape : [{ nom, sous, L: [{ n, k (on | off | panne | creer…) }] }]. Les mails « pour toi » ne sont pas de la communication. */
+  function entonnoirMails(catalogue, etat) {
+    const M = (catalogue || []).filter((a) => a.c === "mail" && a.a !== "toi"), pris = new Set();
+    return ENTONNOIR.map(([nom, sous, re]) => ({ nom, sous, L: M.filter((a) => !pris.has(a.id) && re.test(a.a || "") && pris.add(a.id)).map((a) => ({ n: a.n, k: etat(a) })) }));
+  }
+  A.comm.entonnoirMails = entonnoirMails;
+  A.SECTIONS.commails = "E-mails";
+  A.rendus.commails = async function (force) {
+    const el = $("sec-commails"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
+    let E = null; try { E = A.autos && A.autos.charger ? await A.autos.charger(!!force) : null; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; E = null; }
+    await lire(force); if (A.courant() !== "commails") return;
+    const now = Date.now(), auj = jourIso(now), G = A.autos ? entonnoirMails(A.autos.CATALOGUE, (a) => (E ? A.autos.etatDe(a, E, now).k : "inconnu")) : [];
+    const prevus = L.filter((x) => fam(x.canal)[0] === "mails" && x.statut !== "publie" && x.date >= auj).sort((a, b) => a.date.localeCompare(b.date));
+    const pt = { on: "green", panne: "red" }, mot = { on: "allumé", off: "éteint", panne: "en panne", creer: "à créer", attente: "pas en service", verifier: "à vérifier", inconnu: "état inconnu" };
+    el.innerHTML = '<div class="card ms-chat"><label class="f" for="emDem"><b>✦ Dis ce que tu veux envoyer</b></label><div class="ms-chat-l"><textarea id="emDem" rows="2" maxlength="1500" placeholder="Ex. : préviens les arbitres du Grand Est que la boutique ouvre lundi, par mail"></textarea><button class="btn pri" id="emGo">Préparer le mail</button></div>' +
+        '<p class="mut tiny">L\'IA choisit les destinataires et écrit le texte ; tu relis et tu envoies dans Envois. Rien ne part d\'ici.</p></div>' +
+      '<div class="card"><div class="card-head"><h3>L\'entonnoir des e-mails</h3><span class="sub">les mails qui partent tout seuls, étape par étape</span><a class="btn sm" href="#auto">Les régler dans Automatismes ›</a></div><div class="em-ent">' +
+        G.map((g) => { const c = (k) => g.L.filter((x) => x.k === k).length; return '<section><h4>' + esc(g.nom) + ' <small>' + esc(g.sous) + '</small></h4><p class="em-n"><b>' + c("on") + "</b> allumé(s) · " + (g.L.length - c("on")) + " à l'arrêt ou à créer</p><ul>" +
+          g.L.map((x) => '<li><i class="sema ' + (pt[x.k] || "gray") + '" aria-hidden="true"></i><span>' + esc(x.n) + '</span><small>' + (mot[x.k] || "toujours actif") + "</small></li>").join("") + "</ul></section>"; }).join("") + "</div></div>" +
+      '<div class="card sans"><div class="card-head"><h3>E-mails prévus au planning</h3><span class="sub">' + prevus.length + ' à venir</span><a class="btn sm" href="#comm">Ouvrir le planning ›</a></div>' + (prevus.length ? '<table class="dense comm-t"><tbody>' +
+        prevus.slice(0, 8).map((x) => '<tr><td class="comm-date">' + esc(fmtJ(x.date)) + '</td><td><span class="comm-canal" style="--c:' + fam(x.canal)[2] + '">' + esc(canal(x.canal)[1]) + "</span></td><td><b>" + esc(x.titre) + "</b></td><td>" + badge(statut(x.statut)[1], statut(x.statut)[2]) + "</td></tr>").join("") + "</tbody></table>"
+        : '<p class="vide">Aucun e-mail prévu. Ajoute-le dans le planning, type « E-mails ».</p>') + "</div>" +
+      '<div id="emStats"></div>';
+    el.querySelector("#emGo").onclick = () => { const t = el.querySelector("#emDem").value.trim(); if (t.length < 8) return toast("Écris ce que tu veux envoyer, en une phrase", "err");
+      try { sessionStorage.setItem("rt_msg_demande", t); } catch (e) { return toast("Ton navigateur refuse de garder la phrase : écris-la directement dans Envois", "err"); } location.hash = "#messages"; };
+    if (A.statsMailsCarte) A.statsMailsCarte(el.querySelector("#emStats"));
+  };
   async function clubs(force) {
     const el = $("sec-comclubs"), re = () => clubs(false); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     ["comm", "compubs"].forEach((p) => { $("sec-" + p).innerHTML = ""; });

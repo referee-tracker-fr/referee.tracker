@@ -11,5 +11,10 @@ assert.strictEqual(c.ctr, 2, "taux de clic : 100 clics sur 5 000 affichages"); a
 const vide = A.comm.chiffresAds([{ budget: 30, depense: 12 }]);
 assert.deepStrictEqual([vide.ctr, vide.cpc, vide.cpr], [null, null, null], "aucun affichage, clic ni résultat : pas de rapport inventé (affiché « — »)");
 assert.strictEqual(A.comm.chiffresAds([{ depense: -5, clics: "abc" }]).depense, 0, "valeur négative ou illisible : comptée zéro");
-assert.deepStrictEqual(Object.keys(A.rendus).sort(), ["comclubs", "comm", "compubs"], "un seul planning : les pages qui n'étaient que le planning filtré sont retirées");
+assert.deepStrictEqual(Object.keys(A.rendus).sort(), ["comclubs", "comm", "commails", "compubs"], "un seul planning ; E-mails est une page à part (entonnoir, écriture, résultats)");
+// b282 — entonnoir des mails automatiques : chaque mail dans UNE étape, les mails « pour toi » dehors
+const G = A.comm.entonnoirMails([{ id: "a", c: "mail", a: "futur inscrit", n: "Liste d'attente" }, { id: "b", c: "mail", a: "abonnés", n: "Fin d'essai" }, { id: "c", c: "mail", a: "client", n: "Commande confirmée" },
+  { id: "d", c: "mail", a: "arbitres", n: "Bilan du mois" }, { id: "e", c: "mail", a: "toi", n: "Alertes" }, { id: "f", c: "notif", a: "arbitres", n: "Rappel" }, { id: "g", c: "mail", a: "anciens essais qui acceptent les offres", n: "Relance" }], (x) => (x.id === "b" ? "on" : "off"));
+assert.deepStrictEqual(G.map((g) => [g.nom, g.L.map((x) => x.n)]), [["Accueillir", ["Liste d'attente"]], ["Convertir", ["Fin d'essai", "Commande confirmée", "Relance"]], ["Fidéliser", ["Bilan du mois"]]]);
+assert.strictEqual(G[1].L[0].k, "on");
 console.log("comm : OK (chiffres des publicités, un seul planning)");

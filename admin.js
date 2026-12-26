@@ -208,11 +208,6 @@
 
   // b289 — tableau, repli, étiquettes, encadrés, phrases : dans admin-communs.js.
   const { tableau, tableaux: tablesVues, replier, etiquettes, encadre, dit, mesure, evolution, correspond } = window.RT_COMMUNS;
-  function barres(serie, cl) { // [{l: libellé, v: valeur}] → barres verticales CSS
-    const max = Math.max(1, ...serie.map((s) => s.v));
-    const dense = serie.length > 14, pas = Math.ceil(serie.length / 8);   // b268 : 31 barres avec chiffre et date chacune = illisible
-    return '<div class="bars' + (dense ? " dense" : "") + '">' + serie.map((s, i) => '<div class="b ' + (cl || "") + '" title="' + esc(s.l + " : " + s.v) + '">' + (dense ? "" : "<b>" + esc(s.v) + "</b>") + '<i style="height:' + Math.max(2, Math.round((s.v / max) * 100)) + '%"></i><span>' + (dense && i % pas ? "" : esc(s.l)) + "</span></div>").join("") + "</div>";
-  }
   function hbarres(serie, fmtV, cl) { // barres horizontales
     const max = Math.max(1, ...serie.map((s) => s.v));
     return '<div class="hbars">' + serie.map((s) => '<span class="lbl" title="' + esc(s.l) + '">' + esc(s.l) + '</span><span class="trk"><i class="' + (s.cl || cl || "") + '" style="width:' + Math.round((s.v / max) * 100) + '%"></i></span><span class="val">' + esc(fmtV ? fmtV(s.v) : s.v) + "</span>").join("") + "</div>";
@@ -300,7 +295,7 @@
     recettes: "Tout ce qui rentre et tout ce qui sort, dans une seule liste.",
     charges: "Les factures que tu paies.",
     docs: "Un clic, un PDF à la date du jour.",
-    moteurs: "Chaque arbitre a un moteur qui lit ses convocations toutes les 5 minutes. Vert : à l'heure. Orange : en retard. Rouge : arrêté.",
+    moteurs: "Le moteur lit les convocations de chaque arbitre. Vert : à l'heure. Orange : en retard. Rouge : arrêté.",
     bord: "Les chiffres de la marque, période contre période : chiffre d'affaires, abonnements, boutique, charges, résultat.",
     tickets: "Tout ce que les gens t'écrivent, au même endroit : l'app, OTM Tracker, REF CLIPS, la boutique et les abonnements.",
     sante: "Un moteur par arbitre lit ses convocations : ici, lesquels tournent et lesquels sont en retard.",
@@ -850,37 +845,11 @@
   // =====================================================================
   // b182 (campagne pirate) : libellé et sous-titre échappés aussi (le prénom choisi par un arbitre y passe : « X en retard »)
   const tuileB = (v, l, cl, sub) => '<div class="tile ' + esc(cl || "") + '"><b>' + esc(v) + "</b><span>" + esc(l) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>";
-  const hm = (m) => { m = Math.round(Number(m) || 0); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") : m + " min"; };
   const ficheDe = (uid) => (uid ? ouvrirFiche(uid) : null);
 
-  // =====================================================================
-  // b87 — INDICATEURS (cockpit) : application, arbitres, qualité des données — une seule requête kpi.complet
-  // =====================================================================
-  const kpiCharger = async (force) => { if (force || !cache.kpi || Date.now() - cache.kpi.t > 5 * 60000) cache.kpi = { t: Date.now(), d: await admin("kpi.complet") }; return cache.kpi.d; };
-  const ent = (n) => (Number(n) || 0).toLocaleString("fr-FR");
-  const pc1 = (v) => (v == null ? "—" : String(v).replace(".", ",") + " %");
   const etat = (v, bon, moyen, inverse) => { if (v == null) return "gray"; return inverse ? (v <= bon ? "green" : v <= moyen ? "orange" : "red") : (v >= bon ? "green" : v >= moyen ? "orange" : "red"); };
   const carte = (t, sub, html, cl) => '<div class="card' + (cl ? " " + cl : "") + '"><div class="card-head"><h3>' + t + "</h3>" + (sub ? '<span class="sub">' + sub + "</span>" : "") + "</div>" + html + "</div>";
-  const entete = (d, id) => '<div class="toolbar"><span class="mut tiny">Calculé ' + esc(depuis(d.genere)) + " · saison " + esc(d.saison) + ' · recalcul automatique toutes les 5 min</span><span class="sp"></span><button class="btn sm" id="' + id + 'Csv">Export CSV</button><button class="btn sm" id="' + id + 'Maj">↻ Recalculer</button></div>';
 
-  // =====================================================================
-  // b91 — COCKPIT D'EXPLOITATION (inspiré des consoles SAP : tuiles KPI, moniteur d'alertes, vue système)
-  // =====================================================================
-  let cockpitAuto = null;
-  function spark(vals, cl) {   // micro-graphique SVG (30 points)
-    const v = (vals || []).map((x) => Number(x) || 0); if (!v.length) return "";
-    const max = Math.max(1, ...v), w = 150, hh = 30, st = w / Math.max(1, v.length - 1);
-    const pts = v.map((x, i) => (i * st).toFixed(1) + "," + (hh - 2 - (x / max) * (hh - 4)).toFixed(1)).join(" ");
-    return '<svg class="spark ' + (cl || "") + '" viewBox="0 0 ' + w + " " + hh + '" preserveAspectRatio="none"><polyline points="0,' + hh + " " + pts + " " + w + "," + hh + '" class="a"/><polyline points="' + pts + '" class="l"/></svg>';
-  }
-  function tendance(vals, n) {   // n derniers jours vs n précédents
-    const v = (vals || []).map((x) => Number(x) || 0), a = v.slice(-n).reduce((t, x) => t + x, 0), b = v.slice(-2 * n, -n).reduce((t, x) => t + x, 0);
-    if (!a && !b) return ""; if (!b) return '<span class="tdc up">▲ nouveau</span>';
-    const d = Math.round(((a - b) / b) * 100); return '<span class="tdc ' + (d > 0 ? "up" : d < 0 ? "down" : "") + '">' + (d > 0 ? "▲ +" : d < 0 ? "▼ " : "= ") + d + " % vs " + n + " j préc.</span>";
-  }
-  const fTuile = (o) => '<div class="ft ' + (o.etat ? "ft-" + o.etat : "") + (o.lien ? " clic" : "") + '"' + (o.lien ? ' data-lien="' + o.lien + '"' : "") + ' title="' + esc(o.aide || "") + '"><div class="ft-h"><b>' + esc(o.titre) + "</b><span>" + esc(o.sous || "") + '</span></div><div class="ft-k"><em>' + esc(o.val) + "</em>" + (o.unite ? "<small>" + esc(o.unite) + "</small>" : "") + "</div>" + (o.tdc || "") + (o.spark || "") + '<div class="ft-f">' + esc(o.pied || "") + "</div></div>";
-  const fGroupe = (titre, tuiles) => '<section class="fg"><h3>' + esc(titre) + '</h3><div class="fg-t">' + tuiles.join("") + "</div></section>";
-  const SEV = { 1: ["Critique", "red"], 2: ["Élevée", "orange"], 3: ["Moyenne", "gold"], 4: ["Info", "gray"] };
   // b205 — SEUILS D'ALERTE de l'admin : avant écrits en dur un peu partout, maintenant réglables dans Paramètres › Technique
   // (clé admin.seuils, lisible par un administrateur seulement). Sans réglage enregistré, ce sont les valeurs d'origine.
   // Ils ne changent que ce que l'admin affiche : le rappel aux arbitres et la surveillance des moteurs gardent leurs délais sur le serveur.
@@ -893,129 +862,6 @@
   let seuilsLus = null;
   const seuilsLire = (force) => (seuilsLus && !force ? seuilsLus : (seuilsLus = sbRest("config_globale?select=valeur&cle=eq.admin.seuils").then((l) => seuilsAppliquer(l && l[0] && l[0].valeur), () => { seuilsLus = null; })));
   const enMarche = (m) => m.minutes != null && m.minutes <= SEUILS.moteur_marche_min;
-  rendus.cockpit = async function (force) {
-    const el = $("sec-cockpit");
-    if (force || !cache.cockpit) { if (!cache.cockpit) el.innerHTML = '<p class="mut">Chargement du cockpit…</p>';
-      // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
-      const [ck, stock, pubApp] = await Promise.all([rpcAdmin("rt_cockpit"), rpcAdmin("rt_stock_etat").catch(() => null),
-        sbRest("config_globale?select=valeur&cle=eq.pub.app").then((l) => (l && l[0] && l[0].valeur) || {}, () => ({})), seuilsLire()]);
-      cache.cockpit = Object.assign(ck || {}, { stock, pubApp }); }
-    const C = cache.cockpit, S = C.series || [], col = (k) => S.map((d) => d[k]), som = (k, n) => col(k).slice(-n).reduce((t, x) => t + (Number(x) || 0), 0);
-    const M = C.moteurs || [], F = C.file || {}, B = C.base || {}, E = C.env || {}, P = {}; (C.perf || []).forEach((p) => (P[p.metrique] = p));
-    const vNum = (v) => Number((String(v || "").match(/b(\d+)/i) || [])[1]) || 0;   // b200 : « b184 » est plus récent que « b98 » (avant : tri alphabétique)
-    const vRef = M.map((m) => m.version).filter(Boolean).sort((a, b) => vNum(a) - vNum(b) || String(a).localeCompare(String(b))).pop() || "";
-    const enLigne = M.filter(enMarche), horsLigne = M.filter((m) => !enMarche(m));   // b205 : seuil réglable (Paramètres › Technique)
-    const dispo = M.length ? Math.round(M.reduce((t, m) => t + (m.dispo_7j ?? 0), 0) / M.length) : null;
-    const err7 = som("erreurs", 7), fin = C.finances || {}, reste = (fin.du || 0) - (fin.recu || 0), recouv = fin.du ? Math.round((100 * fin.recu) / fin.du) : null;
-    const eur = (v) => Math.round(v || 0).toLocaleString("fr-FR");
-    const nNotifOk = (E.notifications || {}).granted || 0, kpiActifs = S.length ? S[S.length - 1].actifs : 0;
-    // ---- moniteur d'alertes (règles)
-    const AL = [];
-    horsLigne.forEach((m) => AL.push({ s: m.minutes == null || m.minutes > SEUILS.moteur_critique_min ? 1 : 2, d: "Moteurs", m: "Moteur sans nouvelles depuis " + (m.minutes == null ? "toujours" : hm(m.minutes)), o: m.prenom, l: "#moteurs" }));
-    { const vieux = M.filter((m) => vRef && m.version && vNum(m.version) < vNum(vRef));   // b150 — une seule ligne au lieu d'une par moteur
-      if (vieux.length) AL.push({ s: 3, d: "Moteurs", m: vieux.length + " moteur" + (vieux.length > 1 ? "s" : "") + " pas à jour (dernière version : " + vRef + ")", o: vieux.map((m) => m.prenom).filter(Boolean).slice(0, 4).join(", ") + (vieux.length > 4 ? "…" : ""), l: "#moteurs" }); }
-    if (err7) AL.push({ s: err7 > 50 ? 2 : 3, d: "Application", m: err7 + " erreur(s) JavaScript sur 7 jours", o: (C.erreurs || []).length + " type(s)", l: "#cockpit" });
-    if (F.tickets_bloquants) AL.push({ s: 1, d: "Support", m: F.tickets_bloquants + " ticket(s) bloquant(s) ouvert(s)", o: "Tickets", l: "#tickets" });
-    else if (F.tickets_ouverts) AL.push({ s: 3, d: "Support", m: F.tickets_ouverts + " ticket(s) ouvert(s)", o: "Tickets", l: "#tickets" });
-    if (F.inscriptions_erreur) AL.push({ s: 1, d: "Inscriptions", m: F.inscriptions_erreur + " inscription(s) en erreur", o: "Inscriptions", l: "#inscriptions" });
-    if (F.inscriptions_attente) AL.push({ s: 2, d: "Inscriptions", m: F.inscriptions_attente + " demande(s) à traiter", o: "Inscriptions", l: "#inscriptions" });
-    if (F.commandes_erreur_7j) AL.push({ s: 2, d: "Moteurs", m: F.commandes_erreur_7j + " commande(s) moteur en erreur (7 j)", o: "Commandes", l: "#moteurs" });
-    if (F.commandes_attente > 3) AL.push({ s: 3, d: "Moteurs", m: F.commandes_attente + " commande(s) en attente", o: "Commandes", l: "#moteurs" });
-    if (F.push_echecs) AL.push({ s: 3, d: "Notifications", m: F.push_echecs + " appareil(s) push en échec répété", o: "Push", l: "#moteurs" });
-    if (F.paiements_retard_30j) AL.push({ s: 2, d: "Paiements", m: F.paiements_retard_30j + " paiement(s) en retard de plus de 30 jours", o: F.paiements_retard + " en retard au total", l: "#paiements" });
-    if (F.a_verifier) AL.push({ s: 3, d: "Paiements", m: F.a_verifier + " paiement(s) à vérifier", o: "", l: "#paiements" });
-    if (F.warnings) AL.push({ s: 4, d: "Qualité", m: F.warnings + " avertissement(s) finance sur la saison", o: "", l: "#qualite" });
-    if (F.sans_km) AL.push({ s: 3, d: "Qualité", m: F.sans_km + " match(s) sans kilométrage", o: "", l: "#qualite" });
-    const ST = C.stock || [], stLibres = ST.filter((x) => x.statut === "libre").length;
-    if (C.stock) { const seuil = Number((C.pubApp || {}).stock_seuil ?? 2); if (stLibres <= Math.max(0, seuil - 1) || stLibres === 0 || stLibres < seuil) AL.push({ s: stLibres ? 2 : 1, d: "Inscriptions", m: (stLibres ? "Plus que " + stLibres + " moteur libre" : "Plus aucun moteur libre") + " en réserve : les inscriptions passeront en file d'attente", o: "zsh rt-beta.sh --stock 5", l: "#inscriptions" });
-      ST.filter((x) => x.statut === "erreur").forEach((x) => AL.push({ s: 1, d: "Inscriptions", m: "Mise en route du moteur " + x.nom + " en échec" + (x.erreur ? " : " + x.erreur.slice(0, 120) : ""), o: x.arbitre || "", l: "#inscriptions" }));
-      ST.filter((x) => x.statut === "attribue" && x.attribue_le && Date.now() - Date.parse(x.attribue_le) > 3600000).forEach((x) => AL.push({ s: 2, d: "Inscriptions", m: "Moteur " + x.nom + " attribué depuis plus d'1 h sans être prêt", o: x.arbitre || "", l: "#inscriptions" })); }
-    if (som("alertes", 7)) AL.push({ s: 4, d: "Moteurs", m: som("alertes", 7) + " mail(s) non reconnu(s) sur 7 jours", o: "", l: "#alertes" });
-    if (P.api && P.api.moyenne_ms > 1500) AL.push({ s: 3, d: "Performance", m: "Base lente : " + P.api.moyenne_ms + " ms en moyenne", o: "", l: "#cockpit" });
-    if (P.chargement && P.chargement.moyenne_ms > 4000) AL.push({ s: 3, d: "Performance", m: "Chargement lent : " + (P.chargement.moyenne_ms / 1000).toFixed(1) + " s", o: "", l: "#cockpit" });
-    AL.sort((a, b) => a.s - b.s);
-    cache.cockpitAL = AL;   // b100 — repris par la page Accueil
-    const etatG = AL.some((a) => a.s === 1) ? ["Critique", "red"] : AL.some((a) => a.s === 2) ? ["Attention", "orange"] : ["Opérationnel", "green"]; cache.cockpitEtat = etatG;
-    // ---- rendu
-    el.innerHTML =
-      '<div class="ck-bar"><span class="sema ' + etatG[1] + '"></span><div><b>État global : ' + etatG[0] + '</b><span class="mut tiny">' + AL.filter((a) => a.s <= 2).length + " alerte(s) critique(s) ou élevée(s) · " + AL.length + " au total · saison " + esc(C.saison) + " · " + fmt(C.genere) + '</span></div><label class="ck-auto"><input type="checkbox" id="ckAuto"' + (cockpitAuto ? " checked" : "") + '> Actualisation auto (1 min)</label><button class="btn" id="ckXlsx">⬇ Excel</button></div>' +
-      fGroupe("Santé du système", [
-        fTuile({ titre: "Moteurs en ligne", sous: "passage < " + hm(SEUILS.moteur_marche_min), val: enLigne.length + " / " + M.length, etat: horsLigne.length ? (horsLigne.some((m) => m.minutes == null || m.minutes > SEUILS.moteur_critique_min) ? "err" : "warn") : "ok", pied: horsLigne.length ? "Hors ligne : " + horsLigne.map((m) => m.prenom).join(", ") : "Tous les moteurs répondent", lien: "#moteurs" }),
-        fTuile({ titre: "Disponibilité", sous: "moteurs, 7 jours", val: dispo == null ? "—" : dispo, unite: "%", etat: dispo == null ? "" : dispo >= 95 ? "ok" : dispo >= 80 ? "warn" : "err", pied: "heures couvertes / heures écoulées", lien: "#moteurs", aide: "Mesure démarrée en b91" }),
-        fTuile({ titre: "Mails traités", sous: "24 h", val: som("mails", 1), tdc: tendance(col("mails"), 7), spark: spark(col("mails")), pied: "7 j : " + som("mails", 7), lien: "#moteurs" }),
-        fTuile({ titre: "Erreurs application", sous: "7 jours", val: err7, etat: err7 > 50 ? "err" : err7 ? "warn" : "ok", tdc: tendance(col("erreurs"), 7), spark: spark(col("erreurs"), "red"), pied: (C.erreurs || []).length + " type(s) distinct(s)" }),
-        fTuile({ titre: "Chargement de l'app", sous: "moyenne 7 j", val: P.chargement ? (P.chargement.moyenne_ms / 1000).toFixed(1) : "—", unite: "s", etat: !P.chargement ? "" : P.chargement.moyenne_ms > 4000 ? "warn" : "ok", spark: spark(col("chargement_ms")), pied: P.chargement ? P.chargement.n + " mesures · max " + (P.chargement.max_ms / 1000).toFixed(1) + " s" : "mesure démarrée en b91" }),
-        fTuile({ titre: "Réponse base", sous: "moyenne 7 j", val: P.api ? P.api.moyenne_ms : "—", unite: "ms", etat: !P.api ? "" : P.api.moyenne_ms > 1500 ? "warn" : "ok", spark: spark(col("api_ms")), pied: P.api ? P.api.n + " requêtes · " + (P.api.lents || 0) + " lentes" : "mesure démarrée en b91" }),
-        fTuile({ titre: "Réponse moteurs", sous: "Apps Script, 7 j", val: P.moteur ? (P.moteur.moyenne_ms / 1000).toFixed(1) : "—", unite: "s", etat: !P.moteur ? "" : P.moteur.moyenne_ms > 8000 ? "warn" : "ok", pied: P.moteur ? P.moteur.n + " appels · " + ((P.moteur_echec || {}).n || 0) + " échec(s)" : "mesure démarrée en b91" }),
-        fTuile({ titre: "Base de données", sous: "Supabase", val: B.taille_mo ?? "—", unite: "Mo", etat: (B.taille_mo || 0) > 400 ? "warn" : "ok", pied: "stockage " + (B.stockage_mo ?? 0) + " Mo · " + (B.fichiers ?? 0) + " fichier(s)", aide: "Plan gratuit : 500 Mo de base, 1 Go de stockage" }),
-      ]) +
-      fGroupe("Audience", [
-        fTuile({ titre: "Actifs aujourd'hui", sous: "arbitres", val: kpiActifs, tdc: tendance(col("actifs"), 7), spark: spark(col("actifs")), pied: "30 jours d'historique", lien: "#appstats" }),
-        fTuile({ titre: "Temps d'utilisation", sous: "7 jours", val: minutesTxt(som("minutes", 7)), tdc: tendance(col("minutes"), 7), spark: spark(col("minutes")), pied: "30 j : " + minutesTxt(som("minutes", 30)), lien: "#appstats" }),
-        fTuile({ titre: "Comptes", sous: "authentification", val: B.comptes_auth ?? 0, pied: (B.connexions_auth_24h ?? 0) + " connexion(s) par code sur 24 h", lien: "#arbitres" }),
-        fTuile({ titre: "App installée", sous: "écran d'accueil", val: (E.installee ?? 0) + " / " + (E.mesures ?? 0), etat: E.mesures && E.installee < E.mesures / 2 ? "warn" : "", pied: "arbitres mesurés sur 30 j", aide: "Mesure démarrée en b91" }),
-        fTuile({ titre: "Notifications", sous: "autorisées", val: nNotifOk + " / " + (E.mesures ?? 0), etat: E.mesures && nNotifOk < E.mesures / 2 ? "warn" : "", pied: "refusées : " + ((E.notifications || {}).denied || 0) }),
-      ]) +
-      fGroupe("Activité", [
-        fTuile({ titre: "Matchs importés", sous: "7 jours", val: som("matchs", 7), tdc: tendance(col("matchs"), 7), spark: spark(col("matchs"), "gold"), pied: "saison : " + (fin.matchs ?? 0) + " matchs", lien: "#userstats" }),
-        fTuile({ titre: "Mails non reconnus", sous: "7 jours", val: som("alertes", 7), etat: som("alertes", 7) > 5 ? "warn" : "", spark: spark(col("alertes"), "orange"), pied: "convocations à rattacher", lien: "#alertes" }),
-        fTuile({ titre: "Inscriptions", sous: "30 jours", val: som("inscriptions", 30), spark: spark(col("inscriptions")), pied: (F.inscriptions_attente || 0) + " à traiter", etat: F.inscriptions_erreur ? "err" : F.inscriptions_attente ? "warn" : "", lien: "#inscriptions" }),
-        fTuile({ titre: "Moteurs en réserve", sous: "inscriptions automatiques", val: C.stock ? stLibres + " / " + ST.length : "—", etat: !C.stock ? "" : stLibres >= 3 ? "ok" : stLibres >= 1 ? "warn" : "err", pied: C.stock ? ST.filter((x) => x.statut === "pret").length + " attribué(s) et prêt(s)" : "", lien: "#inscriptions", aide: "Recharger : zsh rt-beta.sh --stock 5" }),
-        fTuile({ titre: "Tickets", sous: "ouverts", val: F.tickets_ouverts ?? 0, etat: F.tickets_bloquants ? "err" : F.tickets_ouverts ? "warn" : "ok", pied: (F.tickets_bloquants || 0) + " bloquant(s) · " + som("tickets", 30) + " sur 30 j", lien: "#tickets" }),
-        fTuile({ titre: "Kilomètres", sous: "saison", val: eur(fin.km), unite: "km", pied: fin.matchs ? Math.round((fin.km || 0) / fin.matchs) + " km A/R par match" : "", lien: "#userstats" }),
-      ]) +
-      fGroupe("Finances des arbitres", [
-        fTuile({ titre: "Indemnités", sous: "saison", val: eur(fin.du), unite: "€", pied: "dues sur les matchs de la saison", lien: "#userstats" }),
-        fTuile({ titre: "Recouvrement", sous: "reçu / dû", val: recouv == null ? "—" : recouv, unite: "%", etat: recouv == null ? "" : recouv >= 70 ? "ok" : recouv >= 40 ? "warn" : "err", pied: eur(fin.recu) + " € reçus", lien: "#paiements" }),
-        fTuile({ titre: "Reste à recevoir", sous: "saison", val: eur(reste), unite: "€", etat: F.paiements_retard_30j ? "warn" : "", pied: (F.paiements_retard || 0) + " en retard · " + (F.paiements_retard_30j || 0) + " de plus de 30 j", lien: "#paiements" }),
-        fTuile({ titre: "À vérifier", sous: "paiements", val: F.a_verifier ?? 0, etat: F.a_verifier ? "warn" : "ok", pied: "écarts à trancher", lien: "#paiements" }),
-      ]) +
-      fGroupe("Qualité des données", [
-        fTuile({ titre: "Avertissements", sous: "finance, saison", val: F.warnings ?? 0, etat: F.warnings ? "warn" : "ok", lien: "#qualite" }),
-        fTuile({ titre: "Sans kilométrage", sous: "matchs saison", val: F.sans_km ?? 0, etat: F.sans_km ? "warn" : "ok", lien: "#qualite" }),
-        fTuile({ titre: "Commandes moteur", sous: "en attente / erreur 7 j", val: (F.commandes_attente ?? 0) + " / " + (F.commandes_erreur_7j ?? 0), etat: F.commandes_erreur_7j ? "err" : "ok", lien: "#moteurs" }),
-        fTuile({ titre: "Push en échec", sous: "appareils", val: F.push_echecs ?? 0, etat: F.push_echecs ? "warn" : "ok", lien: "#moteurs" }),
-      ]) +
-      '<details class="card ck-card pli"><summary class="card-head"><h2>Moniteur d\'alertes</h2>' + (AL.length ? Object.keys(SEV).map((k) => [k, AL.filter((x) => String(x.s) === String(k)).length]).filter((x) => x[1]).map(([k, n]) => badge(n + " " + SEV[k][0].toLowerCase(), SEV[k][1])).join(" ") : badge("aucune alerte", "green")) + '<span class="sub">clique pour déplier</span></summary><div id="ckAl"></div></details>' +
-      '<div class="card ck-card"><div class="card-head"><h2>Vue système : moteurs</h2><span class="sub">bande = heures de la journée où le moteur a publié son état (heure de Paris)</span></div><div id="ckMo"></div></div>' +
-      '<div class="grid-2"><div class="card ck-card"><div class="card-head"><h2>Erreurs applicatives</h2><span class="sub">7 jours · messages anonymisés</span></div><div id="ckEr"></div></div>' +
-      '<div class="card ck-card"><div class="card-head"><h2>Performances</h2><span class="sub">7 jours</span></div><div id="ckPf"></div></div>' +
-      '<div class="card ck-card"><div class="card-head"><h2>Environnement des arbitres</h2><span class="sub">30 jours</span></div>' +
-        '<div class="subtab">Versions de l\'app (7 j)</div>' + (Object.keys(E.versions || {}).length ? hbarres(Object.entries(E.versions).map(([l, v]) => ({ l, v }))) : '<p class="vide">Mesure démarrée en b91</p>') +
-        '<div class="subtab">Systèmes</div>' + hbarres(Object.entries(E.systemes || {}).map(([l, v]) => ({ l, v }))) + '<div class="subtab">Navigateurs</div>' + hbarres(Object.entries(E.navigateurs || {}).map(([l, v]) => ({ l, v }))) + "</div>" +
-      '<div class="card ck-card"><div class="card-head"><h2>Base de données</h2><span class="sub">' + (B.taille_mo ?? "—") + " Mo sur 500 Mo (plan gratuit)</span></div>" + '<div class="ck-jauge"><i style="width:' + Math.min(100, ((B.taille_mo || 0) / 500) * 100).toFixed(1) + '%"></i></div><div id="ckDb"></div></div></div>';
-    el.querySelectorAll(".ft.clic").forEach((x) => x.addEventListener("click", () => (location.hash = x.dataset.lien)));
-    tableau($("ckAl"), [
-      { t: "Sévérité", k: "s", r: (a) => badge(SEV[a.s][0], SEV[a.s][1]) }, { t: "Domaine", k: "d", r: (a) => esc(a.d) },
-      { t: "Alerte", k: "m", r: (a) => "<strong>" + esc(a.m) + "</strong>" }, { t: "Objet", k: "o", r: (a) => esc(a.o || "") },
-      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="go">Ouvrir →</button>' }], AL, { action: (act, a) => { if (location.hash === a.l) naviguer(true); else location.hash = a.l; } });   // b200 : même page = on la rafraîchit (avant : rien ne se passait)
-    const bande = (m) => { const h = new Date().getHours(), mk = Number(m.heures_masque) || 0; return '<span class="ck-h" title="' + (m.heures_24h || 0) + ' heure(s) couvertes aujourd\'hui">' + Array.from({ length: 24 }, (_, i) => '<i class="' + (i > h ? "f" : (mk >> i) & 1 ? "on" : "") + '" title="' + i + 'h"></i>').join("") + "</span>"; };
-    tableau($("ckMo"), [
-      { t: "", k: "minutes", r: (m) => '<span class="sema ' + (enMarche(m) ? "green" : m.minutes != null && m.minutes <= SEUILS.moteur_critique_min ? "orange" : "red") + '"></span>' },
-      { t: "Arbitre", k: "prenom", r: (m) => "<strong>" + esc(m.prenom) + "</strong>" },
-      { t: "Version", k: "version", cl: "col-moyen", r: (m) => esc(m.version || "—") + (vRef && m.version && vNum(m.version) < vNum(vRef) ? " " + badge("ancienne", "orange") : "") },
-      { t: "Dernier passage", k: (m) => m.minutes ?? 1e9, r: (m) => (m.minutes == null ? "—" : "il y a " + hm(m.minutes)) },
-      { t: "Aujourd'hui", k: "heures_24h", r: bande },
-      { t: "Dispo 7 j", k: (m) => m.dispo_7j ?? -1, cl: "num right", r: (m) => (m.dispo_7j == null ? "—" : m.dispo_7j + " %") },
-      { t: "Mails 24 h", k: "mails_24h", cl: "num right", r: (m) => esc(m.mails_24h ?? 0) },
-      { t: "Mails total", k: "mails_total", cl: "num right", r: (m) => esc(m.mails_total ?? "—") },
-      { t: "Matchs", k: "matchs_total", cl: "num right", r: (m) => esc(m.matchs_total ?? "—") },
-      { t: "Tâches planifiées", k: "declencheurs", cl: "num right", r: (m) => esc(m.declencheurs ?? 0) },
-      { t: "IA du mois", k: "ia_mois", cl: "num right", r: (m) => Number(m.ia_mois || 0).toFixed(2) + " $" }], M, {});
-    tableau($("ckEr"), [{ t: "Message", k: "message", r: (e) => '<span class="mono tiny">' + esc(e.message) + "</span>" }, { t: "Fichier", k: "source", r: (e) => esc(e.source || "—") }, { t: "Version", k: "version", cl: "col-moyen", r: (e) => esc(e.version || "—") }, colN("Fois", "n"), colN("Arbitres", "utilisateurs"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }], C.erreurs || [], {});
-    const LIBP = { chargement: "Chargement de l'app", api: "Requêtes base", fonctions: "Fonctions serveur", api_echec: "Requêtes base en échec", moteur: "Appels moteur", moteur_echec: "Appels moteur en échec" };
-    tableau($("ckPf"), [{ t: "Mesure", k: "metrique", r: (p) => esc(LIBP[p.metrique] || p.metrique) }, colN("Mesures", "n"), { t: "Moyenne", k: "moyenne_ms", cl: "num right", r: (p) => (p.moyenne_ms >= 1000 ? (p.moyenne_ms / 1000).toFixed(1) + " s" : (p.moyenne_ms ?? 0) + " ms") }, { t: "Max", k: "max_ms", cl: "num right", r: (p) => (p.max_ms >= 1000 ? (p.max_ms / 1000).toFixed(1) + " s" : p.max_ms + " ms") }, { t: "Lentes", k: "lents", cl: "num right", r: (p) => esc(p.lents || 0) + " (" + pct(p.lents || 0, p.n) + ")" }], C.perf || [], {});
-    tableau($("ckDb"), [{ t: "Table", k: "table", r: (t) => '<span class="mono">' + esc(t.table) + "</span>" }, colN("Lignes", "lignes"), { t: "Taille", k: "taille_ko", cl: "num right", r: (t) => (t.taille_ko >= 1024 ? (t.taille_ko / 1024).toFixed(1) + " Mo" : t.taille_ko + " Ko") }], B.tables || [], {});
-    $("ckAuto").onchange = (e) => { clearInterval(cockpitAuto); cockpitAuto = e.target.checked ? setInterval(() => { if (courant === "cockpit" && document.visibilityState === "visible") rendus.cockpit(true).catch(() => {}); }, 60000) : null; };
-    $("ckXlsx").onclick = () => {
-      window.rtXlsx("Referee-Tracker-cockpit-" + new Date().toISOString().slice(0, 10), [
-        { nom: "Alertes", lignes: [["Sévérité", "Domaine", "Alerte", "Objet"]].concat(AL.map((a) => [SEV[a.s][0], a.d, a.m, a.o])) },
-        { nom: "Moteurs", lignes: window.rtXlsxLignes(M) }, { nom: "Séries 30 j", lignes: window.rtXlsxLignes(S) },
-        { nom: "Erreurs 7 j", lignes: window.rtXlsxLignes(C.erreurs || []) }, { nom: "Performances 7 j", lignes: window.rtXlsxLignes(C.perf || []) },
-        { nom: "Base", lignes: window.rtXlsxLignes(B.tables || []) }, { nom: "File de travail", lignes: [["Indicateur", "Valeur"]].concat(Object.entries(F)) }]);
-      toast("Export Excel téléchargé", "ok");
-    };
-  };
 
   // =====================================================================
   // b90 — UTILISATION DE L'APPLICATION (rt_stats_app) et STATISTIQUES PAR ARBITRE (rt_stats_users)
@@ -1033,53 +879,6 @@
   const colN = (t, k) => ({ t, k, cl: "num right", r: (x) => esc(x[k] ?? 0) });
   const libO = (k) => ONGLETS_LIB[k] || k, libA = (k) => ACTIONS_LIB[k] || k.replace(/_/g, " ");
   const jj = (d) => { const x = new Date(d); return String(x.getDate()).padStart(2, "0") + "/" + String(x.getMonth() + 1).padStart(2, "0"); };
-  rendus.appstats = async function (force) {
-    const el = $("sec-appstats");
-    if (force || !cache.appstats) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.appstats = await rpcAdmin("rt_stats_app"); }
-    const S = cache.appstats, K = S.kpi || {}, J = S.jours || [], J30 = J.slice(-30), W = S.semaines || [], A = S.appareils || {}, O = S.onglets || [], H = S.heures || [], AC = S.actions || [];
-    const totApp = (A.telephone || 0) + (A.ordinateur || 0) + (A.tablette || 0), totO = O.reduce((t, o) => t + (o.minutes || 0), 0);
-    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Saison ' + esc(S.saison) + " · données du " + fmt(S.genere) + '</span><button class="btn pri" id="appXlsx">⬇ Exporter en Excel</button></div>' +
-      '<div class="subtab">Audience</div><div class="tiles">' +
-      tuileB(K.comptes ?? 0, "Comptes", "", (K.jamais_connectes ?? 0) + " jamais connecté(s)") +
-      tuileB(K.actifs_1j ?? 0, "Actifs aujourd'hui", "green", "") +
-      tuileB(K.actifs_7j ?? 0, "Actifs 7 jours", "green", pct(K.actifs_7j, K.comptes) + " des comptes") +
-      tuileB(K.actifs_30j ?? 0, "Actifs 30 jours", "green", "fidélité 7 j / 30 j : " + pct(K.actifs_7j, K.actifs_30j)) +
-      tuileB(K.retention_7j == null ? "—" : K.retention_7j + " %", "Rétention", (K.retention_7j ?? 100) < 50 ? "orange" : "green", "inscrits depuis 14 j+, revenus cette semaine") +
-      tuileB(pct(K.accueil_termine, K.comptes), "Accueil terminé", "", (K.accueil_termine ?? 0) + " / " + (K.comptes ?? 0)) + "</div>" +
-      '<div class="subtab">Engagement</div><div class="tiles">' +
-      tuileB(minutesTxt(K.minutes_30j || 0), "Temps d'utilisation 30 j", "", "tous arbitres") +
-      tuileB((K.minutes_par_jour_actif ?? 0) + " min", "Par jour d'utilisation", "", "durée moyenne d'une journée active") +
-      tuileB(K.jours_actifs_moyens_30j ?? 0, "Jours actifs / arbitre", "", "moyenne sur 30 jours") +
-      tuileB(K.push_abonnes ?? 0, "Notifications activées", "", pct(K.push_abonnes, K.comptes) + " des comptes") + "</div>" +
-      '<div class="subtab">Activité du service</div><div class="tiles">' +
-      tuileB(K.matchs_saison ?? 0, "Matchs de la saison", "", "toutes instances") +
-      tuileB(K.matchs_importes_7j ?? 0, "Matchs importés 7 j", "green", "convocations lues par les moteurs") +
-      tuileB(K.alertes_7j ?? 0, "Mails non reconnus 7 j", (K.alertes_7j ?? 0) ? "orange" : "gray", "") + "</div>" +
-      '<div class="grid-2">' +
-      '<div class="card"><div class="card-head"><h2>Arbitres actifs par jour</h2><span class="sub">30 derniers jours</span></div>' + barres(J30.map((d, i) => ({ l: i % 5 === 4 ? jj(d.jour) : "", v: d.actifs }))) + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Minutes d\'utilisation par semaine</h2><span class="sub">12 semaines</span></div>' + barres(W.map((w) => ({ l: jj(w.semaine), v: w.minutes }))) + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Matchs importés par jour</h2><span class="sub">30 derniers jours</span></div>' + barres(J30.map((d, i) => ({ l: i % 5 === 4 ? jj(d.jour) : "", v: d.matchs })), "gold") + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Heures d\'utilisation</h2><span class="sub">minutes cumulées sur 30 j</span></div>' + (H.some((h) => h.minutes) ? barres(H.map((h) => ({ l: h.heure % 3 === 0 ? h.heure + "h" : "", v: h.minutes }))) : '<p class="vide">Mesure démarrée avec la version b90</p>') + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Appareils</h2><span class="sub">part du temps d\'utilisation (30 j)</span></div>' + hbarres([{ l: "Téléphone", v: A.telephone || 0 }, { l: "Ordinateur", v: A.ordinateur || 0 }, { l: "Tablette", v: A.tablette || 0 }], (v) => minutesTxt(v) + " (" + pct(v, totApp) + ")") + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Matchs de la saison par niveau</h2></div>' + hbarres((S.niveaux || []).map((n) => ({ l: n.niveau || "—", v: n.matchs }))) + "</div>" +
-      "</div>" +
-      '<div class="card"><div class="card-head"><h2>Onglets les plus utilisés</h2><span class="sub">30 jours · ' + (O.length ? "temps passé et ouvertures" : "mesure démarrée avec la version b90") + '</span></div>' + (O.length ? hbarres(O.slice(0, 12).map((o) => ({ l: libO(o.onglet), v: o.minutes })), (v) => minutesTxt(v) + " (" + pct(v, totO) + ")") + '<div id="appO"></div>' : "") + "</div>" +
-      '<div class="card"><div class="card-head"><h2>Actions clés</h2><span class="sub">30 jours</span></div><div id="appA"></div></div>';
-    if (O.length) tableau($("appO"), [{ t: "Onglet", k: (o) => libO(o.onglet), r: (o) => esc(libO(o.onglet)) }, colN("Ouvertures", "visites"), colN("Minutes", "minutes"), colN("Arbitres", "utilisateurs"), { t: "Part du temps", k: "minutes", r: (o) => pct(o.minutes, totO) }], O, {});
-    tableau($("appA"), [{ t: "Action", k: (a) => libA(a.action), r: (a) => esc(libA(a.action)) }, colN("Nombre", "nombre"), colN("Arbitres", "utilisateurs")], AC, {});
-    $("appXlsx").onclick = () => {
-      window.rtXlsx("Referee-Tracker-utilisation-" + new Date().toISOString().slice(0, 10), [
-        { nom: "Indicateurs", lignes: [["Indicateur", "Valeur"]].concat(Object.entries(K).map(([k, v]) => [k.replace(/_/g, " "), v])) },
-        { nom: "Par jour", lignes: [["Jour", "Arbitres actifs", "Minutes", "Nouveaux comptes", "Matchs importés", "Mails non reconnus"]].concat(J.map((d) => [d.jour, d.actifs, d.minutes, d.nouveaux, d.matchs, d.alertes])) },
-        { nom: "Par semaine", lignes: [["Semaine du", "Arbitres actifs", "Minutes"]].concat(W.map((w) => [w.semaine, w.actifs, w.minutes])) },
-        { nom: "Onglets 30 j", lignes: [["Onglet", "Ouvertures", "Minutes", "Arbitres"]].concat(O.map((o) => [libO(o.onglet), o.visites, o.minutes, o.utilisateurs])) },
-        { nom: "Heures 30 j", lignes: [["Heure", "Minutes"]].concat(H.map((h) => [h.heure + "h", h.minutes])) },
-        { nom: "Actions 30 j", lignes: [["Action", "Nombre", "Arbitres"]].concat(AC.map((a) => [libA(a.action), a.nombre, a.utilisateurs])) },
-        { nom: "Appareils 30 j", lignes: [["Appareil", "Minutes"], ["Téléphone", A.telephone || 0], ["Ordinateur", A.ordinateur || 0], ["Tablette", A.tablette || 0]] },
-        { nom: "Niveaux", lignes: [["Niveau", "Matchs"]].concat((S.niveaux || []).map((n) => [n.niveau, n.matchs])) }]);
-      toast("Export Excel téléchargé", "ok");
-    };
-  };
   const US_COLS = { prenom: "Prénom", nom: "Nom FFBB", statut: "Statut", niveau: "Niveau", comite: "Comité", ligue: "Ligue", cf: "Championnat de France", inscrit_le: "Inscrit le", accueil_termine: "Accueil terminé", derniere_activite: "Dernière activité", jours_actifs_30j: "Jours actifs 30 j", minutes_30j: "Minutes 30 j", appareil_principal: "Appareil principal", onglet_prefere: "Onglet préféré", matchs_saison: "Matchs saison", f5x5: "5x5", f3x3: "3x3", a_venir: "À venir", km_saison: "Km saison", indemnites_saison: "Indemnités saison (€)", recu_saison: "Reçu (€)", reste_a_recevoir: "Reste à recevoir (€)", en_retard: "Paiements en retard", delai_paiement_moyen_j: "Délai de paiement moyen (j)", matchs_historique: "Matchs (historique)", saisons: "Saisons suivies", dernier_match_importe: "Dernier match importé" };
   rendus.userstats = async function (force) {
     const el = $("sec-userstats");
@@ -1103,96 +902,8 @@
     $("usXlsx").onclick = () => { window.rtXlsx("Referee-Tracker-arbitres-" + new Date().toISOString().slice(0, 10), [{ nom: "Arbitres " + String(cache.userstats.saison || "").replace("/", "-"), lignes: [Object.values(US_COLS)].concat(U.map((u) => Object.keys(US_COLS).map((k) => (k === "onglet_prefere" && u[k] ? libO(u[k]) : k === "niveau" && u[k] ? libN(u[k]) : u[k])))) }]); toast("Export Excel téléchargé", "ok"); };
   };
 
-  // =====================================================================
-  // b89 — STATISTIQUES TECHNIQUES (RPC rt_stats_tech, admin + double authentification) + export Excel
-  // =====================================================================
-  const TECH_FEUILLES = [
-    ["moteurs", "Moteurs", { prenom: "Arbitre", statut: "Statut", version: "Version moteur", battement: "Dernier battement", minutes_depuis_battement: "Minutes depuis battement", moteur_relie: "Moteur relié", ia_mois: "Mois IA", ia_cout_mois: "Coût IA du mois ($)", carburant_prix: "Prix carburant local (€/L)", adresse_localisee: "Domicile localisé", push_appareils: "Appareils push", push_echecs: "Échecs push", onboarding_fait: "Accueil terminé" }],
-    ["matchs", "Matchs & qualité", { prenom: "Arbitre", total: "Lignes", f5x5: "5x5", f3x3: "3x3", alertes: "Alertes", annules: "Annulés", warning_general: "Avertissements", warning_finance: "Avertissements finance", a_trancher: "À trancher", sans_km: "Sans km", maj_7j: "Mis à jour 7 j", crees_30j: "Créés 30 j", derniere_maj: "Dernière mise à jour" }],
-    ["paiements", "Paiements", { prenom: "Arbitre", du: "Dû (€)", recu: "Reçu (€)", en_retard: "En retard", a_verifier: "À vérifier", recus: "Matchs reçus" }],
-    ["usage", "Usage 30 j", { prenom: "Arbitre", minutes_30j: "Minutes", jours_actifs_30j: "Jours actifs", minutes_tel: "Téléphone (min)", minutes_pc: "Ordinateur (min)", minutes_tablette: "Tablette (min)", derniere: "Dernière activité" }],
-    ["commandes", "Commandes moteur 30 j", { action: "Action", statut: "Statut", nombre: "Nombre", delai_moyen_s: "Délai moyen (s)", derniere: "Dernière" }],
-    ["tickets", "Tickets", { statut: "Statut", gravite: "Gravité", nombre: "Nombre" }],
-    ["journal", "Journal admin 30 j", { action: "Action", nombre_30j: "Nombre", derniere: "Dernière" }]];
-  rendus.tech = async function (force) {
-    const el = $("sec-tech");
-    if (force || !cache.tech) { el.innerHTML = '<p class="mut">Chargement…</p>'; [cache.tech] = await Promise.all([rpcAdmin("rt_stats_tech"), seuilsLire()]); }
-    const T = cache.tech, M = T.moteurs || [], somme = (l, k) => l.reduce((t, x) => t + (Number(x[k]) || 0), 0);
-    const actifs = M.filter((m) => m.moteur_relie), lents = actifs.filter((m) => !(m.minutes_depuis_battement < SEUILS.moteur_marche_min));
-    const P = T.paiements || [], Mt = T.matchs || [], C = T.commandes || [];
-    const echecsCmd = C.filter((c) => /erreur|echec|échec/i.test(c.statut)).reduce((t, c) => t + c.nombre, 0);
-    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Données du ' + fmt(T.genere) + '</span><button class="btn pri" id="techXlsx">⬇ Exporter en Excel</button></div>' +
-      '<div class="tiles">' +
-      tuileB(actifs.length - lents.length + " / " + actifs.length, "Moteurs à l'heure", lents.length ? "orange" : "green", lents.length ? lents.map((m) => m.prenom).join(", ") + " en retard" : "battement < " + hm(SEUILS.moteur_marche_min)) +
-      tuileB(somme(M, "ia_cout_mois").toFixed(2) + " $", "Coût IA du mois", "", "tous moteurs") +
-      tuileB(somme(Mt, "total"), "Lignes en base", "", somme(Mt, "crees_30j") + " créées sur 30 j") +
-      tuileB(somme(Mt, "warning_finance") + somme(Mt, "warning_general"), "Avertissements ouverts", somme(Mt, "warning_finance") ? "orange" : "gray", somme(Mt, "sans_km") + " match(s) sans km") +
-      tuileB(Math.round(somme(P, "recu")) + " / " + Math.round(somme(P, "du")) + " €", "Reçu / dû", "", somme(P, "en_retard") + " en retard · " + somme(P, "a_verifier") + " à vérifier") +
-      tuileB(somme(C, "nombre"), "Commandes moteur 30 j", echecsCmd ? "red" : "gray", echecsCmd + " en échec") +
-      tuileB(somme(M, "push_appareils"), "Appareils push", somme(M, "push_echecs") ? "orange" : "gray", somme(M, "push_echecs") + " échec(s) cumulés") +
-      tuileB(somme(T.usage || [], "minutes_30j"), "Minutes d'usage 30 j", "", (T.usage || []).filter((u) => u.jours_actifs_30j > 0).length + " arbitre(s) actif(s)") +
-      "</div>" + TECH_FEUILLES.map(([k, titre]) => '<div class="card"><div class="card-head"><h2>' + esc(titre) + '</h2></div><div id="tech-' + k + '"></div></div>').join("");
-    TECH_FEUILLES.forEach(([k, , lib]) => {
-      const rows = T[k] || [];
-      tableau($("tech-" + k), Object.keys(lib).map((c) => ({ t: lib[c], k: c, r: (x) => { const v = x[c]; if (v === true) return "oui"; if (v === false) return "non"; if (v == null || v === "") return '<span class="mut">—</span>'; return /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? fmt(v) : esc(v); } })), rows, { recherche: rechercheCourante });
-    });
-    $("techXlsx").onclick = () => {
-      if (typeof window.rtXlsx !== "function") return toast("Export indisponible : recharge la page", "err");
-      window.rtXlsx("Referee-Tracker-stats-techniques-" + new Date().toISOString().slice(0, 10), TECH_FEUILLES.map(([k, titre, lib]) => ({ nom: titre, lignes: [Object.values(lib)].concat((T[k] || []).map((x) => Object.keys(lib).map((c) => x[c]))) })));
-      toast("Export Excel téléchargé", "ok");
-    };
-  };
 
-  rendus.qualite = async function (force) {
-    const el = $("sec-qualite"); if (force || !cache.kpi) el.innerHTML = '<p class="mut">Calcul des indicateurs…</p>';
-    const d = await kpiCharger(force), Q = d.qualite, I = Q.indicateurs || [];
-    const score = I.length ? Math.max(0, Math.round(100 - I.reduce((t, x) => t + Math.min(x.pct, 100), 0) / I.length)) : 100;
-    el.innerHTML = entete(d, "kq") +
-      '<div class="tiles">' + tuileB(score + " / 100", "Score de qualité", etat(score, 90, 70), "100 = aucune donnée manquante") + tuileB(Q.doublons_uid, "Doublons de match", Q.doublons_uid ? "red" : "green", "même identifiant en double") + tuileB(Q.matchs_alerte_format, "Lignes « Alerte »", "", "messages du moteur, hors matchs") + "</div>" +
-      carte("Contrôles", "part des matchs concernés · plus c'est bas, mieux c'est", '<div class="tbl"><table><thead><tr><th>Contrôle</th><th class="num right">Matchs</th><th class="num right">Part</th><th>Conséquence</th></tr></thead><tbody>' +
-        I.map((x) => "<tr><td>" + esc(x.lib) + '</td><td class="num right">' + ent(x.n) + '</td><td class="num right">' + badge(pc1(x.pct), x.pct <= 2 ? "green" : x.pct <= 10 ? "orange" : "red") + '</td><td class="tiny mut">' + esc(x.aide) + "</td></tr>").join("") + "</tbody></table></div>" +
-        '<p class="mut tiny">Les corrections se font dans la fiche de l\'arbitre (onglets Matchs, Alertes, Moteur) ou par le moteur au prochain passage.</p>');
-    el.querySelector("#kqMaj").onclick = () => rendus.qualite(true);
-    el.querySelector("#kqCsv").onclick = () => csv([["Contrôle", "Matchs", "Part %", "Conséquence"], ...I.map((x) => [x.lib, x.n, x.pct, x.aide])], "qualite-donnees-" + new Date().toISOString().slice(0, 10) + ".csv");
-  };
 
-  // ---- Connexions & usage
-  let usageJours = 30;
-  rendus.usage = async function (force) {
-    const el = $("sec-usage");
-    if (force || !cache.usage || cache.usage.j !== usageJours) { el.innerHTML = '<p class="mut">Chargement…</p>'; const j = usageJours, d = await admin("usage.detail", { jours: j });
-      if (j !== usageJours || courant !== "usage") return;   // b200 — période changée pendant le chargement : la réponse la plus récente gagne
-      cache.usage = { j, d }; }
-    const d = cache.usage.d, J = d.jours || [], U = d.par_arbitre || [];
-    const tot = J.reduce((t, x) => t + x.minutes, 0), tel = J.reduce((t, x) => t + x.tel, 0), pc = J.reduce((t, x) => t + x.pc, 0), tab = J.reduce((t, x) => t + x.tab, 0);
-    // b200 — graphique par jour sans trou : les jours sans activité valent 0 (avant : sautés)
-    const Jp = (() => { const m = new Map(J.map((x) => [x.jour, x])), o = []; for (let i = usageJours - 1; i >= 0; i--) { const k = jourIso(Date.now() - i * 864e5); o.push(m.get(k) || { jour: k, minutes: 0, tel: 0, pc: 0, tab: 0, utilisateurs: 0 }); } return o; })();
-    const actifsJ = Math.round(J.reduce((t, x) => t + x.utilisateurs, 0) / usageJours * 10) / 10;   // b200 : moyenne sur toute la période (le serveur ne renvoie que les jours avec activité)
-    // b268 (retour du 23/12 : « plus de couleurs, d'autres graphiques, savoir si l'arbitre revient ») — la fidélité se lit avec le repère des
-    // applis grand public : part des arbitres de la période qui ouvrent l'app un jour donné (actifs par jour ÷ arbitres connectés).
-    const fidelite = U.length ? Math.round(actifsJ / U.length * 100) : 0, sem = usageJours / 7, absents = U.filter((x) => x.derniere && Date.now() - new Date(x.derniere).getTime() > 7 * 864e5).length;
-    const reg = [["Réguliers", (x) => x.jours / sem >= 3, "#16A34A"], ["Occasionnels", (x) => x.jours / sem >= 1 && x.jours / sem < 3, "#F2B705"], ["Rares", (x) => x.jours / sem < 1, "#E0313C"]];
-    const lab = Jp.map((x) => x.jour.slice(8, 10) + "/" + x.jour.slice(5, 7));
-    el.innerHTML = '<div class="toolbar"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Période <select id="usJ" aria-label="Période">' + [7, 30, 90].map((n) => '<option value="' + n + '"' + (n === usageJours ? " selected" : "") + ">" + n + " jours</option>").join("") + "</select></label></div>" +
-      VZ.hero([
-        { v: hm(tot), l: "Temps d'écran total", s: usageJours + " jours", c: "navy", ic: "◷" },
-        { v: VZ.n(U.length), l: "Arbitres connectés", s: actifsJ.toLocaleString("fr-FR") + " par jour en moyenne", c: "blue", ic: "◉" },
-        { v: fidelite + " %", l: "Reviennent chaque jour", s: "repère des applis : 20 % est bon", c: fidelite >= 20 ? "green" : fidelite >= 10 ? "gold" : "red", ic: "↻" },
-        { v: U.length ? hm(tot / U.length) : "—", l: "Temps moyen par arbitre", s: "sur la période", c: "violet", ic: "⌀" },
-        { v: VZ.n(absents), l: "Pas revenus depuis 7 jours", s: absents ? "à relancer" : "tout le monde est revenu", c: absents ? "red" : "green", ic: "⏳" }]) +
-      '<div class="vz-g2">' + VZ.carte("Temps d'écran par jour", "en minutes, par appareil", VZ.aire([{ nom: "Téléphone", v: Jp.map((x) => x.tel), c: "#2563EB" }, { nom: "Ordinateur", v: Jp.map((x) => x.pc), c: "#F2B705" }, { nom: "Tablette", v: Jp.map((x) => x.tab), c: "#7C3AED" }], lab)) +
-        VZ.carte("Sur quel appareil", "part du temps", tel + pc + tab ? VZ.anneau([{ l: "Téléphone", v: tel, c: "#2563EB" }, { l: "Ordinateur", v: pc, c: "#F2B705" }, { l: "Tablette", v: tab, c: "#7C3AED" }], hm(tot), "au total") : '<p class="vide">Pas encore de données</p>') + "</div>" +
-      '<div class="vz-g2">' + VZ.carte("Par jour de la semaine", "minutes cumulées", barres(["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map((l, i2) => ({ l, v: (d.semaine || [])[i2] || 0 })))) +
-        VZ.carte("Régularité des arbitres", "régulier = 3 jours par semaine ou plus", U.length ? VZ.barresH(reg.map((r) => ({ l: r[0], v: U.filter(r[1]).length, c: r[2] }))) : '<p class="vide">Pas encore de données</p>') + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Par arbitre</h3><span class="sub">clic = fiche</span></div><div id="usgT"></div></div>';
-    el.querySelector("#usJ").onchange = (e) => { usageJours = Number(e.target.value); rendus.usage(true); };
-    tableau(el.querySelector("#usgT"), [
-      { t: "Arbitre", k: "prenom", r: (x) => esc(x.prenom || "—") }, { t: "Total", k: "minutes", cl: "num right", r: (x) => hm(x.minutes) },
-      { t: "Téléphone", k: "tel", cl: "num right", r: (x) => hm(x.tel) }, { t: "Ordinateur", k: "pc", cl: "num right", r: (x) => hm(x.pc) }, { t: "Tablette", k: "tab", cl: "num right", r: (x) => hm(x.tab) },
-      { t: "Jours actifs", k: "jours", cl: "num right", r: (x) => esc(x.jours) }, { t: "Moyenne / jour actif", k: (x) => x.minutes / Math.max(1, x.jours), cl: "num right", r: (x) => hm(x.minutes / Math.max(1, x.jours)) },
-      { t: "Dernière activité", k: "derniere", r: (x) => esc(depuis(x.derniere)) },
-    ], U, { recherche: rechercheCourante, tri: "Total", sens: -1, clic: (x) => ficheDe(x.user_id) });
-  };
 
   // ---- Communication (bandeau, textes des e-mails, historique des envois)
   // ---- b89 — Bannières par arbitre (table annonces) : publier, cibler, suivre « vu / masqué », retirer
@@ -1524,19 +1235,7 @@
   // sans nouvelles, « arrêté » après 3 h (avant : 30 min → la moitié des moteurs paraissaient lents alors qu'ils tournaient).
   const santeMoteur = (x) => { if (x.battement_min == null) return x.sante; return x.battement_min < SEUILS.moteur_retard_min ? "ok" : x.battement_min < SEUILS.moteur_arrete_min ? "lent" : "arrete"; };
   const moteursNorm = (l) => { (l || []).forEach((x) => { x.sante = santeMoteur(x); }); return l || []; };
-  // b236 — erreurs des moteurs (7 j, tous arbitres) avec le message du moteur ; « Relancer » renvoie la même commande.
-  const RELANCABLES = ["synchro", "carburant", "diagnostic", "declencheurs", "adresse", "tarifs", "vehicule", "vehicule_set"];
   const SANS_OBJET_MC = ["synchro", "declencheurs"];   // commandes sans objet pour un arbitre servi par le moteur central (il répond « sans objet »)
-  async function erreursMoteurs(z, l, vMax, aMaj) {
-    const maj = aMaj ? '<p class="tiny">' + badge(aMaj + " moteur(s) à mettre à jour", "orange") + " vers b" + vMax + ' : sur le Mac, <code>zsh rt-beta.sh --maj-tous</code> (avec ton accord de mise en ligne).</p>' : "";
-    let L; try { L = (await admin("commandes.erreurs")).data || []; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; z.innerHTML = '<div class="card">' + maj + '<p class="mut tiny">' + (/Action inconnue/.test(e.message) ? "Détail des erreurs : la fonction « admin » doit être mise à jour." : esc(e.message)) + "</p></div>"; return; }
-    const nom = (id) => { const m = l.find((x) => x.user_id === id); return m ? nomDe({ prenom: m.prenom, nom_ffbb: m.nom }) : "?"; };
-    const msg = (r) => { const t = typeof r === "string" ? r : r && (r.erreur || r.error || r.message) ? r.erreur || r.error || r.message : r ? JSON.stringify(r) : ""; return String(t).slice(0, 300); };
-    z.innerHTML = '<div class="card"><div class="card-head"><h3>Erreurs des 7 derniers jours</h3><span class="sub">' + L.length + " commande(s) en erreur</span></div>" + maj +
-      (L.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Arbitre</th><th>Commande</th><th>Message du moteur</th><th></th></tr></thead><tbody>' + L.map((c, i) => "<tr><td>" + esc(fmt(c.cree)) + "</td><td>" + esc(nom(c.user_id)) + "</td><td>" + esc(c.action) + '</td><td class="tiny">' + esc(msg(c.resultat) || "—") + "</td><td>" + (RELANCABLES.includes(c.action) ? '<button class="btn sm" data-rel="' + i + '">Relancer</button>' : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucune erreur.</p>') + "</div>";
-    z.querySelectorAll("[data-rel]").forEach((b) => (b.onclick = async () => { const c = L[Number(b.dataset.rel)]; b.disabled = true;
-      try { await admin("commande.creer", { user_id: c.user_id, action_moteur: c.action, params: c.params || {} }); toast("Commande « " + c.action + " » renvoyée à " + nom(c.user_id) + " (sous 10 min)", "ok"); } catch (e) { b.disabled = false; toast(e.message, "err"); } }));
-  }
   /** Chiffres du moteur central → lignes [libellé, valeur, couleur]. Une source absente (pas encore posée) est simplement sautée. */
   function centralLignes(j) {
     const L = [], b = j.bilan, t = j.taches, a = j.agenda, m = j.modes || {}, n = (x) => Number(x) || 0;
@@ -1549,130 +1248,7 @@
     if (a) L.push(["Agendas Google", n(a.en_attente) ? n(a.en_attente) + " en attente de création" : "à jour", n(a.en_attente) ? "orange" : "green"]);
     return L;
   }
-  async function centralCarte(z, nC, force) {
-    if (!z) return; let j = !force && cache.central;
-    if (!j) { try { j = cache.central = await admin("moteur.central"); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e;
-      z.innerHTML = nC ? '<div class="card"><div class="card-head"><h3>Moteur central</h3></div><p class="mut tiny">' + (/Action inconnue/.test(e.message) ? "Chiffres du moteur central : la fonction « admin » doit être mise à jour." : esc(e.message)) + "</p></div>" : ""; return; } }
-    if (courant !== "moteurs") return;
-    const L = centralLignes(j), alerte = L.some((x) => x[2] === "red");
-    z.innerHTML = '<details class="card pli"' + (alerte ? " open" : "") + '><summary class="card-head"><h3>Moteur central</h3>' + (alerte ? badge("à regarder", "red") : !(j.modes || {}).reel ? badge("aucun arbitre basculé", "gray") : badge("en service", "green")) +
-      '<span class="sub">le programme commun du serveur, qui remplace un moteur Google par arbitre</span></summary>' + L.map((x) => '<div class="mc-l"><span>' + esc(x[0]) + "</span><b>" + (x[2] === "red" ? badge("à regarder", "red") + " " : x[2] === "orange" ? badge("à voir", "orange") + " " : "") + esc(x[1]) + "</b></div>").join("") +
-      (j.manque && j.manque.length ? '<p class="mut tiny">Pas encore posé sur le serveur : ' + esc(j.manque.join(", ")) + ".</p>" : "") + "</details>";
-  }
-  rendus.moteurs = async function (force) {
-    const el = $("sec-moteurs");
-    if (force || !cache.moteurs) { el.innerHTML = '<p class="mut">Chargement…</p>'; const [j] = await Promise.all([admin("moteurs.liste"), seuilsLire()]); cache.moteurs = moteursNorm(j.data); }   // b205 : seuils lus avant de classer les moteurs
-    const l = cache.moteurs, n = (st) => l.filter((x) => x.sante === st).length, nC = l.filter(estCentral).length, G = l.filter((x) => !estCentral(x));
-    compter("moteurs", (n("arrete") + n("lent")) || "");
-    // b265 (retour de Clément : « des pourcentages plutôt que 5, 4, 0, 1 ») — la part des moteurs à l'heure d'abord, le reste seulement s'il y en a.
-    const pctOk = l.length ? Math.round((n("ok") * 100) / l.length) : 0, att = l.reduce((t, x) => t + x.commandes.attente, 0), errC = l.reduce((t, x) => t + x.commandes.erreur, 0);
-    el.innerHTML = '<div class="tiles">' + tuileB(l.length ? pctOk + " %" : "—", "Moteurs à l'heure", pctOk === 100 ? "green" : pctOk >= 80 ? "orange" : "red", n("ok") + " sur " + l.length + " · nouvelles depuis moins de " + hm(SEUILS.moteur_retard_min)) +
-        tuileB(n("lent"), "En retard", n("lent") ? "orange" : "", "moins de " + hm(SEUILS.moteur_arrete_min)) + tuileB(n("arrete"), "Arrêtés", n("arrete") ? "red" : "", "à relancer") + (n("inconnu") ? tuileB(n("inconnu"), "État inconnu", "", "moteur trop ancien") : "") +
-        tuileB(nC, "Sur le moteur central", "", nC ? G.length + " encore sur un moteur Google" : "aucun arbitre basculé") +
-        tuileB(att, "Commandes en attente", "", "partent sous 10 min") + tuileB(errC, "Commandes en erreur", errC ? "red" : "", "sur 7 jours") + "</div>" +
-      '<div class="row" style="margin:10px 0"><button class="btn sm" id="moDiag">Diagnostic de tous les moteurs</button>' + (G.length ? '<button class="btn sm" id="moSync">Synchroniser ' + (nC ? "les moteurs Google" : "tous les moteurs") + "</button>" : "") + '</div><div id="moMC"></div><div id="moT"></div><div id="moErr"></div>';
-    centralCarte(el.querySelector("#moMC"), nC, force).catch(erreur);
-    // b200 — envoi en parallèle, boutons bloqués pendant l'envoi, échecs signalés (avant : un par un, échecs muets, message vert même à 0)
-    const tous = async (act, lib) => { const bts = el.querySelectorAll("#moDiag, #moSync"); if ([...bts].some((b) => b.disabled)) return;
-      const cibles = SANS_OBJET_MC.includes(act) ? G : l;   // le moteur central n'a rien à synchroniser
-      if (!(await confirmer(lib, "Envoyer « " + esc(lib) + " » aux " + cibles.length + " moteur(s) ? Exécution dans les 10 minutes.", "Envoyer"))) return;
-      bts.forEach((b) => (b.disabled = true));
-      try { const res = await Promise.allSettled(cibles.map((m) => admin("commande.creer", { user_id: m.user_id, action_moteur: act, params: {} })));
-        const ok = res.filter((x) => x.status === "fulfilled").length, ko = res.length - ok;
-        toast(ok + " commande(s) envoyée(s)" + (ko ? " · " + ko + " échec(s) : " + ((res.find((x) => x.status === "rejected").reason || {}).message || "") : ""), ko ? "err" : "ok"); }
-      finally { bts.forEach((b) => (b.disabled = false)); }
-      cache.journal = null; rendus.moteurs(true); };
-    el.querySelector("#moDiag").onclick = () => tous("diagnostic", "Diagnostic complet");
-    if (el.querySelector("#moSync")) el.querySelector("#moSync").onclick = () => tous("synchro", "Synchroniser maintenant");
-    const S = { ok: badge("en marche", "green"), lent: badge("en retard", "orange"), arrete: badge("arrêté", "red"), inconnu: badge("inconnu", "gray") };
-    // b236 : version la plus récente parmi les moteurs (« b229 » → 229) ; plus ancienne = à mettre à jour (rt-beta.sh --maj-tous sur le Mac)
-    const numV = (v) => Number((/b(\d+)/i.exec(String(v || "")) || [])[1]) || 0, vMax = Math.max(0, ...G.map((x) => numV(x.etat.version)));   // b285 : seuls les moteurs Google se mettent à jour un par un
-    erreursMoteurs(el.querySelector("#moErr"), l, vMax, G.filter((x) => numV(x.etat.version) && numV(x.etat.version) < vMax).length).catch(erreur);
-    tableau(el.querySelector("#moT"), [
-      { t: "Arbitre", k: "prenom", r: (x) => esc(nomDe({ prenom: x.prenom, nom_ffbb: x.nom })) + '<br><span class="mut tiny mono">' + esc(x.reception || "") + "</span>" },
-      { t: "État", k: "sante", r: (x) => S[x.sante] || "" }, { t: "Moteur", k: (x) => (estCentral(x) ? 1 : 0), r: (x) => (estCentral(x) ? badge("central", "blue") : '<span class="mut">Google</span>') }, { t: "Dernier passage", k: (x) => x.battement_min ?? 1e9, r: (x) => (x.battement_min == null ? "—" : "il y a " + hm(x.battement_min)) },
-      { t: "Version", k: (x) => x.etat.version || "", r: (x) => esc(x.etat.version || "—") + (!estCentral(x) && numV(x.etat.version) && numV(x.etat.version) < vMax ? " " + badge("à mettre à jour", "orange") : "") },
-      { t: "Départ", k: (x) => (x.etat.adresse || {}).ville || "", cl: "col-moyen", r: (x) => { const a = x.etat.adresse || {}; return a.renseignee ? esc([a.code_postal, a.ville].filter(Boolean).join(" ")) + (a.localisee ? "" : " " + badge("non localisée", "red")) : x.etat.publie ? badge("manquante", "red") : "—"; } },
-      { t: "Véhicule", k: (x) => ((x.etat.vehicules || []).slice(-1)[0] || {}).nom || "", cl: "col-large", r: (x) => { const v = (x.etat.vehicules || []).slice(-1)[0]; return v ? esc(v.nom) + '<br><span class="tiny mut">' + esc(v.conso) + " · " + esc(v.carburant || "E10 par défaut") + "</span>" : "—"; } },
-      { t: "Carburant relevé", k: (x) => (x.etat.carburant || {}).prix || 0, cl: "col-large", r: (x) => (x.etat.carburant ? esc(x.etat.carburant.prix) + " €/L" : "—") },
-      { t: "Déclencheurs", k: (x) => (x.etat.declencheurs || []).length, cl: "num right", r: (x) => (estCentral(x) ? '<span class="mut tiny" title="Tâches faites par le serveur, chaque heure">sans objet</span>' : esc((x.etat.declencheurs || []).length || (x.etat.publie ? "0 ⚠" : "—"))) },
-      { t: "Convocations 30 j", k: "convocations_30j", cl: "num right", r: (x) => esc(x.convocations_30j) },
-      { t: "Commandes", k: (x) => x.commandes.attente + x.commandes.erreur, r: (x) => (x.commandes.attente ? badge(x.commandes.attente + " en attente", "orange") : "") + (x.commandes.erreur ? badge(x.commandes.erreur + " erreur(s)", "red") : "") || '<span class="mut">—</span>' },
-    ], l, { recherche: rechercheCourante, tri: "État", clic: (x) => ficheDe(x.user_id) });
-  };
 
-  // ---- Journal d'audit
-  let jrPage = 0, jrFiltre = "", jrConsult = false;
-  /* b120 — journal lisible : chaque action en phrase, par jour ; les simples consultations sont masquées par défaut. */
-  const JR = {
-    "arbitres.liste": ["voir", "A consulté la liste des arbitres"], "inscriptions.liste": ["voir", "A consulté les inscriptions"],
-    "arbitre.fiche": ["voir", "A ouvert la fiche"], "kpi.complet": ["voir", "A consulté les indicateurs"], "pilotage": ["voir", "A consulté le pilotage"],
-    "stats": ["voir", "A consulté le tableau de bord"], "stats.detail": ["voir", "A consulté les statistiques détaillées"], "paiements.global": ["voir", "A consulté les paiements"],
-    "alertes.liste": ["voir", "A consulté les alertes"], "alertes.global": ["voir", "A consulté les alertes"], "user.matchs": ["voir", "A consulté les matchs"],
-    "tickets.liste": ["voir", "A consulté les tickets"], "moteurs.liste": ["voir", "A consulté les moteurs"], "journal.liste": ["voir", "A consulté le journal"], "matchs.avenir": ["voir", "A consulté les matchs à venir"],
-    "sante.ping": ["tech", "A testé un moteur"], "commande.creer": ["tech", "A envoyé une commande au moteur"],
-    "message.envoyer": ["envoi", "A envoyé un message"], "ticket.repondre": ["envoi", "A répondu à un ticket"], "code.regenerer": ["envoi", "A renvoyé un code de connexion"],
-    "config.set": ["modif", "A modifié un réglage"], "profil.set": ["modif", "A modifié un profil"], "paiements.solder": ["modif", "A soldé des paiements"],
-    // b202 — rapport automatique de l'assistant (fait par le serveur, ou lancé à la main)
-    "rapport_ia.envoye": ["envoi", "Rapport de l'assistant fait"], "rapport_ia.sans_ia": ["envoi", "Rapport de l'assistant fait sans l'analyse de l'IA"],
-    "rapport_ia.echec": ["tech", "Rapport de l'assistant en échec"], "rapport_ia.regler": ["modif", "A modifié le rapport automatique"],
-    // b203 — automatismes : interrupteurs et passages automatiques
-    "auto.regler": ["modif", "A allumé ou éteint un automatisme"], "bilan.activer": ["modif", "A allumé le bilan mensuel"], "bilan.couper": ["modif", "A éteint le bilan mensuel"],
-    "bilan.envoye": ["envoi", "Bilan mensuel envoyé (automatique)"], "rappel_convoc.envoye": ["envoi", "Rappel « aucune convocation » envoyé (automatique)"], "rappel_brief.envoye": ["envoi", "Rappel la veille d'un match envoyé (automatique)"], "surveillance.moteur_muet": ["tech", "Moteur muet signalé (automatique)"]
-  };
-  const JR_TYPE = { voir: ["Consultation", "#64748B"], tech: ["Technique", "#2563EB"], envoi: ["Envoi", "#7C3AED"], modif: ["Modification", "#EA580C"], autre: ["Action", "#0B1F3B"] };
-  const JR_CANAL = { les2: "mail + notification", mail: "mail", push: "notification" };
-  function jrPhrase(x) {
-    const d = x.details || {}, lib = JR[x.action] || ["autre", (x.action || "Action").replace(/[._]/g, " ")];
-    let plus = "";
-    if (x.action === "commande.creer" && d.commande) plus = " « " + d.commande + " »";
-    else if (x.action === "message.envoyer") plus = (d.sujet ? " « " + d.sujet + " »" : "") + (d.destinataires ? " à " + d.destinataires + " arbitre(s)" : "") + (JR_CANAL[d.canal] ? " (" + JR_CANAL[d.canal] + ")" : "");
-    else if (x.action === "ticket.repondre" && d.ticket) plus = " n° " + d.ticket + (d.statut ? " · " + d.statut.toLowerCase() : "");
-    else if (x.action === "config.set" && d.cle) plus = " : " + d.cle;
-    else if (x.action === "paiements.solder" && d.paiements_soldes) plus = " : " + d.paiements_soldes + " match(s)" + (d.motif ? " · " + d.motif : "");
-    else if (x.action === "code.regenerer") plus = d.envoye ? " (envoyé)" : d.erreur ? " (échec)" : "";
-    else if (x.action === "rapport_ia.envoye" || x.action === "rapport_ia.sans_ia") plus = (d.envoye_a ? ", envoyé à " + d.envoye_a : "") + (d.declencheur === "minuteur" ? " (automatique)" : "");
-    else if (x.action === "rapport_ia.echec") plus = " : " + (d.erreur || d.erreur_mail || "raison inconnue") + (d.declencheur === "minuteur" ? " (automatique)" : "");
-    else if (x.action === "auto.regler" && d.automatisme) plus = " : " + String(d.automatisme).replace(/_/g, " ") + (d.actif ? " allumé" : " éteint");
-    else if (x.action === "rappel_brief.envoye" && d.envoyes != null) plus = " : " + d.envoyes + " notification(s)" + (d.sans_appareil ? ", " + d.sans_appareil + " sans appareil" : "") + (d.echecs ? ", " + d.echecs + " échec(s)" : "");
-    else if ((x.action === "bilan.envoye" || x.action === "rappel_convoc.envoye") && d.envoyes != null) plus = " : " + d.envoyes + " mail(s)" + ((d.echecs || []).length ? ", " + d.echecs.length + " échec(s)" : "");
-    else if (x.action === "sante.ping" && d.http) plus = d.http === 200 ? " : répond (" + (d.latence_ms ? Math.round(d.latence_ms / 100) / 10 + " s" : "ok") + ")" : " : ne répond pas";
-    return { type: lib[0], texte: lib[1] + plus };
-  }
-  rendus.journal = async function (force) {
-    const el = $("sec-journal");
-    if (force || !cache.journal || cache.journal.p !== jrPage || cache.journal.f !== jrFiltre) { el.innerHTML = '<p class="mut">Chargement…</p>';
-      // b200 — noms des arbitres chargés en même temps s'ils manquent (avant : noms vides à l'ouverture directe) ; page ou filtre changés pendant le chargement = réponse ignorée
-      const p = jrPage, f = jrFiltre, [d] = await Promise.all([admin("journal.liste", { page: p, filtre_action: f || undefined }), cache.arbitres ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; }, () => {})]);
-      if (p !== jrPage || f !== jrFiltre || courant !== "journal") return;
-      cache.journal = { p, f, d }; }
-    const d = cache.journal.d, tout = d.data || [];
-    const nomU = (id) => { const a = (cache.arbitres || []).find((x) => x.id === id); return a ? nomDe(a.profil, a.email) : ""; };
-    const l = tout.map((x) => Object.assign({}, x, jrPhrase(x))).filter((x) => jrConsult || x.type !== "voir");
-    const caches = tout.length - l.length;
-    const jour = (dt) => { const j = new Date(dt), a = new Date(); a.setHours(0, 0, 0, 0); const diff = Math.round((a - new Date(j).setHours(0, 0, 0, 0)) / 864e5);
-      return diff === 0 ? "Aujourd'hui" : diff === 1 ? "Hier" : j.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); };
-    let jourCourant = "", html = "";
-    l.forEach((x) => {
-      const j = jour(x.at); if (j !== jourCourant) { if (jourCourant) html += "</ul>"; html += '<h3 class="jr-jour">' + esc(j) + '</h3><ul class="jr-liste">'; jourCourant = j; }
-      const t = JR_TYPE[x.type] || JR_TYPE.autre, qui = nomU(x.cible_user), det = JSON.stringify(x.details || {}, null, 1);
-      html += '<li class="jr-l"><span class="jr-h">' + esc(new Date(x.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })) + '</span><i class="jr-p" style="background:' + t[1] + '" title="' + t[0] + '"></i>' +
-        '<div class="jr-c"><b>' + esc(x.texte) + "</b>" + (qui ? ' <span class="jr-qui">· ' + esc(qui) + "</span>" : "") +
-        (det.length > 2 ? '<details class="jr-det"><summary>détail</summary><pre>' + esc(det.slice(0, 1200)) + "</pre></details>" : "") + "</div></li>";
-    });
-    if (jourCourant) html += "</ul>";
-    el.innerHTML = '<p class="mut tiny">Tout ce qui est fait dans l\'administration est noté ici (obligation RGPD). Les simples consultations sont masquées pour ne garder que l\'essentiel.</p>' +
-      '<div class="toolbar"><input id="jrF" placeholder="Chercher (ex. message, profil, commande)" value="' + esc(jrFiltre) + '"><button class="btn sm" id="jrGo">Chercher</button>' +
-      '<label class="jr-bascule"><input type="checkbox" id="jrV"' + (jrConsult ? " checked" : "") + '> Afficher aussi les consultations' + (caches ? " (" + caches + ")" : "") + "</label>" +
-      '<span class="sp"></span><span class="mut tiny">page ' + (jrPage + 1) + '</span><button class="btn sm" id="jrP"' + (jrPage ? "" : " disabled") + '>← Plus récentes</button><button class="btn sm" id="jrN"' + ((jrPage + 1) * (d.taille || 100) < d.total ? "" : " disabled") + ">Plus anciennes →</button></div>" +
-      '<div class="jr-leg">' + Object.values(JR_TYPE).slice(0, 4).map((t) => '<span><i style="background:' + t[1] + '"></i>' + t[0] + "</span>").join("") + "</div>" +
-      (html ? '<div class="card jr">' + html + "</div>" : '<p class="vide">Aucune action sur cette page' + (caches ? " (seulement des consultations : coche « Afficher aussi les consultations »)" : "") + "</p>");
-    el.querySelector("#jrGo").onclick = () => { jrFiltre = el.querySelector("#jrF").value.trim(); jrPage = 0; rendus.journal(true); };
-    el.querySelector("#jrF").onkeydown = (e) => { if (e.key === "Enter") el.querySelector("#jrGo").click(); };
-    el.querySelector("#jrV").onchange = (e) => { jrConsult = e.target.checked; rendus.journal(false); };
-    el.querySelector("#jrP").onclick = () => { jrPage = Math.max(0, jrPage - 1); rendus.journal(true); };
-    el.querySelector("#jrN").onclick = () => { jrPage++; rendus.journal(true); };
-  };
 
   // ---- Matchs à venir (tous les arbitres)
   let agJours = 14;
@@ -3559,36 +3135,6 @@
     carte(titre, sous, corps, cl) { return '<div class="card vz-card ' + (cl || "") + '"><div class="card-head"><h2>' + esc(titre) + "</h2>" + (sous ? '<span class="sub">' + esc(sous) + "</span>" : "") + "</div>" + corps + "</div>"; },
   };
   const _appstatsAncien = rendus.appstats;
-  rendus.appstats = async function (force) {
-    await _appstatsAncien(force);   // garde l'export Excel et les tableaux détaillés (repliés plus bas)
-    const el = $("sec-appstats"), S = cache.appstats || {}, K = S.kpi || {}, J = S.jours || [], W = S.semaines || [], A = S.appareils || {}, O = S.onglets || [], H = S.heures || [], AC = S.actions || [];
-    // b200 — la journée en cours (incomplète) n'entre pas dans la comparaison (sinon la tendance est négative chaque matin)
-    const Jc = J.length && String(J[J.length - 1].jour).slice(0, 10) === jourIso() ? J.slice(0, -1) : J;
-    const avant = Jc.slice(-14, -7).reduce((t, d) => t + (d.actifs || 0), 0), apres = Jc.slice(-7).reduce((t, d) => t + (d.actifs || 0), 0);
-    const tr = avant ? Math.round((apres - avant) * 100 / avant) : null;
-    const frag = document.createDocumentFragment(); while (el.firstChild) frag.appendChild(el.firstChild);   // nœuds déplacés : tris et boutons conservés
-    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Saison ' + esc(S.saison) + " · données du " + fmt(S.genere) + '</span><button class="btn pri" id="appXlsx2">⬇ Exporter en Excel</button></div>' +
-      VZ.hero([
-        { v: VZ.n(K.comptes), l: "Comptes", s: VZ.n(K.jamais_connectes) + " jamais connecté(s)", c: "navy", ic: "◉" },
-        { v: VZ.n(K.actifs_7j), l: "Actifs 7 jours", s: pct(K.actifs_7j, K.comptes) + " des comptes", c: "green", ic: "▲", tr: tr == null ? "" : (tr >= 0 ? "+" : "") + tr + " % vs sem. préc." },
-        { v: minutesTxt(K.minutes_30j || 0), l: "Temps d'utilisation 30 j", s: (K.minutes_par_jour_actif ?? 0) + " min par jour actif", c: "blue", ic: "◷" },
-        { v: K.retention_7j == null ? "—" : K.retention_7j + " %", l: "Rétention", s: "inscrits depuis 14 j+ revenus cette semaine", c: (K.retention_7j ?? 100) < 50 ? "red" : "gold", ic: "↻" },
-        { v: VZ.n(K.matchs_importes_7j), l: "Matchs importés 7 j", s: VZ.n(K.matchs_saison) + " cette saison", c: "violet", ic: "⚑" },
-        { v: VZ.n(K.push_abonnes), l: "Notifications actives", s: pct(K.push_abonnes, K.comptes) + " des comptes", c: "cyan", ic: "◔" }]) +
-      '<div class="vz-g2">' +
-      VZ.carte("Arbitres actifs et nouveaux comptes", "60 derniers jours", VZ.aire([{ nom: "Actifs", v: J.map((d) => d.actifs || 0) }, { nom: "Nouveaux comptes", v: J.map((d) => d.nouveaux || 0), c: "#F2B705" }], J.map((d) => jj(d.jour)))) +
-      VZ.carte("Appareils", "part du temps (30 j)", VZ.anneau([{ l: "Téléphone", v: A.telephone || 0, c: "#2563EB" }, { l: "Ordinateur", v: A.ordinateur || 0, c: "#F2B705" }, { l: "Tablette", v: A.tablette || 0, c: "#16A34A" }], minutesTxt((A.telephone || 0) + (A.ordinateur || 0) + (A.tablette || 0)), "30 jours")) +
-      "</div><div class=\"vz-g2\">" +
-      VZ.carte("Matchs importés", "par jour, 60 jours", VZ.aire([{ nom: "Matchs", v: J.map((d) => d.matchs || 0), c: "#7C3AED" }, { nom: "Mails non reconnus", v: J.map((d) => d.alertes || 0), c: "#E0313C" }], J.map((d) => jj(d.jour)))) +
-      VZ.carte("Heures d'utilisation", "30 jours", H.some((h) => h.minutes) ? VZ.chaleur(Array.from({ length: 24 }, (_, k) => Number((H.find((h) => Number(h.heure) === k) || {}).minutes) || 0), minutesTxt) : '<p class="vide">Mesure en cours</p>') +
-      "</div><div class=\"vz-g2\">" +
-      VZ.carte("Onglets les plus utilisés", "temps passé, 30 jours", VZ.barresH(O.slice(0, 10).map((o) => ({ l: libO(o.onglet), v: o.minutes || 0 })), minutesTxt)) +
-      VZ.carte("Matchs de la saison par niveau", "", VZ.barresH((S.niveaux || []).slice(0, 10).map((n) => ({ l: n.niveau || "—", v: n.matchs })))) +
-      "</div>" + VZ.carte("Actions clés", "30 jours", VZ.barresH(AC.slice(0, 10).map((a) => ({ l: libA(a.action), v: a.nombre || 0 })))) +
-      '<details class="vz-detail"><summary>Tous les chiffres en détail (tableaux)</summary><div class="vz-detail-c"></div></details>';
-    el.querySelector(".vz-detail-c").appendChild(frag);
-    const bx = el.querySelector("#appXlsx"); if (bx) { const b2 = $("appXlsx2"); b2.onclick = () => bx.click(); bx.closest(".tech-actions").remove(); }
-  };
   const _userstatsAncien = rendus.userstats;
   rendus.userstats = async function (force) {
     await _userstatsAncien(force);
@@ -3884,7 +3430,7 @@
     const el = $("sec-synthese");
     if (!el.dataset.pret) {
       el.dataset.pret = "1";
-      el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse lit tous les indicateurs, les compare avec la veille et te propose des actions. Elle se fait toute seule chaque soir et s\'affiche ici.</p></div><button class="btn pri" id="iaSynth">✦ Refaire la synthèse maintenant</button></div>' +
+      el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse lit tous les indicateurs, les compare avec la veille et te propose des actions. Elle se fait toute seule chaque soir et s\'affiche ici.</p></div><button class="btn sm" id="iaSynth">Refaire maintenant</button></div>' +
         '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>' +
         '<div id="iaAuto"></div>';
       const histo = async (choisi) => {
@@ -3953,16 +3499,16 @@
     const SEVC = { 1: "#E0313C", 2: "#EA580C", 3: "#F2B705", 4: "#64748B" };
     // b248 (D39, retours de Clément) — un accueil qui ne noie pas : la synthèse IA en tête (produite toute seule), « Et maintenant », 4 chiffres,
     // la liste À faire et l'activité. Les analyses détaillées sont dans Referee Tracker, les rapports dans Assistant IA.
-    const SY = (cache.acSynth || []).find((x) => x.jour === jourIso() && x.synthese), SYv = (cache.acSynth || []).find((x) => x.jour < jourIso());
+    // b289 : la synthèse se fait toute seule la nuit (23 h 59) ; l'accueil montre la dernière, celle d'hier soir le plus souvent, et n'en lance plus une à chaque ouverture.
+    const SY = (cache.acSynth || []).find((x) => x.jour >= jourIso(Date.now() - 864e5) && x.synthese), SYv = SY && (cache.acSynth || []).find((x) => x.jour < SY.jour);
     const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
-    const cleAuto = "rt_admin_synth_auto", autoFaite = localStorage.getItem(cleAuto) === jourIso(), autoOk = regle("admin.interface").synthese_auto !== false && iaAppel && typeof iaAppel === "function";
     let carteSy;
     if (SY) { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, Dl = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
-      carteSy = '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "Synthèse IA du jour") + '</b><a class="btn sm" href="#synthese">Poser une question ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
+      carteSy = '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "Synthèse IA du jour") + '</b><span class="mut tiny">' + (SY.jour === jourIso() ? "aujourd'hui" : "hier soir") + '</span><a class="btn sm" href="#synthese">Poser une question ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
         ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
         (Dl.length ? '<div class="ac-sy-d">' + Dl.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; }
-    else if (synthEnCours || (autoOk && !autoFaite)) carteSy = '<div class="card ac-sy ac-sy-att" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>En préparation…</b></div><p class="mut">L\'assistant lit les indicateurs et les compare à hier (30 s à 1 min 30). La page se met à jour toute seule.</p></div>';
-    else carteSy = '<div class="card ac-sy" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Pas encore produite aujourd\'hui</b><button class="btn sm pri" id="acSyGo">Produire maintenant</button></div></div>';
+    else if (synthEnCours) carteSy = '<div class="card ac-sy ac-sy-att" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>En préparation…</b></div><p class="mut">L\'assistant lit les indicateurs et les compare à hier (30 s à 1 min 30). La page se met à jour toute seule.</p></div>';
+    else carteSy = '<div class="card ac-sy" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Elle se fait toute seule cette nuit</b><button class="btn sm" id="acSyGo">Refaire maintenant</button></div></div>';
     // b258 (D39) — accueil sur le modèle des grands outils de gestion (Business Central « Role Center », SAP My Home, Shopify Home) :
     // 1. une phrase d'actualité qui tourne (headline), 2. la synthèse IA, 3. les files d'attente en tuiles cliquables (« cues », groupées),
     // 4. quatre chiffres clés avec tendance, 5. les tâches et l'activité. Chaque bloc répond à une question ; le détail est dans les menus.
@@ -4006,27 +3552,9 @@
     clearInterval(acRotation);   // la phrase d'actualité change toutes les 7 secondes tant qu'on est sur l'accueil
     if (titres.length > 1) { let k = 0; acRotation = setInterval(() => { const z = $("acTitre"); if (!z || courant !== "accueil") return clearInterval(acRotation); k = (k + 1) % titres.length; z.innerHTML = '<i style="background:' + coulEtat + '"></i>' + esc(titres[k]); }, 7000); }
     const lancer = () => synthProduire().then(() => { if (courant === "accueil") rendus.accueil(false).catch(erreur); }, (e) => { if (courant === "accueil") { const z = el.querySelector(".ac-sy"); if (z) z.innerHTML = '<div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Indisponible : ' + esc(e.message) + '</b></div>'; } });
-    if (!SY && autoOk && !autoFaite && !synthEnCours) { localStorage.setItem(cleAuto, jourIso()); lancer(); }
     const go = $("acSyGo"); if (go) go.onclick = () => { go.disabled = true; go.textContent = "En préparation…"; lancer(); };
   };
 
-  // =====================================================================
-  // b100 — SERVICES & QUOTAS : ce qu'on consomme sur chaque service gratuit, et quand passer à une offre payante.
-  // Mesuré : Supabase (base, fichiers, comptes), adresses de réception (Cloudflare), moteurs (Google), coût IA (Anthropic).
-  // Limites = offres gratuites documentées par chaque service (à revérifier si un service change ses conditions).
-  // =====================================================================
-  // b104 — ANALYSES AVANCÉES (rt_analyses) : retards par payeur, chronologie par arbitre, alerte 21 jours,
-  // coût IA par fonction et par arbitre, santé du transfert, prévision du stock de moteurs. Export CSV de chaque tableau.
-  const AN_CSV = {};
-  function anCsv(nom, entetes, lignes) {
-    AN_CSV[nom] = () => { const q = csvCel;
-      const t = "﻿" + [entetes.map(q).join(";")].concat(lignes.map((l) => l.map(q).join(";"))).join("\n");
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type: "text/csv;charset=utf-8" })); a.download = "referee-tracker-" + nom + "-" + new Date().toISOString().slice(0, 10) + ".csv"; a.click(); };
-    return '<button type="button" class="btn sm an-csv" data-csv="' + nom + '">Exporter CSV</button>';
-  }
-  const anJours = (d) => d ? Math.floor((Date.now() - new Date(d).getTime()) / 864e5) : null;
-  const anFeu = (j, vert, orange) => j == null ? ["Jamais", "red"] : j <= vert ? [j === 0 ? "Aujourd'hui" : "Il y a " + j + " j", "green"] : j <= orange ? ["Il y a " + j + " j", "orange"] : ["Il y a " + j + " j", "red"];
-  const anEur = (v) => (Number(v) || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   // b170 — rapports DMARC : qui envoie des mails au nom de referee-tracker.fr, et sont-ils authentifiés ?
   // b215 — noms affichés des formules : ceux de la liste officielle (ETUDES-2026-12-12/liste-officielle-packs.json, D14 corrigée : « Élite »). Les codes restent ceux de la base.
   const PACKS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", option_clips: "Option REF CLIPS", clips: "REF CLIPS seul", fondateur: "Fondateur" };
@@ -4132,96 +3660,6 @@
     } catch (err) { if (m) m.textContent = err.message; }
     b.disabled = false;
   });
-  const dmarcCarteHtml = (D) => { const N = (v) => Number(v) || 0, jr = (d) => String(d || "").split("-").reverse().join("/"), SUITE = { reject: "refusé", quarantine: "mis en spam", none: "laissé passer" };
-    const tete = '<div class="card an-c"><div class="an-h"><h3>Mails envoyés au nom de referee-tracker.fr</h3>' + (D ? '<span class="mut tiny">' + fmt(D.le) + "</span>" : "") + "</div>";
-    if (!D) return tete + '<p class="mut">Aucun rapport lu pour l\'instant : premier résumé au prochain passage du moteur principal (toutes les 6 heures).</p></div>';
-    if (!N(D.rapports)) return tete + '<p class="mut">Aucun rapport reçu sur les ' + N(D.jours) + " derniers jours. Les messageries n'en envoient que les jours où elles ont vu des mails à notre nom.</p></div>";
-    const E = D.echecs || [], P = D.par || [];
-    return tete + '<div class="an-stock"><div><b>' + N(D.total) + "</b><span>mails vus sur " + N(D.jours) + ' j</span></div><div><b>' + N(D.ok) + '</b><span>authentifiés</span></div><div><b>' + N(D.echoues) + '</b><span>non authentifiés</span></div><div><b>' + N(D.refuses) + '</b><span>refusés ou mis en spam</span></div><div><b>' + N(D.rapports) + "</b><span>rapports reçus</span></div></div>" +
-      (E.length ? '<ul class="an-l">' + E.map((x) => '<li><span class="an-dot ' + (x.disp === "none" ? "red" : "orange") + '"></span>' + N(x.n) + " mail(s) non authentifié(s) depuis le serveur " + esc(x.ip) + " au nom de " + esc(x.de) + " · " + esc(SUITE[x.disp] || x.disp || "suite inconnue") + " · vu par " + esc(x.vu_par) + "</li>").join("") + (N(D.echecs_autres) ? '<li class="mut">… et ' + N(D.echecs_autres) + " autre(s) serveur(s)</li>" : "") + "</ul>"
-        : '<p class="ok-l">✓ Tous les mails vus à notre nom étaient authentifiés.</p>') +
-      '<p class="mut tiny">Rapports du ' + esc(jr(D.du)) + " au " + esc(jr(D.au)) + (P.length ? " · " + P.map((x) => esc(x.org) + " : " + N(x.total)).join(" · ") : "") + ". Un mail non authentifié est soit une usurpation (la refuser est le but du réglage), soit un de nos envois mal configuré : à regarder si le serveur est l'un des nôtres.</p></div>"; };
-  rendus.analyses = async function (force) {
-    const el = $("sec-analyses");
-    // b200 — les 3 lectures partent ensemble (avant : l'une après l'autre)
-    const cfgVal = (cle) => sbRest("config_globale?select=valeur&cle=eq." + cle).then((r) => (r && r[0] && r[0].valeur) || null, () => null);
-    if (force || !cache.analyses) el.innerHTML = '<p class="mut">Chargement des analyses…</p>';
-    const [an, ab, dm] = await Promise.all([
-      force || !cache.analyses ? rpcAdmin("rt_analyses").then((x) => ({ ok: x }), (e) => ({ err: e })) : null,
-      force || cache.auditBoite === undefined ? cfgVal("admin.audit_boite") : cache.auditBoite,
-      force || cache.dmarc === undefined ? cfgVal("admin.dmarc") : cache.dmarc,   // b170
-      seuilsLire(),   // b205
-    ]);
-    cache.auditBoite = ab; cache.dmarc = dm;
-    if (an && an.err) { el.innerHTML = '<p class="err">' + esc(an.err.message) + "</p>"; return; }
-    if (an) cache.analyses = an.ok;
-    if (courant !== "analyses") return;
-    const AB = cache.auditBoite;
-    const D = cache.analyses || {}, A = (D.arbitres || []).filter((a) => a.statut !== "supprime"), PY = D.payeurs || [];
-    const enSaison = (() => { const m = new Date().getMonth(); return m >= 8 || m <= 5; })();   // septembre → juin
-    // 1. retards par payeur
-    const pyT = PY.filter((p) => p.missions || p.du).sort((a, b) => b.du - a.du);
-    const totDu = pyT.reduce((t, p) => t + (Number(p.du) || 0), 0), totRet = pyT.reduce((t, p) => t + (Number(p.retard_eur) || 0), 0);
-    const delais = pyT.filter((p) => p.delai_saison != null), pire = delais.slice().sort((a, b) => b.delai_saison - a.delai_saison)[0];
-    // 3. alerte 21 jours · 4. santé du transfert
-    const actifs = A.filter((a) => a.statut === "actif");
-    const sans21 = actifs.filter((a) => { const j = anJours(a.dernier_ajout); return j == null || j > SEUILS.sans_convoc_jours; });
-    const transfert = actifs.map((a) => ({ a, j: anJours(a.dernier_mail) })).sort((x, y) => (y.j ?? 1e9) - (x.j ?? 1e9));
-    // 5. coût IA
-    const POSTES = { convocations: "Lecture des convocations", reglement: "Règlement (chat)", evaluations: "Évaluations", rapports: "Rapports", autre: "Boîte mail, support, traduction" };
-    const parPoste = {}; A.forEach((a) => { const m = a.ia_mois || {}; Object.keys(POSTES).forEach((k) => (parPoste[k] = (parPoste[k] || 0) + (Number(m[k]) || 0))); });
-    const iaTot = Object.values(parPoste).reduce((t, v) => t + v, 0);
-    const iaArb = A.map((a) => ({ l: a.prenom, v: Object.keys(POSTES).reduce((t, k) => t + (Number((a.ia_mois || {})[k]) || 0), 0), j30: Number(a.ia_30j) || 0 })).filter((x) => x.v || x.j30).sort((a, b) => b.v - a.v);
-    // 6. stock
-    const S = D.stock || {}, libres = Number(S.libre) || 0, IS = D.inscriptions_sem || [];
-    // b200 — rythme = inscriptions des 4 dernières semaines COMPLÈTES ÷ 4 (le serveur ne renvoie que les semaines avec inscriptions ; la semaine en cours est exclue)
-    const ceLundi = (() => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return jourIso(x); })(), debut4 = jourIso(new Date(ceLundi + "T12:00:00").getTime() - 28 * 864e5);
-    const rythme = IS.filter((w) => String(w.sem) >= debut4 && String(w.sem) < ceLundi).reduce((t, w) => t + (Number(w.n) || 0), 0) / 4, semaines = rythme ? libres / rythme : null;
-    el.innerHTML = '<div class="row tech-actions"><span class="mut tiny">Calculé le ' + fmt(D.genere) + " · saison depuis le " + fmtD(D.debut_saison) + "</span></div>" +
-      VZ.hero([
-        { v: anEur(totDu), l: "Reste à recevoir (saison)", s: "dont " + anEur(totRet) + " en retard", c: totRet ? "gold" : "green", ic: "€" },
-        { v: pire ? pire.delai_saison + " j" : "—", l: "Payeur le plus lent", s: pire ? esc(pire.payeur) + " · délai moyen cette saison" : "pas encore de paiement reçu", c: "navy", ic: "⏱" },
-        { v: String(sans21.length), l: "Sans convocation " + SEUILS.sans_convoc_jours + " j", s: enSaison ? "arbitres actifs, en pleine saison" : "hors saison : normal", c: sans21.length && enSaison ? "red" : "green", ic: "!" },
-        { v: iaTot.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $", l: "IA ce mois (moteurs)", s: Object.keys(parPoste).filter((k) => parPoste[k]).length + " fonction(s) utilisée(s)", c: "violet", ic: "✦" },
-        { v: semaines == null ? libres + " libres" : semaines >= 52 ? "> 1 an" : semaines < 1 ? "< 1 sem." : Math.floor(semaines) + " sem.", l: "Stock de moteurs", s: libres + " libre(s) · " + rythme.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " inscription(s)/sem.", c: semaines != null && semaines < 3 ? "red" : semaines != null && semaines < 6 ? "gold" : "blue", ic: "⚙" }]) +
-      // 1
-      '<div class="card an-c"><div class="an-h"><h3>Retards par payeur</h3>' + anCsv("payeurs", ["Payeur", "Missions saison", "Reste dû", "En retard (nb)", "En retard (€)", "Plus ancien retard", "Délai moyen saison (j)", "Délai moyen historique (j)"], pyT.map((p) => [p.payeur, p.missions, p.du, p.retard_n, p.retard_eur, p.plus_ancien || "", p.delai_saison ?? "", p.delai_moyen ?? ""])) + "</div>" +
-      '<p class="mut tiny">Délai = jours entre le match et l\'encaissement. Les saisons soldées en bloc sont exclues du délai historique.</p>' +
-      '<table class="an-t"><thead><tr><th>Payeur</th><th class="right">Missions</th><th class="right">Reste dû</th><th class="right">En retard</th><th>Plus ancien</th><th>Délai moyen</th></tr></thead><tbody>' +
-      pyT.map((p) => { const d = p.delai_saison ?? p.delai_moyen, c = d == null ? "" : d <= 30 ? "green" : d <= 60 ? "orange" : "red";
-        return "<tr><td><b>" + esc(p.payeur) + '</b></td><td class="right">' + p.missions + '</td><td class="right">' + anEur(p.du) + '</td><td class="right">' + (p.retard_n ? '<span class="badge red">' + p.retard_n + " · " + anEur(p.retard_eur) + "</span>" : '<span class="mut">—</span>') + "</td><td>" + (p.plus_ancien ? fmtD(p.plus_ancien) + ' <span class="mut tiny">(' + anJours(p.plus_ancien) + " j)</span>" : "—") +
-          "</td><td>" + (d == null ? "—" : '<span class="an-bar"><i class="' + c + '" style="width:' + Math.min(100, d / 90 * 100) + '%"></i></span><b>' + d + " j</b>") + "</td></tr>"; }).join("") + "</tbody></table></div>" +
-      '<div class="an-g">' +
-      // 4
-      '<div class="card an-c"><div class="an-h"><h3>Santé du transfert</h3>' + anCsv("transfert", ["Arbitre", "Dernier mail reçu", "Jours", "Mails traités", "Version moteur"], transfert.map((x) => [x.a.prenom, x.a.dernier_mail || "", x.j ?? "", x.a.mails_traites ?? "", x.a.version_moteur || ""])) + "</div>" +
-      '<p class="mut tiny">Dernier mail reçu par le moteur de l\'arbitre. Vert ≤ 7 j · orange ≤ ' + SEUILS.sans_convoc_jours + ' j · rouge au-delà ou jamais.</p><ul class="an-l">' +
-      transfert.map((x) => { const f = anFeu(x.j, 7, 21); return '<li><span class="an-dot ' + f[1] + '"></span><b>' + esc(x.a.prenom) + '</b><span class="mut tiny">' + (x.a.mails_traites ?? 0) + " mail(s) · moteur " + esc(x.a.version_moteur || "?") + '</span><span class="badge ' + f[1] + '">' + f[0] + "</span></li>"; }).join("") + "</ul></div>" +
-      // 3
-      '<div class="card an-c"><div class="an-h"><h3>Aucune convocation depuis ' + SEUILS.sans_convoc_jours + ' jours</h3></div>' +
-      (sans21.length ? '<ul class="an-l">' + sans21.map((a) => { const j = anJours(a.dernier_ajout); return '<li><span class="an-dot ' + (enSaison ? "red" : "orange") + '"></span><b>' + esc(a.prenom) + '</b><span class="mut tiny">' + (j == null ? "aucune convocation transférée depuis l'inscription" : "dernière il y a " + j + " j") + (a.prochain_match ? " · prochain match " + fmtD(a.prochain_match) : "") + '</span><a class="tiny" href="#arbitres">Fiche ›</a></li>'; }).join("") + "</ul>" +
-        '<p class="mut tiny">Cause probable : transfert automatique non configuré, ou arbitre pas désigné. Une relance par mail est prête dans Communication.</p>' : '<p class="ok-l">✓ Tous les arbitres actifs ont reçu une convocation dans les ' + SEUILS.sans_convoc_jours + ' derniers jours.</p>') + "</div>" +
-      // 5
-      '<div class="card an-c"><div class="an-h"><h3>Usage de l\'IA</h3><span class="mut tiny">sur ton compte personnel : hors charges de la marque</span>' + anCsv("ia", ["Arbitre", "Mois en cours ($)", "30 derniers jours ($)"], iaArb.map((x) => [x.l, x.v.toFixed(3), x.j30.toFixed(3)])) + "</div>" +
-      '<h4 class="an-s">Par fonction (mois en cours)</h4>' + VZ.barresH(Object.keys(POSTES).map((k, i) => ({ l: POSTES[k], v: Math.round(parPoste[k] * 100) / 100, c: VZ.pal[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v), (v) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $") +
-      '<h4 class="an-s">Par arbitre</h4>' + VZ.barresH(iaArb.slice(0, 10).map((x) => ({ l: x.l, v: Math.round(x.v * 100) / 100 })), (v) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $") +
-      '<p class="mut tiny">Le moteur principal porte la boîte mail, le support et les traductions : son coût apparaît sous ton prénom.</p></div>' +
-      // 6
-      '<div class="card an-c"><div class="an-h"><h3>Prévision du stock de moteurs</h3></div>' +
-      '<div class="an-stock">' + Object.keys(S).map((k) => '<div><b>' + S[k] + "</b><span>" + esc({ libre: "libres", attribue: "attribués", pret: "prêts", erreur: "en erreur" }[k] || k) + "</span></div>").join("") + "</div>" +
-      (IS.length ? VZ.aire([{ nom: "Inscriptions par semaine", v: IS.map((w) => w.n), c: "#2563EB" }], IS.map((w) => jj(w.sem)), { h: 130 }) : "") +
-      '<p class="an-prev">' + (semaines == null ? "Pas d'inscription ces 4 dernières semaines : le stock tient." : "Au rythme actuel (" + rythme.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + "/sem.), les " + libres + " moteurs libres seront épuisés vers le <b>" + new Date(Date.now() + semaines * 7 * 864e5).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) + "</b>." + (semaines < 4 ? " <b>Prépare un lot de moteurs maintenant</b> (rt-beta.sh)." : "")) + "</p></div>" +
-      "</div>" +
-      // boîte mail
-      '<div class="card an-c"><div class="an-h"><h3>Boîte mail (audit quotidien)</h3>' + (AB ? '<span class="mut tiny">' + fmt(AB.le) + "</span>" : "") + "</div>" +
-      (AB ? '<div class="an-stock"><div><b>' + AB.inbox_total + '</b><span>en boîte de réception</span></div><div><b>' + AB.inbox_sans_libelle + '</b><span>sans libellé</span></div><div><b>' + ((AB.libelles || {})["Referee Tracker/À vérifier"] || 0) + '</b><span>à vérifier</span></div><div><b>' + ((AB.libelles || {})["Referee Tracker/Anomalie"] || 0) + '</b><span>anomalies</span></div><div><b>' + AB.verifier_bascules + '</b><span>rangées ce jour</span></div></div>' +
-        (AB.problemes && AB.problemes.length ? '<ul class="an-l">' + AB.problemes.map((x) => '<li><span class="an-dot orange"></span>' + esc(x) + "</li>").join("") + "</ul>" : '<p class="ok-l">✓ Aucun mail mal classé détecté.</p>')
-        : '<p class="mut">Premier audit au prochain passage du moteur principal (une fois par jour).</p>') + "</div>" +
-      dmarcCarteHtml(cache.dmarc) +
-      // b268 (retour du 23/12) : la chronologie arbitre par arbitre est retirée d'ici (elle reste dans la fiche de chaque arbitre) ; à la place, les mails envoyés.
-      '<div id="anMails"></div>';
-    el.querySelectorAll(".an-csv").forEach((b) => (b.onclick = () => AN_CSV[b.dataset.csv]()));
-    statsMailsCarte(el.querySelector("#anMails"));
-  };
 
   // b205 — part de l'offre gratuite consommée, service par service (mêmes limites que les cartes ci-dessous) : sert à la liste « À faire ».
   const servicesNiveaux = (D) => [["Base de données (Supabase)", D.db_mo, 500], ["Fichiers (Supabase)", D.storage_mo, 1024], ["Comptes actifs (Supabase)", D.mau_30j, 50000], ["Adresses de réception (Cloudflare)", D.adresses_reception, 200]]
@@ -4372,7 +3810,6 @@
   let rcJours = 30;
   const rcFam = (S, f) => Object.entries(S.compteurs || {}).filter(([k]) => k.startsWith(f + ":")).map(([k, v]) => ({ k: k.slice(f.length + 1), v: Number(v) || 0 })).sort((a, b) => b.v - a.v);
   const rcLib = (f, k) => (RC_LIB[f] && RC_LIB[f][k]) || k.replace(/_/g, " ");
-  const rcMs = (ms) => (ms == null ? "—" : ms < 1000 ? ms + " ms" : ms < 60000 ? (ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " s" : Math.round(ms / 60000) + " min");
   const rcOs = (o) => ({ mac: "Mac", windows: "PC Windows", linux: "Linux" }[o] || o || "—");
   async function rcDonnees(force) {
     cache.rc = cache.rc || {};
@@ -4531,29 +3968,6 @@
     });
   };
 
-  // 6. Technique
-  rendus.rctech = async function (force) {
-    if (force) cache.rc = {};
-    const { S } = await rcPage("rctech", (S) => {
-      const E = S.environnements || {}, P = S.perf || {};
-      const env = (k) => Object.entries(E[k] || {}).sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ l: k === "os" ? rcOs(v) : v, v: n }));
-      return '<div class="vz-g2">' +
-        VZ.carte("Versions de REF CLIPS", "arbitres", env("version").length ? VZ.barresH(env("version")) : rcVide) +
-        VZ.carte("Systèmes", "arbitres", env("os").length ? VZ.anneau(env("os").map((x, k) => ({ l: x.l, v: x.v, c: VZ.pal[k] })), VZ.n((S.totaux || {}).arbitres), "arbitres") : rcVide) +
-        "</div><div class=\"vz-g2\">" +
-        VZ.carte("Versions du système", "", env("os_version").length ? VZ.barresH(env("os_version")) : rcVide) +
-        VZ.carte("Machines", "processeur · mémoire · écrans", ["arch", "ram_go", "ecrans"].some((k) => env(k).length) ?
-          VZ.barresH(env("arch").map((x) => ({ l: "Processeur " + x.l, v: x.v })).concat(env("ram_go").map((x) => ({ l: x.l + " Go de mémoire", v: x.v, c: "#F2B705" })), env("ecrans").map((x) => ({ l: x.l + " écran(s)", v: x.v, c: "#16A34A" })))) : rcVide) +
-        "</div>" +
-        VZ.carte("Vitesse de l'app", "moyenne et maximum", Object.keys(P).length ? '<table class="t rc-perf"><tr><th>Mesure</th><th class="right">Nombre</th><th class="right">Moyenne</th><th class="right">Max</th></tr>' +
-          Object.entries(P).map(([k, p]) => "<tr><td>" + esc(RC_PERF[k] || k) + '</td><td class="right">' + VZ.n(p.n) + '</td><td class="right">' + rcMs(p.moyenne_ms) + '</td><td class="right">' + rcMs(p.max_ms) + "</td></tr>").join("") + "</table>" : rcVide) +
-        '<div class="card"><div class="card-head"><h2>Erreurs techniques</h2><span class="sub">messages nettoyés : ni nom de fichier, ni e-mail</span></div><div id="rcErr"></div></div>';
-    });
-    if (!$("rcErr") || courant !== "rctech") return;   // b200 : page quittée pendant le chargement
-    if ((S.erreurs || []).length) tableau($("rcErr"), [{ t: "Message", k: "message", r: (e) => esc(e.message) }, { t: "Où", k: "lieu", r: (e) => '<span class="mut tiny">' + esc(e.lieu || "") + "</span>" },
-      colN("Fois", "n"), colN("Arbitres", "arbitres"), { t: "Dernière", k: "dernier", r: (e) => fmt(e.dernier) }, { t: "Version", k: "version", r: (e) => esc(e.version || "") }, { t: "Système", k: "os", r: (e) => esc(rcOs(e.os)) }], S.erreurs, {});
-    else $("rcErr").innerHTML = '<p class="vide">Aucune erreur sur la période</p>';
-  };
 
   Object.assign(SECTIONS, { rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rctech: "REF CLIPS · Technique" });
 
@@ -4575,7 +3989,7 @@
     let j; try { j = await admin("liste", { quoi, q: r.q, tri: (o.tris || {})[r.tri], sens: r.sens, page: r.page, par: r.parPage, jours: o.jours ? o.jours() : undefined, filtres: F }); }
     catch (e) { throw /Action inconnue/.test(e.message) ? new Error("le serveur de l'admin doit d'abord recevoir sa mise à jour") : e; }
     if (o.recu) o.recu(j); return { lignes: j.lignes || [], total: j.total || 0 }; };
-  const OUTILS = { serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

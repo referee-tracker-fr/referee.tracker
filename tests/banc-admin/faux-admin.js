@@ -215,7 +215,7 @@
   const kpi = () => ({ ok: true, genere: iso(now), saison: SAISON, franchise: { pass: 47100, plafond: 6280, annee: 2026 },
     app: { comptes: A.length, comptes_30j: 2, suspendus: 0, confirmes: A.length - 1, jamais_connectes: 2, dau: 1, wau: 3, mau: 4, actifs_90j: 4, stickiness: 25, wau_mau: 75, minutes_7j: 120, minutes_30j: 523, minutes_moy_actif_30j: 130, sessions_30j: 210, jours_actifs_moy: 9.5,
       appareils_30j: { tel: 310, pc: 190, tab: 23 }, jours_semaine: [40, 60, 55, 70, 90, 120, 88], heures_derniere_activite: Array.from({ length: 24 }, (_, h) => h % 5), serie_60j: serie(60, (d, i) => ({ jour: d, actifs: i % 4, minutes: (i % 6) * 7 })), decrocheurs: 1 },
-    arbitres: { liste: [] }, qualite: { doublons_uid: 0, matchs_alerte_format: 3, indicateurs: [{ lib: "Matchs sans km", n: 0, pct: 0, aide: "frais de route faux" }, { lib: "Indemnité à 0 €", n: 2, pct: 3.1, aide: "argent attendu faux" }, { lib: "Alertes à traiter", n: 5, pct: 12.5, aide: "visibles dans l'onglet Alertes des arbitres" }], moteurs_maj_anciennes: 1 } });
+    arbitres: { liste: [] }, qualite: { doublons_uid: 0, matchs_alerte_format: 3, indicateurs: [{ lib: "Matchs sans km", n: 0, pct: 0, aide: "frais de route faux" }, { lib: "Indemnité à 0 €", n: 2, pct: 3.1, aide: "argent attendu faux" }, { lib: "Alertes à traiter", n: 5, pct: 12.5, pct_recent: 6, pct_avant: 15, exemples: [{ user_id: "00000000-0000-4000-9000-000000000001", prenom: "Zoé", date: "2026-12-12", rencontre: "CLUB A – CLUB B" }], aide: "visibles dans l'onglet Alertes des arbitres" }], moteurs_maj_anciennes: 1 } });
 
   /* ---------- Réponses de la fonction « admin » ---------- */
   const ok = (o) => Object.assign({ ok: true }, o || {});

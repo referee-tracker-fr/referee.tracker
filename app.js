@@ -11395,7 +11395,7 @@ async function rfGenererSuite_(root, enregistrer, fen) {
   let bin = ""; const u8 = new Uint8Array(res.octets);
   for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   const out = await jsonp("rapport.add", { matchUid: e.uid, match: r ? hotelMatchLabel_(r) : (e.champs.equipe_a || ""), role: c.titre, notes: "Formulaire officiel rempli dans l'app", fNom: nom, fMime: "application/pdf", fData: btoa(bin) });
-  if (!out || out.success === false) throw new Error((out && out.error) || "Enregistrement Drive impossible");
+  if (!out || out.success === false) throw new Error("ton PDF est téléchargé, mais pas rangé dans ton Drive. " + ((out && out.error) || "Réessaie plus tard."));
   state.rapports = undefined;
   const o = out.result || out.data || {};
   e.dernier = { id: o.id || "", nom, blob, url: URL.createObjectURL(blob) };
@@ -11440,16 +11440,18 @@ function attachRapportsOfficiels_(root) {
   root.querySelectorAll("form.rf-v-mail").forEach(f => f.addEventListener("submit", async ev => {
     ev.preventDefault();
     const inp = f.querySelector("input"), ok = f.querySelector("button"), a = inp.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(a)) { toast("Adresse e-mail invalide"); inp.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(a)) { toast("Adresse e-mail invalide", true); inp.focus(); return; }
     ok.disabled = true; ok.textContent = "Envoi…";
     try {
       const jt = await SB.token();
       const r = await fetch(SB_URL + "/functions/v1/rapport-vierge", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json", Authorization: "Bearer " + jt }, body: JSON.stringify({ id: f.dataset.rfFormMail, a }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) throw new Error(j.error === "LIMITE" ? "Limite de 10 envois par jour atteinte" : j.error === "ADRESSE" ? "Adresse e-mail invalide" : j.error === "FORMULAIRE_ABSENT" ? "Formulaire pas encore enregistré en ligne : ajoute-le à nouveau (Ajouter mes PDF)" : "Envoi impossible pour le moment");
+      const carte = f.closest(".rf-v"), ancien = carte.nextElementSibling; if (ancien && ancien.classList.contains("rt-verrou")) ancien.remove();
+      if (j.error === "FORMULE") { carte.insertAdjacentHTML("afterend", window.rtAbonnement.verrouFonction("rapport", "Envoi par mail")); ok.textContent = "Envoyer"; ok.disabled = false; return; }   // b290 — l'adresse saisie reste
+      if (!r.ok || !j.ok) throw new Error(j.error === "LIMITE" ? "Limite de 10 envois par jour atteinte : réessaie demain" : j.error === "ADRESSE" ? "Adresse e-mail invalide" : j.error === "FORMULAIRE_ABSENT" ? "Formulaire pas encore enregistré en ligne : ajoute-le à nouveau (Ajouter mes PDF)" : "Envoi impossible pour le moment");
       try { localStorage.setItem("rt-rf-dest", a); } catch (e) {}
       toast("Formulaire envoyé à " + a); f.hidden = true; ok.textContent = "Envoyer"; ok.disabled = false;
-    } catch (e) { ok.textContent = "Envoyer"; ok.disabled = false; toast(e.message); }
+    } catch (e) { ok.textContent = "Envoyer"; ok.disabled = false; toast(e.message, true); }
   }));
   root.querySelectorAll("[data-rf-form]").forEach(b => b.addEventListener("click", () => { state.rappForm = null; const n = rfEtat_(); n.id = b.dataset.rfForm; rerenderPerso_(); }));
   const ret = root.querySelector("[data-rf-retour]"); if (ret) ret.addEventListener("click", () => { state.rappForm = null; rerenderPerso_(); });

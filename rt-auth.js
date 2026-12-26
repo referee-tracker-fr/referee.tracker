@@ -347,6 +347,7 @@ const SB_LECTURES = { matchs: 1, evaluations: 1, niveaux: 1, contacts: 1, proced
    n'est plus la référence pour celles-ci). Hôtels (facture Drive), paiements,
    évaluations (IA) restent sur Apps Script. */
 const SB_ECRITURES = { addContact: 1, updateContact: 1, deleteContact: 1, addProcedure: 1, updateProcedure: 1, deleteProcedure: 1, addNiveau: 1, deleteNiveau: 1, addFormation: 1, deleteFormation: 1, addQcmSession: 1, deleteQcmSession: 1 };
+const SB_FORMULE = { addNiveau: "elite", addFormation: "pro", addQcmSession: "pro" };   // b290 — barrière de la base (b173) : elle refuse l'ajout sans dire quelle formule
 const SB_MATCH_COLS = {"UID": "uid", "Source": "source", "Saison": "saison", "Format": "format", "Statut": "statut", "Date match": "date_match", "Heure/RDV": "heure_rdv", "Niveau administratif": "niveau_administratif", "Type compétition": "type_competition", "Code compétition": "code_competition", "Libellé compétition": "libelle_competition", "Poule / phase compétition": "poule_phase_competition", "Genre": "genre", "Catégorie d'âge": "categorie_d_age", "N° rencontre": "n_rencontre", "Recevant": "recevant", "Code club recevant": "code_club_recevant", "N° équipe recevant": "n_equipe_recevant", "Visiteur / événement": "visiteur_evenement", "Code club visiteur": "code_club_visiteur", "Salle": "salle", "Adresse": "adresse", "Ville": "ville", "Téléphone salle": "telephone_salle", "Code e-Marque": "code_e_marque", "Mon rôle": "mon_role", "Collègue nom": "collegue_nom", "Collègue rôle": "collegue_role", "Collègue téléphone": "collegue_telephone", "Contact collègue": "contact_collegue", "Club du collègue (groupement)": "club_du_collegue_groupement", "Km aller collègue": "km_aller_collegue", "Indemnité collègue": "indemnite_collegue", "Référent 3x3": "referent_3x3", "Observateur": "observateur", "OTM Chronométreur": "otm_chronometreur", "OTM Chronométreur tirs": "otm_chronometreur_tirs", "OTM Marqueur": "otm_marqueur", "OTM Aide-marqueur": "otm_aide_marqueur", "Km A/R stats": "km_a_r_stats", "Indemnité totale": "indemnite_totale", "Indemnisé par": "indemnise_par", "Paiement Type": "paiement_type", "Statut paiement": "statut_paiement", "Date paiement": "date_paiement", "Attendu recevant": "attendu_recevant", "Reçu recevant": "recu_recevant", "Mode recevant": "mode_recevant", "Date reçu recevant": "date_recu_recevant", "Attendu visiteur": "attendu_visiteur", "Reçu visiteur": "recu_visiteur", "Mode visiteur": "mode_visiteur", "Date reçu visiteur": "date_recu_visiteur", "Montant reçu": "montant_recu", "Date réception": "date_reception", "Mode paiement": "mode_paiement", "Mode paiement OTM": "mode_paiement_otm", "À trancher": "a_trancher", "Note paiement": "note_paiement", "Correspondant recevant (nom + tél)": "correspondant_recevant_nom_tel", "Maillot recevant": "maillot_recevant", "Correspondant visiteur (nom + tél)": "correspondant_visiteur_nom_tel", "Maillot visiteur": "maillot_visiteur", "Warning général": "warning_general", "Warning finance": "warning_finance", "Warning FBI": "warning_fbi", "Agenda Event ID": "agenda_event_id", "Dernière MAJ": "derniere_maj", "Sujet mail": "sujet_mail", "Gmail Message ID": "gmail_message_id", "Régime": "regime", "Date attendue": "date_attendue", "Raison à trancher": "raison_a_trancher", "Statut manuel": "statut_manuel", "Corrections": "corrections", "Recevant court": "recevant_court", "Visiteur court": "visiteur_court", "Alerte traitée": "alerte_traitee_sig", "Mode transport": "mode_transport"};
 const SB_DATES = { date_match: 1, date_paiement: 1, date_reception: 1, date_recu_recevant: 1, date_recu_visiteur: 1, date_attendue: 1 };
 const SB = {
@@ -831,7 +832,7 @@ function jsonp(action, extra = {}) {
   if (SB_ECRITURES[action] && SB.actif) {
     return sb_ecrire_(action, extra).then(res => { cacheVider(); return res; }).catch(err => {
       if (/AUTH_REQUIRED/.test(err.message || "")) { Session.clear(); showLogin("Session expirée, reconnecte-toi."); throw apiError("Session expirée", ""); }
-      return { success: false, error: err.message };
+      return { success: false, error: SB_FORMULE[action] && /row-level security/i.test(err.message || "") ? window.rtAbonnement.refusServeur(SB_FORMULE[action]) : err.message };
     });
   }
   // Écriture : jamais de cache, et on invalide ce qui devient périmé.
@@ -852,6 +853,7 @@ function _jsonpReseau(action, extra = {}) {
       showLogin("Session expirée, reconnecte-toi.");
       throw apiError("Session expirée", "");
     }
+    if (res && res.success === false && /^FORMULE\b/.test(res.error || "")) res.error = window.rtAbonnement.refusServeur(res.formule_requise);   // b290
     if (res && res.success === false && /SITE_OBSOLETE/.test(res.error || "")) {
       // b47 — ancien site en cache face au nouveau serveur : on se met à jour.
       try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); } catch (e) {}
@@ -1157,7 +1159,7 @@ function buildProfilePanel() {
 
 function toast(message, erreur) {
   const t = document.getElementById("rtToast");
-  if (!t) return;
+  if (!t || !t.closest(".rt-modal.is-visible")) { if (typeof setStatus === "function") setStatus(message, erreur ? "error" : "ok"); return; }   // b290 — hors du profil, le message ne s'affichait nulle part
   t.textContent = message;
   t.className = "rt-toast is-visible" + (erreur ? " is-error" : "");
   clearTimeout(toast._t);

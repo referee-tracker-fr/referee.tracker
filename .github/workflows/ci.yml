@@ -73,6 +73,9 @@ jobs:
       - name: Retours du terrain (étiquette des coupes, témoin de fermeture anormale)
         run: node tests/retours.test.js
 
+      - name: Première connexion (étapes déjà remplies sur le site)
+        run: node tests/premiere-connexion.test.js
+
       - name: Sécurité de la page (CSP présente, aucun script inline)
         run: |
           set -e

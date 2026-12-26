@@ -8,6 +8,8 @@
   try { navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); navigator.serviceWorker.register = () => Promise.reject(new Error("banc : pas de service worker")); } catch (e) {}
   // b204 — arbitre d'un autre comité : /banc.html?zone=CD35-BRE (comité-ligue). Sans paramètre : CD67 / LRGEB.
   const ZQ = (location.search.match(/[?&]zone=([A-Za-z0-9]{3,6})-([A-Za-z0-9]{2,8})\b/) || []), ZONES = { cd: (ZQ[1] || "CD67").toUpperCase(), ligue: (ZQ[2] || "LRGEB").toUpperCase(), cf: true };
+  // b279 — inscrit depuis le site, première connexion : /banc.html?premiere=arbitre ou ?premiere=otm
+  const PREMIERE = (location.search.match(/[?&]premiere=(arbitre|otm)\b/) || [])[1];
   const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
   const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
   const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", exp }) + ".banc";
@@ -16,7 +18,7 @@
     localStorage.setItem("rt_session_email", EMAIL);
     localStorage.setItem("rt_session_since", String(Date.now()));
     localStorage.setItem("rt_derniere_activite", String(Date.now()));
-    localStorage.setItem("rt_tour_fait", "1");
+    if (PREMIERE) { localStorage.removeItem("rt_tour_fait"); localStorage.setItem("rt_premiere_connexion", "1"); } else localStorage.setItem("rt_tour_fait", "1");
     localStorage.setItem("rt_avis_plus_tard", String(Date.now() + 30 * 864e5));
   } catch (e) {}
 
@@ -70,6 +72,7 @@
     hotels: [], contacts: [], procedures: [], niveaux: [], formations: [], elicence: [], annonces: [], confirmations: [], reglement_favoris: [],
     baremes_proposes: [], config_globale: [], push_subscriptions: [], tickets: [], rapports: [], indispos: [], depenses: [], virements: [], app_env: [], connexions: []
   };
+  if (PREMIERE) Object.assign(T.profils[0], { fiche_maj_le: null, officiel: PREMIERE, adresse_reception: "alex@referee-tracker.fr", fournisseur_mail: "gmail" }, PREMIERE === "otm" ? { niveau: null, niveau_otm: "Régional" } : {});
   window.__banc = { tables: T, appels: [], ecritures: [], rpc: [],
     parrainage: { actif: true, code: "RT7K3M9P", saison: "2026/2027", max: 3, comptes: 2, valides: 1, ambassadeur: false,
       filleuls: [{ prenom: "Marc", initiale: "D", etat: "paye" }, { prenom: "Julie", initiale: "L", etat: "valide" }] },
@@ -90,6 +93,7 @@
     const u = new URL(url), table = u.pathname.replace("/rest/v1/", ""), m = (opts && opts.method || "GET").toUpperCase(), q = u.searchParams;
     if (table.indexOf("rpc/") === 0) {
       { let corps = null; try { corps = JSON.parse((opts && opts.body) || "null"); } catch (e) {} window.__banc.rpc.push({ nom: table.slice(4), corps }); }   // b205 : appels de fonctions de la base, pour les tests
+      if (table === "rpc/rt_fiche_maj") { T.profils[0].fiche_maj_le = new Date().toISOString(); return rep({ ok: true, niveau: T.profils[0].niveau, cf: true }); }
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });
       // Fiches par zone : données inventées (le vrai choix est dans la base, SUPABASE/fiches-zone)
       if (table === "rpc/rt_mes_fiches") return window.__banc.fiches ? rep(window.__banc.fiches) : rep({ message: "fonction absente" }, 404);

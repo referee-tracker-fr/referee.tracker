@@ -21,6 +21,10 @@ assert.deepStrictEqual(ouvertes("inconnu"), [], "pack inattendu : rien d'ouvert 
 // Toute page de la barre d'onglets doit avoir une règle connue (sinon elle tombe en Élite sans qu'on l'ait décidé).
 const onglets = [...fs.readFileSync(path.join(__dirname, "../index.html"), "utf8").matchAll(/data-tab="([a-z0-9]+)"/g)].map((m) => m[1]);
 onglets.forEach((t) => assert.ok(pages.includes(t), "onglet sans règle de formule : " + t));
+// b286 — formule suivante : au mois, elle commence au prochain prélèvement ; à la saison, à la saison suivante.
+const suite = (periode) => A._resume({ pack: "elite", formule: "elite", periode, formule_suivante: "pro", payee_jusqu_au: "2027-01-31" });
+assert.ok(/Au prochain prélèvement : Pro\./.test(suite("mois")) && !/saison prochaine/.test(suite("mois")), suite("mois"));
+assert.ok(/À la saison prochaine : Pro\./.test(suite("saison")) && !/prochain prélèvement/.test(suite("saison")), suite("saison"));
 // b230 (D25, D26) — badges et bouton « Choisir ma formule ».
 assert.strictEqual(A._badges({ formule: "pro" }), "", "pas de badge sans Fondateur ni Soutien");
 assert.ok(/Fondateur/.test(A._badges({ formule: "fondateur" })) && !/Soutien/.test(A._badges({ formule: "fondateur" })));

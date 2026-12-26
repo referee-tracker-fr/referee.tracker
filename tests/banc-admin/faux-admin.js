@@ -490,8 +490,8 @@
   const offerts = {};
   const VENTE_ABO = { actif: false };   // b283 : vente des abonnements, ouverte ou fermée par « paiement.vente.set »
   function abonnements() {
-    const fiche = (x, i) => ({ user_id: x.id, prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null, au_mois: i === 3 });
-    return { paiement: { actif: VENTE_ABO.actif }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche).map((x) => { const o = offerts[x.user_id]; return o ? Object.assign(x, { formule: o.p_formule, pack: o.p_formule || "complet", etat: o.p_action === "offrir" ? "offert" : "a_decider", payee_jusqu_au: o.p_jusqu_au }) : x; }) };
+    const fiche = (x, i) => ({ user_id: x.id, prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "elite"][i], etat: ["a_decider", "essai", "actif", "actif", "essai", "actif"][i], essai_fin: iso(now + (i === 4 ? -3 : 12) * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : i === 5 ? "fondateur" : null, periode: i === 2 ? "saison" : i === 5 ? null : "mois", payee_jusqu_au: i === 5 ? "2028-08-31T21:59:59Z" : i === 2 || i === 3 ? iso(now + 90 * J) : null, au_mois: i === 3 });
+    return { paiement: { actif: VENTE_ABO.actif }, testeurs: [], public: { fondateur_ouvert: false }, liste: A.map(fiche).map((x) => { const o = offerts[x.user_id]; return o ? Object.assign(x, { formule: o.p_formule, pack: o.p_formule || "complet", etat: o.p_action === "offrir" ? "actif" : "a_decider", payee_jusqu_au: o.p_jusqu_au }) : x; }) };
   }
   /* Fiches par zone INVENTÉES (?fiches=absent : tables pas encore posées). */
   const FICHES = [["contact", "comite", ["cd67"], "repartition", "Répartition du comité", "0300000001", "comite@example.com", true, "2026-09-10"], ["contact", "ligue", ["lrgeb"], "discipline", "Commission de discipline", "", "discipline@example.com", true, "2026-03-02"],

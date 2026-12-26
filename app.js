@@ -1779,7 +1779,7 @@ function isExaminateur_(r) {
    Quand tu es convoqué à la table de marque, le moteur écrit « OTM – Marqueur », « OTM – Chronométreur »…
    dans « Mon rôle ». Tout ce qui concerne les OTM n'apparaît que si au moins un match OTM existe :
    pour un arbitre seul, l'app ne change pas. Totaux réunis par défaut (même argent, même voiture, même
-   déclaration), filtre « Rôle » dans la loupe, franchise fiscale commune. */
+   déclaration), filtre « Rôle » dans la loupe ; dans le dossier fiscal, les sommes OTM sont comptées à part (b288). */
 // [motif lu dans « Mon rôle », case du formulaire de rapport officiel, nom court affiché]
 const OTM_POSTES_ = [
   [/chronom[eéè]treur\s+des\s+tirs|\b24\s*s/i, "Chronométreur des tirs", "24 s"],
@@ -3968,8 +3968,8 @@ function paVersements_(r) {
   const out = [];
   const rr = toNumber(get(r, "Reçu recevant")), rv = toNumber(get(r, "Reçu visiteur"));
   const dr = parseFrDate(get(r, "Date reçu recevant")), dv = parseFrDate(get(r, "Date reçu visiteur"));
-  if (rr > 0 && dr) out.push({ d: dr, m: rr });
-  if (rv > 0 && dv) out.push({ d: dv, m: rv });
+  if (rr > 0 && dr) out.push({ d: dr, m: rr, club: "Recevant" });
+  if (rv > 0 && dv) out.push({ d: dv, m: rv, club: "Visiteur / événement" });
   const ventile = out.reduce((t, x) => t + x.m, 0);
   if (ventile + 0.005 < r._encaisse) {
     // Ancien format (Montant reçu + Date réception) ou date manquante : on
@@ -7681,7 +7681,7 @@ function monthsOfSeason(season) {
    mois" ou à cheval sur deux saisons, ce que le mode saison ne permet pas. */
 const EXPORT_TOUTES = "Toutes les saisons";
 
-/* b54 — export annuel : année civile (1er janvier → 31 décembre), pour la déclaration de revenus / URSSAF. */
+/* b54 — année civile (1er janvier → 31 décembre), pour la déclaration de revenus : voir « Dossier fiscal » plus bas. */
 function exportAnnees_() {
   const ys = new Set(); state.allRows.forEach(r => { if (r._date) ys.add(r._date.getFullYear()); });
   ys.add(new Date().getFullYear());
@@ -7710,39 +7710,167 @@ function exportRows() {
     .sort(sortByDateAsc);
 }
 
-/* b54 — récapitulatif annuel : par payeur (brut, reçu, reste, missions) et par mois. */
-function exportRecap_(rows) {
-  const parP = {}, parM = {};
-  rows.forEach(r => {
-    const k = payeurAffiche_(r), lib = PAYEURS_LIB_[k] || "Clubs (coupes, amicaux)";
-    const p = parP[lib] || (parP[lib] = { lib, nb: 0, brut: 0, recu: 0, reste: 0 });
-    p.nb++; p.brut += r._amount || 0; p.recu += r._encaisse || 0; p.reste += r._reste || 0;
-    const mk = monthKeyOf(r._date), m = parM[mk] || (parM[mk] = { mois: monthLabelOf(mk), nb: 0, brut: 0, recu: 0, km: 0 });
-    m.nb++; m.brut += r._amount || 0; m.recu += r._encaisse || 0; m.km += r._kmEff || 0;
-  });
-  const ordre = PAYEURS_ORDRE_.map(k => PAYEURS_LIB_[k]);
-  return { payeurs: Object.values(parP).sort((a, b) => ordre.indexOf(a.lib) - ordre.indexOf(b.lib)), mois: Object.keys(parM).sort().map(k => parM[k]) };
-}
-/* b86 — franchise des arbitres (loi 2006-1294, art. L.241-16 CSS et 81 du CGI) : par année civile, les sommes versées
-   pour l'arbitrage sont exonérées de cotisations et d'impôt jusqu'à 14,5 % du plafond annuel de la Sécurité sociale (PASS).
-   Au-delà : tout devient imposable. Information indicative, à vérifier sur service-public.fr. */
+/* b288 — DOSSIER FISCAL de l'année civile. Règles et sources : tests/dossier-fiscal.test.js.
+   - Date retenue : le jour où l'argent est reçu, pas celui du match (BOFiP BOI-BNC-BASE-20-10-10, § 1 et 20).
+   - Impôt : exonéré sous 14,5 % du plafond annuel de la Sécurité sociale, sinon tout compte (CGI art. 93, 10 ; Cour des comptes 2011).
+   - Cotisations : seule la part au-dessus compte (CSS art. L. 241-16 ; Urssaf « L'association de sport »).
+   - Montants bruts, frais de déplacement compris (BOFiP BOI-BNC-BASE-20-20, § 30).
+   - OTM : aucun texte officiel trouvé ne les nomme. Leurs sommes sont comptées à part, sans conclusion. */
 const PASS_ANNUEL_ = { 2022: 41136, 2023: 43992, 2024: 46368, 2025: 47100, 2026: 48060, 2027: 48900 };
-function renderFranchise_(annee, total) {
-  // b152 — carte aérée : 3 chiffres lisibles, la barre, puis une seule phrase d'explication
-  const connues = Object.keys(PASS_ANNUEL_).map(Number), reference = PASS_ANNUEL_[annee] ? annee : Math.max(...connues), pass = PASS_ANNUEL_[reference];
-  const plafond = round2(pass * 0.145), part = plafond ? Math.min(100, Math.round(total / plafond * 100)) : 0, depasse = total > plafond;
-  const eq = typeof window.rtEquipementAnnee === "function" ? window.rtEquipementAnnee(annee) : 0;
-  return `<div class="table-card franchise${depasse ? " is-over" : part >= 80 ? " is-near" : ""}">
-    <div class="fr-tete"><strong>Franchise des arbitres ${annee}</strong><span class="fr-pct">${part} % du plafond</span></div>
-    <div class="fr-chiffres">
-      <div><span>Indemnités ${annee}</span><b>${formatMoney(total)}</b></div>
-      <div><span>Plafond exonéré</span><b>${formatMoney(plafond)}</b></div>
-      <div><span>${depasse ? "Dépassement" : "Il te reste"}</span><b class="${depasse ? "fr-rouge" : "fr-vert"}">${formatMoney(Math.abs(plafond - total))}</b></div>
+function seuilArbitre_(annee) { return PASS_ANNUEL_[annee] ? round2(PASS_ANNUEL_[annee] * 0.145) : null; }
+function dossierFiscal_(annee) {
+  const D = { annee, seuil: seuilArbitre_(annee), arbitre: 0, otm: 0, sansDate: 0, nbSansDate: 0, attente: 0, nbAttente: 0, km: 0, payeurs: [], lignes: [] }, parP = {};
+  state.allRows.forEach(r => {
+    if (!r._isActive || r._format === "Alerte" || !r._date || r._benevole) return;
+    const classe = payeurAffiche_(r), groupe = PAYEURS_LIB_[classe] || PAYEURS_LIB_.club, deLAnnee = r._date.getFullYear() === annee;
+    const verses = paVersements_(r), dates = verses.filter(v => !v.estime), flou = verses.find(v => v.estime);
+    dates.filter(v => v.d.getFullYear() === annee).forEach(v => {
+      const club = (classe === "club" || classe === "cfj") && v.club ? cleanText(get(r, v.club)) : "";
+      D.lignes.push({ d: v.d, m: round2(v.m), r, payeur: club || groupe });
+      D[r._role === "otm" ? "otm" : "arbitre"] += v.m;
+      const p = parP[classe] || (parP[classe] = { lib: groupe, nb: 0, recu: 0 }); p.nb++; p.recu += v.m;
+    });
+    // Reçu sans date : l'année est supposée (date prévue, sinon date du match). Jamais ajouté au total, signalé à part.
+    const reste = Math.max(0, round2(r._encaisse - dates.reduce((t, v) => t + v.m, 0))), anFlou = (flou ? flou.d : r._date).getFullYear();
+    if (reste && anFlou === annee) { D.sansDate += reste; D.nbSansDate++; }
+    if (deLAnnee && r._isPast) {
+      D.km += r._kmEff || 0;
+      const du = round2(r._amount - dates.filter(v => v.d.getFullYear() <= annee).reduce((t, v) => t + v.m, 0) - (anFlou <= annee ? reste : 0));
+      if (du > 0) { D.attente += du; D.nbAttente++; }
+    }
+  });
+  ["arbitre", "otm", "sansDate", "attente"].forEach(k => { D[k] = round2(D[k]); });
+  D.recu = round2(D.arbitre + D.otm);
+  D.payeurs = PAYEURS_ORDRE_.filter(k => parP[k]).map(k => ({ ...parP[k], recu: round2(parP[k].recu) }));
+  D.lignes.sort((a, b) => a.d - b.d || a.r._date - b.r._date);
+  const large = round2(D.recu + D.sansDate);
+  D.etat = !large ? "vide" : D.seuil === null ? "inconnu" : D.arbitre >= D.seuil ? "dessus" : !D.arbitre && D.otm ? "otm"
+    : large >= D.seuil ? "incertain" : large >= D.seuil * 0.8 ? "proche" : "sous";
+  D.part = D.seuil ? Math.round(D.arbitre / D.seuil * 100) : 0;
+  return D;
+}
+/* « Ce que ça veut dire pour toi » : même texte à l'écran, dans le PDF et dans Excel. */
+function fiscalPhrase_(D) {
+  const enCours = D.annee === new Date().getFullYear(), s = D.seuil === null ? "" : formatMoney(D.seuil);
+  const otm = D.otm && D.arbitre ? ` Tes ${formatMoney(D.otm)} de table de marque sont à part : aucun texte officiel trouvé ne dit si ce seuil vaut pour les OTM.` : "";
+  switch (D.etat) {
+    case "vide": return ["Aucune somme reçue notée.", `L'app n'a pas de paiement reçu en ${D.annee}.`];
+    case "inconnu": return [`Le seuil ${D.annee} n'est pas dans l'app.`, "Ton total est juste, mais l'app ne peut pas te dire où tu te situes."];
+    case "otm": return ["L'app ne peut pas conclure pour toi.", "Aucun texte officiel trouvé ne dit si le seuil des arbitres vaut pour les OTM. Montre ce dossier à ton centre des impôts."];
+    case "dessus": return ["Tu as atteint le seuil.", "Toutes tes indemnités d'arbitre de l'année sont à déclarer aux impôts, dès le premier euro. Pour les cotisations, seule la part au-dessus du seuil compte. Préviens tout de suite ta fédération ou ta ligue et donne-lui la liste des sommes reçues." + otm];
+    case "incertain": return ["L'app ne peut pas encore conclure.", (D.sansDate ? "Avec tes paiements sans date, tu pourrais atteindre le seuil. Ajoute leur date de réception dans Paiements." : "En ajoutant tes indemnités d'OTM, tu atteindrais le seuil.") + otm];
+    case "proche": return ["Tu approches du seuil.", `Il te reste ${formatMoney(D.seuil - D.arbitre)}. Si tu l'atteins, toutes tes indemnités d'arbitre de l'année deviennent imposables, dès le premier euro.` + otm];
+    default: return [enCours ? "Pour l'instant, tu es sous le seuil." : "Tu es sous le seuil.", `Sous ${s}, les indemnités d'arbitre sont exonérées d'impôt sur le revenu et de cotisations.` + otm];
+  }
+}
+const FISCAL_GARDER_ = ["Ce dossier avec la liste des sommes reçues, 3 ans (demandé par l'Urssaf)", "Tes convocations", "Tes relevés de paiement et relevés bancaires"];
+const FISCAL_LIMITES_ = "Aide à la préparation, pas un conseil fiscal. Calcul fait avec les paiements et les dates notés dans l'app, frais de déplacement compris, hors hôtel. Ajoute ce que tu as reçu ailleurs pour l'arbitrage. Le seuil vaut si tu n'as pas de contrat de travail avec ta fédération. En cas de doute : ton centre des impôts.";
+const FISCAL_SOURCES_ = "Sources : Code général des impôts, art. 92 et 93 ; Code de la sécurité sociale, art. L. 241-16 ; BOFiP ; Urssaf. Vérifiées le 26/12/2026.";
+/* Lignes de chiffres communes : [libellé, valeur, précision]. */
+function fiscalChiffres_(D) {
+  const l = [];
+  if (D.otm && D.arbitre) l.push(["Dont arbitre", formatMoney(D.arbitre), ""], ["Dont table de marque (OTM)", formatMoney(D.otm), ""]);
+  if (D.sansDate) l.push(["Reçu, mais sans date", formatMoney(D.sansDate), `${D.nbSansDate} paiement${D.nbSansDate > 1 ? "s" : ""}, pas dans le total. Ajoute la date dans Paiements`]);
+  l.push([`Joué en ${D.annee}, pas reçu ${D.annee === new Date().getFullYear() ? "à ce jour" : "au 31 décembre"}`, formatMoney(D.attente), D.nbAttente ? `${D.nbAttente} match${D.nbAttente > 1 ? "s" : ""}, compte l'année où tu es payé` : ""]);
+  l.push(["Kilomètres faits en voiture", formatNumber(Math.round(D.km), " km"), `Matchs joués en ${D.annee}`]);
+  return l;
+}
+function renderDossierFiscal_(D) {
+  const [titre, texte] = fiscalPhrase_(D), eq = typeof window.rtEquipementAnnee === "function" ? window.rtEquipementAnnee(D.annee) : 0;
+  const chiffres = fiscalChiffres_(D).concat(eq ? [["Équipement acheté", formatMoney(eq), "Pour information, non déduit"]] : []);
+  const ligne = ([lib, val, note]) => `<div class="fisc-l"><span>${escapeHtml(lib)}${note ? `<small>${escapeHtml(note)}</small>` : ""}</span><strong>${escapeHtml(val)}</strong></div>`;
+  const barre = D.seuil && D.etat !== "otm" && D.etat !== "vide";
+  return `<section class="table-card franchise${D.etat === "dessus" ? " is-over" : D.etat === "proche" || D.etat === "incertain" ? " is-near" : ""}">
+      <div class="fisc-total"><span>Reçu en ${D.annee}</span><strong>${formatMoney(D.recu)}</strong></div>
+      ${barre ? `<div class="franchise-bar" role="img" aria-label="${D.part} % du seuil"><i style="width:${Math.min(100, D.part)}%"></i></div>
+      <div class="fisc-rep"><span>${D.part} % du seuil${D.otm ? " (arbitre)" : ""}</span><span>Seuil ${D.annee} : ${formatMoney(D.seuil)}</span></div>` : ""}
+      <div class="fisc-sens"><h3>Ce que ça veut dire pour toi</h3><p><b>${escapeHtml(titre)}</b> ${escapeHtml(texte)}</p></div>
+      <div class="actions"><button class="small-btn" type="button" id="fiscPdfBtn"${D.etat === "vide" ? " disabled" : ""}>Télécharger le PDF</button>
+        <button class="small-btn secondary" type="button" id="fiscXlsxBtn"${D.etat === "vide" ? " disabled" : ""}>Excel</button></div>
+    </section>
+    <div class="fisc-grille">
+      ${D.payeurs.length ? `<section class="table-card fisc-bloc"><h3>Par payeur</h3>${D.payeurs.map(p => ligne([p.lib, formatMoney(p.recu), `${p.nb} paiement${p.nb > 1 ? "s" : ""}`])).join("")}</section>` : ""}
+      <section class="table-card fisc-bloc"><h3>À savoir</h3>${chiffres.map(ligne).join("")}</section>
+      <section class="table-card fisc-bloc"><h3>À garder</h3><ul>${FISCAL_GARDER_.map(t => `<li>${escapeHtml(t)}</li>`).join("")}</ul></section>
     </div>
-    <div class="franchise-bar"><i style="width:${part}%"></i></div>
-    <p class="card-sub fr-note">${depasse ? "Plafond dépassé : tes indemnités de l'année peuvent devenir soumises à cotisations et à l'impôt. Vérifie ta situation auprès de ton comité, de l'Urssaf ou des impôts." : `Tes indemnités sont exonérées de cotisations et d'impôt jusqu'à 14,5 % du plafond de la Sécurité sociale ${reference}${reference === annee ? "" : " (celui de " + annee + " n'est pas dans l'app)"}.`} Calcul fait sur les matchs joués en ${annee}, même payés l'année suivante. Information indicative.</p>
-    ${eq ? `<p class="card-sub fr-note">Équipement acheté en ${annee} : ${formatMoney(eq)} (suivi à part, non déduit).</p>` : ""}
-  </div>`;
+    ${D.lignes.length ? `<details class="rt-details fisc-detail"><summary>Liste des sommes reçues (${D.lignes.length})</summary>
+      <div class="table-card fisc-bloc">${D.lignes.map(x => ligne([rencontreLabel(x.r), formatMoney(x.m), `Reçu le ${formatDateShort(x.d)} · match du ${formatDateShort(x.r._date)} · ${x.payeur}`])).join("")}</div></details>` : ""}
+    <p class="card-sub fr-note">${escapeHtml(FISCAL_LIMITES_)}</p>
+    <p class="card-sub fr-note">${escapeHtml(FISCAL_SOURCES_)}</p>`;
+}
+/* PDF : une page de synthèse, puis la liste des sommes reçues (le document que l'Urssaf demande de tenir). */
+function fiscalPdf_(D) {
+  const J = window.jspdf && window.jspdf.jsPDF;
+  if (!J) { setStatus("Bibliothèque PDF non chargée — recharge la page (Cmd+Maj+R)", "error"); return; }
+  const doc = new J({ orientation: "portrait", unit: "mm", format: "a4" }), W = 210, M = 16, LW = W - 2 * M;
+  const navy = [10, 31, 68], gold = [245, 180, 0], grey = [91, 104, 132], encre = [12, 23, 48], [titre, texte] = fiscalPhrase_(D);
+  const ecrire = (t, x, y, taille, gras, c, o) => { doc.setFont("helvetica", gras ? "bold" : "normal"); doc.setFontSize(taille); doc.setTextColor(c[0], c[1], c[2]); doc.text(o && o.larg ? doc.splitTextToSize(pdfSafe(t), o.larg) : pdfSafe(t), x, y, o && o.droite ? { align: "right" } : undefined); };
+  const haut = (t, larg, taille) => { doc.setFontSize(taille); return doc.splitTextToSize(pdfSafe(t), larg).length * taille * 0.41; };
+  const styles = { font: "helvetica", fontSize: 9, cellPadding: 1.9, textColor: encre, lineColor: [220, 227, 239], lineWidth: 0.1 };
+  const entete = { fillColor: navy, textColor: 255, fontStyle: "bold" }, pied = { fillColor: [242, 245, 251], textColor: navy, fontStyle: "bold" };
+  doc.setFillColor(navy[0], navy[1], navy[2]); doc.rect(0, 0, W, 28, "F");
+  ecrire(`Dossier fiscal ${D.annee}`, M, 13, 17, true, [255, 255, 255]);
+  ecrire("Indemnités reçues du 1er janvier au 31 décembre", M, 20.5, 9.5, false, gold);
+  ecrire(MARQUE.nom, W - M, 13, 9.5, true, [255, 255, 255], { droite: true });
+  ecrire(`Édité le ${new Date().toLocaleDateString("fr-FR")}`, W - M, 20.5, 8.5, false, [255, 255, 255], { droite: true });
+  ecrire("Nom et prénom : ______________________________", M, 38, 9.5, false, grey);
+  ecrire(`Reçu en ${D.annee}`, M, 49, 9.5, false, grey);
+  ecrire(formatMoney(D.recu), M, 58, 22, true, navy);
+  let y = 64;
+  if (D.seuil && D.etat !== "otm") {
+    ecrire(`Seuil ${D.annee} : ${formatMoney(D.seuil)}`, W - M, 49, 9.5, false, grey, { droite: true });
+    ecrire(`${D.part} % du seuil${D.otm ? " (arbitre)" : ""}`, W - M, 58, 13, true, navy, { droite: true });
+    doc.setFillColor(226, 232, 242); doc.rect(M, y, LW, 2.4, "F");
+    const c = D.etat === "dessus" ? [220, 38, 38] : D.etat === "sous" ? [22, 163, 74] : [217, 119, 6];
+    doc.setFillColor(c[0], c[1], c[2]); doc.rect(M, y, LW * Math.min(100, D.part) / 100, 2.4, "F");
+    y += 8;
+  }
+  const h = 17 + haut(texte, LW - 12, 9.5);
+  doc.setFillColor(242, 245, 251); doc.rect(M, y, LW, h, "F");
+  ecrire("Ce que ça veut dire pour toi", M + 6, y + 6, 8.5, true, grey);
+  ecrire(titre, M + 6, y + 11.5, 11, true, navy);
+  ecrire(texte, M + 6, y + 16.5, 9.5, false, encre, { larg: LW - 12 });
+  y += h + 6;
+  const tableau = (tete, corps, bas) => {
+    doc.autoTable({ startY: y, head: [tete], body: corps, foot: bas ? [bas] : undefined, theme: "grid", styles, headStyles: entete, footStyles: pied,
+      columnStyles: { 1: { halign: "right", cellWidth: 32 }, 2: { halign: "right", cellWidth: 36 } }, margin: { left: M, right: M },
+      didParseCell: c => { if (c.section !== "body" && c.column.index) c.cell.styles.halign = "right"; } });
+    y = doc.lastAutoTable.finalY + 6;
+  };
+  tableau(["Payeur", "Paiements", "Reçu"], D.payeurs.map(p => [pdfSafe(p.lib), String(p.nb), pdfSafe(formatMoney(p.recu))]), ["Total", String(D.lignes.length), pdfSafe(formatMoney(D.recu))]);
+  doc.autoTable({ startY: y, head: [["À savoir", ""]], body: fiscalChiffres_(D).map(([l, v, n]) => [pdfSafe(l + (n ? ` (${n})` : "")), pdfSafe(v)]), theme: "grid", styles, headStyles: entete,
+    columnStyles: { 1: { halign: "right", cellWidth: 36 } }, margin: { left: M, right: M } });
+  y = doc.lastAutoTable.finalY + 8;
+  ecrire("À garder", M, y, 10, true, navy); y += 5.5;
+  FISCAL_GARDER_.forEach(t => { ecrire("- " + t, M, y, 9.5, false, encre); y += 5; });
+  y += 2; ecrire(FISCAL_LIMITES_, M, y, 8, false, grey, { larg: LW }); y += haut(FISCAL_LIMITES_, LW, 8) + 2;
+  ecrire(FISCAL_SOURCES_, M, y, 8, false, grey, { larg: LW });
+  if (D.lignes.length) {
+    doc.addPage();
+    ecrire(`Liste des sommes reçues en ${D.annee}`, M, 18, 13, true, navy);
+    doc.autoTable({ startY: 23, head: [["Reçu le", "Match du", "Rencontre", "Rôle", "Payeur", "Montant"]],
+      body: D.lignes.map(x => [formatDateShort(x.d), formatDateShort(x.r._date), rencontreLabel(x.r), x.r._role === "otm" ? "OTM" : "Arbitre", x.payeur, formatMoney(x.m)].map(pdfSafe)),
+      foot: [["Total", "", "", "", "", pdfSafe(formatMoney(D.recu))]], showFoot: "lastPage", theme: "grid", styles: { ...styles, fontSize: 8 }, headStyles: entete, footStyles: pied,
+      columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 20 }, 3: { cellWidth: 16 }, 4: { cellWidth: 38 }, 5: { halign: "right", cellWidth: 24 } }, margin: { left: M, right: M, bottom: 16 },
+      didParseCell: c => { if (c.section !== "body" && c.column.index === 5) c.cell.styles.halign = "right"; } });
+  }
+  const n = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); ecrire(`Page ${i} sur ${n}`, W - M, 290, 8, false, grey, { droite: true }); }
+  doc.save(`${MARQUE.fichier}-dossier-fiscal-${D.annee}.pdf`);
+  setStatus("Dossier fiscal téléchargé", "ok");
+}
+function fiscalXlsx_(D) {
+  if (typeof window.rtXlsx !== "function") { setStatus("Export Excel indisponible : recharge la page", "error"); return; }
+  const [titre, texte] = fiscalPhrase_(D);
+  window.rtXlsx(`${MARQUE.fichier}-dossier-fiscal-${D.annee}`, [
+    { nom: "Dossier", lignes: [[`Dossier fiscal ${D.annee}`, "Montant", "Précision"], [`Reçu en ${D.annee}`, D.recu, ""], ["Dont arbitre", D.arbitre, ""], ["Dont table de marque (OTM)", D.otm, "Compté à part"],
+      [`Seuil des arbitres ${D.annee}`, D.seuil === null ? "Pas dans l'app" : D.seuil, "14,5 % du plafond annuel de la Sécurité sociale"],
+      ["Reçu, mais sans date", D.sansDate, "Pas dans le total"], [`Joué en ${D.annee}, pas encore reçu`, D.attente, "Compte l'année où tu es payé"], ["Kilomètres faits en voiture", Math.round(D.km), ""]]
+      .concat(D.payeurs.map(p => ["Payeur : " + p.lib, p.recu, p.nb + " paiement(s)"]), [["Ce que ça veut dire pour toi", "", titre + " " + texte], ["Limites", "", FISCAL_LIMITES_], ["Sources", "", FISCAL_SOURCES_]]) },
+    { nom: "Sommes reçues", lignes: [["Reçu le", "Match du", "Rencontre", "Rôle", "Payeur", "Montant (€)"]].concat(D.lignes.map(x => [formatDateShort(x.d), formatDateShort(x.r._date), rencontreLabel(x.r), x.r._role === "otm" ? "OTM" : "Arbitre", x.payeur, x.m])) },
+    { nom: "Matchs joués", lignes: [["Date", "Format", "Niveau", "Rencontre", "Lieu", "Km", "Indemnité (€)", "Paiement"]].concat(exportRows().map(r => [formatDateShort(r._date), r._format, get(r, "Niveau administratif"), rencontreLabel(r), get(r, "Ville") || get(r, "Salle"), Math.round((r._kmEff || 0) * 10) / 10, r._amount, get(r, "Statut paiement")])) }
+  ]);
+  setStatus("Excel téléchargé", "ok");
 }
 function exportTotals(rows) {
   const gross = rows.reduce((t, r) => t + r._amount, 0);
@@ -7768,12 +7896,10 @@ function rencontreLabel(row) {
 
 /* b283 — nom du fichier exporté = la période réellement choisie (avant : la saison, même pour une année civile ou une plage de dates). */
 function exportSuffixe_() {
-  if (state.exportMode === "year") return "annee-" + (Number(state.exportYear) || new Date().getFullYear());
   if (state.exportMode === "range") return (state.exportFrom || "debut") + "_" + (state.exportTo || "fin");
   return state.exportMonth || (state.exportSeason === EXPORT_TOUTES ? "toutes-saisons" : state.exportSeason.replace("/", "-"));
 }
 function exportPeriodLabel() {
-  if (state.exportMode === "year") return `Année civile ${Number(state.exportYear) || new Date().getFullYear()}`;
   if (state.exportMode === "range") {
     if (state.exportFrom && state.exportTo) return `Du ${escapeHtml(state.exportFrom)} au ${escapeHtml(state.exportTo)}`;
     if (state.exportFrom) return `Depuis le ${escapeHtml(state.exportFrom)}`;
@@ -7797,24 +7923,36 @@ function renderExport() {
   if (!state.exportMode) state.exportMode = "season";
 
   const rng = state.exportMode === "range", annuel = state.exportMode === "year";
-  if (annuel && !state.exportYear) state.exportYear = new Date().getFullYear();
+  // De janvier à juin, l'année à déclarer est la précédente.
+  if (annuel && !state.exportYear) { const n = new Date(), y = n.getFullYear() - (n.getMonth() < 6 ? 1 : 0); state.exportYear = exportAnnees_().includes(y) ? y : n.getFullYear(); }
   const rows = exportRows();
   const t = exportTotals(rows);
-  const recap = annuel ? exportRecap_(rows) : null;
-
-  root.innerHTML = `
+  const entete = `
     <h2 class="section-title">Export</h2>
     <div class="tabs-mini export-modes">
       <button type="button" class="tabs-mini-btn${!rng && !annuel ? " active" : ""}" data-export-mode="season">Saison / mois</button>
-      <button type="button" class="tabs-mini-btn${annuel ? " active" : ""}" data-export-mode="year">Année civile</button>
+      <button type="button" class="tabs-mini-btn${annuel ? " active" : ""}" data-export-mode="year">Dossier fiscal</button>
       <button type="button" class="tabs-mini-btn${rng ? " active" : ""}" data-export-mode="range">Plage de dates</button>
     </div>
 
-    ${annuel ? `<section class="toolbar" style="grid-template-columns: 1fr 2fr;">
-      <div class="field"><label for="exportYearSelect">Année</label>
-        <select id="exportYearSelect">${exportAnnees_().map(y => `<option value="${y}"${y === Number(state.exportYear) ? " selected" : ""}>${y}</option>`).join("")}</select></div>
-      <p class="card-sub" style="margin:auto 0">Missions jouées du 1er janvier au 31 décembre (les désignations à venir ne comptent pas) : total par payeur et par mois, puis le détail de chaque mission. C'est le document à garder pour la déclaration de revenus (indemnités d'arbitrage, franchise URSSAF).</p>
-    </section>${(typeof window.rtEquipementCharger === "function" && window.rtEquipementCharger(), renderFranchise_(Number(state.exportYear), t.gross))}` : rng ? `<section class="toolbar" style="grid-template-columns: 1fr 1fr;">
+`;
+  const modes = () => root.querySelectorAll("[data-export-mode]").forEach(b => b.addEventListener("click", () => { state.exportMode = b.dataset.exportMode; renderExport(); }));
+  if (annuel) {
+    if (typeof window.rtEquipementCharger === "function") window.rtEquipementCharger();
+    const D = dossierFiscal_(Number(state.exportYear));
+    root.innerHTML = `${entete}
+    <div class="field fisc-annee"><label for="exportYearSelect">Année civile</label>
+      <select id="exportYearSelect">${exportAnnees_().map(y => `<option value="${y}"${y === D.annee ? " selected" : ""}>${y}</option>`).join("")}</select></div>
+    ${renderDossierFiscal_(D)}`;
+    modes();
+    document.getElementById("exportYearSelect").addEventListener("change", e => { state.exportYear = Number(e.target.value); renderExport(); });
+    document.getElementById("fiscPdfBtn").addEventListener("click", () => fiscalPdf_(D));
+    document.getElementById("fiscXlsxBtn").addEventListener("click", () => fiscalXlsx_(D));
+    return;
+  }
+
+  root.innerHTML = `${entete}
+    ${rng ? `<section class="toolbar" style="grid-template-columns: 1fr 1fr;">
       <div class="field"><label for="exportFromInput">Du</label><input type="date" id="exportFromInput" value="${state.exportFrom || ""}" /></div>
       <div class="field"><label for="exportToInput">Au</label><input type="date" id="exportToInput" value="${state.exportTo || ""}" /></div>
     </section>` : `<section class="toolbar" style="grid-template-columns: 1fr 1fr;">
@@ -7848,18 +7986,9 @@ function renderExport() {
     ${dontOtm_(rows)}
 
     <div class="actions" style="margin-top:14px">
-      <button class="small-btn" type="button" id="genPdfBtn"${rows.length ? "" : " disabled"}>${annuel ? "PDF annuel" : "Générer le PDF"}</button>
-      <button class="small-btn secondary" type="button" id="exportCsvBtn"${rows.length ? "" : " disabled"}>${annuel ? "CSV annuel" : "Exporter en CSV"}</button>
+      <button class="small-btn" type="button" id="genPdfBtn"${rows.length ? "" : " disabled"}>Générer le PDF</button>
+      <button class="small-btn secondary" type="button" id="exportCsvBtn"${rows.length ? "" : " disabled"}>Exporter en CSV</button>
     </div>
-    ${recap && rows.length ? `
-    <div class="table-card" style="margin-top:14px"><div class="table-wrap"><table>
-      <thead><tr><th>Payeur</th><th class="num">Missions</th><th class="num">Brut</th><th class="num">Reçu</th><th class="num">Reste</th></tr></thead>
-      <tbody>${recap.payeurs.map(p => `<tr><td>${escapeHtml(p.lib)}</td><td class="num">${p.nb}</td><td class="num">${formatMoney(p.brut)}</td><td class="num pos">${formatMoney(p.recu)}</td><td class="num">${formatMoney(p.reste)}</td></tr>`).join("")}</tbody>
-    </table></div></div>
-    <div class="table-card" style="margin-top:10px"><div class="table-wrap"><table>
-      <thead><tr><th>Mois</th><th class="num">Missions</th><th class="num">Km</th><th class="num">Brut</th><th class="num">Reçu</th></tr></thead>
-      <tbody>${recap.mois.map(m => `<tr><td>${escapeHtml(m.mois)}</td><td class="num">${m.nb}</td><td class="num">${formatNumber(m.km, "")}</td><td class="num">${formatMoney(m.brut)}</td><td class="num pos">${formatMoney(m.recu)}</td></tr>`).join("")}</tbody>
-    </table></div></div>` : ""}
 
     <div class="table-card" style="padding:14px; margin-top:14px">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap">
@@ -7907,10 +8036,8 @@ function renderExport() {
     </details>` : empty("Aucune mission pour cette période.")}
   `;
 
-  root.querySelectorAll("[data-export-mode]").forEach(b => b.addEventListener("click", () => { state.exportMode = b.dataset.exportMode; renderExport(); }));
-  if (annuel) {
-    document.getElementById("exportYearSelect").addEventListener("change", e => { state.exportYear = Number(e.target.value); renderExport(); });
-  } else if (rng) {
+  modes();
+  if (rng) {
     document.getElementById("exportFromInput").addEventListener("change", e => { state.exportFrom = e.target.value; renderExport(); });
     document.getElementById("exportToInput").addEventListener("change", e => { state.exportTo = e.target.value; renderExport(); });
   } else {
@@ -8116,16 +8243,6 @@ function downloadExportCsv() {
   const header = ["Date", "Format", "Niveau", "Rencontre", "Lieu", "Km", "Brut (€)", "Carburant (€)", "Net après carburant (€)", "Entretien (€)", "Net tout compris (€)", "Paiement", "Payeur"];
   const csvEscape = csvCelluleFr_;
   const lines = [header.map(csvEscape).join(";")];
-  if (state.exportMode === "year") {   // b54 — récapitulatif annuel en tête du fichier
-    const rc = exportRecap_(rows);
-    lines.push(["Récapitulatif " + exportPeriodLabel()].map(csvEscape).join(";"));
-    lines.push(["Payeur", "Missions", "Brut (€)", "Reçu (€)", "Reste (€)"].map(csvEscape).join(";"));
-    rc.payeurs.forEach(p => lines.push([p.lib, p.nb, p.brut.toFixed(2), p.recu.toFixed(2), p.reste.toFixed(2)].map(csvEscape).join(";")));
-    lines.push(["Mois", "Missions", "Km", "Brut (€)", "Reçu (€)"].map(csvEscape).join(";"));
-    rc.mois.forEach(m => lines.push([m.mois, m.nb, m.km, m.brut.toFixed(2), m.recu.toFixed(2)].map(csvEscape).join(";")));
-    lines.push("");
-    lines.push(header.map(csvEscape).join(";"));
-  }
   rows.forEach(r => {
     const c = realFuelCostClient(r._kmEff, r._date);
     lines.push([
@@ -8211,24 +8328,6 @@ function generateExportPdf() {
   doc.setDrawColor(220, 227, 239);
   doc.line(12, 46, pageW - 12, 46);
 
-  // b54 — export annuel : récapitulatif par payeur puis par mois avant le détail.
-  let yDetail = 52;
-  if (state.exportMode === "year") {
-    const rc = exportRecap_(rows);
-    const styles = { font: "helvetica", fontSize: 8, cellPadding: 2, textColor: [12, 23, 48], lineColor: [220, 227, 239] };
-    doc.autoTable({ startY: 52, head: [["Payeur", "Missions", "Brut", "Recu", "Reste"]],
-      body: rc.payeurs.map(p => [pdfSafe(p.lib), String(p.nb), pdfSafe(formatMoney(p.brut)), pdfSafe(formatMoney(p.recu)), pdfSafe(formatMoney(p.reste))]),
-      foot: [["TOTAL", String(rows.length), pdfSafe(formatMoney(t.gross)), pdfSafe(formatMoney(rc.payeurs.reduce((a, p) => a + p.recu, 0))), pdfSafe(formatMoney(rc.payeurs.reduce((a, p) => a + p.reste, 0)))]],
-      theme: "grid", styles, headStyles: { fillColor: navy, textColor: 255, fontStyle: "bold" }, footStyles: { fillColor: [242, 245, 251], textColor: navy, fontStyle: "bold" },
-      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" } }, margin: { left: 12, right: pageW / 2 + 4 } });
-    const yP = doc.lastAutoTable.finalY;
-    doc.autoTable({ startY: 52, head: [["Mois", "Missions", "Km", "Brut", "Recu"]],
-      body: rc.mois.map(m => [pdfSafe(m.mois), String(m.nb), pdfSafe(formatNumber(m.km, "")), pdfSafe(formatMoney(m.brut)), pdfSafe(formatMoney(m.recu))]),
-      theme: "grid", styles, headStyles: { fillColor: navy, textColor: 255, fontStyle: "bold" },
-      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" } }, margin: { left: pageW / 2 + 4, right: 12 } });
-    yDetail = Math.max(yP, doc.lastAutoTable.finalY) + 8;
-  }
-
   // Tableau détaillé
   const body = rows.map(r => {
     const c = realFuelCostClient(r._kmEff, r._date);
@@ -8248,7 +8347,7 @@ function generateExportPdf() {
   });
 
   doc.autoTable({
-    startY: yDetail,
+    startY: 52,
     head: [["Date", "Heure", "Format", "Niveau", "Rencontre", "Lieu", "Km", "Brut", "Carburant", "Net", "Paiement"]],
     body: body,
     foot: [["", "", "", "", "TOTAL", "", pdfSafe(formatNumber(t.km, "")), pdfSafe(formatMoney(t.gross)),

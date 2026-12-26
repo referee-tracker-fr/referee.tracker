@@ -38,3 +38,7 @@ Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") :
   mesures techniques (`rt_telemetrie` : erreurs, fermeture anormale).
 - La saison inventée contient deux matchs de coupe (« CPE U15M T2 1/8ème », « CPE CMUT. SM - 1er ») pour vérifier l'étiquette.
 - `await lancerTest("retours.test.js")` : étiquette de coupe sur les libellés réels, témoin de fermeture anormale.
+
+## Première connexion (b279)
+- http://localhost:8792/banc.html?premiere=arbitre (ou `?premiere=otm`) : quelqu'un qui vient de s'inscrire sur le site. L'app doit montrer deux réglages
+  (convocations, notifications), puis la visite guidée, et ne jamais ouvrir « Mets ta fiche à jour ».

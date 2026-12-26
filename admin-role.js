@@ -15,12 +15,12 @@
   }
   // [libellé, adresse, élément visé, "clic" si on appuie sur le bouton existant]
   const NOUVEAU = [["Message aux arbitres", "#messages", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#invEmail"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
-    ["Dépense", "#charges", "#dpF input[name=quoi]"], ["Question à l'assistant", "#assistant", "#asQ"]];
+    ["Dépense", "#charges", "#dpAjouter", "clic"], ["Question à l'assistant", "#assistant", "#asQ"]];
   // b289 : le menu de gauche montre déjà toutes les pages ; la barre ne garde que ce qui fait quelque chose sur la page visée.
   const RUBAN = {
     rt: [["Inviter un arbitre", "#arbitres", "#invEmail"], ["Exporter (CSV)", "#arbitres", "#btnCsvArb", "clic"]],
     ia: [["Nouvelle question", "#assistant", "#asQ"]],
-    compta: [["Nouvelle dépense", "#charges", "#dpF input[name=quoi]"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Réglages", "#config/admin.compta"]],
+    compta: [["Nouvelle dépense", "#charges", "#dpAjouter", "clic"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Réglages", "#config/admin.compta"]],
   };
   const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.concat(m.caches || []).includes(p)) || {}).id;
   const bouton = (x, i, attr) => '<button type="button" class="btn sm" ' + attr + '="' + i + '">' + esc(x[0]) + "</button>";

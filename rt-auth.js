@@ -2033,7 +2033,7 @@ function pushResyncInstaller_() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "rt-push-changed") PUSH.resync("force"); });
 }
 /* b58 — CGU + politique de confidentialité acceptées avant tout usage (preuve en base, RLS). */
-const RT_CGU_VERSION = "2026-11-20";   // b128 : + case « outil indépendant, non officiel » → acceptation redemandée à tous
+const RT_CGU_VERSION = "cgu6-pro";   // CGU v6 + confidentialité v15 (service payant, éditeur professionnel) → acceptation redemandée à tous
 // ancien : "2026-11-08"   // b78d : politique v4 (prospection avec opposition, plus de relevé bancaire)
 // b185 : politique v11 (offres sur consentement). Version non montée : l'acceptation n'est pas redemandée à tous (à décider par Clément).
 // ancien :   // b70 : CGU v3 + politique v3 → ré-acceptation demandée à tous

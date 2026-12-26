@@ -1626,3 +1626,11 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .sp-ch{list-style:none;margin:0;padding:0}.sp-ch li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.sp-ch small{display:block;color:var(--muted)}.sp-ch .btn{flex:none}
 .sp-va{min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
 @media (max-width:1000px){.sp-ecran{grid-template-columns:minmax(0,1fr)}.sp-vue{height:42vh}.sp-pan{max-height:none;scroll-margin:120px 0 150px}#sec-sitetxt .st-bar{flex-wrap:nowrap}}
+/* Planning (lot 4) : dépôt d'un visuel, vignettes, format par réseau */
+.cal-v { width: 20px; height: 20px; object-fit: cover; border-radius: 4px; vertical-align: middle; margin-right: 4px; }
+.cm-depot { position: relative; display: grid; gap: 2px; place-items: center; text-align: center; padding: 18px 12px; border: 2px dashed var(--line); border-radius: 12px; background: var(--surface-2); cursor: pointer; }
+.cm-depot.on, .cm-depot:focus-within { border-color: var(--navy-600); } .cm-depot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+#dlgBody .cm-v { flex-wrap: wrap; } .cm-v { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; } .cm-v > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; } .cm-v img, .cm-v video { object-fit: cover; border-radius: 8px; flex: none; } #dlgBody .cm-v p { margin: 0 0 4px; }
+#dlgBody .cm-r { margin: 0 0 8px; line-height: 1.4; } .cm-r small { font-size: 12.5px; } .cm-r .cm-ok { color: var(--green); } .cm-r .cm-att { color: var(--orange); }
+@media (max-width: 700px) { .cal-e .cal-v { display: none; } }
+#sec-commails .tbl table { min-width: 0; } #sec-commails .tbl td .tiny { white-space: normal; }

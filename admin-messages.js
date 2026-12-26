@@ -70,7 +70,7 @@
   A.messages = { proposer, lireDemande };   // lu par tests/messages.test.js
 
   A.SECTIONS.messages = "Envois aux arbitres";
-  A.rendus.messages = async function (force) {
+  A.rendus.messages = async function (force, params) {
     const el = $("sec-messages"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     const l = (await comptes(force)).filter((a) => !a.banni); if (A.courant() !== "messages") return;
     const K = { arbitres: l.map((a) => ({ id: a.id, nom: nomA(a) })) }; ZONES.forEach(([k]) => { K[k] = [...new Set(l.map((a) => zone(a, k)).filter(Boolean))].sort(); });
@@ -184,6 +184,7 @@
     { titre: "Historique des envois", resume: (L, n) => (n ? n + " lignes, la plus récente d'abord" : "aucun envoi"), vide: "Aucun envoi pour l'instant", parPage: 100, serveur: async ({ page }) => { const j = await admin("journal.liste", { page, filtre_action: "message.envoyer" }); return { lignes: j.data || [], total: j.total == null ? (j.data || []).length : j.total }; } });
     let dem = ""; try { dem = sessionStorage.getItem("rt_msg_demande") || ""; sessionStorage.removeItem("rt_msg_demande"); } catch (e) { dem = ""; }   // phrase venue du planning (admin-comm.js)
     if (dem) { $("msDemande").value = dem; $("msDemGo").click(); }
+    if (params && params[0] === "ecrire") $("msSeul").click();   // « Écrire un mail », depuis la page E-mails
   };
 
   // Liste de diffusion : qui reçoit les offres, opposition, réinscription sur demande, export.

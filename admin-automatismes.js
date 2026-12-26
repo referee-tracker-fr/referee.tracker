@@ -3,6 +3,7 @@
    Mails automatiques = les mêmes lignes, mails seulement. Une ligne = un point de couleur (vert allumé, gris éteint, rouge en panne),
    le nom, à qui et quand, le dernier passage, un interrupteur. Le détail (une phrase, les boutons) s'ouvre au clic sur le nom.
    Règle : rien ne s'allume sans une confirmation ; ce qui écrit aux arbitres ou aux clients le dit en toutes lettres.
+   Une ligne éteinte dit pourquoi, et ce qui l'allumera (fonction pourquoi) ; ce qui suit l'ouverture de la vente renvoie à #pret.
    Relevé d'où vient la liste : ETUDES-2026-12-24/automatismes/ETAT-DES-LIEUX.md (dossier général, hors dépôt).
    Chargé avant admin.js, qui lui passe ses outils (voir RT_ADMIN_PAGES à la fin de admin.js). */
 "use strict";
@@ -25,7 +26,7 @@
   //      a = à qui ; q = quand ; d = la phrase du détail ; page = où le régler ou le voir. D'où vient l'état :
   //        cle (réglage { actif }) · reg ([réglage, champ] de Paramètres) · bq (interrupteur de la boutique) · tache (minuteur du serveur) ·
   //        moteur (déclencheur publié par les moteurs Google ; un = un seul moteur le porte) · vente / boutique (suit l'ouverture) ·
-  //        robot (dernier passage du robot des factures) · fixe : "creer" (à créer), "attente" (prêt, pas en service), "verifier" (illisible d'ici).
+  //        apercu : 1 (type = bq) ou le type du mail que le serveur sait montrer · robot (dernier passage du robot des factures) · fixe : "creer" (à créer), "attente" (prêt, pas en service), "verifier" (illisible d'ici).
   //      Rien de tout ça = toujours actif, lié à une action. sw = ce qui manœuvre l'interrupteur (ALLUMER) ; lancer = bouton « Lancer maintenant » ;
   //      j = lignes du journal d'audit, r = leur lecture (RES) ; trace + silence = ligne attendue à chaque passage, en jours (au-delà : en panne) ;
   //      ecrit = à qui ça écrit tout seul (confirmation renforcée). Les états « fixe » sont notés à la main : les corriger ici quand ils changent.
@@ -35,7 +36,7 @@
     { id: "rappel_brief", n: "Rappel la veille d'un match", p: RT, c: "notif", a: "arbitres", q: "chaque soir, 18 h", tache: "rt-rappel-brief", cle: "pub.rappel_brief", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_brief.envoye"], r: "notif", trace: "rappel_brief.envoye", silence: 3, page: "agenda", d: "Une notification par match 5x5 du lendemain, avec le lien vers le brief. Chaque arbitre peut la couper dans Mon profil." },
     { id: "bilan_mensuel", n: "Bilan du mois", p: RT, c: "mail", a: "arbitres", q: "le 1er à 8 h, puis les 2 et 3 pour ceux qui ne l'ont pas reçu", cle: "pub.bilan_mensuel", tache: "rt-bilan-mensuel", sw: "bilan", ecrit: "aux arbitres", verifier: "bilan",
-      j: ["bilan.envoye"], r: "bilan", trace: "bilan.envoye", silence: 40, page: "messages", d: "Matchs, indemnités, reçu et reste à percevoir du mois passé. L'arbitre peut l'arrêter en un clic." },
+      j: ["bilan.envoye"], r: "bilan", trace: "bilan.envoye", silence: 40, apercu: "bilan", page: "messages", d: "Matchs, indemnités, reçu et reste à percevoir du mois passé. L'arbitre peut l'arrêter en un clic." },
     { id: "rappel_convoc", n: "Rappel « aucune convocation »", p: RT, c: "mail", a: "arbitres", q: "lundi, 8 h", cle: "pub.rappel_convoc", tache: "rt-rappel-convocs", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_convoc.envoye"], r: "rappel", page: "analyses", d: "Après 21 jours sans convocation, pour faire vérifier le transfert des mails. Jamais en été." },
     { id: "envois", n: "Mails que tu as programmés", p: RT, c: "mail", a: "arbitres choisis", q: "à l'heure choisie", tache: "rt-envois-programmes", j: ["nouveautes.envoyer"], r: "mail", page: "communication",
@@ -67,12 +68,12 @@
     { id: "rc_maj", n: "Annonce d'une nouvelle version", p: ["clips"], c: "tache", a: "utilisateurs", q: "au lancement du logiciel", page: "rctech", d: "Le logiciel compare sa version à celle du site et propose le téléchargement." },
     { id: "rc_signal", n: "Signalements reçus dans l'admin", p: ["clips"], c: "tache", q: "dès l'envoi depuis le logiciel", page: "tickets" },
     // Boutique — mails au client liés à une action (partent dès que la boutique est ouverte)
-    { id: "bq_confirmee", n: "Commande confirmée", p: ["bq"], c: "mail", a: "client", q: "au paiement", boutique: 1, apercu: 1, page: "boutique" },
-    { id: "bq_route", n: "Commande en route, avec le suivi", p: ["bq"], c: "mail", a: "client", q: "quand tu l'expédies", boutique: 1, apercu: 1, page: "bqexped" },
-    { id: "bq_retract", n: "Rétractation reçue", p: ["bq"], c: "mail", a: "client", q: "à la demande du client", boutique: 1, apercu: 1, page: "retours" },
-    { id: "bq_sav", n: "Demande au service client reçue", p: ["bq"], c: "mail", a: "client", q: "à l'envoi du formulaire", boutique: 1, apercu: 1, page: "bqsav" },
-    { id: "bq_retour", n: "Étiquette de retour", p: ["bq"], c: "mail", a: "client", q: "quand tu la crées", boutique: 1, apercu: 1, page: "retours" },
-    { id: "bq_echange", n: "Échange lancé", p: ["bq"], c: "mail", a: "client", q: "quand tu le lances", boutique: 1, apercu: 1, page: "retours" },
+    { id: "bq_confirmee", n: "Commande confirmée", p: ["bq"], c: "mail", a: "client", q: "au paiement", boutique: 1, page: "boutique" },
+    { id: "bq_route", n: "Commande en route, avec le suivi", p: ["bq"], c: "mail", a: "client", q: "quand tu l'expédies", boutique: 1, page: "bqexped" },
+    { id: "bq_retract", n: "Rétractation reçue", p: ["bq"], c: "mail", a: "client", q: "à la demande du client", boutique: 1, page: "retours" },
+    { id: "bq_sav", n: "Demande au service client reçue", p: ["bq"], c: "mail", a: "client", q: "à l'envoi du formulaire", boutique: 1, apercu: "sav", page: "bqsav" },
+    { id: "bq_retour", n: "Étiquette de retour", p: ["bq"], c: "mail", a: "client", q: "quand tu la crées", boutique: 1, apercu: "etiquette_retour", page: "retours" },
+    { id: "bq_echange", n: "Échange lancé", p: ["bq"], c: "mail", a: "client", q: "quand tu le lances", boutique: 1, apercu: "echange", page: "retours" },
     { id: "bq_code", n: "Code de connexion du compte client", p: ["bq", "cpt"], c: "mail", a: "client", q: "à la création du compte ou au mot de passe oublié", boutique: 1, page: "clients" },
     // Boutique — avec interrupteur (pub.boutique.auto) ; ceux qui ont « tache » partent avec la tâche du matin
     { id: "bq_lancee", bq: "lancee", n: "Commande lancée", p: ["bq"], c: "mail", a: "client", q: "quand ses pièces sont commandées", sw: "bq", ecrit: "aux clients", apercu: 1, page: "atelier" },
@@ -101,7 +102,7 @@
       d: "Trois mails d'aide : faire arriver ses convocations, activer les notifications, le bilan du 1er. Chacun part une fois, et seulement si c'est utile." },
     { id: "c_un_an", n: "Mail « un an avec nous »", p: ["cpt"], c: "mail", a: "comptes d'un an qui ont au moins un match", q: "une fois, la semaine des un an", reg: ["pub.aide_inscription", "un_an"], tache: "rt-aide-inscription", ecrit: true, page: "inscriptions",
       d: "Un remerciement, une seule fois. Premier envoi vers fin octobre 2027." },
-    { id: "c_parrain", n: "Mails de parrainage", p: ["cpt"], c: "mail", a: "le parrain", q: "à l'inscription du collègue, puis quand le parrainage est validé", fixe: "attente", note: "en ligne, éteint : attend la base du parrainage et la remise sur facture", page: "inscriptions",
+    { id: "c_parrain", n: "Mails de parrainage", p: ["cpt"], c: "mail", a: "le parrain", q: "à l'inscription du collègue, puis quand le parrainage est validé", fixe: "attente", note: "il manque la base du parrainage et la remise sur facture", page: "inscriptions",
       d: "« Ton collègue s'est inscrit », puis « parrainage validé ». Le mail « 1 mois offert » ne part que si la remise est réellement posée." },
     // Comptes — abonnement (partent à l'ouverture de la vente)
     { id: "a_confirme", n: "Abonnement confirmé", p: ["cpt"], c: "mail", a: "abonnés", q: "au paiement", vente: 1, page: "abos" },
@@ -144,8 +145,8 @@
       d: "Fait partir les publications que tu as validées, une seule fois chacune. « Tout suspendre » l'arrête d'un clic. Elle n'écrit à aucun arbitre." },
     // À créer (propositions de l'état des lieux du 24/12 : aucune n'existe sur le serveur)
     
-    { id: "a_relance", n: "Relance après un essai terminé", p: ["cpt"], c: "mail", a: "anciens essais qui acceptent les offres", q: "3 jours après la fin de l'essai, une fois", fixe: "attente", note: "écrite, pas déployée", page: "abos", d: "Un seul mail, sans remise ni urgence, avec le lien pour ne plus en recevoir." },
-    { id: "a_stripe", n: "Nouvelles tentatives et rappels après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "8 tentatives en 2 semaines, un mail à chaque échec", fixe: "attente", note: "réglé chez Stripe en mode test", page: "abos", d: "Fait par Stripe : nouvelles tentatives, mail avec le lien pour changer de carte, avis de carte qui expire. À refaire côté production." },
+    { id: "a_relance", n: "Relance après un essai terminé", p: ["cpt"], c: "mail", a: "anciens essais qui acceptent les offres", q: "3 jours après la fin de l'essai, une fois", fixe: "attente", note: "écrite, pas encore en ligne, il faut ton accord", page: "abos", d: "Un seul mail, sans remise ni urgence, avec le lien pour ne plus en recevoir." },
+    { id: "a_stripe", n: "Nouvelles tentatives et rappels après un paiement refusé", p: ["cpt"], c: "mail", a: "abonnés", q: "8 tentatives en 2 semaines, un mail à chaque échec", fixe: "attente", note: "réglé chez Stripe en mode test, à refaire en réel à l'ouverture de la vente", page: "abos", d: "Fait par Stripe : nouvelles tentatives, mail avec le lien pour changer de carte, avis de carte qui expire. À refaire côté production." },
     { id: "x_anniv", n: "Mail d'anniversaire", p: ["cpt"], c: "mail", a: "inscrits", q: "le jour de l'anniversaire", fixe: "creer", d: "La date de naissance n'est demandée nulle part aujourd'hui." },
     { id: "x_panier", n: "Relance de panier abandonné", p: ["bq"], c: "mail", a: "client", q: "après un panier laissé", fixe: "creer" },
     { id: "x_recap", n: "Un seul récapitulatif par jour", p: ["toi"], c: "mail", a: "toi", q: "le soir, seulement s'il y a quelque chose", fixe: "creer", d: "À la place des alertes séparées, sauf les vraies urgences." }
@@ -240,6 +241,35 @@
   const reglable = (a, s) => !!a.sw && !["creer", "attente", "verifier"].includes(s.k);
   A.autos = { CATALOGUE, PRODUITS, ALLUMER, etatDe };   // lu par tests/automatismes.test.js
 
+  // ---- Pourquoi une ligne est éteinte, et ce qui l'allumera : { t, l (page), b (texte du lien) }, ou null quand il n'y a rien à dire.
+  const PRET = { l: "pret", b: "Ouvrir la vente" }, A_PART = ["transporteur", "etiquette_auto"];   // ces deux-là achètent des étiquettes : l'ouverture ne les touche pas
+  function pourquoi(a, s, E) {
+    const R = E.reglages || {}, ouverte = (R["pub.boutique"] || {}).actif === true;
+    if (s.k === "creer") return { t: "Pas encore écrit." + (a.d ? " " + a.d : "") };
+    if (a.fixe) return { t: "En attente : " + (a.note || "à vérifier à la main") + "." };
+    if (s.k !== "off" && s.k !== "attente") return null;
+    if (a.horsCentral && s.pq === a.horsCentral) return { t: "Rien à allumer : " + a.horsCentral + "." };
+    if (a.vente && s.pq === "vente fermée") return Object.assign({ t: "La vente des abonnements n'est pas ouverte. Il s'allume tout seul le jour où tu l'ouvres." }, PRET);
+    if (a.boutique && s.pq === "boutique fermée") return Object.assign({ t: "La boutique n'est pas ouverte. Il s'allume tout seul le jour où tu l'ouvres." }, PRET);
+    if (a.bq && A_PART.includes(a.bq)) return { t: "Il manque le compte du transporteur. Ouvrir la boutique ne l'allume pas, car il achète des étiquettes : tu l'allumes ici quand le compte est prêt." };
+    if (a.bq && !ouverte) return Object.assign({ t: "La boutique n'est pas ouverte. L'ouvrir l'allume avec les autres mails." }, PRET);
+    if (s.pq === "pas installé" || s.pq === "arrêté sur le serveur") return { t: "Sa tâche " + (s.pq === "pas installé" ? "n'est pas installée" : "est arrêtée") + " sur le serveur. Elle se met en marche avec ton accord, pas depuis cette page." };
+    if (s.k === "attente") return { t: a.robot ? "Il manque ton accès : le robot attend ton clic d'installation." : "En attente : " + s.pq + "." };
+    if (a.besoin && !((A.REGLES || {})[a.reg[0]] || {})[a.besoin]) return { t: "Il manque ton téléphone : choisis-le, puis allume-le ici.", l: a.lien, b: "Choisir mon téléphone" };
+    return { t: "Éteint par choix. " + (a.sw ? "L'interrupteur le rallume." : "Il se rallume avec ton accord, pas depuis cette page.") };
+  }
+  Object.assign(A.autos, { pourquoi });
+
+  // ---- L'aperçu d'un mail tel qu'il part, avec un exemple inventé. Lecture seule : rien n'est envoyé.
+  async function voirMail(a) {
+    let m; if (a.apercu === "bilan") m = { html: (await A.bilanApi("apercu")).html };
+    else { const type = a.bq || a.apercu; m = ((await bqFn("admin.apercu")).mails || []).find((x) => x.type === type); }
+    if (!m || !(m.html || m.texte)) throw new Error("le serveur ne sait pas encore montrer ce mail");
+    A.dialogue(a.n, (m.sujet ? "<p>Objet : <b>" + esc(m.sujet) + "</b></p>" : "") + (m.html ? '<iframe class="am-mail" sandbox="" title="Aperçu du mail"></iframe>' : '<pre class="bq-apercu">' + esc(m.texte) + '</pre><p class="mut tiny">Le texte seulement : le serveur ne renvoie pas encore la mise en page.</p>') + '<p class="mut tiny">Exemple inventé, rien n\'est envoyé.</p>',
+      (z) => { if (m.html) z.querySelector("iframe").srcdoc = m.html; });
+  }
+  A.autos.voirMail = async (a) => { try { await voirMail(a); } catch (e) { if (AUTH.test(e.message)) throw e; toast("Aperçu impossible : " + e.message, "err"); } };   // aussi pour la page E-mails
+
   // ---- Ce que les automatismes versent dans la liste « À faire » : tout ce qui est en panne. Tant que l'état n'est pas lisible : rien.
   const charger = async (force) => { if (force || !A.cache.auto) A.cache.auto = await lire(); return A.cache.auto; };
   A.autos.charger = charger;   // b282 : la page Communication › E-mails lit l'état des mails automatiques (sans les redessiner : pas de doublon)
@@ -251,7 +281,7 @@
   // ---- Affichage. Les styles propres à ces deux pages sont posés ici (admin.css est tenu par une autre session).
   if (typeof document !== "undefined" && !document.getElementById("am-style")) {
     const st = document.createElement("style"); st.id = "am-style";
-    st.textContent = ".am-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}" +
+    st.textContent = ".am-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 10px}" +
       ".am-top button{font:inherit;text-align:left;color:var(--text);background:var(--surface);border:1px solid var(--line);border-left:4px solid #9AA5B8;border-radius:10px;padding:8px 10px;cursor:pointer;min-width:0}" +
       ".am-top b{display:block;font:700 22px/1.1 var(--mono)}.am-top span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}" +
       ".am-top .on{border-left-color:var(--green)}.am-top .panne.y{border-left-color:var(--danger)}.am-top .panne.y b{color:var(--danger)}.am-top button[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:-2px}" +
@@ -266,6 +296,7 @@
       ".am-sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}" +
       ".am-sw[aria-checked=true]{background:#16A34A}.am-sw[aria-checked=true]::after{left:19px}.am-sw:disabled{opacity:.5;cursor:default}" +
       ".am-sw:focus-visible,.am-n:focus-visible,.am-top button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}" +
+      ".am-w{grid-column:1/-1;margin:0;padding-left:18px;font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}.am-w a{font-weight:700;white-space:nowrap}.am-mail{width:100%;height:60vh;border:1px solid var(--line);border-radius:10px;background:#fff}" +
       ".am-p{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}" +
       ".am-d{grid-column:1/-1;font-size:13px;line-height:1.5;color:var(--muted);padding:2px 0 4px 18px}.am-d p{margin:0 0 8px}.am-d .row{display:flex;flex-wrap:wrap;gap:8px}" +
       ".am-plus>summary{padding:8px 14px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer}.am-plus[open]>summary{border-bottom:1px solid var(--line)}" +
@@ -275,16 +306,24 @@
   const COUL = { on: "green", off: "gray", panne: "red" };
   const PASTILLE = { creer: "à créer", attente: "pas en service", verifier: "à vérifier", inconnu: "inconnu", panne: "en panne" };
   function ligne(a, s) {
-    const txt = s.k === "panne" || (s.pq && s.k !== "on") ? s.pq : s.d ? [s.d.at ? depuis(s.d.at) : "", s.d.t].filter(Boolean).join(" · ") : "";
+    const w = pourquoi(a, s, A.cache.auto), txt = w ? "" : s.k === "panne" || (s.pq && s.k !== "on") ? s.pq : s.d ? [s.d.at ? depuis(s.d.at) : "", s.d.t].filter(Boolean).join(" · ") : "";
     const cx = s.k === "panne" ? " am-red" : s.k === "on" && s.d && s.d.c === "orange" ? " am-orange" : "";
     const droite = reglable(a, s) ? '<button type="button" class="am-sw" role="switch" aria-checked="' + (s.on ? "true" : "false") + '" aria-label="' + esc(a.n) + '"></button>'
       : '<span class="am-p">' + (PASTILLE[s.k] || (s.k === "off" ? (a.vente ? "avec la vente" : a.boutique ? "avec la boutique" : "arrêté") : "toujours")) + "</span>";
     const lien = a.lien || a.page, bout = (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn sm" data-act="lancer">Lancer maintenant</button>' : "") +
-      (a.verifier ? '<button type="button" class="btn sm" data-act="verifier">Vérifier avant le 1er</button>' : "") + (a.apercu ? '<button type="button" class="btn sm" data-act="apercu">Voir les textes</button>' : "") + (lien ? '<a class="btn sm" href="#' + esc(lien) + '">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "");
+      (a.verifier ? '<button type="button" class="btn sm" data-act="verifier">Vérifier avant le 1er</button>' : "") + (a.apercu ? '<button type="button" class="btn sm" data-act="apercu">Voir le mail</button>' : "") + (lien ? '<a class="btn sm" href="#' + esc(lien) + '">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "");
     return '<div class="am-r am-' + (COUL[s.k] || "vide") + '" data-id="' + esc(a.id) + '"><button type="button" class="am-n" aria-expanded="false"><i></i><b>' + esc(a.n) + "</b><span>" + esc([a.a, a.q].filter(Boolean).join(" · ")) + "</span></button>" +
       '<span class="am-x' + cx + '"' + (s.d && s.d.at ? ' title="' + esc(fmt(s.d.at)) + '"' : "") + ">" + esc(txt) + '</span><span class="am-s">' + droite + '<button type="button" class="am-m" data-act="blocs" aria-label="Voir et modifier : ' + esc(a.n) + '" title="Voir et modifier">⋯</button></span>' +
-      '<div class="am-d" hidden>' + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (bout ? '<div class="row">' + bout + "</div>" : "") + "</div></div>";
+      (w ? '<p class="am-w">' + esc(w.t) + (w.l ? ' <a href="#' + w.l + '">' + esc(w.b) + " ›</a>" : "") + "</p>" : "") +
+      '<div class="am-d" hidden>' + (a.d && s.k !== "creer" ? "<p>" + esc(a.d) + "</p>" : "") + (bout ? '<div class="row">' + bout + "</div>" : "") + "</div></div>";
   }
+  // « Est-ce que l'IA fonctionne vraiment pour solutionner les choses dans l'app ? » : ce que fait la fonction « ticket-brouillon », ni plus ni moins.
+  const ia = (S) => { const b = S.get("t_ticket_brouillon").k === "on", r = S.get("m_ticket_auto").k === "on";
+    return A.replier({ cle: "am-ia", titre: "Ce que l'IA règle seule, et ce qu'elle te passe", resume: r ? "elle répond seule aux questions simples" : b ? "elle prépare, tu envoies" : "éteinte",
+      corps: "<p><b>Elle ne répare rien dans l'app.</b> Elle répond aux tickets, à partir du manuel.</p>" +
+        "<p><b>Seule" + (r ? "" : " (éteint pour l'instant)") + " :</b> une question sur la façon d'utiliser l'app, quand la réponse est dans le manuel. 5 réponses par jour au plus, tu reçois une copie, et c'est toi qui fermes le ticket.</p>" +
+        "<p><b>Elle te passe, avec un brouillon" + (b ? "" : " (éteint pour l'instant)") + " :</b> un bug, un ticket urgent, le compte, l'abonnement, une facture, un remboursement, la sécurité, et tout ce qu'elle ne juge pas simple. 20 brouillons par jour au plus.</p>" +
+        "<p><b>Elle ne lit jamais</b> une demande sur les données personnelles : celle-là t'attend sans brouillon.</p>" + '<a class="btn sm" href="#tickets">Ouvrir les tickets ›</a>' }); };
   // b281 (retour de Clément du 26/12 : « pas de doublons entre Automatismes et Mails automatiques ») — une seule page ; « Mails » est un filtre.
   const F = { auto: { p: "", k: "", c: "" } };   // filtres : produit, état, type (mail, notif, tache)
   const TYPES_C = [["", "Tout"], ["mail", "Mails"], ["notif", "Notifications"], ["tache", "Tâches"]];
@@ -305,12 +344,15 @@
     const groupes = f.p ? carte(PRODUITS.find((x) => x[0] === f.p)[1], faits, plie)
       : PRODUITS.map(([id, nom]) => carte(id === "rt" ? "Referee Tracker et OTM Tracker" : nom, faits.filter((a) => a.p[0] === id), plie)).join("");
     const tuile = (x, lib, cl) => '<button type="button" class="' + cl + (x === "panne" && n(x) ? " y" : "") + '" data-k="' + x + '" aria-pressed="' + (f.k === x ? "true" : "false") + '"><b>' + n(x) + "</b><span>" + lib + "</span></button>";
-    el.innerHTML = '<div class="am-top">' + tuile("on", "Allumés", "on") + tuile("off", "Éteints", "off") + tuile("panne", "En panne", "panne") + "</div>" +
+    const R = E.reglages || {}, ferme = (x) => (R[x] || {}).actif !== true, mails = CATALOGUE.filter((a) => a.bq && !A_PART.includes(a.bq)).length, pn = n("panne");
+    el.innerHTML = (pn ? A.encadre("urg", pn + (pn > 1 ? " automatismes en panne." : " automatisme en panne."), "La raison est en rouge sur la ligne.") : A.encadre("ok", "Rien n'est en panne.", nb(n("on"), "automatisme") + (n("on") > 1 ? " tournent." : " tourne."))) +
+      (ferme("pub.boutique") || ferme("pub.paiement") ? A.dit("Ouvrir la vente allume ses mails toute seule : " + (ferme("pub.boutique") ? "la boutique en allume " + mails + " d'un coup" : "") + (ferme("pub.boutique") && ferme("pub.paiement") ? ", " : "") + (ferme("pub.paiement") ? "les abonnements allument les leurs" : "") + ". Seules les étiquettes de colis restent à part.", "", '<a class="btn sm" href="#pret">Ouverture de la vente ›</a>') : "") +
+      '<div class="am-top">' + tuile("on", "Allumés", "on") + tuile("off", "Éteints", "off") + tuile("panne", "En panne", "panne") + "</div>" +
       '<div class="filtres">' + [["", "Tous"]].concat(PRODUITS).map(([id, nom]) => '<button type="button" data-p="' + id + '" class="' + (f.p === id ? "on" : "") + '">' + nom + "</button>").join("") +
       '<span class="sp"></span><button type="button" class="btn sm" data-act="relire" aria-label="Relire l\'état">↻</button></div>' +
       '<div class="filtres">' + TYPES_C.map(([id, nom]) => '<button type="button" data-c="' + id + '" class="' + (f.c === id ? "on" : "") + '">' + nom + (id ? " (" + CATALOGUE.filter((a) => a.c === id && (!f.p || a.p.includes(f.p))).length + ")" : "") + "</button>").join("") + "</div>" +
       (E.complet ? "" : '<div class="card au-note">L\'état des minuteurs n\'est pas lisible pour l\'instant. Les interrupteurs, eux, sont justes.</div>') +
-      (groupes + carte("À créer", vus.filter((a) => k(a) === "creer"), false) || '<p class="mut">Rien ici pour l\'instant.</p>');
+      (groupes + carte("À créer", vus.filter((a) => k(a) === "creer"), false) || '<p class="mut">Rien ici pour l\'instant.</p>') + ia(S);
     el.onclick = (ev) => { const t = ev.target.closest("[data-p], [data-k], [data-c], .am-n, .am-sw, [data-act]"); if (!t || !el.contains(t)) return;
       const r = t.closest(".am-r"), a = r && CATALOGUE.find((x) => x.id === r.dataset.id);
       if (t.dataset.p !== undefined) { f.p = t.dataset.p; dessiner(page); }
@@ -335,7 +377,7 @@
     A.dialogue(a.n, '<div class="bl">' +
       bloc("q", "Quand", "<b>" + esc(a.q || "à chaque fois que l'action a lieu") + "</b>" + cadenas) +
       bloc("a", "Pour", "<b>" + esc(a.a || "toi") + "</b>" + cadenas) +
-      bloc("f", "Alors", "<b>" + esc(VERBE[a.c] || "faire") + " « " + esc(a.n) + " »</b>" + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (a.apercu ? '<button type="button" class="btn sm" data-b="apercu">Voir les textes</button>' : "")) +
+      bloc("f", "Alors", "<b>" + esc(VERBE[a.c] || "faire") + " « " + esc(a.n) + " »</b>" + (a.d ? "<p>" + esc(a.d) + "</p>" : "") + (a.apercu ? '<button type="button" class="btn sm" data-b="apercu">Voir le mail</button>' : "")) +
       bloc("e", "État", etat) + "</div>" +
       '<div class="row" style="margin-top:12px">' + (a.verifier ? '<button type="button" class="btn" data-b="verifier">Vérifier avant le 1er</button>' : "") + (a.lancer && !["creer", "attente", "verifier", "inconnu"].includes(s.k) ? '<button type="button" class="btn" data-b="lancer">Lancer maintenant</button>' : "") +
         (lien ? '<a class="btn" href="#' + esc(lien) + '" data-b="ouvrir">Ouvrir ' + esc(A.SECTIONS[a.page || lien.split("/")[0]] || "la page") + " ›</a>" : "") + "</div>" +
@@ -348,9 +390,7 @@
     if (occupe) return;
     const s = etatDe(a, A.cache.auto, Date.now()), v = !s.on, serveur = (m) => (/Action inconnue|pas encore installé|injoignable|NOT_FOUND|introuvable/i.test(m) ? "Pas encore possible : la partie serveur n'est pas installée" : m);
     if (act === "verifier") { occupe = true; try { toast(a.n + " : " + (await VERIFIER[a.verifier]()), "ok"); } catch (e) { if (AUTH.test(e.message)) throw e; toast(a.n + " : " + serveur(e.message), "err"); } finally { occupe = false; } return; }   // lecture seule : pas de confirmation
-    if (act === "apercu") { occupe = true; try { const r = await bqFn("admin.apercu");
-      A.dialogue("Mails au client (exemple)", (r.mails || []).map((m) => '<h4 style="margin:14px 0 4px">' + esc(m.sujet) + '</h4><pre class="bq-apercu">' + esc(m.texte) + "</pre>").join("") || '<p class="mut">Aucun texte reçu.</p>'); }
-      catch (e) { if (AUTH.test(e.message)) throw e; toast(serveur(e.message), "err"); } finally { occupe = false; } return; }
+    if (act === "apercu") { occupe = true; try { await A.autos.voirMail(a); } finally { occupe = false; } return; }
     if (act === "regler" && a.besoin && v && !((A.REGLES || {})[a.reg[0]] || {})[a.besoin]) { toast("Choisis d'abord ton téléphone dans « Alertes pour toi »", "err"); location.hash = "#" + a.lien; return; }
     const txt = act === "lancer" ? "« " + esc(a.n) + " » part tout de suite. Compte une à deux minutes. Lancer ?"
       : !v ? "« " + esc(a.n) + " » ne partira plus tant que tu ne le rallumes pas. Éteindre ?"

@@ -28,5 +28,9 @@ A.docs.pieces(false).then((R) => {
   const brut = Buffer.from(pdf.output("arraybuffer"));
   assert.strictEqual(brut.slice(0, 5).toString(), "%PDF-"); assert.ok(pdf.internal.getNumberOfPages() >= 2, "70 lignes tiennent sur plusieurs pages");
   if (process.env.RT_PDF_SORTIE) fs.writeFileSync(process.env.RT_PDF_SORTIE, brut);
-  console.log("documents : OK (numéros suivis des 6 types de pièces, avoirs non datés, achats annulés)"); });
+  // b284 — grand livre en PDF : recette et charge dans leur colonne, solde courant, totaux
+{ const G = A.docs.grandLivre([{ le: "2027-01-05", compte: 706, lib: "Paiement A", piece: "RT-1", v: 799 }, { le: "2027-01-05", compte: 627, lib: "Frais Stripe", piece: "RT-1", v: -37 }, { le: "2027-01-08", compte: 628, lib: "Hébergement", piece: "DEP-0001", v: -2532 }], { 706: "Prestations de services (abonnements)" });
+  assert.deepStrictEqual(G.lignes.map((l) => [l[0], l[1], l[4], l[5], l[6]]), [["05/01/2027", "706 Prestations de services", "7,99 €", "", "7,99 €"], ["05/01/2027", "627", "", "0,37 €", "7,62 €"], ["08/01/2027", "628", "", "25,32 €", "-17,70 €"]]);
+  assert.deepStrictEqual([G.recettes, G.charges, G.solde], [799, 2569, -1770]); }
+console.log("documents : OK (numéros suivis des 6 types de pièces, avoirs non datés, achats annulés)"); });
 }).catch((e) => { console.error(e); process.exit(1); });

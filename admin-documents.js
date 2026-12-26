@@ -51,6 +51,12 @@
     return doc;
   };
   const charger1 = (src) => new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => ko(new Error("Le générateur de PDF n'a pas pu se charger")); document.head.appendChild(sc); });
+  /** Écritures (triées) → lignes du grand livre en PDF, avec le solde courant. v > 0 = recette, v < 0 = charge ; montants en centimes. */
+  function grandLivre(E, comptes) { let solde = 0, recettes = 0, charges = 0;
+    const lignes = (E || []).map((e) => { const v = Number(e.v) || 0; solde += v; if (v >= 0) recettes += v; else charges += -v;
+      return [String(e.le).split("-").reverse().join("/"), e.compte + (comptes[e.compte] ? " " + String(comptes[e.compte]).split(" (")[0] : ""), String(e.lib || ""), String(e.piece || ""), v >= 0 ? euroPdf(v) : "", v < 0 ? euroPdf(-v) : "", euroPdf(solde)]; });
+    return { lignes, recettes, charges, solde }; }
+  A.docs.grandLivre = grandLivre;
   A.docs.euroPdf = euroPdf; A.docs.mettreEnPage = mettreEnPage;
   A.docs.pdf = async (o) => {
     if (!(window.jspdf && window.jspdf.jsPDF)) await charger1("./vendor/jspdf.umd.min.js");
@@ -128,7 +134,7 @@
     el.innerHTML = '<div class="card"><div class="card-head"><h3>Pour l\'expert-comptable</h3><span class="sub">chaque document s\'ouvre ou se télécharge</span></div><div class="choix">' +
         [["recettes", "Livre des recettes", "chaque facture et avoir, export CSV ou PDF"], ["finance", "Grand livre", "toutes les écritures, par compte"], ["xlsx", "Dossier Excel complet", "le classeur de l'année, prêt à envoyer"], ["achats", "Registre des achats", "ce que tu as acheté, avec les pièces"], ["plafonds", "Plafonds de l'année", "micro-entreprise et franchise de TVA"], ["pieces", "Registre des pièces", "la liste ci-dessous : ventes, avoirs, achats, dépenses"]]
           .map(([k, t, d]) => '<a href="#' + ({ recettes: "recettes", finance: "finance", xlsx: "finance", achats: "charges", plafonds: "compta", pieces: "docs" })[k] + '" data-xc="' + k + '"><span class="choix-i" aria-hidden="true">▤</span><b>' + esc(t) + "</b><span>" + esc(d) + "</span></a>").join("") + "</div></div>" +
-      '<div class="card"><div class="card-head"><h3>Générer en PDF</h3><span class="sub">année ' + esc(an) + ' · mise en page prête à envoyer</span></div><div class="row doc-pdf">' + [["recettes", "Livre des recettes"], ["achats", "Registre des achats"], ["pieces", "Registre des pièces"], ["plafonds", "Plafonds de l\'année"]].map(([k, t]) => '<button class="btn" data-pdf="' + k + '">⬇ ' + t + "</button>").join("") + "</div></div>" +
+      '<div class="card"><div class="card-head"><h3>Générer en PDF</h3><span class="sub">année ' + esc(an) + ' · mise en page prête à envoyer</span></div><div class="row doc-pdf">' + [["recettes", "Livre des recettes"], ["achats", "Registre des achats"], ["pieces", "Registre des pièces"], ["grandlivre", "Grand livre"], ["plafonds", "Plafonds de l\'année"]].map(([k, t]) => '<button class="btn" data-pdf="' + k + '">⬇ ' + t + "</button>").join("") + "</div></div>" +
       '<div id="docLivres"></div>' +   // b282 : le livre des recettes, Pennylane et les archives comptables (rendus par admin-gestion.js)
       '<div class="toolbar doc-t"><select id="docType" aria-label="Type de pièce"><option value="">Toutes les pièces</option>' + Object.keys(TYPES).map((k) => '<option value="' + k + '"' + (k === filtre ? " selected" : "") + ">" + esc(PLURIEL[k]) + "</option>").join("") +
       '</select><select id="docAn" aria-label="Année">' + ans.map((a) => '<option' + (a === an ? " selected" : "") + ">" + esc(a) + "</option>").join("") + '</select><span class="sp"></span><button class="btn sm" id="docCsv">Exporter (CSV)</button></div>' +
@@ -146,6 +152,11 @@
     const AN = R.L.filter((x) => jourParis(x.le).startsWith(an)).slice().sort((x, y) => String(x.le).localeCompare(String(y.le))), mt = (x) => (x.montant == null ? "" : A.docs.euroPdf(x.montant)), som = (T) => T.reduce((t, x) => t + (x.montant || 0), 0);
     el.querySelectorAll("[data-pdf]").forEach((b) => (b.onclick = async () => { const k = b.dataset.pdf; b.disabled = true;
       try {
+        if (k === "grandlivre") {   // b284 (liste du 24/12 : « grand livre en PDF ») — les écritures de la page Trésorerie, dans l'ordre, avec le solde qui court
+          const r = await A.finance.ecritures(Number(an), false), E = r.E || []; if (!E.length) return toast("Aucune écriture en " + an, "err");
+          const L = grandLivre(E, (A.finance.COMPTES || {}));
+          await A.docs.pdf({ nom: "grand-livre-" + an, titre: "Grand livre " + an, sous: E.length + " écriture(s) · source : " + r.source, entetes: ["Date", "Compte", "Libellé", "Pièce", "Recette", "Charge", "Solde"], droite: [4, 5, 6],
+            lignes: L.lignes, pied: ["", "", "", "Total", A.docs.euroPdf(L.recettes), A.docs.euroPdf(-L.charges), A.docs.euroPdf(L.recettes - L.charges)] }); return toast("PDF téléchargé", "ok"); }
         if (k === "plafonds") {   // b277 : même calcul que la page Comptabilité (A.compta.etatPlafonds), et le périmètre est écrit sur le PDF
           const P = await A.compta.etatPlafonds(Number(an)), o = A.compta.autres(Number(an)), e2 = A.docs.euroPdf;
           await A.docs.pdf({ nom: "plafonds-" + an, titre: "Plafonds de l'année " + an, sous: "Micro-entreprise et franchise de TVA · " + (o.m + o.s ? "Referee Tracker, plus " + e2(o.m + o.s) + " des autres activités de l'entreprise" : "Referee Tracker seulement : ajouter les autres activités de l'entreprise s'il y en a"), entetes: ["Plafond", "Encaissé", "Plafond", "Utilisé"], droite: [1, 2, 3],

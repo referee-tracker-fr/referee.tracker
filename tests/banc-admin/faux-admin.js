@@ -530,7 +530,7 @@
     }
     if (/\/functions\/v1\/admin-ia/.test(u)) return repondre({ success: true, result: { texte: corps.mode === "redaction" ? "Texte proposé par le banc." : corps.question ? "**Réponse du banc** : 3 arbitres actifs cette semaine.\n\n- point 1\n- point <img src=x onerror=alert(1)>" : '{"meteo":"Calme","titre":"Rien d\'urgent","points":["Un moteur lent (ARB-3)."],"actions":[]}', objet: "Objet du banc", corps: "Texte du banc" } });
     if (/\/functions\/v1\/rapport-ia/.test(u)) { const r = rapportIa(corps); const st = r._status; delete r._status; return repondre(r, st); }   // b202
-    if (/\/functions\/v1\/admin-nouveautes/.test(u)) return repondre({ ok: true, envoyes: 0, liste: [] });
+    if (/\/functions\/v1\/admin-nouveautes/.test(u)) return repondre({ ok: true, envoyes: 0, liste: [], envois_ce_mois: 0, max: 2, programmes: VIDE ? [] : [{ id: "prog1", quand: iso(now + 5 * J), sujet: "Nouveautés du mois (programmé)" }] });   // b284 : un envoi programmé, vu aussi dans le planning
     if (/\/functions\/v1\/bilan-mensuel/.test(u) && corps.action === "controle") return repondre({ ok: true, controle: true, mois: "2026-12", allume: true, a_ecrire: 5, deja_recu: 0, ont_coupe: 1 });   // b282
     if (/\/functions\/v1\/bilan-mensuel/.test(u)) { if (corps.action === "activer") autoReg["pub.bilan_mensuel"] = { actif: corps.actif === true, maj: iso(Date.now()) };   // b203
       return repondre({ ok: true, apercu: "<p>Bilan du banc</p>", envoyes: 0, actif: autoReg["pub.bilan_mensuel"].actif }); }

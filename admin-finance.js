@@ -37,7 +37,7 @@
     E.sort((x, y) => String(x.le).localeCompare(String(y.le)) || x.compte - y.compte);
     return { E, source: L ? "livre Stripe (abonnements et boutique)" : P.absent.boutique ? "aucune vente enregistrée (paiement et boutique pas encore installés)" : "commandes de la boutique (Stripe pas encore branché : abonnements absents)" };
   }
-  A.finance = { ecritures, lignesLivre };
+  A.finance = { ecritures, lignesLivre, COMPTES };
 
   // Trésorerie : moyenne des 3 derniers mois complets, puis les cotisations de chaque échéance à venir dans la fenêtre.
   function prevision(E, maintenant) {

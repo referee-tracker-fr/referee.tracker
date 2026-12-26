@@ -366,6 +366,62 @@
     archivesCarte(el.querySelector("#cpArch"), an).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) A.erreur(e); });
   };
 
+  // ---------- b284 (liste de Clément du 24/12 : « clôture du mois ») — Comptabilité › Clôture du mois ----------
+  // Comme la clôture mensuelle des logiciels de comptabilité : pour chaque mois fini, une courte liste de contrôle, puis « Clôturer ».
+  // Clôturer ne fige rien de plus (le livre du mois est déjà figé tout seul par la fonction paiement) : c'est TA validation que le mois est en ordre.
+  // Rangement : réglage « admin.clotures » { mois: { "AAAA-MM": "AAAA-MM-JJ" } } ; si le serveur ne connaît pas encore la clé, gardé sur cet appareil.
+  /** Les points d'un mois. etat : "ok" | "afaire" (empêche de clôturer) | "avenir" (pas encore dû, n'empêche pas). */
+  function pointsCloture(cle, D) {
+    const dep = (D.dep || []).filter((d) => String(d.le).slice(0, 7) === cle && d.statut !== "annule"), av = dep.filter((d) => d.statut === "a_verifier"), P = [];
+    P.push(av.length ? { etat: "afaire", t: av.length + " facture(s) à vérifier", d: av.slice(0, 3).map((d) => d.quoi).join(" · "), l: "#charges" } : { etat: "ok", t: "Factures du mois vérifiées", d: dep.length + " dépense(s) notée(s)" });
+    const ecarts = dep.filter((d) => d.achat_id && D.ecart && D.ecart(d));
+    if (ecarts.length) P.push({ etat: "afaire", t: ecarts.length + " facture(s) d'un autre montant que l'achat rattaché", d: ecarts.slice(0, 3).map((d) => d.quoi).join(" · "), l: "#charges" });
+    if (D.archives == null) P.push({ etat: "avenir", t: "Livre des recettes du mois : archive illisible pour l'instant", d: "le serveur ne donne pas encore la liste des archives" });
+    else P.push(D.archives.some((c) => new RegExp("livre-des-recettes-" + cle + "\\.csv$").test(c)) ? { etat: "ok", t: "Livre des recettes du mois archivé", d: "figé par le serveur, gardé 10 ans" } : { etat: "afaire", t: "Livre des recettes du mois pas encore archivé", d: "l'archive se fait toute seule au début du mois suivant ; si elle manque encore, regarde les alertes", l: "#docs" });
+    const per = (D.periodes || []).find((x) => (x.mois || []).slice(-1)[0] === cle);   // la déclaration dont ce mois est le dernier
+    if (per) P.push((D.faites || []).includes(per.quoi) ? { etat: "ok", t: "Déclaration URSSAF notée : " + per.quoi }
+      : { etat: D.auj && jourDe(per.le) < D.auj ? "afaire" : "avenir", t: "Déclaration URSSAF : " + per.quoi, d: (D.auj && jourDe(per.le) < D.auj ? "en retard, c'était avant le " : "à faire avant le ") + fr2(jourDe(per.le)), l: "#compta" });
+    return P;
+  }
+  A.compta.pointsCloture = pointsCloture;
+  const CLE_CLOT = "admin.clotures", LOCAL_CLOT = "rt_admin_clotures";
+  async function lireClotures() {
+    let serveur = null; try { const c = A.cache.config || (A.cache.config = await A.admin("config.get")); serveur = ((c.data || []).find((r) => r.cle === CLE_CLOT) || {}).valeur; } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; }
+    let local = null; try { local = JSON.parse(localStorage.getItem(LOCAL_CLOT) || "null"); } catch (e) { local = null; }
+    return Object.assign({}, (local && local.mois) || {}, (serveur && serveur.mois) || {});
+  }
+  async function ecrireClotures(mois) {
+    try { localStorage.setItem(LOCAL_CLOT, JSON.stringify({ mois })); } catch (e) { /* gardé seulement côté serveur */ }
+    try { await A.admin("config.set", { cle: CLE_CLOT, valeur: { mois } }); A.cache.config = null; }
+    catch (e) { if (!/Clé de configuration inconnue/.test(e.message)) throw e; }   // shortcut: clé pas encore connue du serveur → gardé sur cet appareil
+  }
+  A.SECTIONS.cloture = "Clôture du mois";
+  A.rendus.cloture = async function (force) {
+    const el = $("sec-cloture"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture du mois…</p>';
+    const AUTH = /AUTH_REQUIRED|MFA_REQUIRED/, auj = A.jourIso(), d0 = new Date(), M6 = [];
+    for (let i = 1; i <= 6; i++) { const d = new Date(d0.getFullYear(), d0.getMonth() - i, 15); M6.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")); }   // les 6 derniers mois finis
+    const ans = [...new Set(M6.map((m) => Number(m.slice(0, 4))))], sur = (p) => p.then((v) => v, (e) => { if (AUTH.test(e.message)) throw e; return null; });
+    const [bout, dep, faites, clot, ...parAn] = await Promise.all([sur(bq.charger(force)), sur(A.admin("compta.depenses.liste").then((j) => (A.cache.depenses = j.data || []))), urssafFaites().catch(() => []), lireClotures()]
+      .concat(ans.map((an2) => Promise.all([sur(A.livreRecettes(an2 + "-01-01", an2 + "-12-31")), sur(A.admin("compta.archives", { an: an2 }))]))));
+    if (A.courant() !== "cloture") return;
+    const C = (bout || {}).commandes || [], achats = (bout || {}).achats || [], T = {}, archives = parAn.some((x) => x[1]) ? parAn.flatMap((x) => ((x[1] || {}).livres || []).map((f) => f.chemin)) : null;
+    ans.forEach((an2, k) => parMois(an2, parAn[k][0] != null ? recettesLivre(parAn[k][0]) : recettesBoutique(C), achats, C, dep || []).forEach((x) => (T[x.cle] = x)));
+    const P = periodes(new Date(d0.getFullYear() - 1, d0.getMonth(), 1), new Date(d0.getFullYear() + 1, 0, 31)), cr = String(C0().creation || "").slice(0, 7);
+    const L = M6.filter((m) => !cr || m >= cr).map((cle) => { const pts = pointsCloture(cle, { dep, archives, faites: faites.map((x) => x.periode), periodes: P, auj, ecart: (d) => ecartAchat(d, achats.find((a) => a.id === d.achat_id)) }), x = T[cle] || { m: 0, s: 0, achats: 0, port: 0, dep: 0 };
+      return { cle, nom: MOIS[Number(cle.slice(5)) - 1] + " " + cle.slice(0, 4), pts, reste: pts.filter((p) => p.etat === "afaire").length, rec: x.m + x.s, ch: x.achats + x.port + x.dep, clos: clot[cle] || "" }; });
+    const eur = bq.eurC, aClore = L.filter((x) => !x.clos), ET = { ok: ["fait", "green"], afaire: ["à faire", "red"], avenir: ["à venir", "gray"] };
+    el.innerHTML = (!L.length ? '<div class="ensuite ok"><div><b>Aucun mois à clôturer.</b><span>' + (cr ? "L'entreprise existe depuis " + esc(MOIS[Number(cr.slice(5)) - 1].toLowerCase() + " " + cr.slice(0, 4)) + " : le premier mois se clôturera quand il sera fini." : "Règle la date de création dans Paramètres › Entreprise et cotisations.") + "</span></div></div>"
+        : aClore.length ? '<div class="ensuite' + (aClore.some((x) => x.reste) ? "" : " ok") + '"><div><b>' + aClore.length + " mois à clôturer.</b><span>" + (aClore.some((x) => x.reste) ? "Règle d'abord les points « à faire », puis clôture le mois." : "Tout est en ordre : il ne reste qu'à clôturer.") + "</span></div></div>"
+        : '<div class="ensuite ok"><div><b>Tous les mois finis sont clôturés.</b><span>Prochaine clôture au début du mois prochain.</span></div></div>') +
+      L.map((x) => '<details class="card pli cl-m"' + (!x.clos && x === aClore[0] ? " open" : "") + '><summary class="card-head"><h3>' + esc(x.nom) + "</h3>" + (x.clos ? badge("clôturé le " + A.fmtD(x.clos), "green") : x.reste ? badge(x.reste + " point(s) à faire", "red") : badge("prêt à clôturer", "orange")) +
+        '<span class="sub">recettes ' + esc(eur(x.rec)) + " · dépenses " + esc(eur(x.ch)) + '</span></summary><ul class="pr-l">' + x.pts.map((p) => '<li class="pr-i pr-' + ET[p.etat][1] + '"><span class="pr-e">' + badge(ET[p.etat][0], ET[p.etat][1]) + "</span><div><b>" + esc(p.t) + "</b>" + (p.d ? "<p>" + esc(p.d) + "</p>" : "") + (p.l && p.etat !== "ok" ? '<a class="tiny" href="' + esc(p.l) + '">Ouvrir ›</a>' : "") + "</div></li>").join("") + "</ul>" +
+        '<div class="row" style="margin-top:10px">' + (x.clos ? '<button class="btn sm" data-rouvrir="' + x.cle + '">Rouvrir le mois</button>' : '<button class="btn pri" data-clore="' + x.cle + '"' + (x.reste ? ' disabled title="Règle d\'abord les points à faire"' : "") + ">Clôturer " + esc(x.nom.toLowerCase()) + "</button>") + "</div></details>").join("") +
+      '<p class="mut tiny">Clôturer, c\'est noter que tu as vérifié le mois. Le livre des recettes est figé tout seul par le serveur ; rien n\'est déclaré ni payé d\'ici.</p>';
+    const noter = async (cle, v) => { const m = Object.assign({}, clot); if (v) m[cle] = auj; else delete m[cle]; try { await ecrireClotures(m); toast(v ? "Mois clôturé ✓" : "Mois rouvert", "ok"); } catch (e) { if (AUTH.test(e.message)) return A.erreur(e); toast(e.message, "err"); } A.rendus.cloture(false).catch(A.erreur); };
+    el.querySelectorAll("[data-clore]").forEach((b) => (b.onclick = () => noter(b.dataset.clore, true)));
+    el.querySelectorAll("[data-rouvrir]").forEach((b) => (b.onclick = async () => { if (await A.confirmer("Rouvrir le mois", "Le mois redevient « à clôturer ». Rien d'autre ne change.", "Rouvrir")) noter(b.dataset.rouvrir, false); }));
+  };
+
   // ---------- Liste « À faire » ----------
   // b234 (D34) : pièces à vérifier, robot muet, archive en échec, mails sans PDF.
   A.aFaire.ajouter({ id: "comptarobot", nom: "Comptabilité : factures", lire: async (force) => {

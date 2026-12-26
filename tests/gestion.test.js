@@ -80,5 +80,14 @@ assert.deepStrictEqual(A.compta.recettesLivre("h\n05/01/2027;L;;Contestation ban
   C0.creation = ""; assert.strictEqual(A.compta.taux("s", "2027-06-01"), C0.taux_s, "ni fin ni création : pas d'ACRE");
   Object.assign(C0, { acre: false, liberatoire: true, lib_s: 2.2 }); assert.strictEqual(Math.round(A.compta.taux("s") * 10), Math.round((C0.taux_s + 2.2) * 10), "libératoire libéral : 2,2 %");
   delete C0.lib_s; Object.assign(C0, avant); }
+// b284 — clôture du mois : les points d'un mois, et ce qui empêche de clôturer
+{ const P = A.compta.pointsCloture, per = [{ quoi: "4e trimestre 2026", le: new Date(2027, 0, 31), mois: ["2026-10", "2026-11", "2026-12"] }];
+  const D = { dep: [{ le: "2026-11-03", quoi: "Hébergement", statut: "ok" }, { le: "2026-11-20", quoi: "Facture floue", statut: "a_verifier" }, { le: "2026-11-21", quoi: "Annulée", statut: "annule" }, { le: "2026-12-02", quoi: "Autre mois", statut: "a_verifier" }],
+    archives: ["livres/2026/livre-des-recettes-2026-10.csv"], faites: [], periodes: per, auj: "2026-12-26" };
+  assert.deepStrictEqual(P("2026-11", D).map((x) => x.etat), ["afaire", "afaire"], "novembre : une facture à vérifier, livre pas archivé ; pas de déclaration à ce mois (le trimestre finit en décembre)");
+  assert.deepStrictEqual(P("2026-10", Object.assign({}, D, { dep: [] })).map((x) => x.etat), ["ok", "ok"], "octobre : rien à vérifier, livre archivé");
+  assert.deepStrictEqual(P("2026-12", Object.assign({}, D, { archives: null })).map((x) => x.etat), ["afaire", "avenir", "avenir"], "décembre : déclaration du trimestre pas encore due ; archives illisibles = pas bloquant");
+  assert.strictEqual(P("2026-12", Object.assign({}, D, { auj: "2027-02-05" })).pop().etat, "afaire", "date limite passée, pas notée : à faire");
+  assert.strictEqual(P("2026-12", Object.assign({}, D, { faites: ["4e trimestre 2026"] })).pop().etat, "ok"); }
 console.log("gestion : OK (règle de prix D20, stock de sécurité, plafonds au prorata et projection, cotisations par période, ACRE)");
 

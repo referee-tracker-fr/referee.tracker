@@ -91,8 +91,18 @@
     if (!r.ok) throw new Error(j.msg || j.error_description || j.message || "Erreur " + r.status);
     return j;
   }
+  // b289 — deux lectures identiques en même temps = une seule demande au serveur, chacun reçoit sa copie (l'accueil demandait 4 fois la liste
+  // des arbitres). Toute écriture vide la liste : une lecture partie avant elle n'est jamais resservie après.
+  const enVol = new Map(), LECTURE = /^liste$|\.liste$|^(config\.get|alertes\.global|suivi\.relances|rt_automatismes|rt_services_etat|refclips_signalements_admin)$/;
+  function partager(nom, corps, demander) {
+    if (!LECTURE.test(nom)) { enVol.clear(); return demander().finally(() => enVol.clear()); }
+    const cle = nom + JSON.stringify(corps || {}); let p = enVol.get(cle);
+    if (!p) { p = demander(); enVol.set(cle, p); const fin = () => { if (enVol.get(cle) === p) enVol.delete(cle); }; p.then(fin, fin); }
+    return p.then((j) => structuredClone(j));
+  }
   let enCours = 0;
-  async function admin(action, extra) {
+  const admin = (action, extra) => partager(action, extra, () => adminDemander(action, extra));
+  async function adminDemander(action, extra) {
     enCours++; $("chargement").classList.remove("hidden");
     try {
       const t = await jeton();
@@ -105,7 +115,8 @@
   }
   // b195 — catalogue de la boutique : géré par la fonction « boutique » (elle contrôle chaque fiche et facture d'après elles).
   // Une fiche refusée renvoie la liste des erreurs à afficher (e.erreurs).
-  async function boutiqueFn(action, extra) {
+  const boutiqueFn = (action, extra) => partager(action, Object.assign({ de: "boutique" }, extra), () => boutiqueDemander(action, extra));
+  async function boutiqueDemander(action, extra) {
     enCours++; $("chargement").classList.remove("hidden");
     try {
       const t = await jeton();
@@ -731,7 +742,8 @@
   // =====================================================================
   // b90 — UTILISATION DE L'APPLICATION (rt_stats_app) et STATISTIQUES PAR ARBITRE (rt_stats_users)
   // =====================================================================
-  async function rpcAdmin(nom, args) {
+  const rpcAdmin = (nom, args) => partager(nom, args, () => rpcDemander(nom, args));
+  async function rpcDemander(nom, args) {
     const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify(args || {}) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(/acces_refuse/.test(JSON.stringify(j)) ? "AUTH_REQUIRED" : (j.message || "Erreur " + r.status));
@@ -757,12 +769,7 @@
   }
 
   // b104 — CAMPAGNE E-MAIL « configuration du compte » : simulation (rien ne part), puis envoi par groupe après confirmation.
-  async function rpcP(nom, corps) {
-    const r = await fetch(SB_URL + "/rest/v1/rpc/" + nom, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify(corps || {}) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(/acces_refuse/.test(JSON.stringify(j)) ? "AUTH_REQUIRED" : (j.message || "Erreur " + r.status));
-    return j;
-  }
+  const rpcP = rpcAdmin;   // b289 : même appel sous deux noms
   const CA_SEG = { A: ["Compte jamais ouvert", "« Ton espace t'attend »"], B: ["Pas de transfert automatique", "« Passe tes convocations en automatique »"], C: ["Configuration à terminer", "« Encore 2 minutes pour des calculs justes »"], D: ["Derniers réglages", "« Encore N réglages »"] };
   function campagneCarte(box) {
     box.innerHTML = '<div class="card ca"><div class="card-head"><h3>Campagne « configuration du compte »</h3><span class="sub">e-mail personnalisé selon où bloque chaque arbitre</span></div>' +
@@ -2553,7 +2560,7 @@
       voir("vAdmin");
       await OUTILS.reglages.lire().catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; });   // b213 : sans réponse, valeurs d'origine ou de cet appareil
       if (!location.hash) { const p = regle("admin.interface").page; if (p && p !== "accueil" && estPage(p)) history.replaceState(null, "", "#" + p); }
-      await naviguer(true);
+      await naviguer(false);   // rien n'est encore en mémoire : « forcer » relisait deux fois la boutique et les réglages
       // compteurs de navigation en arrière-plan (ne bloquent pas la section affichée)
       Promise.allSettled([
         courant === "arbitres" ? null : admin("arbitres.liste").then((j) => { cache.arbitres = j.data || []; compter("arbitres", cache.arbitres.length); }),

@@ -49,3 +49,5 @@ Puis ouvrir :
 - http://localhost:8810/__test/syntaxe.html : syntaxe des scripts de l'admin (sans Node) + `tests/admin.test.js`
   (le même contrôle que la CI : chaque lien du menu a sa section, son titre et son code ; versions identiques ;
   protections des envois présentes). En cas de faute de syntaxe, la page indique les lignes en cause.
+
+Compter les demandes : `__appels` dans la console donne chaque demande au serveur (heure, nom, durée) ; `&lent=300` ajoute 300 ms à chaque réponse.

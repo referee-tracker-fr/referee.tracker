@@ -679,7 +679,7 @@
       if (!p.api_url) { z.innerHTML = '<p class="vide">Aucun moteur pour ce compte.</p>'; return; }
       let l = []; try { l = (await admin("commandes.liste", { user_id: userId })).data || []; } catch (e) { z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; }
       const resTxt = (c) => { if (c.action === "diagnostic" && c.statut === "ok") { try { const d = JSON.parse(c.resultat); return '<pre class="code tiny">' + esc(JSON.stringify(d, null, 1)) + "</pre>"; } catch (e) {} } return esc(c.resultat || ""); };
-      const E = p.moteur_etat || null, A = (E && E.adresse) || {}, T = (E && E.tarifs) || {}, V = (E && E.vehicules) || [];
+      const E = p.moteur_etat || null, A = (E && E.adresse) || {}, T = (E && E.tarifs) || {}, V = E && Array.isArray(E.vehicules) ? E.vehicules : [];
       const bat = E && E.battement ? depuis(E.battement) : "inconnu", central = estCentral(p);
       // b169 — temps de calcul du moteur (quota Google : 90 min de déclencheurs par jour ; alerte dès 60 min)
       const tempsMoteurHtml = (T) => { const mn = (x) => (x && isFinite(x.ms) ? Math.round(x.ms / 60000) : null), jr = (d) => String(d || "").split("-").reverse().slice(0, 2).join("/");
@@ -690,7 +690,7 @@
           : 'Le moteur est le programme (Google Apps Script) propre à cet arbitre : toutes les 10 minutes il lit les convocations reçues sur <b>' + esc(p.adresse_reception || "son adresse Referee Tracker") + '</b>, crée les matchs, calcule les km, les indemnités, le carburant, l\'agenda et les alertes, puis envoie tout à l\'app. Ses réglages (adresse de départ, véhicules, tarifs) vivent dans le moteur : ils s\'affichent ici dès qu\'il publie son état (1 fois par heure, ou tout de suite avec « Diagnostic complet »).') + "</p>" +
         (E ? '<div class="subtab">État publié par le moteur</div><dl class="kv-mini"><dt>Version</dt><dd>' + esc(E.version || "?") + ' · publié ' + depuis(E.publie) + '</dd><dt>Dernier passage</dt><dd>' + esc(bat) + '</dd><dt>Temps de calcul</dt><dd>' + tempsMoteurHtml(E.temps) + '</dd><dt>Adresse de départ</dt><dd>' + (A.renseignee ? esc([A.code_postal, A.ville].filter(Boolean).join(" ")) + (A.localisee ? " " + badge("localisée", "green") : " " + badge("non localisée", "red")) : badge("non renseignée", "red")) + "</dd>" +
           '<dt>Tarifs</dt><dd>indemnité ' + esc(T.indemnite_km ?? "?") + ' €/km · usure ' + esc(T.usure_km ?? "?") + ' €/km</dd><dt>Carburant</dt><dd>' + (E.carburant ? esc(String(E.carburant.carburant || "").toUpperCase()) + " " + esc(E.carburant.prix) + " €/L (médiane de " + esc(E.carburant.n) + " station(s), " + esc(E.carburant.rayon_km) + " km)" : "aucun relevé") + "</dd>" +
-          '<dt>Déclencheurs</dt><dd>' + (central ? "sans objet : les tâches sont faites par le serveur, chaque heure" : esc((E.declencheurs || []).join(", ") || "aucun")) + "</dd><dt>" + (central ? "Données" : "Classeur") + "</dt><dd>" + esc((E.compteurs || {}).matchs ?? "?") + " match(s) · " + esc((E.compteurs || {}).mails_traites ?? "?") + " mail(s) traité(s)</dd>" +
+          '<dt>Déclencheurs</dt><dd>' + (central ? "sans objet : les tâches sont faites par le serveur, chaque heure" : esc((Array.isArray(E.declencheurs) ? E.declencheurs : []).join(", ") || "aucun")) + "</dd><dt>" + (central ? "Données" : "Classeur") + "</dt><dd>" + esc((E.compteurs || {}).matchs ?? "?") + " match(s) · " + esc((E.compteurs || {}).mails_traites ?? "?") + " mail(s) traité(s)</dd>" +
           (E.rattrapage_b84 ? '<dt>Rattrapage b84</dt><dd class="tiny mono">' + esc(String(E.rattrapage_b84).slice(0, 260)) + "</dd>" : "") + "</dl>" +
           '<div class="subtab">Véhicules du moteur</div>' + (V.length ? '<div class="tbl"><table><thead><tr><th>Véhicule</th><th>Conso</th><th>CV</th><th>Depuis</th><th>Carburant</th></tr></thead><tbody>' + V.map((v, i) => "<tr><td>" + esc(v.nom) + "</td><td>" + esc(v.conso) + (v.carburant === "electrique" ? " kWh" : " L") + "/100</td><td>" + esc(v.cv) + "</td><td>" + esc(v.depuis) + '</td><td><select data-vcarb="' + i + '">' + CARBS_ADM.map(([k, l]) => '<option value="' + k + '"' + ((v.carburant || "") === k ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select></td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun véhicule publié</p>')
           : '<p class="warn">Le moteur n\'a pas encore publié son état (version antérieure à b86 ou pas encore passé). Lance « Diagnostic complet » : le résultat s\'affiche dans l\'historique ci-dessous.</p>');
@@ -4192,7 +4192,7 @@
   const PACKS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", option_clips: "Option REF CLIPS", clips: "REF CLIPS seul", fondateur: "Fondateur" };
   /* b176 — Abonnements : vente ouverte ou non, places Fondateur, état de chaque arbitre (même règle que l'app). null = base pas encore créée. */
   const aboCarteHtml = (D, seul) => {   // seul : la ligne d'un seul arbitre, dans sa fiche
-    const ETAT = { complet: ["Accès complet", "blue"], elite: [PACKS.elite, "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], lecture_seule: ["Lecture seule", "orange"] };
+    const ETAT = { complet: ["Accès complet", "blue"], elite: [PACKS.elite, "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], decouverte: ["Découverte", "blue"], lecture_seule: ["Lecture seule", "orange"] };
     const NOMS = PACKS;
     const jr = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "");
     if (!D) return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3></div><p class="mut">La base des abonnements n\'est pas encore créée : tout le monde garde l\'accès complet.</p></div>';
@@ -4200,7 +4200,7 @@
     L.forEach((a) => { const k = a.etat === "essai" && a.pack === "elite" ? "essai" : a.pack; cpt[k] = (cpt[k] || 0) + 1; });
     const lib = (a) => a.etat === "essai" && a.pack === "elite" ? "Essai jusqu'au " + jr(a.essai_fin) : a.etat === "a_decider" ? "À décider" : (ETAT[a.pack] || [a.pack])[0];
     return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3><span class="mut tiny">' + (P.actif ? "vente ouverte" : "vente fermée : tout le monde garde l'accès complet") + (Array.isArray(D.testeurs) && D.testeurs.length ? " · " + D.testeurs.length + " compte(s) de test" : "") + "</span></div>" +
-      (seul ? "" : '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", PACKS.elite], ["lecture_seule", "lecture seule"]]
+      (seul ? "" : '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", PACKS.elite], ["decouverte", "Découverte (gratuit)"], ["lecture_seule", "lecture seule"]]
         .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
       "<div><b>" + esc(String((D.public || {}).fondateur_restantes ?? "—")) + "</b><span>places Fondateur restantes</span></div></div>") +
       '<p class="mut tiny" id="aboMsg" role="status"></p>' +
@@ -4258,7 +4258,7 @@
     const m = document.getElementById("aboMsg"), bt = f.querySelector("button"); bt.disabled = true;
     try {
       const r = await rpcAdmin("rt_admin_offrir", { p_user: f.dataset.aboEnvoi, p_action: action, p_formule: action === "offrir" ? formule : null, p_jusqu_au: action === "a_decider" ? null : jusqu, p_clips: clips });
-      if (m) m.textContent = "Fait : " + f.dataset.prenom + " → " + ({ complet: "accès complet", elite: PACKS.elite, pro: "Pro", essentiel: "Essentiel", lecture_seule: "lecture seule" }[r && r.pack] || (r && r.pack) || "?") + ".";
+      if (m) m.textContent = "Fait : " + f.dataset.prenom + " → " + ({ complet: "accès complet", elite: PACKS.elite, pro: "Pro", essentiel: "Essentiel", decouverte: "Découverte", lecture_seule: "lecture seule" }[r && r.pack] || (r && r.pack) || "?") + ".";
       cache.abos = undefined; if (courant === "abos") await rendus.abos(true).catch(() => {});
       const ong = document.querySelector('#drawer:not(.hidden) [data-tab="abo"].on'); if (ong) ong.click();
       const m2 = document.getElementById("aboMsg"); if (m2 && m2 !== m) m2.textContent = m ? m.textContent : "";   // la page est redessinée : le compte rendu y est reporté

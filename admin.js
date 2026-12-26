@@ -271,6 +271,7 @@
     // b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — une seule rubrique, rangée comme les logiciels de comptabilité
     // (Pennylane, QuickBooks, Indy) : tableau de bord, recettes, dépenses, déclarations, trésorerie, documents. Avant : deux modules qui se recoupaient.
     { id: "compta", ic: "finance", nom: "Comptabilité", pages: ["ca", "recettes", "charges", "services", "compta", "finance", "docs", "dons"] },
+    { id: "pret", ic: "controle", nom: "Prêt à vendre", pages: ["pret"] },   // b283 : l'état de la bascule vers la vraie vente, donné par le serveur
     { g: "Site web" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo"] },
     // b268 — la communication est un thème à elle seule (retour du 23/12). b281 (retour du 26/12) : UN seul planning, qui montre tout avec une

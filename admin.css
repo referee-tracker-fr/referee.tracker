@@ -1569,3 +1569,12 @@ table input[type="checkbox"], .card-head input[type="checkbox"] { width: 16px; h
 .st-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 -6px 18px rgba(0, 0, 0, .12); }
 @media (max-width: 700px) { .st-l { grid-template-columns: 1fr; gap: 4px; } .st-g { padding-top: 0; } .st-bar { bottom: 64px; } }
 .em-ent details { margin-top: 6px; } .em-ent details summary { cursor: pointer; color: var(--muted); } .em-ent details ul { margin-top: 6px; }
+
+/* ===== b283 — Prêt à vendre : une ligne par contrôle, l'état en toutes lettres à côté de la couleur ===== */
+.pr-l { list-style: none; margin: 0; padding: 0; }
+.pr-i { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0 12px 12px; border-bottom: 1px solid var(--line); border-left: 4px solid var(--line); }
+.pr-i:last-child { border-bottom: 0; }
+.pr-i.pr-red { border-left-color: #E0313C; } .pr-i.pr-orange { border-left-color: #EA580C; } .pr-i.pr-green { border-left-color: #16A34A; }
+.pr-e { display: flex; flex-wrap: wrap; gap: 6px; }
+.pr-i b { font-size: 14px; overflow-wrap: anywhere; } .pr-i p { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+@media (max-width: 700px) { .pr-i { grid-template-columns: 1fr; gap: 6px; } }

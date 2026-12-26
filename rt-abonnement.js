@@ -128,7 +128,7 @@
     if (A.pack === "lecture_seule") return "Compte en lecture seule" + (A.payee_jusqu_au ? " depuis le " + date(A.payee_jusqu_au) : "") + ".";
     if (A.formule === "fondateur") return "Offre Fondateur : toutes les fonctions jusqu'au " + date(A.payee_jusqu_au) + ".";
     if (A.resilie_le) return f + ". Contrat résilié : accès jusqu'au " + date(A.payee_jusqu_au) + ", plus aucun prélèvement.";
-    const suite = A.formule_suivante ? " À la saison prochaine : " + NOMS[A.formule_suivante] + (A.clips_suivant ? " + REF CLIPS" : "") + "." : "";
+    const suite = A.formule_suivante ? (A.periode === "mois" ? " Au prochain prélèvement : " : " À la saison prochaine : ") + NOMS[A.formule_suivante] + (A.clips_suivant ? " + REF CLIPS" : "") + "." : "";
     return f + (A.periode === "mois" ? ". Prélèvement chaque mois de septembre à juin (rien en juillet et août), accès en cours jusqu'au " + date(A.payee_jusqu_au) + "."
       : ". Accès jusqu'au " + date(A.payee_jusqu_au) + ". Paiement à la saison : rien ne se renouvelle tout seul.") + suite;
   }
@@ -143,5 +143,5 @@
       ${store() ? "" : `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule", CHOIX) : lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
   }
 
-  window.rtAbonnement = { charger, permis, verrou, lectureSeule, refusEcriture, reprendre, profil, permisFonction, verrouFonction, _poser: (x, d) => { poser(x, d); appliquer(); }, _badges: badges, _aChoisir: aChoisir };
+  window.rtAbonnement = { charger, permis, verrou, lectureSeule, refusEcriture, reprendre, profil, permisFonction, verrouFonction, _poser: (x, d) => { poser(x, d); appliquer(); }, _badges: badges, _resume: (a) => { A = Object.assign({}, a); return resume(); }, _aChoisir: aChoisir };
 })();

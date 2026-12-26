@@ -8,6 +8,8 @@ const c = (cle, etat, bloquant, ventes) => ({ cle, etat, bloquant, texte: "T " +
 const V = (L) => L.V.map((x) => [x.v, x.pret, x.reste, x.surveille]);
 let L = A.pret.lecture({ ok: true, pret: false, ventes: { abonnements: false, boutique: true }, controles: [c("a", "vert", true), c("b", "rouge", true, ["abonnements"]), c("c", "orange", false), c("d", "vert", true, ["boutique"]), c("e", "bizarre", true, ["abonnements"])] });
 assert.deepStrictEqual(V(L), [["abonnements", false, 2, 1], ["boutique", true, 0, 1]], "chaque vente a son verdict ; un contrôle sans liste vaut pour les deux ; un état inconnu bloquant compte comme pas prêt");
+{ const O = A.pret.lecture({ ok: true, pret: true, ventes: { abonnements: true, boutique: true }, controles: [c("a", "vert", true), c("o", "orange", true)] });
+  assert.deepStrictEqual(V(O), [["abonnements", true, 0, 1], ["boutique", true, 0, 1]], "un orange sur un contrôle bloquant avertit sans bloquer, comme sur le serveur"); }
 assert.strictEqual(L.pret, false); assert.deepStrictEqual(L.V[0].raisons, ["T b", "T e"]);
 assert.deepStrictEqual(L.C.map((x) => x.cle), ["b", "e", "c", "a", "d"], "le plus grave d'abord, les bloquants avant les autres");
 L = A.pret.lecture({ ok: true, pret: true, ventes: { abonnements: true, boutique: true }, controles: [c("a", "vert", true), c("c", "orange", false)] });

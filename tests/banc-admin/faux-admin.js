@@ -262,7 +262,12 @@
         const PL = P.get("pennylane"); if (PL === "panne") return { ok: false, error: "PENNYLANE_429", _status: 502 }; if (PL !== "oui") return ok({ actif: false });
         const L = livreBanc(b.du, b.au).csv.split("\r\n").slice(1).filter((l) => /^\d/.test(l)).map((l) => { const c = l.split(";"); return { date: c[0], reference: c[1].replace(/^F-/, "PL-F-").replace(/^AV-/, "PL-AV-"), client: c[2], nature: c[3], montant: Number(c[4].replace(",", ".")), pdf: "https://app.pennylane.com/banc.pdf" }; });
         return ok({ actif: true, lignes: L }); }
-      case "boutique.config.set": { let c = CONFIG.find((r) => r.cle === "pub.boutique"); if (!c) CONFIG.push(c = { cle: "pub.boutique", valeur: {}, maj_le: iso(now) }); if (typeof b.actif === "boolean") c.valeur = { ...c.valeur, actif: b.actif }; return ok({ ok: true }); }
+      // b283 : comme le serveur, le banc refuse d'ouvrir une vente tant que « Prêt à vendre » dit non (?pret=oui, ou ?pret=boutique pour la boutique seule)
+      case "paiement.vente.set": { if (typeof b.actif !== "boolean") return { ok: false, error: "Indique actif : true ou false", _status: 400 };
+        if (b.actif && !VENTE_ABO.actif && P.get("pret") !== "oui") return { ok: false, error: "Ouverture refusée : « Prêt à vendre » ne donne pas encore son accord pour les abonnements", _status: 409 };
+        VENTE_ABO.actif = b.actif; return ok({ actif: b.actif }); }
+      case "boutique.config.set": { if (b.actif === true && ((CONFIG.find((r) => r.cle === "pub.boutique") || {}).valeur || {}).actif !== true && !["oui", "boutique"].includes(P.get("pret"))) return { ok: false, error: "Ouverture refusée : « Prêt à vendre » ne donne pas encore son accord pour la boutique", _status: 409 };
+        let c = CONFIG.find((r) => r.cle === "pub.boutique"); if (!c) CONFIG.push(c = { cle: "pub.boutique", valeur: {}, maj_le: iso(now) }); if (typeof b.actif === "boolean") c.valeur = { ...c.valeur, actif: b.actif }; return ok({ ok: true }); }
       case "compta.depenses.liste": return CFG_MODE === "ancien" ? { ok: false, error: "Action inconnue", _status: 400 } : ok({ data: DEPENSES.slice().sort((x, y) => y.le.localeCompare(x.le)) });   // b213
       case "compta.depenses.ajouter": { const d = { id: Date.now(), le: b.le, quoi: b.quoi, cat: b.cat, montant: b.montant, mode: b.mode || "Carte bancaire", statut: "ok" }; if (!/^\d{4}-\d{2}-\d{2}$/.test(b.le) || !b.quoi || !Number.isInteger(b.montant) || b.montant < 1) return { ok: false, error: "Montant invalide", _status: 400 }; DEPENSES.push(d); return ok({ id: d.id }); }
       case "compta.depenses.corriger": { const d = DEPENSES.find((x) => x.id === Number(b.id)); if (!d) return { ok: false, error: "Dépense introuvable", _status: 404 }; if (!Number.isInteger(b.montant) || !b.montant) return { ok: false, error: "Montant invalide", _status: 400 }; Object.assign(d, { le: b.le, quoi: b.quoi, cat: b.cat, montant: b.montant, mode: b.mode || "Carte bancaire", fournisseur: b.fournisseur || null, piece: b.piece || null, justificatif: b.justificatif === true, statut: "ok", note: null }); return ok(); }   // b234
@@ -471,9 +476,10 @@
   }
   // Abonnements (b176), INVENTÉS : ?abos=oui = la base de la vente est créée, vente fermée.
   const offerts = {};
+  const VENTE_ABO = { actif: false };   // b283 : vente des abonnements, ouverte ou fermée par « paiement.vente.set »
   function abonnements() {
     const fiche = (x, i) => ({ user_id: x.id, prenom: x.prenom, pack: ["complet", "elite", "pro", "essentiel", "lecture_seule", "complet"][i], etat: ["a_decider", "essai", "paye", "paye", "fini", "a_decider"][i], essai_fin: iso(now + 12 * J), formule: i === 2 ? "pro" : i === 3 ? "essentiel" : null, periode: i === 2 ? "saison" : "mois", payee_jusqu_au: i === 2 || i === 3 ? iso(now + 90 * J) : null, au_mois: i === 3 });
-    return { paiement: { actif: false }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche).map((x) => { const o = offerts[x.user_id]; return o ? Object.assign(x, { formule: o.p_formule, pack: o.p_formule || "complet", etat: o.p_action === "offrir" ? "offert" : "a_decider", payee_jusqu_au: o.p_jusqu_au }) : x; }) };
+    return { paiement: { actif: VENTE_ABO.actif }, testeurs: [], public: { fondateur_restantes: 50 }, liste: A.map(fiche).map((x) => { const o = offerts[x.user_id]; return o ? Object.assign(x, { formule: o.p_formule, pack: o.p_formule || "complet", etat: o.p_action === "offrir" ? "offert" : "a_decider", payee_jusqu_au: o.p_jusqu_au }) : x; }) };
   }
   function rest(chemin, methode) {
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");

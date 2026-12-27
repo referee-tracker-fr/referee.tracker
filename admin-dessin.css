@@ -358,7 +358,7 @@ input[type="checkbox"]:not(.am-sw input) { appearance: none; flex: none; width: 
 .fo header { display: flex; align-items: center; gap: 10px; } .fo header > div { flex: 1; min-width: 0; } .fo h3 { margin: 0; overflow-wrap: break-word; } .fo header > div span { color: var(--muted); font-size: 13px; } .fo .rond { position: static; flex: none; margin: 0; } .fo header .badge { flex: none; }
 .fo-d { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; } .fo-d dt { color: var(--muted); font-size: 13px; } .fo-d dd { margin: 2px 0 0; font-weight: 650; } .fo-d dd .mut { font-weight: 400; } .fo-c { margin: 14px 0 0; font-size: 13.5px; overflow-wrap: anywhere; } .fo footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 16px; }
 .fo-rat { margin-top: 16px; } .fo-rat summary { cursor: pointer; } .fo-l { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 0 24px; } .fo-l li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); } .fo-l li > * { min-width: 0; overflow-wrap: break-word; }
-.toolbar.jr-f { align-items: end; }
+.toolbar.jr-f { align-items: end; } .toolbar > .filtres { margin: 0; }
 /* un mot ne se coupe pas dans un tableau : si la place manque, le tableau passe en fiches */
 .sec :is(td, th), .sec td :is(.tiny, small, b, strong) { overflow-wrap: break-word; } .sec td.num { white-space: nowrap; }
 @media (min-width: 701px) { :is(.tiles, .vz-hero, .bd-k, .vz-kpis, .ct-ch):has(> :nth-child(5):last-child) > * { flex: 1 1 122px; padding-inline: 14px; } .fiches > tbody > tr > td.tete.long { grid-column: 1 / 4; } }

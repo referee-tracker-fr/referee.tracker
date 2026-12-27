@@ -1242,8 +1242,7 @@
     const SAV = d.sav || [];
     compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut !== "resolu").length + C.filter(retractationATraiter).length);
     el.innerHTML = '<div id="bqCmd" data-bq="boutique"></div><div id="bqDem" data-bq="bqsav"></div>' +   // 27/12 : Commandes et Demandes sont dessinées par admin-parcours.js et admin-retours.js
-      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">ouverture, frais de port, vendeur affiché, dons · lus par le site au chargement</span></div><div id="bqCfg"></div></div>' +
-      '<div class="ensuite" data-bq="bqreglages"><div><b>Les automatisations de la boutique ont déménagé.</b><span>Mails au client à chaque étape, récap du matin, bilan du mois : tout est dans Automatismes.</span></div><a class="btn pri" href="#auto">Ouvrir ›</a></div>' +
+      '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">le site les applique dès que la boutique est ouverte</span></div><div id="bqCfg"></div></div>' +
       '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
       '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promo de la boutique</h3><span class="sub">un code, une remise : le reste est en option</span></div><div id="bqP"></div>' +
       '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType" aria-label="Type de code promo"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><button class="btn pri" id="bqPAdd">Créer le code</button><details class="promo-opt"><summary>Options : dates, plafond, achat minimum, note</summary><div class="row"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"></div></details></div>' +
@@ -1424,7 +1423,7 @@
     // --- réglages de base (pub.boutique : actif, livraison, vendeur, dons) → action boutique.config.set
     {
       const G0 = { seuil: 5900, relais: [449, 0], domicile: [749, 399] };   // grille de départ (doc LIVRAISON du 29/11)
-      const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {};
+      const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {}, vac = cfg.vacances || {};
       const e2 = (c) => ((Number(c) || 0) / 100).toFixed(2).replace(".", ",");
       const champE = (id, v, lib) => '<span class="eu"><input id="' + id + '" inputmode="decimal" value="' + e2(v) + '" aria-label="' + lib + '"><i>€</i></span>';
       const partie = (t, sous, h) => '<fieldset class="rgb"><legend>' + t + "</legend>" + (sous ? '<p class="mut">' + sous + "</p>" : "") + h + "</fieldset>";
@@ -1435,6 +1434,10 @@
           "<tr><th>À domicile</th><td>" + champE("bqCfgD0", gg.domicile[0], "Domicile, sous le seuil") + "</td><td>" + champE("bqCfgD1", gg.domicile[1], "Domicile, dès le seuil") + "</td></tr></tbody></table>") +
         partie("Vendeur", "Affiché dans les mentions légales et sur les bons de livraison.", '<input id="bqCfgVend" maxlength="200" aria-label="Vendeur" placeholder="Prénom Nom EI, adresse complète, SIRET" value="' + esc(cfg.vendeur || "") + '">') +
         partie("Dons", "1 € par pièce rose ou bleue. La loi demande de nommer l'organisme qui le reçoit.", '<div class="rgb-g"><label>Pièces roses<input id="bqCfgRose" maxlength="120" value="' + esc(dons.rose || "") + '"></label><label>Pièces bleues<input id="bqCfgBleu" maxlength="120" value="' + esc(dons.bleu || "") + '"></label></div>') +
+        partie("Commande minimum", "Montant d'articles à partir duquel on peut payer. 0 = pas de minimum.", champE("bqCfgMin", cfg.minimum || 0, "Commande minimum")) +
+        partie("Message en haut de la boutique", "Une phrase courte. Vide = rien ne s'affiche.", '<input id="bqCfgMsg" maxlength="160" aria-label="Message en haut de la boutique" placeholder="Ex. : commandes passées avant le 10 livrées avant Noël" value="' + esc(cfg.message || "") + '">') +
+        partie("Vacances", "Entre ces deux dates, le site met les commandes en pause. Vide = pas de pause.", '<div class="rgb-g"><label>Du<input type="date" id="bqCfgVdu" value="' + esc(vac.du || "") + '"></label><label>Au (compris)<input type="date" id="bqCfgVau" value="' + esc(vac.au || "") + '"></label><label>Message aux clients<input id="bqCfgVmsg" maxlength="200" placeholder="Facultatif" value="' + esc(vac.message || "") + '"></label></div>') +
+        partie("Réglé ailleurs", "", '<div class="row"><a class="btn sm" href="#config/admin.atelier">Délais et alertes de stock</a><a class="btn sm" href="#auto">Mails aux clients</a><a class="btn sm" href="#pret">Ouvrir ou flouter les pages</a><a class="btn sm" href="#bqpromos">Codes promo</a></div>') +
         '<div class="row"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
       const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
       if (cfg.actif !== true && OUTILS.pret) OUTILS.pret.garder(el.querySelector("#bqCfgActif"), "boutique");   // b283 : la case d'ouverture est grisée tant que « Prêt à vendre » dit non
@@ -1445,12 +1448,15 @@
         if ([L.seuil, ...L.relais, ...L.domicile].some((x) => x == null)) return toast("Montant mal écrit : chiffres seulement, ex. 4,49", "err");
         if (L.relais.concat(L.domicile).some((x) => x > 5000)) return toast("Frais de port : 50 € au plus", "err");
         if (L.relais[1] > L.relais[0] || L.domicile[1] > L.domicile[0]) return toast("Au-dessus du seuil, le port ne peut pas être plus cher qu'en dessous", "err");
+        const minimum = cents("bqCfgMin"), du = el.querySelector("#bqCfgVdu").value, au = el.querySelector("#bqCfgVau").value;
+        if (minimum == null || minimum > 20000) return toast("Commande minimum : entre 0 et 200 €", "err");
+        if (!du !== !au || au < du) return toast("Vacances : il faut deux dates, la fin après le début", "err");
         if (actif && vendeur.length < 10) return toast("Pour ouvrir, remplis d'abord le vendeur (Prénom Nom EI, adresse)", "err");
         if (actif && cfg.actif !== true && !(await confirmer("Ouvrir la boutique", "Les clients pourront <strong>payer pour de vrai</strong> dès maintenant. Vérifie que Stripe est en mode réel et que les fiches sont prêtes.", "Ouvrir"))) return;
         if (!actif && cfg.actif === true && !(await confirmer("Fermer la boutique", "Plus aucun achat possible. Les commandes déjà payées continuent normalement.", "Fermer", true))) return;
         bt.disabled = true;
         try {
-          await admin("boutique.config.set", { actif, livraison: L, vendeur, dons: { rose: el.querySelector("#bqCfgRose").value.trim(), bleu: el.querySelector("#bqCfgBleu").value.trim() } });
+          await admin("boutique.config.set", { actif, livraison: L, vendeur, dons: { rose: el.querySelector("#bqCfgRose").value.trim(), bleu: el.querySelector("#bqCfgBleu").value.trim() }, minimum, message: el.querySelector("#bqCfgMsg").value.trim(), vacances: du ? { du, au, message: el.querySelector("#bqCfgVmsg").value.trim() } : null });
           toast("Réglages enregistrés ✓ (le site les prend au prochain chargement)", "ok"); relire(true);
         } catch (e) { toast(e.message, "err"); bt.disabled = false; }
       };

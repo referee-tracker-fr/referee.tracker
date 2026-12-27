@@ -293,3 +293,4 @@ table.serre td b, table.serre td strong { white-space: normal; }
 @media (max-width: 700px) { .fiches > tbody > tr > td:has(> .cat-mini) { position: absolute; right: 4px; top: 12px; } .fiches > tbody > tr:has(> td > .cat-mini) > td.tete { padding-right: 60px; min-height: 52px; } }
 #sec-compub .pb-w { font-weight: 400; } #sec-compub .pb-w.mal { font-weight: 600; }
 @media (max-width: 700px) { .fiches > tbody > tr:has(> td.large > input) > td:not(.tete, .large, .actes) { order: 9; grid-column: 1 / -1; } }
+@media (max-width: 700px) { #sec-auto .am-sw { position: relative; } #sec-auto .am-sw::after { content: ""; position: absolute; inset: -9px -4px; } #sec-comm button.agenda { min-height: 40px; } .af-lien { min-height: 40px; } }

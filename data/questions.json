@@ -197,7 +197,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 5 : Interprétation disposition n°3 - joueur blessé et temps-mort"
+      "explanation": "Art 5.7 et interprétation 5-14 : le joueur blessé qui récupère pendant le temps-mort peut continuer à jouer tant qu'aucun remplaçant n'a été autorisé à prendre sa place. Le signal est donné par le chronométreur, pas par le marqueur."
     },
     {
       "id": 12,
@@ -329,7 +329,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Interprétations FIBA 2012 - Art:5 - Dispositions n°3 - Le joueur peut continuer à jouer parce que le marqueur a répercuté la demande de temps-mort AVANT que l’arbitre ait fait signe au remplaçant de pénétrer sur le terrain."
+      "explanation": "Art 5.7 et interprétation 5-15 : le joueur blessé qui récupère pendant le temps-mort peut continuer à jouer si son remplaçant n'est pas encore entré en jeu. Le temps-mort a été demandé avant l'entrée du remplaçant : A6 peut rester."
     },
     {
       "id": 19,
@@ -397,7 +397,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 5.6 : Si le joueur blessé, ou tout joueur qui saigne, récupère pendant un temps-mort pris par l'une des équipes avant le signal de remplacement par le marqueur, ce joueur peut continuer à jouer. \n+ Interprétation Art 5 Disposition 3"
+      "explanation": "Art 5.7 et interprétation 5-15 : le joueur blessé qui récupère pendant le temps-mort peut continuer à jouer, même si le temps-mort est pris par l'équipe adverse. Il faut que son remplaçant ne soit pas encore entré en jeu."
     },
     {
       "id": 23,
@@ -431,7 +431,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "L'arbitre a fait le geste de remplacement pour indiquer que le joueur doit être remplacé mais la table de marque n'a pas encore indiqué le remplacement du joueur blessé.\nArt 5.6 : Si le joueur blessé, ou tout joueur qui saigne, récupère pendant un temps-mort pris par l'une des équipes avant le signal de remplacement par le marqueur, ce joueur peut continuer à jouer. "
+      "explanation": "Interprétation 5-15 : le geste de remplacement de l'arbitre ne suffit pas à faire sortir le joueur blessé. Si A5 récupère pendant le temps-mort et que son remplaçant n'est pas encore entré en jeu, il peut continuer à jouer."
     },
     {
       "id": 25,
@@ -516,7 +516,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 7.9 : L'entraîneur doit désigner le tireur de lancer franc… (pas le capitaine)"
+      "explanation": "Art 7.10 et 44.2.2 (43.2.2 avant 2026) : après une faute technique, c'est l'entraîneur de l'équipe adverse qui désigne le tireur, pas le capitaine. À noter : une faute technique donne un seul lancer franc."
     },
     {
       "id": 30,
@@ -636,7 +636,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Interprétations, Art 7, disposition n°2, a) : Le joueur doit être remplacé sans sanction par celui du cinq de départ qui aurait dû démarrer la rencontre"
+      "explanation": "Interprétation 7-2 : quand un numéro de maillot est faux sur la feuille de marque, il est corrigé sans aucune sanction, avant comme après le début de la rencontre."
     },
     {
       "id": 37,
@@ -687,7 +687,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 7.9 : L'entraîneur doit désigner le tireur de lancer franc… (pas le capitaine)"
+      "explanation": "Art 7.10 et 44.2.2 (43.2.2 avant 2026) : après une faute technique, l'entraîneur de l'équipe adverse désigne n'importe quel joueur de son équipe pour tirer. À noter : une faute technique donne un seul lancer franc."
     },
     {
       "id": 40,
@@ -842,7 +842,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Interprétations, Art 9, disposition n°1 - Le commencement de la rencontre doit être retardé d'un maximum de 15 minutes. Si les joueurs absents arrivent sur le terrain de jeu, prêts à jouer avant l'expiration des 15 minutes, la rencontre doit commencer. Dans le cas contraire, l'équipe peut être déclarée forfait."
+      "explanation": "Art 9.3 et 20.1 : la rencontre ne peut pas commencer sans 5 joueurs prêts à jouer dans chaque équipe. Si une équipe ne peut toujours pas présenter 5 joueurs 15 minutes après l'heure prévue, elle perd la rencontre par forfait."
     },
     {
       "id": 49,
@@ -1796,7 +1796,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 34.2.2 : \nSi la faute est commise sur un joueur tirant au panier, ce joueur doit bénéficier d’un nombre de lancer(s) franc(s) comme suit : \n• si le tir au panier est réussi, le panier doit compter et un (1) lancer franc supplémentaire est accordé, \n• si le tir depuis la zone de panier à deux points est manqué, deux (2) lancers francs sont accordés, \n• si le tir depuis la zone de panier à trois points est manqué, trois (3) lancers francs sont accordés, \n• si la faute est commise sur le joueur au moment du signal sonore du chronomètre de jeu signalant la fin de la période ou juste avant ou au moment du signal sonore des vingt-quatre (24) secondes ou juste avant, alors que le ballon est encore entre les mains du joueur et que le panier est réussi, le panier ne doit pas compter et deux (2) ou trois (3) lancers francs seront accordés. "
+      "explanation": "Art 34.2.2 : sur un tireur, si le tir est réussi, le panier compte et 1 lancer franc est accordé en plus. Le tir à 3 points est marqué : 3 points et 1 lancer franc."
     },
     {
       "id": 103,
@@ -1814,7 +1814,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 15.1.3 : \nLe mouvement continu de l’action de tir : \n• commence lorsque le ballon repose sur la ou les main(s) du joueur et que le mouvement de tir, habituellement vers le haut, a commencé, \n• peut inclure le mouvement du ou des bras et/ou du corps du joueur dans sa tentative de tir au panier, \n• se termine lorsque le ballon a quitté la ou les main(s) du joueur ou si une action de tir complètement nouvelle est effectuée. "
+      "explanation": "Art 15.1.3 : en pénétration, l'action de tir commence quand le joueur a saisi le ballon à la fin de son dribble. A5 est poussé pendant qu'il dribble encore : la faute a lieu avant l'action de tir et le panier ne compte pas. L'équipe A remet en jeu, ou A5 tire 2 lancers francs si l'équipe B est en situation de pénalité de fautes d'équipe."
     },
     {
       "id": 104,
@@ -1831,7 +1831,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 15.1.2 : \nL‘action de tir : \n• commence lorsque le joueur débute le mouvement continu précédant normalement le lâcher du ballon et que, selon le jugement de l’arbitre, il a commencé sa tentative pour marquer en lançant, effectuant une claquette ou smashant le ballon vers le panier de l’adversaire, \n• prend fin lorsque le ballon a quitté la ou les main(s) du tireur et que, dans le cas d’un joueur en l’air, les deux pieds du joueur ont retouché le sol. \n\nLe joueur qui essaie de marquer peut avoir son ou ses bras retenus par un adversaire l’empêchant ainsi de marquer bien qu’il soit considéré comme faisant une tentative de tir. Dans ce cas, il n’est pas essentiel que le ballon quitte la ou les main(s) du joueur. Il n’y a aucun rapport entre le nombre de pas légaux effectués et l’action de tir."
+      "explanation": "Art 15.1.2 : l'action de tir se termine quand le ballon a quitté les mains du tireur et que ses deux pieds sont revenus au sol. La faute de B9 n'est donc plus commise sur un tireur : pas de 3 lancers francs. L'équipe A remet en jeu, ou A10 tire 2 lancers francs si l'équipe B est en situation de pénalité de fautes d'équipe."
     },
     {
       "id": 105,
@@ -1851,7 +1851,7 @@
         3
       ],
       "multiple": true,
-      "explanation": "Art 15.1.2 : \nL‘action de tir : \n• commence lorsque le joueur débute le mouvement continu précédant normalement le lâcher du ballon et que, selon le jugement de l’arbitre, il a commencé sa tentative pour marquer en lançant, effectuant une claquette ou smashant le ballon vers le panier de l’adversaire, \n• prend fin lorsque le ballon a quitté la ou les main(s) du tireur et que, dans le cas d’un joueur en l’air, les deux pieds du joueur ont retouché le sol. \n\nLe joueur qui essaie de marquer peut avoir son ou ses bras retenus par un adversaire l’empêchant ainsi de marquer bien qu’il soit considéré comme faisant une tentative de tir. Dans ce cas, il n’est pas essentiel que le ballon quitte la ou les main(s) du joueur. Il n’y a aucun rapport entre le nombre de pas légaux effectués et l’action de tir."
+      "explanation": "Art 15.1.2 : l'action de tir se termine quand le ballon a quitté les mains du tireur et que ses deux pieds sont revenus au sol. Le panier à 3 points compte, mais la faute de B9 n'est plus commise sur un tireur : pas de lancer franc en plus. L'équipe A remet en jeu, sauf si l'équipe B est en situation de pénalité de fautes d'équipe (2 lancers francs)."
     },
     {
       "id": 106,
@@ -1869,7 +1869,7 @@
         2
       ],
       "multiple": false,
-      "explanation": "Art 15.1.2 : \nL‘action de tir : \n• commence lorsque le joueur débute le mouvement continu précédant normalement le lâcher du ballon et que, selon le jugement de l’arbitre, il a commencé sa tentative pour marquer en lançant, effectuant une claquette ou smashant le ballon vers le panier de l’adversaire, \n• prend fin lorsque le ballon a quitté la ou les main(s) du tireur et que, dans le cas d’un joueur en l’air, les deux pieds du joueur ont retouché le sol. \n\nLe joueur qui essaie de marquer peut avoir son ou ses bras retenus par un adversaire l’empêchant ainsi de marquer bien qu’il soit considéré comme faisant une tentative de tir. Dans ce cas, il n’est pas essentiel que le ballon quitte la ou les main(s) du joueur. Il n’y a aucun rapport entre le nombre de pas légaux effectués et l’action de tir."
+      "explanation": "Art 15.1.2 : l'action de tir se termine quand le ballon a quitté les mains du tireur et que ses deux pieds sont revenus au sol. La faute de B9 n'est donc plus commise sur un tireur. L'équipe A remet en jeu, sauf si l'équipe B est en situation de pénalité de fautes d'équipe (2 lancers francs)."
     },
     {
       "id": 107,
@@ -1886,7 +1886,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 34.2.2 : \nSi la faute est commise sur un joueur tirant au panier, ce joueur doit bénéficier d’un nombre de lancer(s) franc(s) comme suit : \n• si le tir au panier est réussi, le panier doit compter et un (1) lancer franc supplémentaire est accordé, \n• si le tir depuis la zone de panier à deux points est manqué, deux (2) lancers francs sont accordés, \n• si le tir depuis la zone de panier à trois points est manqué, trois (3) lancers francs sont accordés, \n• si la faute est commise sur le joueur au moment du signal sonore du chronomètre de jeu signalant la fin de la période ou juste avant ou au moment du signal sonore des vingt-quatre (24) secondes ou juste avant, alors que le ballon est encore entre les mains du joueur et que le panier est réussi, le panier ne doit pas compter et deux (2) ou trois (3) lancers francs seront accordés. "
+      "explanation": "Art 34.2.2 : sur un tireur, si le tir est réussi, le panier compte et 1 lancer franc est accordé en plus. Ici, le tir à 2 points est marqué : 2 points et 1 lancer franc."
     },
     {
       "id": 108,
@@ -1903,7 +1903,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 34.2.2 : \nSi la faute est commise sur un joueur tirant au panier, ce joueur doit bénéficier d’un nombre de lancer(s) franc(s) comme suit : \n• si le tir au panier est réussi, le panier doit compter et un (1) lancer franc supplémentaire est accordé, \n• si le tir depuis la zone de panier à deux points est manqué, deux (2) lancers francs sont accordés, \n• si le tir depuis la zone de panier à trois points est manqué, trois (3) lancers francs sont accordés, \n• si la faute est commise sur le joueur au moment du signal sonore du chronomètre de jeu signalant la fin de la période ou juste avant ou au moment du signal sonore des vingt-quatre (24) secondes ou juste avant, alors que le ballon est encore entre les mains du joueur et que le panier est réussi, le panier ne doit pas compter et deux (2) ou trois (3) lancers francs seront accordés. "
+      "explanation": "Art 15.1.2 et 34.2.2 : B12 est encore en l'air, il est donc toujours en action de tir même si le ballon a quitté ses mains. Sur ce tir à 3 points : 3 lancers francs si le tir est manqué, ou panier accordé et 1 lancer franc s'il est réussi. Jamais 2."
     },
     {
       "id": 109,
@@ -2184,7 +2184,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "art 17.2.4 (modifications 2012) : la remise en jeu qui suivra devra être administrée au\nniveau de la ligne de remise en jeu de la zone avant de cette équipe à l'opposé de la table de marque ou encore côté table; ou en zone arrière si c'est le choix de l'entraîneur"
+      "explanation": "Art 17.2.4 : après le temps-mort, l'entraîneur A choisit la zone avant ou la zone arrière. S'il choisit la zone avant après une sortie du ballon, la remise en jeu se fait du même côté que celle prévue au départ (côté table ou côté opposé). Elle n'est donc pas toujours à l'opposé de la table."
     },
     {
       "id": 125,
@@ -2290,7 +2290,7 @@
         3
       ],
       "multiple": true,
-      "explanation": "art 17.2.4 (modifications 2012) : la remise en jeu qui suivra devra être administrée au\nniveau de la ligne de remise en jeu de la zone avant de cette équipe à l'opposé de la table de marque ou en zone arrière si c'est le choix due l'entraîneur"
+      "explanation": "Art 17.2.4 et interprétation 17-21 : après un panier, l'entraîneur A choisit la ligne de fond ou la zone avant. En zone avant, il choisit aussi le côté de la ligne de remise en jeu : côté table ou côté opposé. Le temps-mort de l'entraîneur B ne permet pas de changer ce choix."
     },
     {
       "id": 131,
@@ -2429,7 +2429,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 18.3.2 : Une demande de temps-mort peut être retirée seulement avant que le signal du marqueur ait retenti pour cette demande."
+      "explanation": "Art 18.3.2 : une demande de temps-mort peut être retirée seulement avant que le signal du chronométreur ait retenti pour cette demande. Ici, le signal n'a pas encore retenti : l'annulation est possible."
     },
     {
       "id": 139,
@@ -2446,7 +2446,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 18.3.2 : Une demande de temps-mort peut être retirée seulement avant que le signal du marqueur ait retenti pour cette demande."
+      "explanation": "Art 18.3.2 : une demande de temps-mort peut être retirée seulement avant que le signal du chronométreur ait retenti pour cette demande. Ici, le signal a déjà retenti : le temps-mort est accordé."
     },
     {
       "id": 140,
@@ -2840,7 +2840,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 19.3.2 : Une demande de remplacement peut être retirée seulement avant que le signal du marqueur ait retenti pour cette demande."
+      "explanation": "Art 19.3.2 : une demande de remplacement peut être annulée seulement avant que le signal du chronométreur ait retenti pour cette demande. Ici, le signal n'a pas encore retenti : l'annulation est possible."
     },
     {
       "id": 163,
@@ -2857,7 +2857,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 19.3.2 : Une demande de remplacement peut être retirée seulement avant que le signal du marqueur ait retenti pour cette demande."
+      "explanation": "Art 19.3.2 : une demande de remplacement peut être annulée seulement avant que le signal du chronométreur ait retenti pour cette demande. Ici, le signal a déjà retenti : le remplacement a lieu."
     },
     {
       "id": 164,
@@ -2976,7 +2976,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 19.2.2 : une occasion de remplacement commence pour les 2 équipes lorsque le ballon devient mort à la suite du dernier ou unique LF réussi."
+      "explanation": "Art 19.3.9 et 10.3 : une demande faite après le début des lancers francs est accordée si le dernier est suivi d'une remise en jeu, même s'il est raté. C'est le cas ici, car la faute antisportive donne aussi la possession. Le ballon est mort et les deux équipes peuvent remplacer avant la remise en jeu."
     },
     {
       "id": 171,
@@ -3061,7 +3061,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 19.3.2 : Une de remplacement ou de temps-mort peut être annulée seulement avant que le signal du marqueur ait retenti pour cette demande."
+      "explanation": "Art 18.3.2 et 19.3.2 : une demande de temps-mort ou de remplacement peut être annulée seulement avant que le signal du chronométreur ait retenti. C'est ce signal qui compte, pas le coup de sifflet de l'arbitre."
     },
     {
       "id": 176,
@@ -3078,7 +3078,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 19.3.2 : Une de remplacement ou de temps-mort peut être annulée seulement avant que le signal du marqueur ait retenti pour cette demande."
+      "explanation": "Art 19.3.2 : une demande de remplacement peut être annulée seulement avant que le signal du chronométreur ait retenti pour cette demande. Ici, le signal a déjà retenti : le remplacement ne peut plus être annulé."
     },
     {
       "id": 177,
@@ -4289,7 +4289,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art. 50.3 : chronomètre des tirs doit être arrêté mais pas remis à 24 sec lorsque la même équipe qui avait auparavant le contrôle du ballon bénéficie d'une remise en jeu résultant d'une situation d'entre-deux.\n\nPs : dans les divisions concernés par l'application de la règle des 14 sec, le chronomètre des tirs sera remis à 14 sec car le temps affiché restant est de 13 ou moins."
+      "explanation": "Art 12.4 et devoirs de l'opérateur du chronomètre des tirs : le désaccord des arbitres crée une situation d'entre-deux. La flèche laisse le ballon à l'équipe A : le chronomètre des tirs n'est remis ni à 24 ni à 14, elle repart avec 9 secondes. Elle aurait eu 14 secondes si, juste avant, le ballon avait touché l'anneau ou s'était coincé entre l'anneau et le panneau."
     },
     {
       "id": 247,
@@ -4323,7 +4323,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Puisque l’équipe A n’a plus de temps disponible au chronomètre des tirs, il y a violation de la règle des 24 sec. L’équipe B bénéficiera de la remise en jeu. L’équipe A ne doit pas perdre son droit à la prochaine remise en jeu de possession alternée au moment de la prochaine situation d’entre deux.\n\n(Interprétations Art 12 - Disposition 2 - Exemple 2) "
+      "explanation": "Interprétations 12-16 et 12-18 : le ballon coincé entre l'anneau et le panneau est un entre-deux, même si le signal a retenti pendant que le ballon était en l'air. La flèche donne bien le ballon à l'équipe B, mais c'est elle qui avait tiré : elle dispose de 14 secondes, pas de 24."
     },
     {
       "id": 249,
@@ -4408,7 +4408,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 50.2.1 : L'appareil des 14 sec doit être remis à 24 dès que le ballon touche l'anneau dès que le ballon touche le panier de l'adversaire (sauf s'il reste coincé entre le panier et l'anneau) que ce soit sur un tir ou une passe."
+      "explanation": "Art 29.2.7 : après que le ballon a touché l'anneau adverse, le chronomètre des tirs est remis à 14 secondes si la même équipe récupère le ballon, et à 24 secondes si c'est l'adversaire. Cela vaut aussi pour une passe. Ici, A8 récupère le ballon : 14 secondes."
     },
     {
       "id": 254,
@@ -5068,7 +5068,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 31.2.5 : Lorsqu'un arbitre siffle et que le ballon est en l'air lors d'un tir au panier, aucun joueur ne doit toucher le ballon après qu'il a touché l'anneau alors qu'il a encore la possibilité de pénétrer dans le panier.\nArt 31.3.1 : Si la violation est commise par un attaquant, aucun point ne peut être accordé."
+      "explanation": "Art 10.3 et interprétation 31-15 : quand un arbitre a sifflé pendant le tir, le ballon devient mort dès qu'un joueur le touche en l'air. Le geste de A7 est légal car le ballon monte encore, mais le panier ne compte pas. B8 tire les lancers francs de la faute de A13."
     },
     {
       "id": 292,
@@ -5202,7 +5202,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 33.5 : Un joueur qui ne contrôle pas le ballon doit se déplacer librement (…) Lors du marquage, les éléments de temps et de distance doivent s'appliquer (…) jamais moins d'un mètre."
+      "explanation": "Art 33.5 : face à un joueur qui ne contrôle pas le ballon, le défenseur doit respecter les éléments de temps et de distance. La distance dépend de la vitesse de l'adversaire, mais elle n'est jamais inférieure à un pas normal."
     },
     {
       "id": 299,
@@ -6066,7 +6066,7 @@
         2
       ],
       "multiple": false,
-      "explanation": "Art 38.4.2 : Un (1) lancers franc doit être accordé à l’adversaire suivis par :\n- une remise en jeu dans le prolongement de la ligne médiane, à l’opposé de la table de marque, \n- un entre-deux dans le cercle central pour commencer la première période."
+      "explanation": "Art 36.3.2 et interprétation 12-2 : une faute technique avant le début de la rencontre donne 1 lancer franc à l'adversaire. La rencontre commence ensuite par un entre-deux dans le cercle central, car aucune équipe n'a encore eu le ballon."
     },
     {
       "id": 346,
@@ -6287,7 +6287,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Le jeu n'a pas encore repris puisque le ballon n'est pas encore dans les mains du joueur chargé de la REJ ou à sa disposition. Aucune sanction ne doit donc être imputée."
+      "explanation": "Interprétation 36-5 : l'entraîneur reçoit une faute technique si l'équipe a eu plus de 5 joueurs sur le terrain pendant que le chronomètre de jeu tournait. Ici, il n'a pas tourné depuis le temps-mort : le joueur en trop sort, sans sanction."
     },
     {
       "id": 359,
@@ -6427,7 +6427,7 @@
         2
       ],
       "multiple": true,
-      "explanation": "Art 36\n\n36.1.1 Une faute antisportive est une faute personnelle de joueur qui, selon le jugement de l’arbitre, n’est pas une tentative légitime de jouer directement le ballon dans l’esprit et l’intention des règles.\n36.1.2 Les fautes antisportives doivent être interprétées de la même manière pendant toute la rencontre. L’arbitre doit juger seulement l’action.\n36.1.3 Pour juger si la faute est antisportive, les arbitres doivent appliquer les principes suivants :\n si un joueur ne fait aucun effort pour jouer le ballon et qu’un contact se produit, c’est une faute antisportive,\n si, dans l’effort de jouer le ballon, un joueur cause un contact excessif (faute rude), c’est une faute antisportive,\n si un défenseur cause un contact avec un adversaire par derrière ou latéralement en essayant d’arrêter une contre attaque et qu’il n’y a aucun adversaire entre le joueur attaquant et le panier de l’adversaire, c’est une faute antisportive,\n si un joueur commet une faute alors qu’il fait un effort légitime pour jouer le ballon (action normale), il n’y a pas de faute antisportive."
+      "explanation": "Art 37.1.1 (édition 2024) : est antisportif un contact sans tentative légitime de jouer le ballon, ou un contact dur ou excessif. Avant le début du tir, c'est aussi le cas d'un contact inutile pour stopper une transition, ou d'un contact par derrière ou latéral sur un joueur qui file au panier sans défenseur devant lui. Taper des pieds n'est pas un contact : cela peut valoir une faute technique."
     },
     {
       "id": 367,
@@ -6621,7 +6621,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 36.2.3 et 37.2.3 : Un joueur doit être disqualifié lorsqu’il est sanctionné de deux (2) fautes antisportives ou bien de deux (2) fautes techniques"
+      "explanation": "Art 36.2.3 et 37.2.3 (édition 2024) : un joueur est disqualifié pour le reste de la rencontre après 2 fautes antisportives, 2 fautes techniques, ou une faute antisportive et une faute technique."
     },
     {
       "id": 378,
@@ -7021,7 +7021,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Art 31.14 : Tenir est le contact illégal avec un adversaire qui restreint sa liberté de mouvement. Ce contact peut se produire avec n'importe quelle partie du corps.\n\nInterprétations officielles : l'arbitre doit siffler une faute à B6, joueur défenseur.\nComme nous ne sommes pas dans les 2 dernières minutes, il n'y a pas de FAS obligatoirement. Sauf si tu estimes que le contact est volontaire (ne joue pas le ballon ou rude)\nDans les 2 dernières minutes, sur la même situation, il faut mettre obligatoirement une FAS quelque soit le type de contact créé par le défenseur. "
+      "explanation": "Art 33.14 : tenir, c'est restreindre la liberté de mouvement d'un adversaire par un contact illégal. À 2 minutes ou moins de la fin du 4e quart-temps ou d'une prolongation, si A5 n'a pas encore lâché le ballon, c'est une faute sur remise en jeu (Art 34.1.2 et 34.2.3) : 1 lancer franc pour A8, puis remise en jeu pour l'équipe A. Elle n'est antisportive que si elle en remplit les critères."
     },
     {
       "id": 400,
@@ -7213,7 +7213,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Interprétations, ART.42, disposition n°1 - B6 a commis une faute antisportive sur A8 dans l'action de tir. Donc, la violation des vingt-quatre secondes par l'équipe A doit être ignorée comme si elle s'était produite après la faute antisportive. Deux  ou trois  lancers francs doivent être attribués à A8, suivis par une remise en jeu de l'équipe A dans le prolongement de la ligne médiane, à l'opposé de la table de marque. "
+      "explanation": "Interprétations 42-2 et 29/50-29 : B6 commet sa faute avant que le ballon manque l'anneau, donc la violation des 24 secondes est ignorée, même si le signal a déjà retenti. A8 tire 2 ou 3 lancers francs. Le jeu reprend par une remise en jeu de l'équipe A depuis la ligne de remise en jeu en zone avant, avec 14 secondes au chronomètre des tirs."
     },
     {
       "id": 411,
@@ -7230,7 +7230,7 @@
         0
       ],
       "multiple": false,
-      "explanation": "Interprétations, Art 42 - La faute de B12 doit être ignorée à moins qu'elle ne soit antisportive ou disqualifiante."
+      "explanation": "Interprétation 42-3 : la faute de B12 est sanctionnée en premier. Celle de B4, commise ensuite sur le même tireur, est ignorée, sauf si elle est antisportive ou disqualifiante."
     },
     {
       "id": 412,
@@ -7372,7 +7372,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art. 42 : Les deux sanctions ne peuvent pas s’annuler car elles ne sont pas équivalentes (3LF pour A8 + possession pour A et 1 LF + possession pour B). \nArt 42.2.4 : Le droit à la possession faisant partie de la dernière sanction restant à exécuter annule tous les droits antérieurs à la possession. (la possession de la faute antispotive est ainsi annulée)."
+      "explanation": "Art 43.2.3 et 43.2.4 (42.2.3 et 42.2.4 avant 2026) : seules des sanctions identiques s'annulent. Ici, 3 lancers francs et la possession pour A contre 1 lancer franc pour B. L'équipe B tire d'abord le lancer franc de la faute technique, puis A8 tire ses 3 lancers francs, et l'équipe A remet en jeu en zone avant."
     },
     {
       "id": 420,
@@ -7600,7 +7600,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Interprétations Art.44 Disposition n°2 : Si les arbitres se rendent compte que ce n'est pas le joueur concerné qui a l'intention de tirer la ou les LF, et que la tentative est découverte avant que le ballon quitte les mains du tireur de LF pour le 1er ou unique LF, il doit immédiatemment être remplacé par le tireur de LF correct sans aucune sanction. "
+      "explanation": "Art 45.4.3 (44.4.3 avant 2026) : A5 a tiré de lui-même à la place d'A4. On annule ses lancers francs et aussi la possession prévue par la sanction. Le ballon est donné à l'équipe B pour une remise en jeu dans le prolongement de la ligne de lancer franc. Si c'était l'arbitre qui avait désigné A5 par erreur, A4 tirerait 2 lancers francs de remplacement (Art 45.4.4)."
     },
     {
       "id": 433,
@@ -7617,7 +7617,7 @@
         1
       ],
       "multiple": false,
-      "explanation": "Art 44.2.6 : Les erreurs rectifiables ne peuvent plus être corrigées après que l’arbitre a signé la feuille de marque."
+      "explanation": "Art 45.3.2 (44.3.2 avant 2026) : après le signal de fin de rencontre, l'erreur n'est plus rectifiable, sauf si elle s'est produite après le dernier arrêt de jeu : on la corrige alors immédiatement. Une erreur d'écriture sur la feuille de marque peut encore être corrigée jusqu'à la signature du crew chief. Après la signature, on ne corrige plus rien."
     },
     {
       "id": 434,

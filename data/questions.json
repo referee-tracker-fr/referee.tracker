@@ -1934,10 +1934,10 @@
         "NON"
       ],
       "correct": [
-        1
+        0
       ],
       "multiple": false,
-      "explanation": "Art 10.4 : Dans cette situation d'exception de ballon mort, le panier ne doit pas compter car la faute sifflée n'est pas commise par un joueur de l'équipe adverse mais une faute technique entraîneur."
+      "explanation": "Art 10.4 : le panier compte quand le tireur termine son tir dans un mouvement continu commencé avant la faute d'un joueur adverse ou de toute personne autorisée à s'asseoir sur le banc adverse. La faute technique de l'entraîneur B ne fait donc pas annuler le panier. L'équipe A a aussi 1 lancer franc."
     },
     {
       "id": 111,
@@ -4690,12 +4690,11 @@
         "D- A5 peut passer le ballon à un partenaire en zone arrière"
       ],
       "correct": [
-        1,
         2,
         3
       ],
       "multiple": true,
-      "explanation": "Interprétations Art 28, Disposition 3, Exemple 2\n8\" et retour en zone arrière et ballon passé entre joueurs à cheval sur ligne médiane\nA2 dribble depuis sa zone arrière et s’arrête à cheval sur la ligne médiane en tenant le ballon. A2 passe ensuite le ballon à A1 qui est aussi à cheval sur la ligne médiane.\nInterprétation : Action légale. A2 n’a pas les deux pieds complètement en contact avec la zone avant, et de ce fait est autorisé à passer le ballon à A1 qui n'est pas non plus en zone avant. Le décompte des 8 secondes doit se poursuivre."
+      "explanation": "Art 28.1.2 et interprétation 30-9 : le ballon touche la zone avant pendant la passe, donc le décompte des 8 secondes s'arrête. Un nouveau décompte commence quand A5 touche le ballon. Il n'y a pas de retour en zone : aucun joueur n'a contrôlé le ballon en zone avant, A5 peut donc dribbler ou passer en zone arrière."
     },
     {
       "id": 270,
@@ -6928,10 +6927,10 @@
         "FAUX"
       ],
       "correct": [
-        0
+        1
       ],
       "multiple": false,
-      "explanation": "Art 39.1 : une bagarre est une altercation physique entre 2 ou plusieurs adversaires (joueurs ou membres du banc d'équipe)"
+      "explanation": "Art 40.1 (39.1 avant 2026) : cet article s'applique seulement aux personnes du banc d'équipe qui quittent leur zone pendant une bagarre. Les fautes des joueurs sur le terrain sont traitées selon l'article des situations spéciales (Art 40.3.4)."
     },
     {
       "id": 395,
@@ -7036,10 +7035,10 @@
         "FAUX"
       ],
       "correct": [
-        0
+        1
       ],
       "multiple": false,
-      "explanation": "Art 34.2.2 : Si la faute est commise sur le joueur au moment du signal sonore du chronomètre de jeu signalant la fin de la période ou juste avant ou au moment du signal sonore des vingt-quatre (24) secondes ou juste avant, alors que le ballon est encore entre les mains du joueur et que le panier est réussi, le panier ne doit pas compter et deux (2) ou trois (3) lancers francs seront accordés."
+      "explanation": "Interprétation 8-2 : si la faute a lieu avant le signal, le panier compte et B12 a 1 lancer franc. Si elle a lieu après le signal, la faute est ignorée et le panier est refusé, sauf faute antisportive ou disqualifiante. « Panier refusé et 2 lancers francs » n'est donc jamais la bonne décision."
     },
     {
       "id": 401,

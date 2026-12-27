@@ -38,7 +38,7 @@ window.RT_COMMUNS = (function () {
   /** Étiquettes toujours espacées et qui passent à la ligne proprement : etiquettes([badge(…), badge(…)]). */
   const etiquettes = (L) => '<span class="etqs">' + L.filter(Boolean).join("") + "</span>";
   /** Encadré lisible dans les deux thèmes. ton : "info", "urg" (à faire), "ok". texte et bouton sont du HTML déjà sûr. */
-  const colle = (h) => String(h).replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»");   // un guillemet ne reste jamais seul en bout de ligne
+  const colle = (h) => String(h).replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»").replace(/(\d) (?=[€%])/g, "$1\u00a0");   // ni un guillemet, ni un € ne reste seul en bout de ligne
   const encadre = (ton, titre, texte, bouton) => '<div class="pi-ensuite' + (ton === "urg" ? " pi-urg" : ton === "ok" ? " pi-ok" : "") + '"><span class="pi-i" aria-hidden="true">' + (ton === "ok" ? "✓" : ton === "urg" ? "!" : "→") + '</span><div class="pi-t"><b>' + colle(titre) + "</b>" + (texte ? "<small>" + colle(texte) + "</small>" : "") + "</div>" + (bouton || "") + "</div>";
   /** La phrase de conclusion d'un graphique, en mots simples. ton : "bien", "mal" ou rien. bouton : HTML d'un lien ou bouton pour agir. */
   const dit = (phrase, ton, bouton) => '<p class="dit' + (ton ? " " + ton : "") + '"><span>' + colle(phrase) + "</span>" + (bouton || "") + "</p>";

@@ -12,7 +12,7 @@
   const fmt = (d) => (d ? new Date(d).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—");
   const fmtD = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—");
   const euro = (n) => (Number(n) || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
-  const pct = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "—");
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + "\u00a0%" : "—");
   // b71 — minutes d'utilisation → « 1 h 05 » / « 12 min »
   // b200 — arrondi (avant : « 12.5 min » ou « 1 h 15.5 »)
   const minutesTxt = (m) => { m = Math.round(Number(m) || 0); if (!m) return "—"; if (m < 60) return m + " min"; return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
@@ -456,7 +456,7 @@
     function vueArbitre(f, p, u, fn) {
       const auj = jourIso(), M = (f.matchs || []).filter((m) => m.date_match), avenir = M.filter((m) => m.date_match >= auj).sort((a, b) => (a.date_match + (a.heure_rdv || "")).localeCompare(b.date_match + (b.heure_rdv || "")));
       const passes = M.filter((m) => m.date_match < auj), du = passes.filter((m) => m.statut_paiement !== "Reçu").reduce((t, m) => t + Math.max(0, (Number(m.indemnite_totale) || 0) - (Number(m.montant_recu) || 0)), 0);
-      const retard = passes.filter((m) => m.statut_paiement !== "Reçu" && m.date_attendue && m.date_attendue < auj).length, eur2 = (x) => x.toFixed(2).replace(".", ",") + " €";
+      const retard = passes.filter((m) => m.statut_paiement !== "Reçu" && m.date_attendue && m.date_attendue < auj).length, eur2 = (x) => x.toFixed(2).replace(".", ",") + "\u00a0€";
       const carte = (titre, corps) => '<div class="card vue-a"><h3>' + esc(titre) + "</h3>" + corps + "</div>", m1 = avenir[0], FN = { ia: "Assistant IA", evaluations: "Progression", elicence: "e-Licence", classements: "Classements" };
       return '<p class="mut tiny">Reconstitué depuis ses données (50 derniers matchs), en lecture seule : la mise en page de l\'app peut différer.</p><div id="fVueAcces"><p class="mut tiny">Accès : lecture…</p></div><div class="grid-2">' +
         carte("Prochain match", m1 ? "<p><b>" + esc(fmtD(m1.date_match)) + "</b> " + esc(m1.heure_rdv || "") + "<br>" + esc([m1.recevant, m1.visiteur_evenement].filter(Boolean).join(" – ") || m1.libelle_competition || "Match") + '<br><span class="mut">' + esc([m1.salle, m1.ville].filter(Boolean).join(", ")) + (m1.mon_role ? " · " + esc(m1.mon_role) : "") + (m1.collegue_nom ? " · avec " + esc(m1.collegue_nom) : "") + "</span></p>" + (avenir.length > 1 ? '<ul class="an-l">' + avenir.slice(1, 5).map((m) => "<li>" + esc(fmtD(m.date_match)) + " · " + esc(m.recevant || m.libelle_competition || "") + "</li>").join("") + "</ul>" : "") : '<p class="mut">Aucun match à venir dans l\'app.</p>') +
@@ -466,7 +466,7 @@
         carte("Ses fonctions", '<p class="tiny">' + Object.keys(FN).map((k) => (fn[k] === false ? badge(FN[k] + " : non", "gray") : badge(FN[k], "green"))).join(" ") + "</p>") + "</div>";
     }
     const matchsHtml = (f.matchs || []).length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Rencontre</th><th>Rôle</th><th class="right">Indemnité</th><th>Paiement</th><th>Alertes</th></tr></thead><tbody>' +
-      f.matchs.map((m) => "<tr><td>" + esc(m.date_match) + ' <span class="mut tiny">' + esc(m.heure_rdv || "") + "</span></td><td>" + esc(m.libelle_competition || "") + '<br><span class="mut">' + esc(m.recevant || "") + " – " + esc(m.visiteur_evenement || "") + "</span></td><td>" + esc(m.mon_role || "") + '</td><td class="num right">' + esc(m.indemnite_totale != null ? m.indemnite_totale + " €" : "—") + "</td><td>" + badge(m.statut_paiement || "—", { "Reçu": "green", "Bénévole": "gray", "En attente": "orange", "En retard": "red" }[m.statut_paiement] || "") + '</td><td class="warn tiny">' + esc([m.warning_general, m.warning_finance, m.warning_fbi].filter((w) => w && !/^\s*INFO\s*:/i.test(w)).join(" · ")) + (m.alerte_traitee_sig ? " " + badge("traitée", "green") : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun match</p>';
+      f.matchs.map((m) => "<tr><td>" + esc(m.date_match) + ' <span class="mut tiny">' + esc(m.heure_rdv || "") + "</span></td><td>" + esc(m.libelle_competition || "") + '<br><span class="mut">' + esc(m.recevant || "") + " – " + esc(m.visiteur_evenement || "") + "</span></td><td>" + esc(m.mon_role || "") + '</td><td class="num right">' + esc(m.indemnite_totale != null ? m.indemnite_totale + "\u00a0€" : "—") + "</td><td>" + badge(m.statut_paiement || "—", { "Reçu": "green", "Bénévole": "gray", "En attente": "orange", "En retard": "red" }[m.statut_paiement] || "") + '</td><td class="warn tiny">' + esc([m.warning_general, m.warning_finance, m.warning_fbi].filter((w) => w && !/^\s*INFO\s*:/i.test(w)).join(" · ")) + (m.alerte_traitee_sig ? " " + badge("traitée", "green") : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun match</p>';
     // b86 — complétude de la fiche (ce qui manque et pourquoi)
     const ME = p.moteur_etat || {}, MA = ME.adresse || {};
     const crit = [["Nom officiel", !!p.nom_ffbb], ["Niveau", !!p.niveau], ["Zones de paiement", !!(z.cd || z.ligue)], ["Adresse de réception", !!p.adresse_reception], ["Moteur relié", !!p.api_url],
@@ -550,7 +550,7 @@
       const [jl, notes, d] = await Promise.all([lire("journal", () => admin("journal.liste", { user_id: userId }), {}), lire("notes", () => admin("notes.liste", { user_id: userId }), {}), lire("boutique", sesCommandes, null)]);
       plus(u.cree, "◉", "Compte créé"); if (f.inscription) { plus(f.inscription.created_at, "✚", "Demande d'inscription"); plus(f.inscription.traite_le, "✓", "Inscription traitée"); }
       (f.consentements || []).forEach((x) => plus(x.accepte_le || x.created_at || x.at, "✓", "Conditions acceptées", x.version));
-      (f.matchs || []).forEach((m) => plus(m.date_match, "▦", [m.recevant, m.visiteur_evenement].filter(Boolean).join(" – ") || m.libelle_competition || "Match", [m.libelle_competition, m.indemnite_totale != null ? m.indemnite_totale + " €" : "", m.statut_paiement].filter(Boolean).join(" · ")));
+      (f.matchs || []).forEach((m) => plus(m.date_match, "▦", [m.recevant, m.visiteur_evenement].filter(Boolean).join(" – ") || m.libelle_competition || "Match", [m.libelle_competition, m.indemnite_totale != null ? m.indemnite_totale + "\u00a0€" : "", m.statut_paiement].filter(Boolean).join(" · ")));
       (f.tickets || []).forEach((t) => plus(t.created_at, "✉", "Ticket : " + (t.categorie || "demande"), String(t.description || "").slice(0, 120)));
       (notes.data || []).forEach((n) => plus(n.cree || n.cree_le, "✎", "Note interne", n.texte));
       (jl.data || []).forEach((x) => { if (!/fiche|liste|consult/.test(x.action)) plus(x.at, "⚙", "Action de l'admin", x.action); });
@@ -907,7 +907,7 @@
     // Règles et sources : SUPABASE/edge/suivi-mail/LISEZMOI.md (recommandation CNIL sur les pixels de suivi). Tant que le serveur n'est pas installé, une ligne le dit.
     const LIB_SUIVI = { commande: "Commande reçue", lancee: "Commande lancée", fabrication: "En fabrication", expediee: "Expédiée", relais: "Colis au point relais", livree: "Livrée", retard: "Petit retard", remboursement: "Remboursement", annulation: "Annulation", retractation: "Rétractation reçue", etiquette_retour: "Étiquette de retour", echange: "Échange lancé", sav_accuse: "Service client : accusé", sav_reponse: "Service client : réponse", compte_existant: "Compte déjà existant",
       inscription_attente: "Liste d'attente", inscription_recue: "Demande reçue", inscription_guides: "Guide et manuel", compte_pret: "Compte prêt", bilan_mensuel: "Bilan mensuel", rappel_convoc: "Rappel « aucune convocation »", rappel_brief: "Rappel la veille d'un match", message_service: "Messages de service", nouveautes: "Nouveautés", message_promo: "Messages de promotion", avis: "Demande d'avis", panier: "Relance de panier", anniversaire: "Anniversaire", campagne: "Campagne" };
-    rpcAdmin("rt_mail_resultats").then((r) => { const T = (r && r.types) || [], z = box.querySelector("#smSuivi"), p = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "—"); if (!z) return;
+    rpcAdmin("rt_mail_resultats").then((r) => { const T = (r && r.types) || [], z = box.querySelector("#smSuivi"), p = (a, b) => (b ? Math.round((a / b) * 100) + "\u00a0%" : "—"); if (!z) return;
       z.innerHTML = '<h4 class="an-s">Ouvertures et clics</h4>' + (T.length ? '<div class="tbl"><table><thead><tr><th>Mail</th><th class="num right">Envoyés</th><th class="num right">Ouverts</th><th class="num right">Clics</th></tr></thead><tbody>' +
           T.map((x) => "<tr><td>" + esc(LIB_SUIVI[x.type] || x.type) + '</td><td class="num right">' + esc(x.envoyes) + '</td><td class="num right"><b>' + p(x.ouvertures, x.envoyes) + '</b> <span class="mut tiny">' + esc(x.ouvertures) + '</span></td><td class="num right"><b>' + p(x.clics, x.envoyes) + '</b> <span class="mut tiny">' + esc(x.clics) + "</span></td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun mail suivi sur 30 jours.</p>') +
         '<p class="mut tiny">' + esc(r.inactifs_180j || 0) + " adresse(s) n'ouvrent plus rien depuis 6 mois · accord pour les mails de nouveautés et d'offres : " + esc((r.accords || {}).oui || 0) + " oui, " + esc((r.accords || {}).non || 0) + " non. On ne garde que le jour de la dernière ouverture : ni l'heure, ni l'appareil, ni qui a cliqué.</p>"; })
@@ -1474,7 +1474,7 @@
       usages: L.reduce((t, x) => t + (x.usages || 0), 0), max_usages: L.length, actif: L.some((x) => x.actif) })));
     tableau(el.querySelector("#bqP"), [
       { t: "Code", k: "code", r: (x) => "<strong>" + esc(x.code) + "</strong>" + (x.lot ? " · " + x.L.length + " codes uniques" : "") + (x.note ? '<br><span class="mut tiny">' + esc(x.note) + "</span>" : "") },
-      { t: "Remise", k: "valeur", r: (x) => esc(x.type === "pourcent" ? "−" + x.valeur + " %" : "−" + eurC(x.valeur)) + (x.min_panier ? '<br><span class="mut tiny">dès ' + esc(eurC(x.min_panier)) + "</span>" : "") },
+      { t: "Remise", k: "valeur", r: (x) => esc(x.type === "pourcent" ? "−" + x.valeur + "\u00a0%" : "−" + eurC(x.valeur)) + (x.min_panier ? '<br><span class="mut tiny">dès ' + esc(eurC(x.min_panier)) + "</span>" : "") },
       { t: "Période", k: "debut", r: (x) => esc((x.debut ? "du " + fmtD(x.debut) : "") + (x.fin ? " au " + fmtD(x.fin) : x.debut ? "" : "sans limite")) },
       { t: "Usages", k: "usages", cl: "num right", r: (x) => esc(x.usages + (x.max_usages ? " / " + x.max_usages : "")) },
       { t: "État", k: "actif", r: (x) => (x.actif ? badge("actif", "green") : badge("désactivé", "gray")) },
@@ -1511,7 +1511,7 @@
       const valeur = t === "montant" ? euros(brut) : Number(brut), min = euros(el.querySelector("#bqLMin").value);
       if (!/^[A-Z0-9]{2,14}$/.test(pre)) return toast("Préfixe : 2 à 14 lettres ou chiffres, sans tiret", "err");
       if (!(nb >= 1 && nb <= 200)) return toast("Nombre de codes : 1 à 200", "err");
-      if (!(await confirmer("Générer " + nb + " code(s) unique(s)", esc(pre) + "-XXXXXX · " + esc(t === "montant" ? "−" + eurC(valeur) : "−" + valeur + " %") + (min ? " dès " + esc(eurC(min)) + " d'articles" : "") + ". Chaque code ne sert qu'une fois.", "Générer"))) return;
+      if (!(await confirmer("Générer " + nb + " code(s) unique(s)", esc(pre) + "-XXXXXX · " + esc(t === "montant" ? "−" + eurC(valeur) : "−" + valeur + "\u00a0%") + (min ? " dès " + esc(eurC(min)) + " d'articles" : "") + ". Chaque code ne sert qu'une fois.", "Générer"))) return;
       try {
         const r = await admin("boutique.promo.lot", { prefixe: pre, nombre: nb, type: t, valeur, min_panier: min, fin: el.querySelector("#bqLFin").value || null, note: el.querySelector("#bqLNote").value.trim() });
         csv([["code"]].concat((r.codes || []).map((c) => [c])), "codes-" + String(r.lot || pre).toLowerCase() + ".csv");
@@ -1881,7 +1881,7 @@
   const nomCollection = (f) => (f.cat === "equip" ? "" : f.collection === "tc" ? "Table Crew" : "Third Team");
   let CAT = null;   // fiche en cours de modification : { f, nouveau, pour }
   // Marge calculée par le serveur (atelier.marge, centimes) : rouge = vente à perte, orange = moins de 15 % du prix.
-  const bqMarge = (f) => { const m = (f.atelier || {}).marge; return m == null || (f.atelier || {}).cout == null ? '<span class="mut tiny">pas encore mesuré</span>' : badge(eurC(m) + (f.prix ? " · " + Math.round(m / f.prix * 100) + " %" : ""), m < 0 ? "red" : m < f.prix * 0.15 ? "gold" : "green"); };
+  const bqMarge = (f) => { const m = (f.atelier || {}).marge; return m == null || (f.atelier || {}).cout == null ? '<span class="mut tiny">pas encore mesuré</span>' : badge(eurC(m) + (f.prix ? " · " + Math.round(m / f.prix * 100) + "\u00a0%" : ""), m < 0 ? "red" : m < f.prix * 0.15 ? "gold" : "green"); };
   rendus.catalogue = async function (force, sub) {
     const el = $("sec-catalogue");
     if (force || !cache.catalogue) el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -1938,7 +1938,7 @@
       { t: "Produit", k: (p) => p.fiche.nom[0], r: (p) => "<strong>" + esc(p.fiche.nom[0]) + '</strong><br><span class="mut tiny">' + esc((p.fiche.type || [""])[0]) + " · " + esc(p.id) + "</span>" },
       { t: "Rayon", k: (p) => p.fiche.cat, r: (p) => esc(RAYONS_CAT[p.fiche.cat] || p.fiche.cat) },
       { t: "Collection", k: (p) => nomCollection(p.fiche), r: (p) => esc(nomCollection(p.fiche)) },
-      { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => { const v = OUTILS.prixD20(Object.assign({ id: p.id }, p.fiche)); return esc(eurC(p.fiche.prix)) + (v.etat === "perte" || v.etat === "pack" ? "<br>" + badge(v.etat === "perte" ? "à perte" : "marge < " + regle("admin.atelier").marge_pack + " %", "red") : ""); } },
+      { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => { const v = OUTILS.prixD20(Object.assign({ id: p.id }, p.fiche)); return esc(eurC(p.fiche.prix)) + (v.etat === "perte" || v.etat === "pack" ? "<br>" + badge(v.etat === "perte" ? "à perte" : "marge < " + regle("admin.atelier").marge_pack + "\u00a0%", "red") : ""); } },
       { t: "Marge", k: (p) => (p.fiche.atelier || {}).marge ?? null, cl: "num right", r: (p) => bqMarge(p.fiche) },
       { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
       { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
@@ -2570,7 +2570,7 @@
         '<text x="70" y="70" text-anchor="middle" class="vz-ac" style="font-size:' + Math.max(12, Math.min(24, Math.floor(84 / (String(centre == null ? "" : centre).length * 0.66 || 1)))) + 'px">' + esc(centre) + "</text>" + (sous ? '<text x="70" y="88" text-anchor="middle" class="vz-as">' + esc(sous) + "</text>" : "") + "</svg>";
     },
     jauges(L) {   // [{ l, s, v, max, lien, urg }] → demi-jauges côte à côte, chacune ouvre sa page
-      return '<div class="vz-jauges">' + L.map((x, k) => { const p = x.max ? x.v / x.max : 0; return '<a href="' + esc(x.lien) + '">' + VZ.demi(p, x.max ? Math.round(p * 100) + " %" : "—", "", x.urg ? "var(--g-rouge)" : VZ.pal[k % 4]) + "<b>" + esc(x.l) + "</b><small>" + esc(x.s) + "</small></a>"; }).join("") + "</div>";
+      return '<div class="vz-jauges">' + L.map((x, k) => { const p = x.max ? x.v / x.max : 0; return '<a href="' + esc(x.lien) + '">' + VZ.demi(p, x.max ? Math.round(p * 100) + "\u00a0%" : "—", "", x.urg ? "var(--g-rouge)" : VZ.pal[k % 4]) + "<b>" + esc(x.l) + "</b><small>" + esc(x.s) + "</small></a>"; }).join("") + "</div>";
     },
     barresH(items, fmtV) {   // [{l, v, c, s}] → barres horizontales colorées, triées
       if (!items.length) return '<p class="vide">Pas encore de données</p>';
@@ -2904,7 +2904,7 @@
     if (courant !== "accueil") return;   // on a changé de page pendant le chargement
     el.dataset.pret = "1";
     const C = cache.cockpit || {}, AL = cache.cockpitAL || [], E = cache.cockpitEtat || ["—", "gray"], S = cache.appstats || {}, K = S.kpi || {}, J = (S.jours || []).slice(-30);
-    const U = (cache.userstats || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + " €";
+    const U = (cache.userstats || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + "\u00a0€";
     const M = C.moteurs || [], enLigne = M.filter(enMarche).length, ST = C.stock || [], libres = ST.filter((x) => x.statut === "libre").length;
     const F = C.file || {}, h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
     const coulEtat = { red: "#E0313C", orange: "#EA580C", green: "#16A34A", gray: "#64748B" }[E[1]] || "#64748B";
@@ -2955,7 +2955,7 @@
         { l: "Moteurs", s: enLigne + " sur " + M.length + " à l'heure", v: enLigne, max: M.length, lien: "#moteurs", urg: enLigne < M.length },
         { l: "Arbitres actifs", s: VZ.n(K.actifs_7j) + " sur " + VZ.n(K.comptes) + " cette semaine", v: Number(K.actifs_7j) || 0, max: Number(K.comptes) || 0, lien: "#appstats" },
         { l: "Argent reçu", s: eur(som("reste_a_recevoir")) + " à venir", v: som("recu_saison"), max: som("indemnites_saison"), lien: "#paiements" }])) +
-      (CB ? VZ.carte("Ventes par jour", "30 jours, en euros", VZ.aire([{ nom: "Ventes", v: parJour.map((v) => Math.round(v)) }], jours30.map(jj), { type: "barres", u: " €", h: 190 })) + VZ.carte("Où en sont les commandes", CB.length + " au total", CB.length ? VZ.anneau(etapes, String(CB.length), "commandes") : '<p class="vide">Aucune commande.</p>') : "") + "</div>" +
+      (CB ? VZ.carte("Ventes par jour", "30 jours, en euros", VZ.aire([{ nom: "Ventes", v: parJour.map((v) => Math.round(v)) }], jours30.map(jj), { type: "barres", u: "\u00a0€", h: 190 })) + VZ.carte("Où en sont les commandes", CB.length + " au total", CB.length ? VZ.anneau(etapes, String(CB.length), "commandes") : '<p class="vide">Aucune commande.</p>') : "") + "</div>" +
       '<div class="ac-duo">' +
       (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + "</b></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler.</p>')) +
       "<div>" + carteSy + "</div>" +

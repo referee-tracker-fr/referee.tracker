@@ -470,3 +470,9 @@ button.src { cursor: pointer; } button.src:hover { border-color: var(--accent); 
 .rz-club { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); } .rz-club h4 { margin: 0; font-size: 14.5px; overflow-wrap: anywhere; } .rz-club p { margin: 4px 0 0; overflow-wrap: anywhere; } .rz-club .row { align-items: center; gap: 8px; margin-top: 10px; } .rz-suite { font-weight: 600; } .rz-suite.retard { color: var(--orange); } .rz-suite.faire { color: var(--accent); }
 .rz-vide h2 { font-size: 18px; margin: 0 0 6px; } .rz-vide > p { max-width: 75ch; } .rz-pas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; margin: 16px 0; padding: 0; list-style: none; counter-reset: pas; } .rz-pas li { counter-increment: pas; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; } .rz-pas li::before { content: counter(pas); grid-row: 1 / 3; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-doux); color: var(--accent); font: 700 14px/1 var(--titre); } .rz-pas span { color: var(--muted); }
 .cal-nav .btn { flex: none; white-space: nowrap; } @media (max-width: 700px) { .cal-nav h3 { flex: 1; min-width: 0; } }
+/* calendrier : un trait de couleur au téléphone, des mots entiers sur tablette */
+@media (max-width: 1200px) { .cal-e { font-size: 11px; padding: 3px 4px; } }
+@media (max-width: 700px) { .cal-c { min-height: 52px; } .cal-e { flex: none; width: 100%; height: 6px; padding: 0; border: 0; background: var(--c); font-size: 0; line-height: 0; } }
+@media (min-width: 701px) and (max-width: 1200px) { .tiles:has(> :nth-child(5):last-child) > * b { font-size: 20px; } }
+.sec td .nw { white-space: nowrap; }
+@media (max-width: 380px) { .dm .fleches li { font-size: 11px; padding-inline: 4px; } }

@@ -7,7 +7,7 @@
   // Grandes mises à jour du classement de Google en 2026, début et fin lus sur status.search.google.com (celle de décembre : sortie le 2, finie le 18).
   // shortcut: liste tenue à la main, Google n'a pas d'accès automatique pour cela ; ajouter une ligne à chaque mise à jour finie.
   const MAJ = [["2026-12-02", "2026-12-18", "Décembre 2026"], ["2026-11-10", "2026-11-24", "Novembre 2026"], ["2026-05-21", "2026-06-02", "Mai 2026"], ["2026-03-27", "2026-04-08", "Mars 2026"]];
-  const n1 = (v) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 }), pct = (v) => n1(v * 100) + " %", jj = (d) => d.slice(8) + "/" + d.slice(5, 7), s = (n) => (n > 1 ? "s" : "");
+  const n1 = (v) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 }), pct = (v) => n1(v * 100) + "\u00a0%", jj = (d) => d.slice(8) + "/" + d.slice(5, 7), s = (n) => (n > 1 ? "s" : "");
   const moins = (d, n) => new Date(Date.parse(d + "T12:00:00Z") - n * 864e5).toISOString().slice(0, 10), ecartJ = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
   /** Total du jour « du » au jour « au » compris, ou null si le relevé ne couvre pas toute la période (jamais un faux zéro). */

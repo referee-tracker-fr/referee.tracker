@@ -142,7 +142,7 @@
       return { nom: "dons-" + an, titre: "Dons " + an, sous: "1 € par sifflet rose ou bleu vendu. Commandes remboursées exclues.", entetes: ["Cause", "Organisme", "Sifflets", "Dû", "Versé", "Reste à verser"], droite: [2, 3, 4, 5], lignes: L }; }
     if (k === "plafonds") {   // b277 : même calcul que la page Cotisations (A.compta.etatPlafonds), et le périmètre est écrit sur le PDF
       const P = await A.compta.etatPlafonds(Number(an)), o = A.compta.autres(Number(an));
-      return { nom: "plafonds-" + an, titre: "Plafonds de l'année " + an, sous: "Micro-entreprise et franchise de TVA · " + (o.m + o.s ? "Referee Tracker, plus " + e2(o.m + o.s) + " des autres activités de l'entreprise" : "Referee Tracker seulement : ajouter les autres activités de l'entreprise s'il y en a"), entetes: ["Plafond", "Encaissé", "Plafond", "Utilisé"], droite: [1, 2, 3], lignes: P.map((x) => [x.nom, e2(x.v), e2(x.max), x.p + " %"]) }; }
+      return { nom: "plafonds-" + an, titre: "Plafonds de l'année " + an, sous: "Micro-entreprise et franchise de TVA · " + (o.m + o.s ? "Referee Tracker, plus " + e2(o.m + o.s) + " des autres activités de l'entreprise" : "Referee Tracker seulement : ajouter les autres activités de l'entreprise s'il y en a"), entetes: ["Plafond", "Encaissé", "Plafond", "Utilisé"], droite: [1, 2, 3], lignes: P.map((x) => [x.nom, e2(x.v), e2(x.max), x.p + "\u00a0%"]) }; }
     if (k === "recettes") {
       // b276 (audit de l'argent, défaut 8) — le livre des recettes vient du VRAI livre (Stripe : abonnements et boutique, avec le numéro de
       // facture et le mode de règlement), plus de la liste des pièces de la boutique. Sans Stripe : la boutique seule, et le PDF le dit.

@@ -2021,7 +2021,7 @@ function briefHash_(s) { let h = 2166136261; for (const c of String(s)) { h ^= c
 /* 3 points de règle du niveau de l'arbitre (fautes, violations, temps-morts…), toujours les mêmes pour un match donné. */
 function briefRegles_(r) {
   const banque = typeof qcmBanque_ === "function" ? qcmBanque_() : [];
-  const L = banque.filter(q => /^Art\. (1[89]|2\d|3\d|4[0-4])\b/.test(qcmTheme_(q)) && q.explanation && q.explanation.length <= 300)
+  const L = banque.filter(q => /^Art\. (1[89]|2\d|3\d|4[0-4])\b/.test(qcmTheme_(q)) && q.explanation && q.explanation.length >= 40 && q.explanation.length <= 300)
     .sort((a, b) => briefHash_(get(r, "UID") + a.id) - briefHash_(get(r, "UID") + b.id));
   const vus = new Set(), choix = [];
   for (const q of L) { const t = qcmTheme_(q); if (vus.has(t)) continue; vus.add(t); choix.push(q); if (choix.length === 3) break; }
@@ -6713,8 +6713,9 @@ function loadQcmStats() {
     .catch(err => { state._qcmStatsEnCours = false; console.warn("Stats QCM indisponibles :", err && err.message); });
 }
 
-/* b186 — banque fédérale retirée (droit d'auteur). b188 — banque rédigée par Referee Tracker (règlement 2026). Vide = écran « peau neuve ». */
-const QCM_BANQUE_URL = "./data/questions-rt.json";
+/* b186 — banque fédérale retirée (droit d'auteur). b188 — banque rédigée par Referee Tracker (règlement 2026), mise de côté.
+   b294 — banque officielle 2025 remise telle quelle, risque accepté par Clément. Vide = écran « peau neuve ». */
+const QCM_BANQUE_URL = "./data/questions.json";
 function loadQcmBank() {
   if (!QCM_BANQUE_URL) return;   // pas de requête : aucune erreur 404 en console
   if (state.qcmBank || state._qcmBankEnCours) return;
@@ -6898,7 +6899,7 @@ function renderQcm() {
   const s = state.qcmStats;
   const pret = !!state.qcmBank;
   root.innerHTML = `
-    <h2 class="section-title">QCM arbitrage${QCM_BANQUE_URL ? infoI_("D'où viennent les questions ?", "Questions rédigées par Referee Tracker à partir du règlement officiel 2026. Seul le texte officiel fait foi.") : ""}</h2>
+    <h2 class="section-title">QCM arbitrage${QCM_BANQUE_URL ? infoI_("D'où viennent les questions ?", "Banque de questions FFBB d'août 2025, reprise telle quelle pour t'entraîner. Seul le règlement officiel en vigueur fait foi.") : ""}</h2>
     ${!QCM_BANQUE_URL ? `<div class="qz-plan qz-plan--vide"><p><strong>La banque de questions fait peau neuve.</strong> Une nouvelle banque, rédigée par Referee Tracker, arrive bientôt. Tes résultats passés restent visibles ci-dessous.</p></div>` : `
     <div class="qz-modes">
       <div class="qz-mode">

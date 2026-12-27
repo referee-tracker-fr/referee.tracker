@@ -17,3 +17,13 @@ assert.strictEqual(choisir([Object.assign(f("comite", "repartition", "", "c"), {
 assert.strictEqual(choisir(null, "region"), null);
 
 console.log("fiches-zone : ok");
+
+// b291 — le contact du répartiteur se saisit dans « Je ne peux pas venir », plus dans Mon profil ; un choix imposé par le niveau n'est plus un interrupteur.
+{
+  const lire = f => require("fs").readFileSync(require("path").join(__dirname, "..", f), "utf8"), app = lire("app.js"), auth = lire("rt-auth.js");
+  const vrai = (c, m) => { if (!c) { console.error("ÉCHEC : " + m); process.exit(1); } };
+  vrai(!/pfRepTel|pfRepMail/.test(auth), "Mon profil ne demande plus le répartiteur");
+  vrai(!/repartiteur_(tel|email): *val/.test(auth), "enregistrer le profil n'efface pas le répartiteur");
+  vrai(/data-rep-form/.test(app) && /rpc\/rt_profil_repartiteur/.test(app), "saisie du répartiteur dans le dossier de match");
+  vrai(/lo\.closest\("label"\)\.style\.display = rang >= 2/.test(auth), "interrupteur imposé caché");
+}

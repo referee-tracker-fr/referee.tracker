@@ -36,10 +36,10 @@
     { id: "rappel_brief", n: "Rappel la veille d'un match", p: RT, c: "notif", a: "arbitres", q: "chaque soir, 18 h", tache: "rt-rappel-brief", cle: "pub.rappel_brief", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_brief.envoye"], r: "notif", trace: "rappel_brief.envoye", silence: 3, page: "agenda", d: "Une notification par match 5x5 du lendemain, avec le lien vers le brief. Chaque arbitre peut la couper dans Mon profil." },
     { id: "bilan_mensuel", n: "Bilan du mois", p: RT, c: "mail", a: "arbitres", q: "le 1er à 8 h, puis les 2 et 3 pour ceux qui ne l'ont pas reçu", cle: "pub.bilan_mensuel", tache: "rt-bilan-mensuel", sw: "bilan", ecrit: "aux arbitres", verifier: "bilan",
-      j: ["bilan.envoye"], r: "bilan", trace: "bilan.envoye", silence: 40, apercu: "bilan", page: "messages", d: "Matchs, indemnités, reçu et reste à percevoir du mois passé. L'arbitre peut l'arrêter en un clic." },
+      j: ["bilan.envoye"], r: "bilan", trace: "bilan.envoye", silence: 40, apercu: "bilan", page: "commails", d: "Matchs, indemnités, reçu et reste à percevoir du mois passé. L'arbitre peut l'arrêter en un clic." },
     { id: "rappel_convoc", n: "Rappel « aucune convocation »", p: RT, c: "mail", a: "arbitres", q: "lundi, 8 h", cle: "pub.rappel_convoc", tache: "rt-rappel-convocs", sw: "auto", ecrit: "aux arbitres",
       j: ["rappel_convoc.envoye"], r: "rappel", page: "analyses", d: "Après 21 jours sans convocation, pour faire vérifier le transfert des mails. Jamais en été." },
-    { id: "envois", n: "Mails que tu as programmés", p: RT, c: "mail", a: "arbitres choisis", q: "à l'heure choisie", tache: "rt-envois-programmes", j: ["nouveautes.envoyer"], r: "mail", page: "communication",
+    { id: "envois", n: "Mails que tu as programmés", p: RT, c: "mail", a: "arbitres choisis", q: "à l'heure choisie", tache: "rt-envois-programmes", j: ["nouveautes.envoyer"], r: "mail", page: "messages",
       d: "Fait partir à l'heure prévue les nouveautés et les offres que tu as préparées. Sans mail programmé, il ne fait rien." },
     // — moteurs Google : un déclencheur par arbitre
     { id: "m_lecture", n: "Lecture des convocations", p: RT, c: "tache", q: "toutes les 15 min", moteur: "testMailInstant", page: "moteurs", d: "Chaque moteur lit les mails de son arbitre, range la convocation et met l'agenda à jour." },

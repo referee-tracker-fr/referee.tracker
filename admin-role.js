@@ -14,7 +14,7 @@
     let n = 0; const t = setInterval(() => { const e = document.querySelector(sel); if (e && e.offsetParent !== null) { clearInterval(t); e.scrollIntoView({ block: "center" }); if (mode === "clic") e.click(); else e.focus(); } else if (++n > 60) clearInterval(t); }, 150);   // jusqu'à 9 s : Comptabilité et Finance lisent Stripe et la boutique
   }
   // [libellé, adresse, élément visé, "clic" si on appuie sur le bouton existant]
-  const NOUVEAU = [["Message aux arbitres", "#messages", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#arInviter", "clic"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
+  const NOUVEAU = [["Message aux arbitres", "#messages/les2", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#arInviter", "clic"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
     ["Dépense", "#charges", "#dpAjouter", "clic"], ["Question à l'assistant", "#assistant", "#asQ"]];
   // b289 : le menu de gauche montre déjà toutes les pages ; la barre ne garde que ce qui fait quelque chose sur la page visée.
   const RUBAN = {

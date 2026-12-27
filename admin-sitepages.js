@@ -62,9 +62,9 @@
 
   function dessiner(el) {
     const PL = (A.cache.sitePL || []).length ? A.cache.sitePL : [{ u: "/", t: "Accueil" }, { u: "/tarifs.html", t: "Tarifs" }], L = PL.some((p) => p.u === page) ? PL : PL.concat([{ u: page, t: page }]), en = (p) => p.u.startsWith("/en/");
-    const opt = (p) => '<option value="' + esc(p.u) + '"' + (p.u === page ? " selected" : "") + ">" + esc(p.t) + "</option>", modifiable = !!P.morceaux, larg = (t, l) => '<button type="button" class="pill' + (tel === t ? " on" : "") + '" data-larg="' + (t ? 1 : 0) + '" aria-pressed="' + (tel === t) + '">' + l + "</button>";
+    const opt = (p) => '<option value="' + esc(p.u) + '"' + (p.u === page ? " selected" : "") + ">" + esc(p.t) + "</option>", modifiable = !!P.morceaux, larg = (t, l) => '<button type="button" class="' + (tel === t ? "on" : "") + '" data-larg="' + (t ? 1 : 0) + '" aria-pressed="' + (tel === t) + '">' + l + "</button>";
     const absent = P.erreur && /Action inconnue/i.test(P.erreur);
-    el.innerHTML = '<div class="toolbar"><label class="f">Page du site<select id="spPage">' + L.filter((p) => !en(p)).map(opt).join("") + (L.some(en) ? '<optgroup label="En anglais">' + L.filter(en).map(opt).join("") + "</optgroup>" : "") + "</select></label>" + (P.html ? larg(false, "Ordinateur") + larg(true, "Téléphone") : "") + '<span class="sp"></span><a class="btn sm" target="_blank" rel="noopener" href="' + esc(SITE + page) + '">Voir en ligne</a></div>' +
+    el.innerHTML = '<div class="card rz-page"><label class="f">Page du site<select id="spPage">' + L.filter((p) => !en(p)).map(opt).join("") + (L.some(en) ? '<optgroup label="En anglais">' + L.filter(en).map(opt).join("") + "</optgroup>" : "") + "</select></label>" + (P.html ? '<div class="filtres" role="group" aria-label="Largeur de l\'aperçu">' + larg(false, "Ordinateur") + larg(true, "Téléphone") + "</div>" : "") + '<a class="btn" target="_blank" rel="noopener" href="' + esc(SITE + page) + '">Voir en ligne</a></div>' +
       '<div id="spMot"></div>' + (P.configure === false ? guide() : "") +
       (P.html ? '<div class="sp-ecran' + (modifiable ? "" : " seul") + '"><div class="sp-vue' + (tel ? " tel" : "") + '"><iframe id="spCadre" sandbox="allow-same-origin" tabindex="-1" title="Aperçu de la page"></iframe><div class="sp-calque" id="spCalque" tabindex="0" aria-label="Aperçu de la page : clique ce que tu veux changer"><div></div></div></div>' + (modifiable ? '<aside class="card sp-pan" id="spPan" aria-live="polite"></aside>' : "") + "</div>" : "") +
       (modifiable ? '<div class="st-bar"><span id="spN"></span><span class="sp"></span><button type="button" class="btn" id="spAnn">Tout annuler</button><button type="button" class="btn pri" id="spPub">Publier</button></div><br><div id="spTout"></div>' + replier({ titre: "Versions", resume: "les 10 dernières publications de cette page, pour revenir en arrière", corps: '<div id="spVer"></div>' }) : "");
@@ -86,11 +86,13 @@
     // Les polices viennent de l'app (les mêmes fichiers) : le navigateur refuse celles d'un autre site.
     cadre.srcdoc = P.html.split(SITE + "/fonts/fonts.css").join(location.origin + "/fonts/fonts.css").replace(/<\/head>/i, () => STYLE + "</head>");
     const mesurer = () => { const d = cadre.contentDocument; if (!d || !d.body || !boite.isConnected) return; const L = tel ? 390 : 1280; k = Math.min(1, boite.clientWidth / L);
-      cadre.style.width = L + "px"; cadre.style.height = boite.clientHeight / k + "px"; cadre.style.transform = "scale(" + k + ")"; calque.firstElementChild.style.height = d.documentElement.scrollHeight * k + "px"; };
+      // La boîte s'arrête à la fin de la page (mesurée dans un cadre très bas, sinon une page courte rend la hauteur du cadre) : jamais de grand vide dessous.
+      cadre.style.width = L + "px"; cadre.style.height = "10px"; const h = Math.ceil(d.documentElement.scrollHeight * k); boite.style.height = "min(" + (h + 2) + "px, var(--sp-h))";
+      cadre.style.height = boite.clientHeight / k + "px"; cadre.style.transform = "scale(" + k + ")"; calque.firstElementChild.style.height = h + "px"; };
     const suivre = () => cadre.contentWindow && cadre.contentWindow.scrollTo(0, calque.scrollTop / k);
     calque.onscroll = suivre;
     cadre.onload = () => { const d = cadre.contentDocument; if (!d || !d.body) return; d.querySelectorAll("main details").forEach((x) => (x.open = true)); recentes.forEach((x) => { const n = noeud({ image: x.i }); if (n) n.src = x.vue; }); M.forEach(montrer); mesurer(); suivre(); if (choisi) marquer("rt-choisi", noeud(choisi)); };
-    new ResizeObserver(mesurer).observe(boite);
+    let large = 0; new ResizeObserver(() => { if (boite.clientWidth !== large) { large = boite.clientWidth; requestAnimationFrame(() => { mesurer(); suivre(); }); } }).observe(boite);   // la largeur seulement : mesurer change la hauteur
     if (!modifiable) return;
     const cible = (e) => { const r = calque.getBoundingClientRect(), d = cadre.contentDocument; if (!d) return null;
       for (const x of d.elementsFromPoint((e.clientX - r.left) / k, (e.clientY - r.top) / k)) {
@@ -98,7 +100,7 @@
       return null; };
     calque.onmousemove = (e) => { const n = cible(e); marquer("rt-survol", n); calque.style.cursor = n ? "pointer" : ""; }; calque.onmouseleave = () => marquer("rt-survol", null);
     calque.onclick = (e) => { const n = cible(e); if (n) choisir(n.dataset.rtImg ? { image: Number(n.dataset.rtImg) } : { texte: Number(n.dataset.rt) }, true); };
-    vue = { mesurer, calque, k: () => k };
+    vue = { mesurer, suivre, calque, k: () => k };
   }
   const doc = () => ($("spCadre") || {}).contentDocument, noeud = (c) => { const d = doc(); return d && d.querySelector(c.image != null ? '[data-rt-img="' + c.image + '"]' : '[data-rt="' + c.texte + '"]'); };
   const marquer = (cl, n) => { const d = doc(); if (!d) return; d.querySelectorAll("." + cl).forEach((x) => x !== n && x.classList.remove(cl)); if (n) n.classList.add(cl); };
@@ -108,7 +110,7 @@
     if (x.quoi === "texte") { const t = n.textContent; n.textContent = (/^\s*/.exec(t) || [""])[0] + v + (/\s*$/.exec(t) || [""])[0]; }
     if (x.quoi === "alt") n.alt = v;
     if (x.quoi === "image") { if (!n.dataset.rtSrc) n.dataset.rtSrc = n.getAttribute("src") || ""; n.src = ch ? ch.vue : n.dataset.rtSrc; }
-    n.classList.toggle("rt-modif", !!ch); if (vue) vue.mesurer();
+    n.classList.toggle("rt-modif", !!ch); if (vue) { vue.mesurer(); vue.suivre(); }
   }
 
   // ---------- le panneau à côté ----------
@@ -127,7 +129,7 @@
       h = '<h3>Image</h3><p><img class="sp-mini" alt="" src="' + esc(ch ? ch.vue : new URL(x.src, SITE + "/" + fichier(page)).href) + '"></p><label class="btn sm sp-fic">Remplacer l\'image<input type="file" id="spFic" accept="image/jpeg,image/png,image/webp"></label><p class="mut tiny" id="spFicM" role="status">JPG, PNG ou WebP. Une photo trop lourde est réduite toute seule.</p>' + champ("alt", x.i, "Description", "Ce que montre l'image, pour Google et les personnes aveugles. Vide si elle ne fait que décorer.");
     } else if (choisi) { const m = mo(choisi.texte), g = m.genre;
       h = "<h3>" + esc(m.lien != null ? "Bouton ou lien" : g) + "</h3>" + champ("texte", m.i, "Texte", /onglet/.test(g) ? "Vise 60 signes au plus : Google coupe la suite." : /Google/.test(g) ? "Vise 70 à 160 signes." : "") + (m.lien != null ? champ("lien", m.lien, "Où il mène", "") : ""); }
-    z.innerHTML = (h ? h + '<div class="row"><button type="button" class="btn sm" id="spFin">Terminé</button></div>' : '<h3>Clique dans la page</h3><p class="mut">Un texte, un bouton ou une image : tu le changes ici et tu vois le résultat tout de suite. Rien n\'est en ligne avant « Publier ».</p>') + '<div id="spCh">' + liste() + "</div>" +
+    z.innerHTML = (h ? h + '<div class="row"><button type="button" class="btn sm" id="spFin">Terminé</button></div>' : '<h3>Clique dans la page</h3><p class="mut">Un texte, un bouton ou une image : tu le changes ici et tu vois le résultat tout de suite. Rien n\'est en ligne avant « Publier ».</p><p class="mut">Un texte caché (fenêtre qui s\'ouvre, étape d\'un formulaire) se modifie dans « Tous les textes et images », plus bas.</p>') + '<div id="spCh">' + liste() + "</div>" +
       '<datalist id="spListe">' + (A.cache.sitePL || []).map((p) => '<option value="' + esc(p.u) + '">' + esc(p.t) + "</option>").join("") + "</datalist>";
     const lister = () => { $("spCh").innerHTML = liste(); brancher(); etat(); };
     const erreurs = () => z.querySelectorAll("[data-err]").forEach((p) => { const ch = M.get(p.dataset.err); p.textContent = (ch && ch.err) || ""; });

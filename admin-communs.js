@@ -145,7 +145,7 @@ window.RT_COMMUNS = (function () {
     const barre = (px, w, v, bas, k, rond) => { const ht = (v / haut) * (base - h0), y1 = bas - ht, r = rond ? Math.min(3, w / 2, ht) : 0; return v > 0 ? '<path fill="var(--g' + k + ')" d="M' + px.toFixed(1) + " " + bas.toFixed(1) + "V" + (y1 + r).toFixed(1) + "q0 " + -r + " " + r + " " + -r + "h" + (w - 2 * r).toFixed(1) + "q" + r + " 0 " + r + " " + r + "V" + bas.toFixed(1) + 'z"/>' : ""; };
     if (barres) { const nS = pile ? 1 : S.length, w = Math.max(2, Math.min(28, (slot * 0.72 - 2 * (nS - 1)) / nS));
       for (let i = 0; i < n; i++) { let bas = base; const der = S.reduce((a, s, k) => (s[1][i] > 0 ? k : a), 0); S.forEach((s, k) => { const v = s[1][i] || 0; m += barre(x(i) - (w * nS + 2 * (nS - 1)) / 2 + (pile ? 0 : k * (w + 2)), w, v, bas, k + 1, !pile || k === der); if (pile && v > 0) bas -= (v / haut) * (base - h0) + (k === der ? 0 : 1); }); } }
-    else S.forEach((s, k) => { const pts = s[1].map((v, i) => x(i).toFixed(1) + " " + y(v || 0).toFixed(1)); if (S.length === 1) m += '<path fill="var(--g1)" opacity=".1" d="M' + x(0).toFixed(1) + " " + base + "L" + pts.join("L") + "L" + x(n - 1).toFixed(1) + " " + base + 'z"/>'; m += '<path fill="none" stroke="var(--g' + (k + 1) + ')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="M' + pts.join("L") + '"/><circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s[1][n - 1] || 0).toFixed(1) + '" r="4" fill="var(--g' + (k + 1) + ')" stroke="var(--surface)" stroke-width="2"/>'; });
+    else S.forEach((s, k) => { const pts = s[1].map((v, i) => x(i).toFixed(1) + " " + y(v || 0).toFixed(1)); if (S.length === 1) m += '<defs><linearGradient id="grF" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--g1)" stop-opacity=".38"/><stop offset="1" stop-color="var(--g1)" stop-opacity=".03"/></linearGradient></defs><path fill="url(#grF)" d="M' + x(0).toFixed(1) + " " + base + "L" + pts.join("L") + "L" + x(n - 1).toFixed(1) + " " + base + 'z"/>'; m += '<path fill="none" stroke="var(--g' + (k + 1) + ')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="M' + pts.join("L") + '"/><circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s[1][n - 1] || 0).toFixed(1) + '" r="4" fill="var(--g' + (k + 1) + ')" stroke="var(--surface)" stroke-width="2"/>'; });
     const lt = Math.max(...o.l.map((t) => String(t).length)) * 6.6 + 14, saut = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(larg / lt))));
     m += o.l.map((t, i) => ((n - 1 - i) % saut ? "" : '<text class="gr-t" x="' + Math.min(W - 2 - (String(t).length * 6.4) / 2, x(i)).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(t) + "</text>")).join("");
     el.innerHTML = '<svg width="' + W + '" height="' + H + '" aria-hidden="true"><g class="gr-v"></g>' + m + '</svg><div class="gr-i" hidden></div>';
@@ -158,6 +158,12 @@ window.RT_COMMUNS = (function () {
   }
 
   // ---------- tableaux étroits ----------
+  /** Pastille aux initiales devant le nom d'une personne : une couleur par nom, toujours la même. */
+  const initiales = (n) => { const m = String(n).normalize("NFD").replace(/[^A-Za-z -]/g, "").trim().split(/[\s-]+/).filter(Boolean); return m.length ? (m[0][0] + (m.length > 1 ? m[m.length - 1][0] : "")).toUpperCase() : ""; };
+  function pastille(c) {
+    if (c.querySelector(".rond, img, input")) return; const s = c.querySelector("strong, b"), ini = s && initiales(s.textContent); if (!ini) return;
+    const r = document.createElement("span"); r.className = "rond r" + ([...s.textContent].reduce((t, x) => t + x.charCodeAt(0), 0) % 5); r.textContent = ini; r.setAttribute("aria-hidden", "true"); c.prepend(r); c.classList.add("av");
+  }
   /** Prépare un tableau à devenir une liste de fiches quand la place manque (admin-dessin.css) : chaque case porte son titre, la première qui a un nom devient la tête.
       Fait pour tous les tableaux de l'admin, y compris ceux que les pages écrivent elles-mêmes. */
   /** Plusieurs boutons dans une case : le premier reste, les autres passent dans le menu « ⋯ » (une ligne de tableau tient sur une ligne). */
@@ -179,7 +185,7 @@ window.RT_COMMUNS = (function () {
     const th = (t.tHead && t.tHead.rows[0]) || t.rows[0]; if (!th || t.classList.contains("reste")) return;   // « reste » : trois ou quatre colonnes de chiffres, lisibles même au téléphone
     const noms = t.tHead ? [...th.cells].map((x) => x.textContent.trim()) : [], tete = Math.max(0, noms.findIndex((n) => n && !/^(date|quand|reçu|reçue le|reçu le|n°|✓)$/i.test(n)));
     for (const z of t.querySelectorAll("td .mut")) if (/^pas (encore )?mesurée?$/.test(z.textContent.trim())) { z.title = "pas encore mesuré"; z.textContent = "—"; }   // dans un tableau, un tiret suffit ; le mot entier est au survol
-    for (const b of t.tBodies) for (const l of b.rows) [...l.cells].forEach((c, i) => { if (c.colSpan > 1) return; if (c.dataset.l == null) c.dataset.l = noms[i] || ""; c.classList.toggle("tete", i === tete); if (/^\d\d\/\d\d\/\d{2,4}( \d\d:\d\d)?$/.test(c.textContent.trim())) c.classList.add("nw"); const act = c.querySelector(".btn, button, select, input:not([type=checkbox])"); if (act) { c.classList.add(act.matches(".btn, button") ? "actes" : "large"); ranger(c); } c.classList.toggle("long", !act && c.textContent.trim().length > 26); c.classList.toggle("rien", !act && !c.querySelector("input, img, svg") && /^(—|-|)$/.test(c.textContent.trim())); });
+    for (const b of t.tBodies) for (const l of b.rows) [...l.cells].forEach((c, i) => { if (c.colSpan > 1) return; if (c.dataset.l == null) c.dataset.l = noms[i] || ""; if (/^(Arbitre|Officiel|Client|Personne|Compte)s?$/.test(noms[i])) pastille(c); c.classList.toggle("tete", i === tete); if (/^\d\d\/\d\d\/\d{2,4}( \d\d:\d\d)?$/.test(c.textContent.trim())) c.classList.add("nw"); const act = c.querySelector(".btn, button, select, input:not([type=checkbox])"); if (act) { c.classList.add(act.matches(".btn, button") ? "actes" : "large"); ranger(c); } c.classList.toggle("long", !act && c.textContent.trim().length > 26); c.classList.toggle("rien", !act && !c.querySelector("input, img, svg") && /^(—|-|)$/.test(c.textContent.trim())); });
     // Trop de colonnes pour la place, ou un tableau qui déborde quand même : fiches.
     const boite = t.closest(".tbl, .card") || t.parentElement, place = boite.clientWidth; if (!place) return;
     t.classList.remove("fiches", "serre"); if (t.scrollWidth > place + 1) t.classList.add("serre");   // d'abord on resserre, ensuite seulement on passe en fiches
@@ -189,5 +195,5 @@ window.RT_COMMUNS = (function () {
     const revoir = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; document.querySelectorAll(".sec.active .gr, .drawer .gr").forEach(tracer); document.querySelectorAll(".sec.active :is(.tile small, .vz-s)").forEach(raccourcir); document.querySelectorAll(".sec.active table, .drawer table, dialog table").forEach(mettreEnFiches); vigie.takeRecords(); }); };   // takeRecords : nos propres changements ne relancent rien
     const vigie = new MutationObserver(revoir); vigie.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "open"] }); window.addEventListener("resize", revoir); }
 
-  return { graphe, graduer, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
+  return { graphe, graduer, initiales, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
 })();

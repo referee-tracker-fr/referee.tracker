@@ -281,11 +281,7 @@
   // ---- Affichage. Les styles propres à ces deux pages sont posés ici (admin.css est tenu par une autre session).
   if (typeof document !== "undefined" && !document.getElementById("am-style")) {
     const st = document.createElement("style"); st.id = "am-style";
-    st.textContent = ".am-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 10px}" +
-      ".am-top button{font:inherit;text-align:left;color:var(--text);background:var(--surface);border:1px solid var(--line);border-left:4px solid #9AA5B8;border-radius:10px;padding:8px 10px;cursor:pointer;min-width:0}" +
-      ".am-top b{display:block;font:700 22px/1.1 var(--mono)}.am-top span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}" +
-      ".am-top .on{border-left-color:var(--green)}.am-top .panne.y{border-left-color:var(--danger)}.am-top .panne.y b{color:var(--danger)}.am-top button[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:-2px}" +
-      ".am-g{padding:0;overflow:hidden}.am-g>h3{margin:0;padding:10px 14px;font-size:14px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--line)}.am-g>h3 small{font-weight:600;font-size:12px;color:var(--muted)}" +
+    st.textContent = ".am-g{padding:0;overflow:hidden}.am-g>h3{margin:0;padding:10px 14px;font-size:14px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--line)}.am-g>h3 small{font-weight:600;font-size:12px;color:var(--muted)}" +
       ".am-r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) auto;gap:4px 12px;align-items:center;padding:8px 14px 8px 11px;border-bottom:1px solid var(--line);border-left:3px solid transparent}" +
       ".am-g>.am-r:last-child,.am-plus>.am-r:last-child{border-bottom:0}.am-r.am-red{border-left-color:var(--danger);background:var(--red-soft)}" +
       ".am-n{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;display:grid;grid-template-columns:10px minmax(0,1fr);gap:2px 8px;align-items:center;min-width:0}" +

@@ -410,10 +410,10 @@
   // thème
   // b289 — le thème choisi est toujours écrit sur la page, même en « automatique » (qui suit l'ordinateur). Avant, chaque règle sombre devait être
   // écrite deux fois et plusieurs l'étaient une seule : d'où le texte blanc sur encadré clair des « Bons passés ».
-  const MQ_SOMBRE = matchMedia("(prefers-color-scheme: dark)"); let themeRegle = "auto";
+  const MQ_SOMBRE = matchMedia("(prefers-color-scheme: dark)"); let themeRegle = "light";
   const themeChoisi = () => { try { return localStorage.getItem("rt_theme") || themeRegle; } catch (e) { return themeRegle; } };
   const initTheme = () => { const t = themeChoisi(), b = $("btnTheme"); document.documentElement.dataset.theme = t === "light" || t === "dark" ? t : MQ_SOMBRE.matches ? "dark" : "light";
-    b.querySelector("span").textContent = { light: "Clair", dark: "Sombre" }[t] || "Auto"; };
+    b.textContent = "Thème : " + ({ light: "clair", dark: "sombre" }[t] || "auto"); };
   MQ_SOMBRE.addEventListener("change", initTheme);
   $("btnTheme").addEventListener("click", () => { const L = ["auto", "light", "dark"]; try { localStorage.setItem("rt_theme", L[(L.indexOf(themeChoisi()) + 1) % 3]); } catch (e) { /* stockage refusé */ } initTheme(); });
 
@@ -2594,9 +2594,18 @@
       const etats = parts.some((p) => VZ.teinte(p.c) === "var(--g-rouge)"), coul = (p, k) => (etats ? (/^#(16a34a|15803d)$/i.test(p.c || "") ? "var(--g3)" : VZ.teinte(p.c, k)) : VZ.pal[k % VZ.pal.length]);   // un état (bon, à surveiller, à corriger) garde ses couleurs
       const tot = parts.reduce((t, p) => t + (p.v || 0), 0), R = 54, C = 2 * Math.PI * R; let off = 0;
       const arcs = tot ? parts.map((p, k) => { const L = (p.v || 0) / tot * C; const s = '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke="' + coul(p, k) + '" stroke-width="18" stroke-dasharray="' + L.toFixed(2) + " " + (C - L).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"/>'; off += L; return s; }).join("") : '<circle r="' + R + '" cx="70" cy="70" fill="none" class="vz-vide" stroke-width="18"/>';
-      if (parts.length < 3) return '<p class="vz-duo-t"><b>' + esc(centre) + "</b> " + esc(sous || "") + '</p><div class="vz-duo" aria-hidden="true">' + parts.map((p, k) => (p.v ? '<i style="flex:' + p.v + ";background:" + coul(p, k) + '"></i>' : "")).join("") + '</div><ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + coul(p, k) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul>";   // deux parts : une barre se lit mieux qu'un anneau
+      if (parts.length < 3) return '<div class="vz-anneau vz-demi">' + VZ.demi(tot ? (parts[0].v || 0) / tot : 0, centre, sous, coul(parts[0], 0), parts[1] && coul(parts[1], 1)) +
+        '<ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + coul(p, k) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul></div>";   // deux parts : une demi-jauge
       return '<div class="vz-anneau"><svg viewBox="0 0 140 140" width="150" height="150">' + arcs + '<text x="70" y="68" text-anchor="middle" class="vz-ac" style="font-size:' + Math.max(9, Math.min(20, Math.floor(80 / (String(centre == null ? "" : centre).length * 0.66 || 1)))) + 'px">' + esc(centre) + '</text><text x="70" y="86" text-anchor="middle" class="vz-as">' + esc(sous || "") + "</text></svg>" +
         '<ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + coul(p, k) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul></div>";
+    },
+    demi(part, centre, sous, c, reste) {   // demi-jauge : part de 0 à 1 ; reste : couleur de l'autre part (sinon un fond gris)
+      const p = Math.max(0, Math.min(1, part || 0)), L = Math.PI * 54, arc = (coul, cl, d) => '<path d="M16 72A54 54 0 0 1 124 72" fill="none"' + (cl ? ' class="' + cl + '"' : ' stroke="' + coul + '"') + ' stroke-width="15"' + (d ? ' stroke-dasharray="' + d + '"' : "") + "/>";
+      return '<svg viewBox="0 0 140 ' + (sous ? 92 : 80) + '" aria-hidden="true">' + (reste ? arc(reste) : arc("", "vz-vide")) + (p ? arc(reste ? "var(--surface)" : c, "", (p * L + (reste && p < 1 ? 2 : 0)).toFixed(1) + " " + L * 2) + (reste ? arc(c, "", (p * L).toFixed(1) + " " + L * 2) : "") : "") +
+        '<text x="70" y="70" text-anchor="middle" class="vz-ac" style="font-size:' + Math.max(12, Math.min(24, Math.floor(84 / (String(centre == null ? "" : centre).length * 0.66 || 1)))) + 'px">' + esc(centre) + "</text>" + (sous ? '<text x="70" y="88" text-anchor="middle" class="vz-as">' + esc(sous) + "</text>" : "") + "</svg>";
+    },
+    jauges(L) {   // [{ l, s, v, max, lien, urg }] → demi-jauges côte à côte, chacune ouvre sa page
+      return '<div class="vz-jauges">' + L.map((x, k) => { const p = x.max ? x.v / x.max : 0; return '<a href="' + esc(x.lien) + '">' + VZ.demi(p, x.max ? Math.round(p * 100) + " %" : "—", "", x.urg ? "var(--g-rouge)" : VZ.pal[k % 4]) + "<b>" + esc(x.l) + "</b><small>" + esc(x.s) + "</small></a>"; }).join("") + "</div>";
     },
     barresH(items, fmtV) {   // [{l, v, c, s}] → barres horizontales colorées, triées
       if (!items.length) return '<p class="vide">Pas encore de données</p>';
@@ -2962,6 +2971,7 @@
       ["Arbitres", cue(cmpt("inscriptions"), "Inscriptions", "#inscriptions") + cue(cmpt("tickets"), "Tickets ouverts", "#tickets") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", true) +
         cue(som("en_retard"), "Paiements en retard", "#paiements") + cue(cmpt("suivi"), "À relancer", "#suivi")],
     ].filter(Boolean);
+    const etapes = CB ? [["À commander", ["payee"]], ["En préparation", ["fournisseur", "marquage"]], ["En route ou livrées", ["expediee", "livree"]], ["Le reste", null]].map(([l, S], k, T) => ({ l, v: CB.filter((c) => (S ? S.includes(c.statut) : !T.slice(0, 3).some((x) => x[1].includes(c.statut)))).length })) : [];
     const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
     const jourCle = (t) => String(t).slice(0, 10), jours30 = Array.from({ length: 30 }, (_, k) => jourCle(new Date(Date.now() - (29 - k) * 864e5).toISOString()));
     const parJour = CB ? jours30.map((jr) => V30.filter((c) => jourCle(c.cree_le) === jr).reduce((t, c) => t + (Number(c.total) || 0), 0) / 100) : null;
@@ -2969,15 +2979,21 @@
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
       '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(etatDit) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
-      '<div class="ac-act">' + groupes.map(([t, h]) => "<section><h3>" + esc(t) + '</h3><div class="cues">' + h + "</div></section>").join("") + "</div>" +
       VZ.kpis([
         CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
         { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#appstats" },
         { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
         { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]) +
+      '<div class="ac-act">' + groupes.map(([t, h]) => "<section><h3>" + esc(t) + '</h3><div class="cues">' + h + "</div></section>").join("") + "</div>" +
+      '<div class="ac-gr">' + VZ.carte("Arbitres actifs chaque jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { type: "lignes", h: 216 }), "l") +
+      VZ.carte("État de marche", "touche une jauge pour ouvrir la page", VZ.jauges([
+        { l: "Moteurs", s: enLigne + " sur " + M.length + " à l'heure", v: enLigne, max: M.length, lien: "#moteurs", urg: enLigne < M.length },
+        { l: "Arbitres actifs", s: VZ.n(K.actifs_7j) + " sur " + VZ.n(K.comptes) + " cette semaine", v: Number(K.actifs_7j) || 0, max: Number(K.comptes) || 0, lien: "#appstats" },
+        { l: "Argent reçu", s: eur(som("reste_a_recevoir")) + " à venir", v: som("recu_saison"), max: som("indemnites_saison"), lien: "#paiements" }])) +
+      (CB ? VZ.carte("Ventes par jour", "30 jours, en euros", VZ.aire([{ nom: "Ventes", v: parJour.map((v) => Math.round(v)) }], jours30.map(jj), { type: "barres", u: " €", h: 190 })) + VZ.carte("Où en sont les commandes", CB.length + " au total", CB.length ? VZ.anneau(etapes, String(CB.length), "commandes") : '<p class="vide">Aucune commande.</p>') : "") + "</div>" +
       '<div class="ac-duo">' +
       (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + "</b></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler.</p>')) +
-      "<div>" + carteSy + VZ.carte("Arbitres actifs par jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { h: 200 })) + "</div>" +
+      "<div>" + carteSy + "</div>" +
       "</div>";
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
     if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
@@ -3280,7 +3296,7 @@
       return VZ.hero([
         { v: VZ.n(T.clips), l: "Clips", s: VZ.n(codes.length) + " codes différents utilisés", c: "navy", ic: "✂" },
         { v: VZ.n(T.best), l: "BEST", s: pct(T.best, T.clips) + " des clips", c: "gold", ic: "★" },
-        { v: VZ.n(rcFam(S, "prefixe").filter((x) => x.k !== "aucun").reduce((t, x) => t + x.v, 0)), l: "Avec préfixe", s: "OUB, INV, INVS, NOC, SIMU", c: "red", ic: "⚑" },
+        { v: VZ.n(rcFam(S, "prefixe").filter((x) => x.k !== "aucun").reduce((t, x) => t + x.v, 0)), l: "Avec préfixe", s: "OUB, INV, INVS, NOC, SIMU", c: "blue", ic: "⚑" },
         { v: VZ.n(Number(c["concerne:collegue"]) || 0), l: "Concernant un collègue", s: "option « arbitre concerné »", c: "violet", ic: "👥" }]) +
         '<div class="vz-g2">' +
         VZ.carte("Clips par thème", "", cats.some((x) => x.v) ? VZ.anneau(cats, VZ.n(T.clips), "clips") : rcVide) +
@@ -3345,7 +3361,7 @@
     if (cle !== "admin.interface") return;
     const d = document.documentElement;
     if (OUTILS._theme !== undefined && OUTILS._theme !== v.theme) { try { localStorage.removeItem("rt_theme"); } catch (e) { /* stockage refusé */ } }   // le réglage vient de changer : il l'emporte sur le bouton
-    OUTILS._theme = themeRegle = v.theme || "auto"; initTheme();
+    OUTILS._theme = themeRegle = v.theme || "light"; initTheme();
     d.classList.toggle("compact", v.compact); d.classList.toggle("sans-anim", !v.animations); d.style.setProperty("--zoom", v.zoom / 100);
     dessinerMenu();
   });

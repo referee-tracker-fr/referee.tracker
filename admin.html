@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./vendor/leaflet.css" />
   <link rel="stylesheet" href="./admin.css?v=2026-12-27-b292" />
+  <link rel="stylesheet" href="./admin-dessin.css?v=2026-12-27-b292" />
 </head>
 <body>
   <!-- Écrans d'accès -->
@@ -60,15 +61,15 @@
       <nav class="nav" id="nav" aria-label="Menu de l'administration"></nav>
       <div class="side-foot">
         <span id="qui"></span>
-        <div class="side-b"><button class="btn sm" id="btnTheme" title="Changer de thème : automatique, clair, sombre">Thème</button><a class="btn sm" href="./">App</a><button class="btn sm" id="btnSortir" title="Se déconnecter de l'administration">Sortir</button></div>
+        <div class="side-b"><button type="button" id="btnTheme" title="Changer de thème : automatique, clair, sombre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><span>Thème</span></button><a href="./" title="Ouvrir l'app des arbitres"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2"/></svg><span>App</span></a><button type="button" id="btnSortir" title="Se déconnecter de l'administration"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h8M10 12h10M17 8.5l3.5 3.5-3.5 3.5"/></svg><span>Sortir</span></button></div>
       </div>
     </aside>
 
     <div class="main">
       <header class="top">
-        <h1 id="topTitre">Tableau de bord</h1>
-        <div class="search"><span>⌕</span><input id="recherche" type="search" placeholder="Rechercher partout…  ( / )" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rechTout" aria-label="Rechercher dans tout l'admin" /><div id="rechTout" class="rt-tout" role="listbox" aria-label="Résultats" hidden></div></div>
-        <button class="btn" id="btnRefresh" title="Recharger la section">↻ Actualiser</button>
+        <div class="top-t"><small id="topModule"></small><h1 id="topTitre">Tableau de bord</h1></div>
+        <div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2 21 21"/></svg><input id="recherche" type="search" placeholder="Rechercher partout" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rechTout" aria-label="Rechercher dans tout l'admin" /><div id="rechTout" class="rt-tout" role="listbox" aria-label="Résultats" hidden></div></div>
+        <button class="btn" id="btnRefresh" title="Relire les données de la page" aria-label="Actualiser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M4 19v-5h5M19 10A7.5 7.5 0 0 0 5.6 7.6M5 14a7.5 7.5 0 0 0 13.4 2.4"/></svg><span>Actualiser</span></button>
       </header>
       <div id="chargement" class="loader hidden"><span></span></div>
       <p id="msg" class="msg hidden"></p>

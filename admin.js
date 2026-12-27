@@ -373,7 +373,7 @@
     const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = mod.nom; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }
+    $("topTitre").textContent = mod.pages.length > 1 ? ONGLETS[sec] || SECTIONS[sec] : mod.nom; $("topModule").textContent = mod.pages.length > 1 ? mod.nom : ""; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }
     { const n = $("famNav"), F = FAMILLES.find((f) => f.some((x) => x[0] === sec)); n.hidden = !F; n.innerHTML = F ? F.map(([p, t]) => '<a class="btn sm" href="#' + p + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + esc(t) + "</a>").join("") : ""; }   // b246 : toujours le nom court du module (la page est dans le sous-menu)
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
@@ -412,7 +412,7 @@
   const MQ_SOMBRE = matchMedia("(prefers-color-scheme: dark)"); let themeRegle = "auto";
   const themeChoisi = () => { try { return localStorage.getItem("rt_theme") || themeRegle; } catch (e) { return themeRegle; } };
   const initTheme = () => { const t = themeChoisi(), b = $("btnTheme"); document.documentElement.dataset.theme = t === "light" || t === "dark" ? t : MQ_SOMBRE.matches ? "dark" : "light";
-    b.textContent = "Thème : " + ({ light: "clair", dark: "sombre" }[t] || "auto"); };
+    b.querySelector("span").textContent = { light: "Clair", dark: "Sombre" }[t] || "Auto"; };
   MQ_SOMBRE.addEventListener("change", initTheme);
   $("btnTheme").addEventListener("click", () => { const L = ["auto", "light", "dark"]; try { localStorage.setItem("rt_theme", L[(L.indexOf(themeChoisi()) + 1) % 3]); } catch (e) { /* stockage refusé */ } initTheme(); });
 
@@ -1225,9 +1225,9 @@
     el.innerHTML = '<p class="mut tiny" data-bq="boutique">' + (cfg.actif === true ? "Boutique OUVERTE" : "Boutique fermée : aucune vente possible") + ' (<a href="#bqreglages">Réglages</a>).' +
       " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
       // b247 (D39 lot 2) — bandeau de couleurs façon QuickBooks : chaque case filtre la liste ; pastilles de filtre ; actions groupées sur les lignes cochées.
-      '<div class="bande" data-bq="boutique"><button type="button" data-bqf="payee" style="background:#2563EB"><span>À commander</span><b>' + recues.length + '</b></button><button type="button" data-bqf="encours" style="background:#EA580C"><span>En préparation</span><b>' + prep.length + '</b></button>' +
-      '<button type="button" data-bqf="probleme" style="background:#D92D20"><span>Rétractations, litiges</span><b>' + C.filter(probleme).length + '</b></button><button type="button" data-bqf="expediee" style="background:#7A8594"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
-      '<button type="button" data-bqf="livree" style="background:#16A34A"><span>Livrées</span><b>' + C.filter((x) => ["livree", "remise"].includes(x.statut)).length + '</b></button><div style="background:#0B1F3B"><span>Encaissé</span><b>' + esc(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0))) + "</b></div></div>" +
+      '<div class="bande" data-bq="boutique"><button type="button" data-bqf="payee"><span>À commander</span><b>' + recues.length + '</b></button><button type="button" data-bqf="encours"><span>En préparation</span><b>' + prep.length + '</b></button>' +
+      '<button type="button" data-bqf="probleme"><span>Rétractations, litiges</span><b>' + C.filter(probleme).length + '</b></button><button type="button" data-bqf="expediee"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
+      '<button type="button" data-bqf="livree"><span>Livrées</span><b>' + C.filter((x) => ["livree", "remise"].includes(x.statut)).length + '</b></button><div><span>Encaissé</span><b>' + esc(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0))) + "</b></div></div>" +
       '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><span class="sub">' + C.length + ' au total · coche des lignes pour les actions groupées</span></div><select id="bqF" hidden><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select><div id="bqT"></div></div>' +   // b255 : le tableau reste DANS la carte Commandes (un </div> de trop depuis b247 le faisait sortir, donc apparaître sur les 5 pages boutique)
       // b255 (D39, « SAV : développer un max ») — 4 chiffres, pastilles de filtre, une ligne d'explication.
       '<div class="tiles" data-bq="bqsav"><div class="tile ' + (savATraiter.length ? "red" : "green") + '"><b>' + savATraiter.length + '</b><span>À traiter</span><small>réponse promise sous 2 jours ouvrés</small></div><div class="tile gold"><b>' + (savOuverts.length - savATraiter.length) + '</b><span>En cours</span><small>répondu, pas encore résolu</small></div>' +
@@ -2578,7 +2578,9 @@
   // chiffres en grand, couleurs, courbes, anneaux, carte de chaleur ; le détail reste dans un tableau repliable.
   // =====================================================================
   const VZ = {
-    pal: ["#2563EB", "#F2B705", "#16A34A", "#E0313C", "#7C3AED", "#0891B2", "#EA580C", "#DB2777"],
+    pal: ["var(--g1)", "var(--g2)", "var(--g3)", "var(--g4)", "var(--g5)"],
+    // Les pages donnent encore des couleurs une par une : ici elles deviennent celles du dessin. Rouge et orange veulent dire « attention » et le restent.
+    teinte(c, k) { c = String(c || "").toLowerCase(); return /^#(e0313c|d92d20|dc2626|b42318|b91c1c|ef4444)$/.test(c) ? "var(--g-rouge)" : /^#(ea580c|b45309|f59e0b|c2540f)$/.test(c) ? "var(--g-orange)" : /^var\(--(green|orange|danger|red)/.test(c) ? c : VZ.pal[(k || 0) % VZ.pal.length]; },
     n: (v) => (Number(v) || 0).toLocaleString("fr-FR"),
     hero(items) {   // [{v, l, s, c, ic, tr}] → grandes cartes colorées
       return '<div class="vz-hero">' + items.map((x) => '<div class="vz-h vz-' + (x.c || "blue") + '"><div class="vz-h-top"><span class="vz-ic">' + (x.ic || "●") + '</span><span class="vz-l">' + esc(x.l) + "</span></div>" +
@@ -2594,27 +2596,28 @@
       const max = pasY * 4, x = (i) => P + 8 + (n > 1 ? i * (W - 2 * P - 8) / (n - 1) : (W - 2 * P) / 2), y = (v) => H - P - (v / max) * (H - 2 * P);
       const lisse = (pts) => pts.reduce((acc, p, i) => { if (!i) return "M" + p[0].toFixed(1) + " " + p[1].toFixed(1); const q = pts[i - 1], mx = ((q[0] + p[0]) / 2).toFixed(1); return acc + " C" + mx + " " + q[1].toFixed(1) + " " + mx + " " + p[1].toFixed(1) + " " + p[0].toFixed(1) + " " + p[1].toFixed(1); }, "");
       let g = "", d = "";
-      series.forEach((s, k) => { const c = s.c || VZ.pal[k]; const id = "g" + Math.random().toString(36).slice(2, 8);
+      series.forEach((s, k) => { const c = VZ.pal[k % VZ.pal.length]; const id = "g" + Math.random().toString(36).slice(2, 8);
         const pts = s.v.map((v, i) => [x(i), y(v)]), ligne = lisse(pts);
-        d += '<linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".32"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
+        d += '<linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".14"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
         g += '<path d="' + ligne + " L" + x(n - 1).toFixed(1) + " " + (H - P) + " L" + x(0).toFixed(1) + " " + (H - P) + ' Z" fill="url(#' + id + ')"/>' +
-          '<path d="' + ligne + '" fill="none" stroke="' + c + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
-          '<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s.v[n - 1]).toFixed(1) + '" r="4.5" fill="' + c + '" stroke="var(--surface, #fff)" stroke-width="2"/>'; });
+          '<path d="' + ligne + '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+          '<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s.v[n - 1]).toFixed(1) + '" r="3.5" fill="' + c + '" stroke="var(--surface, #fff)" stroke-width="2"/>'; });
       const grille = [0, 1, 2, 3, 4].map((k) => { const yy = (H - P - k / 4 * (H - 2 * P)).toFixed(1); return '<line x1="' + (P + 4) + '" x2="' + (W - P) + '" y1="' + yy + '" y2="' + yy + '" class="vz-grid"/><text x="' + P + '" y="' + (Number(yy) + 4) + '" class="vz-ax" text-anchor="end">' + VZ.n(Math.round(pasY * k * 10) / 10) + "</text>"; }).join("");
       const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i === n - 1 || (i % pas === 0 && n - 1 - i >= pas * 0.9) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
-      const leg = series.length > 1 ? '<div class="vz-leg">' + series.map((s, k) => '<span><i style="background:' + (s.c || VZ.pal[k]) + '"></i>' + esc(s.nom) + "</span>").join("") + "</div>" : "";
+      const leg = series.length > 1 ? '<div class="vz-leg">' + series.map((s, k) => '<span><i style="background:' + VZ.pal[k % VZ.pal.length] + '"></i>' + esc(s.nom) + "</span>").join("") + "</div>" : "";
       return '<svg class="vz-svg" viewBox="0 0 ' + W + " " + H + '" role="img"><defs>' + d + "</defs>" + grille + g + lab + "</svg>" + leg;
     },
     anneau(parts, centre, sous) {   // [{l, v, c}] → anneau + légende
+      const etats = parts.some((p) => VZ.teinte(p.c) === "var(--g-rouge)"), coul = (p, k) => (etats ? (/^#(16a34a|15803d)$/i.test(p.c || "") ? "var(--g3)" : VZ.teinte(p.c, k)) : VZ.pal[k % VZ.pal.length]);   // un état (bon, à surveiller, à corriger) garde ses couleurs
       const tot = parts.reduce((t, p) => t + (p.v || 0), 0), R = 54, C = 2 * Math.PI * R; let off = 0;
-      const arcs = tot ? parts.map((p, k) => { const L = (p.v || 0) / tot * C; const s = '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke="' + (p.c || VZ.pal[k]) + '" stroke-width="18" stroke-dasharray="' + L.toFixed(2) + " " + (C - L).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"/>'; off += L; return s; }).join("") : '<circle r="' + R + '" cx="70" cy="70" fill="none" class="vz-vide" stroke-width="18"/>';
+      const arcs = tot ? parts.map((p, k) => { const L = (p.v || 0) / tot * C; const s = '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke="' + coul(p, k) + '" stroke-width="18" stroke-dasharray="' + L.toFixed(2) + " " + (C - L).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"/>'; off += L; return s; }).join("") : '<circle r="' + R + '" cx="70" cy="70" fill="none" class="vz-vide" stroke-width="18"/>';
       return '<div class="vz-anneau"><svg viewBox="0 0 140 140" width="150" height="150">' + arcs + '<text x="70" y="68" text-anchor="middle" class="vz-ac" style="font-size:' + Math.max(9, Math.min(20, Math.floor(80 / (String(centre == null ? "" : centre).length * 0.66 || 1)))) + 'px">' + esc(centre) + '</text><text x="70" y="86" text-anchor="middle" class="vz-as">' + esc(sous || "") + "</text></svg>" +
-        '<ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + (p.c || VZ.pal[k]) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul></div>";
+        '<ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + coul(p, k) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul></div>";
     },
     barresH(items, fmtV) {   // [{l, v, c, s}] → barres horizontales colorées, triées
       if (!items.length) return '<p class="vide">Pas encore de données</p>';
-      const max = Math.max(1, ...items.map((i) => i.v || 0));
-      return '<div class="vz-bh">' + items.map((i, k) => '<div class="vz-bh-r"><span class="vz-bh-l" title="' + esc(i.l) + '">' + esc(i.l) + '</span><span class="vz-bh-t"><i style="width:' + Math.max(2, (i.v || 0) / max * 100) + "%;background:" + (i.c || VZ.pal[k % VZ.pal.length]) + '"></i></span><b>' + (fmtV ? fmtV(i.v) : VZ.n(i.v)) + "</b></div>").join("") + "</div>";
+      const max = Math.max(1, ...items.map((i) => i.v || 0)), varie = new Set(items.map((i) => i.c)).size > 1;   // toutes les barres de la même couleur : ce n'est pas une alerte
+      return '<div class="vz-bh">' + items.map((i, k) => '<div class="vz-bh-r"><span class="vz-bh-l" title="' + esc(i.l) + '">' + esc(i.l) + '</span><span class="vz-bh-t"><i style="width:' + Math.max(2, (i.v || 0) / max * 100) + "%;background:" + (varie ? VZ.teinte(i.c) : VZ.pal[0]) + '"></i></span><b>' + (fmtV ? fmtV(i.v) : VZ.n(i.v)) + "</b></div>").join("") + "</div>";
     },
     chaleur(valeurs, lib) {   // 24 valeurs → carte de chaleur horaire
       const max = Math.max(1, ...valeurs);
@@ -2788,7 +2791,7 @@
   }
   function synthHtml(o, chiffres, veille, quand) {
     o = synthNorm(o);
-    const P = iaAppel.prenoms || ((t) => t), NIV = { ok: ["Tout va bien", "#16A34A", "✓"], attention: ["À surveiller", "#EA580C", "!"], critique: ["Critique", "#DC2626", "✕"] }, n = NIV[o.meteo && o.meteo.niveau] || NIV.attention;
+    const P = iaAppel.prenoms || ((t) => t), NIV = { ok: ["Tout va bien", "#1A7340", "✓"], attention: ["À surveiller", "#B34700", "!"], critique: ["Critique", "#B3261E", "✕"] }, n = NIV[o.meteo && o.meteo.niveau] || NIV.attention;
     const D = synthDeltas(chiffres, veille && veille.chiffres);
     const delta = (x) => x.d == null ? '<span class="sy-d">—</span>' : '<span class="sy-d sy-' + x.sens + '">' + (x.d > 0 ? "▲ +" : x.d < 0 ? "▼ " : "= ") + (x.d ? Math.abs(x.d).toLocaleString("fr-FR") : "") + "</span>";
     const URG = { 1: ["Urgent", "#DC2626"], 2: ["Aujourd'hui", "#EA580C"], 3: ["Quand tu peux", "#2563EB"] };
@@ -2927,7 +2930,6 @@
   // b100 — ACCUEIL ADMIN : la page d'arrivée, même DA que « Utilisation » (kit VZ).
   // Rassemble l'essentiel : état global, chiffres clés, à faire (moniteur du cockpit), activité, argent, raccourcis.
   // =====================================================================
-  let acRotation = null;
   rendus.accueil = async function (force) {
     const el = $("sec-accueil");
     if (!el.dataset.pret || force) el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -2953,7 +2955,7 @@
     // la liste À faire et l'activité. Les analyses détaillées sont dans Referee Tracker, les rapports dans Assistant IA.
     // b289 : la synthèse se fait toute seule la nuit (23 h 59) ; l'accueil montre la dernière, celle d'hier soir le plus souvent, et n'en lance plus une à chaque ouverture.
     const SY = (cache.acSynth || []).find((x) => x.jour >= jourIso(Date.now() - 864e5) && x.synthese), SYv = SY && (cache.acSynth || []).find((x) => x.jour < SY.jour);
-    const NIV = { ok: ["Tout va bien", "#16A34A"], attention: ["À surveiller", "#EA580C"], critique: ["Critique", "#DC2626"] };
+    const NIV = { ok: ["Tout va bien", "#1A7340"], attention: ["À surveiller", "#B34700"], critique: ["Critique", "#B3261E"] };
     let carteSy;
     if (SY) { const o = synthNorm(SY.synthese), n = NIV[o.meteo && o.meteo.niveau] || NIV.attention, Dl = synthDeltas(SY.chiffres, SYv && SYv.chiffres).filter((x) => x.d);
       carteSy = '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "Synthèse IA du jour") + '</b><span class="mut tiny">' + (SY.jour === jourIso() ? "aujourd'hui" : "hier soir") + '</span><a class="btn sm" href="#synthese">Poser une question ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
@@ -2968,18 +2970,13 @@
     const dans = (d, n) => d && Date.now() - Date.parse(d) < n * 864e5, vendue = (c) => !["remboursee", "contestee"].includes(c.statut);
     const V7 = CB ? CB.filter((c) => dans(c.cree_le, 7) && vendue(c)) : [], V30 = CB ? CB.filter((c) => dans(c.cree_le, 30) && vendue(c)) : [], somme = (L) => L.reduce((t, c) => t + (Number(c.total) || 0), 0);
     const urgents = AL.filter((a) => a.s <= 2).length;
-    const titres = [
-      CB ? "Ventes des 7 derniers jours : " + eurC(somme(V7)) + " · " + V7.length + " commande(s)" : null,
-      VZ.n(K.actifs_7j) + " arbitre(s) actif(s) sur " + VZ.n(K.comptes) + " cette semaine",
-      VZ.n(K.matchs_importes_7j) + " match(s) importé(s) en 7 jours · " + VZ.n(som("a_venir")) + " à venir",
-      (urgents ? urgents + " point(s) urgent(s)" : "Rien d'urgent") + " · " + enLigne + "/" + M.length + " moteurs en marche",
-    ].filter(Boolean);
-    const cue = (n, l, lien, coul) => '<a class="cue' + (n ? " on" : "") + '" href="' + lien + '" style="--c:' + coul + '"><b>' + VZ.n(n) + "</b><span>" + esc(l) + "</span></a>";
+    const etatDit = (urgents ? urgents + (urgents > 1 ? " points urgents" : " point urgent") : "Rien d'urgent") + ", " + enLigne + " moteur" + (enLigne > 1 ? "s" : "") + " sur " + M.length + " en marche.";
+    const cue = (n, l, lien, urg) => '<a class="cue' + (n ? " on" : "") + (n && urg ? " urg" : "") + '" href="' + lien + '"><b>' + VZ.n(n) + "</b><span>" + esc(l) + "</span></a>";
     const groupes = [
-      CB ? ["Boutique", cue(CB.filter((c) => c.statut === "payee").length, "À commander", "#boutique", "#2563EB") + cue(CB.filter((c) => c.statut === "fournisseur").length, "Chez le fournisseur", "#bons", "#EA580C") +
-        cue(CB.filter((c) => c.statut === "marquage").length, "Au flocage", "#of", "#B45309") + cue(SAVL.filter((x) => x.statut === "ouvert").length, "SAV à traiter", "#bqsav", "#D92D20") + cue(CB.filter((c) => retractationATraiter(c)).length, "Rétractations", "#retours", "#D92D20")] : null,
-      ["Arbitres", cue(cmpt("inscriptions"), "Inscriptions", "#inscriptions", "#257de0") + cue(cmpt("tickets"), "Tickets ouverts", "#tickets", "#7C3AED") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", "#EA580C") +
-        cue(som("en_retard"), "Paiements en retard", "#paiements", "#16A34A") + cue(cmpt("suivi"), "À relancer", "#suivi", "#64748B")],
+      CB ? ["Boutique", cue(CB.filter((c) => c.statut === "payee").length, "À commander", "#boutique") + cue(CB.filter((c) => c.statut === "fournisseur").length, "Chez le fournisseur", "#bons") +
+        cue(CB.filter((c) => c.statut === "marquage").length, "Au flocage", "#of") + cue(SAVL.filter((x) => x.statut === "ouvert").length, "SAV à traiter", "#bqsav", true) + cue(CB.filter((c) => retractationATraiter(c)).length, "Rétractations", "#retours", true)] : null,
+      ["Arbitres", cue(cmpt("inscriptions"), "Inscriptions", "#inscriptions") + cue(cmpt("tickets"), "Tickets ouverts", "#tickets") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", true) +
+        cue(som("en_retard"), "Paiements en retard", "#paiements") + cue(cmpt("suivi"), "À relancer", "#suivi")],
     ].filter(Boolean);
     const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
     const jourCle = (t) => String(t).slice(0, 10), jours30 = Array.from({ length: 30 }, (_, k) => jourCle(new Date(Date.now() - (29 - k) * 864e5).toISOString()));
@@ -2987,22 +2984,19 @@
     const v30p = CB ? somme(CB.filter((c) => vendue(c) && dans(c.cree_le, 60) && !dans(c.cree_le, 30))) : 0, trV = CB && v30p ? Math.round(((somme(V30) - v30p) * 100) / v30p) : null;
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
-      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(titres[0]) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
-      carteSy +
+      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(etatDit) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
       '<div class="ac-act">' + groupes.map(([t, h]) => "<section><h3>" + esc(t) + '</h3><div class="cues">' + h + "</div></section>").join("") + "</div>" +
       VZ.kpis([
         CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
         { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#appstats" },
         { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
         { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]) +
-      '<div class="vz-g2">' +
+      '<div class="ac-duo">' +
       (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + "</b></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler.</p>')) +
-      VZ.carte("Arbitres actifs par jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { h: 200 })) +
+      "<div>" + carteSy + VZ.carte("Arbitres actifs par jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { h: 200 })) + "</div>" +
       "</div>";
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
     if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
-    clearInterval(acRotation);   // la phrase d'actualité change toutes les 7 secondes tant qu'on est sur l'accueil
-    if (titres.length > 1) { let k = 0; acRotation = setInterval(() => { const z = $("acTitre"); if (!z || courant !== "accueil") return clearInterval(acRotation); k = (k + 1) % titres.length; z.innerHTML = '<i style="background:' + coulEtat + '"></i>' + esc(titres[k]); }, 7000); }
     const lancer = () => synthProduire().then(() => { if (courant === "accueil") rendus.accueil(false).catch(erreur); }, (e) => { if (courant === "accueil") { const z = el.querySelector(".ac-sy"); if (z) z.innerHTML = '<div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Indisponible : ' + esc(e.message) + '</b></div>'; } });
     const go = $("acSyGo"); if (go) go.onclick = () => { go.disabled = true; go.textContent = "En préparation…"; lancer(); };
   };

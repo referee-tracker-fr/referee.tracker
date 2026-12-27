@@ -82,10 +82,12 @@ window.RT_COMMUNS = (function () {
       const pages = Math.max(1, Math.ceil(total / parPage)), de = page * parPage;
       if (pli) pli.querySelector(".repli-r").textContent = typeof opts.resume === "function" ? opts.resume(L, total) : opts.resume || total + (total > 1 ? " lignes" : " ligne");
       const V = opts.serveur ? L : L.slice(de, de + parPage);
-      boite.innerHTML = '<div class="tbl' + (cols.length > 4 ? " tab-f" : "") + '"><table><thead><tr>' + cols.map((c) => '<th data-tri="' + esc(c.t) + '" class="' + (c.cl || "") + (tri === c.t ? (sens > 0 ? " asc" : " desc") : "") + '"' + (tri === c.t ? ' aria-sort="' + (sens > 0 ? "ascending" : "descending") + '"' : "") + ">" + esc(c.t) + "</th>").join("") + "</tr></thead><tbody>" +
+      const triables = cols.filter((c) => c.t && c.k);
+      boite.innerHTML = (triables.length > 1 && total > 1 ? '<label class="tri-m">Trier par <select data-tri-m>' + (tri ? "" : '<option value="">…</option>') + triables.map((c) => "<option" + (tri === c.t ? " selected" : "") + ">" + esc(c.t) + "</option>").join("") + "</select></label>" : "") + '<div class="tbl' + (cols.length > 4 ? " tab-f" : "") + '"><table><thead><tr>' + cols.map((c) => '<th data-tri="' + esc(c.t) + '" class="' + (c.cl || "") + (tri === c.t ? (sens > 0 ? " asc" : " desc") : "") + '"' + (tri === c.t ? ' aria-sort="' + (sens > 0 ? "ascending" : "descending") + '"' : "") + ">" + esc(c.t) + "</th>").join("") + "</tr></thead><tbody>" +
         (V.length ? V.map((r, i) => '<tr data-i="' + i + '"' + (opts.clic ? ' class="clic"' : "") + ">" + cols.map((c) => '<td class="' + (c.cl || "") + '" data-l="' + esc(c.t) + '">' + c.r(r) + "</td>").join("") + "</tr>").join("") : '<tr><td colspan="' + cols.length + '" class="vide">' + esc(opts.vide || "Aucun résultat") + "</td></tr>") + "</tbody></table></div>" +
         '<div class="tab-p"><span>' + (total ? (de + 1) + " à " + Math.min(total, de + parPage) + " sur " + total : "0 ligne") + "</span>" + (pages > 1 ? '<button type="button" class="btn sm" data-p="-1"' + (page ? "" : " disabled") + '>Précédents</button><button type="button" class="btn sm" data-p="1"' + (page < pages - 1 ? "" : " disabled") + ">Suivants</button>" : "") + "</div>";
       boite.querySelectorAll("th[data-tri]").forEach((th) => (th.onclick = () => { if (tri === th.dataset.tri) sens = -sens; else { tri = th.dataset.tri; sens = 1; } page = 0; rendre(true); }));
+      const tm = boite.querySelector("[data-tri-m]"); if (tm) tm.onchange = () => { tri = tm.value; sens = 1; page = 0; rendre(true); };
       boite.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { page += Number(b.dataset.p); rendre(true); }));
       if (opts.clic) boite.querySelectorAll("tr.clic").forEach((tr) => (tr.onclick = (e) => { if (!e.target.closest("button,a,input,label")) opts.clic(V[Number(tr.dataset.i)]); }));
       if (opts.action) boite.querySelectorAll("button[data-act]").forEach((b) => (b.onclick = () => opts.action(b.dataset.act, V[Number(b.closest("tr").dataset.i)], b)));
@@ -112,6 +114,21 @@ window.RT_COMMUNS = (function () {
     const t = { rendre: () => rendre(), cible }; t.pret = rendre(); vus.add(t); return t;
   }
   if (typeof document !== "undefined") document.addEventListener("click", (e) => document.querySelectorAll(".case[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+
+  // ---------- tableaux étroits ----------
+  /** Prépare un tableau à devenir une liste de fiches quand la place manque (admin-dessin.css) : chaque case porte son titre, la première qui a un nom devient la tête.
+      Fait pour tous les tableaux de l'admin, y compris ceux que les pages écrivent elles-mêmes. */
+  function mettreEnFiches(t) {
+    const th = (t.tHead && t.tHead.rows[0]) || t.rows[0]; if (!th) return;
+    const noms = t.tHead ? [...th.cells].map((x) => x.textContent.trim()) : [], tete = Math.max(0, noms.findIndex((n) => n && !/^(date|reçu le|n°|✓)$/i.test(n)));
+    for (const b of t.tBodies) for (const l of b.rows) [...l.cells].forEach((c, i) => { if (c.colSpan > 1) return; if (c.dataset.l == null) c.dataset.l = noms[i] || ""; c.classList.toggle("tete", i === tete); if (c.querySelector(".btn, button, select, input:not([type=checkbox])")) c.classList.add("large"); });
+    // Trop de colonnes pour la place, ou un tableau qui déborde quand même : fiches.
+    const boite = t.closest(".tbl, .card") || t.parentElement, place = boite.clientWidth; if (!place) return;
+    t.classList.remove("fiches"); t.classList.toggle("fiches", place < Math.min(660, th.cells.length * 104) || t.scrollWidth > place + 1);
+  }
+  if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") { let prevu = 0;
+    const revoir = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; document.querySelectorAll(".sec.active table, .drawer table, dialog table").forEach(mettreEnFiches); vigie.takeRecords(); }); };   // takeRecords : nos propres changements ne relancent rien
+    const vigie = new MutationObserver(revoir); vigie.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "open"] }); window.addEventListener("resize", revoir); }
 
   return { net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
 })();

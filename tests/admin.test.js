@@ -49,6 +49,7 @@
   // 3. Mêmes numéros de version pour la feuille de style et tous les scripts de l'admin ; les pages séparées sont chargées AVANT admin.js.
   const vCss = (html.match(/admin\.css\?v=([^"]+)"/) || [])[1], vJs = (html.match(/admin\.js\?v=([^"]+)"/) || [])[1];
   ok(vCss && vJs && vCss === vJs, "versions différentes : admin.css " + vCss + " / admin.js " + vJs);
+  ok(html.includes("admin-dessin.css?v=" + vJs), "admin-dessin.css absent ou d'une autre version : c'est lui qui dessine toute l'admin");
   for (const m of html.matchAll(/<script src="\.\/(admin-[a-z-]+\.js)\?v=([^"]+)"/g)) ok(m[2] === vJs, "version différente : " + m[1] + " " + m[2] + " / admin.js " + vJs);
   for (const f of fichiers) ok(html.indexOf("./" + f) < html.indexOf("./admin.js?v="), f + " doit être chargé avant admin.js");
 

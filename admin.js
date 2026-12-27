@@ -347,6 +347,7 @@
     const n = (p) => Number(compteurs[p]) || 0, total = (m) => m.pages.concat(m.caches || []).reduce((t, p) => t + (COMPTE_INFO[p] ? 0 : n(p)), 0);
     MODULES.forEach((m) => { const b = m.pages && document.querySelector('#nav a[data-mod="' + m.id + '"] .nav-count'); if (b) { const t = total(m); b.textContent = t > 99 ? "99+" : t || ""; } });
     document.querySelectorAll("#sousNav a[data-page], #nav .nav-sous a[data-page]").forEach((a) => { const b = a.querySelector(".nav-count"); b.textContent = n(a.dataset.page) || ""; b.classList.toggle("info", !!COMPTE_INFO[a.dataset.page]); });
+    document.querySelectorAll("#sec-accueil [data-cue]").forEach((b) => { if (!(b.dataset.cue in compteurs)) return; const v = n(b.dataset.cue); b.textContent = v.toLocaleString("fr-FR"); b.parentNode.classList.toggle("on", !!v); });
     document.dispatchEvent(new Event("rt-compteurs"));   // b216 : tuiles « Mes activités » de l'accueil
   }
   const menuOuverts = () => { try { const L = JSON.parse(localStorage.getItem("rt_admin_menu2") || "[]"); return Array.isArray(L) ? L : []; } catch (e) { return []; } };
@@ -1178,9 +1179,13 @@
   });
   // b212 — une seule lecture à la fois : l'accueil, la recherche, la comptabilité et l'Atelier demandent la même liste.
   let bqLecture = null, bqAOuvrir = null;
+  // 27/12 : une commande payée avec une carte de test n'est ni une vente ni un achat à faire (même règle que la fonction « boutique »). Affichée seulement à la demande, sur Commandes.
+  const estEssai = (c) => /^cs_test_/.test(c.session || "") || /^ESSAI\b/.test(c.note || "") || (/^cs_ech_/.test(c.session || "") && /^TEST /.test(c.note || ""));
+  const essaisVus = (v) => { try { if (v != null) sessionStorage.setItem("rt_essais", v ? "1" : ""); return sessionStorage.getItem("rt_essais") === "1"; } catch (e) { return false; } };
+  function trierEssais(d) { const T = d.commandes || []; d.essais = T.filter(estEssai).length; if (!essaisVus()) d.commandes = T.filter((c) => !estEssai(c)); return d; }
   async function chargerBoutique(force) {
     if (cache.boutique && !force) return cache.boutique;
-    if (!bqLecture) bqLecture = admin("boutique.liste").then((d) => (cache.boutique = d)).finally(() => { bqLecture = null; });
+    if (!bqLecture) bqLecture = admin("boutique.liste").then((d) => (cache.boutique = trierEssais(d))).finally(() => { bqLecture = null; });
     return bqLecture;
   }
   // Le serveur en ligne ne connaît pas encore la boutique (fonction « admin » et tables à installer) : on l'explique au lieu d'afficher une erreur.
@@ -1241,7 +1246,8 @@
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
     const SAV = d.sav || [];
     compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut !== "resolu").length + C.filter(retractationATraiter).length);
-    el.innerHTML = '<div id="bqCmd" data-bq="boutique"></div><div id="bqDem" data-bq="bqsav"></div>' +   // 27/12 : Commandes et Demandes sont dessinées par admin-parcours.js et admin-retours.js
+    el.innerHTML = (d.essais ? '<div class="row" data-bq="boutique"><span class="mut">Commandes d\'essai : ' + d.essais + (essaisVus() ? ", affichées et comptées dans les chiffres" : ", hors des chiffres") + '</span><button class="btn sm" id="bqEssais">' + (essaisVus() ? "Mettre de côté" : "Voir") + "</button></div>" : "") +
+      '<div id="bqCmd" data-bq="boutique"></div><div id="bqDem" data-bq="bqsav"></div>' +   // 27/12 : Commandes et Demandes sont dessinées par admin-parcours.js et admin-retours.js
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">le site les applique dès que la boutique est ouverte</span></div><div id="bqCfg"></div></div>' +
       '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
       '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promo de la boutique</h3><span class="sub">un code, une remise : le reste est en option</span></div><div id="bqP"></div>' +
@@ -1269,6 +1275,7 @@
     };
     const bqExpedier = bqExpedierDlg;   // dialogue commun avec l'Atelier
     const allerCommande = (c) => { bqAOuvrir = c.session; if (courant === "boutique") bqDetail(c); else location.hash = "#boutique"; };
+    const bEssais = el.querySelector("#bqEssais"); if (bEssais) bEssais.onclick = () => { essaisVus(!essaisVus()); relire(true); };
     if (page === "boutique") await OUTILS.commandes.monter(el.querySelector("#bqCmd"), d, { detail: (c, k) => bqDetail(c, k), avancer, rembourser: (c) => bqRembourser(c), relire: () => relire(true) });
     if (page === "bqsav") OUTILS.demandes.monter(el.querySelector("#bqDem"), d, { ouvrir: (s) => savDetail(s), rembourser: (c) => bqRembourser(c), commande: allerCommande, relire: () => relire(true), motif: (m) => SAV_MOTIFS[m] || m, etat: (s) => savBadge(s.statut), age: savAge });
     if (courant !== page) return;
@@ -2930,17 +2937,19 @@
     // b258 (D39) — accueil sur le modèle des grands outils de gestion (Business Central « Role Center », SAP My Home, Shopify Home) :
     // 1. une phrase d'actualité qui tourne (headline), 2. la synthèse IA, 3. les files d'attente en tuiles cliquables (« cues », groupées),
     // 4. quatre chiffres clés avec tendance, 5. les tâches et l'activité. Chaque bloc répond à une question ; le détail est dans les menus.
-    const BQ = cache.acBq, CB = BQ ? (BQ.commandes || []) : null, SAVL = BQ ? (BQ.sav || []) : [], cmpt = (k) => Number(compteurs[k]) || 0;
+    const BQ = cache.acBq, CB = BQ ? (BQ.commandes || []) : null, SAVL = BQ ? (BQ.sav || []) : [];
     const dans = (d, n) => d && Date.now() - Date.parse(d) < n * 864e5, vendue = (c) => !["remboursee", "contestee"].includes(c.statut);
     const V7 = CB ? CB.filter((c) => dans(c.cree_le, 7) && vendue(c)) : [], V30 = CB ? CB.filter((c) => dans(c.cree_le, 30) && vendue(c)) : [], somme = (L) => L.reduce((t, c) => t + (Number(c.total) || 0), 0);
     const urgents = AL.filter((a) => a.s <= 2).length;
     const etatDit = (urgents ? urgents + (urgents > 1 ? " points urgents" : " point urgent") : "Rien d'urgent") + ", " + enLigne + " moteur" + (enLigne > 1 ? "s" : "") + " sur " + M.length + " en marche.";
     const cue = (n, l, lien, urg) => '<a class="cue' + (n ? " on" : "") + (n && urg ? " urg" : "") + '" href="' + lien + '"><b>' + VZ.n(n) + "</b><span>" + esc(l) + "</span></a>";
+    // Ces trois nombres arrivent après la page : « … » en attendant, jamais un faux zéro (majCompteurs les pose).
+    const cueC = (k, l) => cue(Number(compteurs[k]) || 0, l, "#" + k).replace("<b>", '<b data-cue="' + k + '">').replace(">0</b>", k in compteurs ? ">0</b>" : ">…</b>");
     const groupes = [
       CB ? ["Boutique", cue(CB.filter((c) => c.statut === "payee").length, "À commander", "#boutique") + cue(CB.filter((c) => c.statut === "fournisseur").length, "Chez le fournisseur", "#bons") +
         cue(CB.filter((c) => c.statut === "marquage").length, "Au flocage", "#of") + cue(SAVL.filter((x) => x.statut === "ouvert").length, "SAV à traiter", "#bqsav", true) + cue(CB.filter((c) => retractationATraiter(c)).length, "Rétractations", "#retours", true)] : null,
-      ["Arbitres", cue(cmpt("inscriptions"), "Inscriptions", "#inscriptions") + cue(cmpt("tickets"), "Tickets ouverts", "#tickets") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", true) +
-        cue(som("en_retard"), "Paiements en retard", "#paiements") + cue(cmpt("suivi"), "À relancer", "#suivi")],
+      ["Arbitres", cueC("inscriptions", "Inscriptions") + cueC("tickets", "Tickets ouverts") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", true) +
+        cue(som("en_retard"), "Paiements en retard", "#paiements") + cueC("suivi", "À relancer")],
     ].filter(Boolean);
     const etapes = CB ? [["À commander", ["payee"]], ["En préparation", ["fournisseur", "marquage"]], ["En route ou livrées", ["expediee", "livree"]], ["Le reste", null]].map(([l, S], k, T) => ({ l, v: CB.filter((c) => (S ? S.includes(c.statut) : !T.slice(0, 3).some((x) => x[1].includes(c.statut)))).length })) : [];
     const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);

@@ -14,7 +14,7 @@
     fiche({ id: "tc-tee", ordre: 40, cat: "sport", collection: "tc", visible: false, nom: ["Tee Table", "Table Tee"], prix: 2200, couleurs: [coul("noir", "Noir", "#111111")], designs: D, fournisseur: { nom: "TopTex (Proact)", ref: "PA438" }, atelier: { cout: 520, cout_marquage: 250, poids: 150 } })];
   const L = (id, taille, couleur, design, qte) => { const f = FICHES.find((x) => x.id === id); return { id, nom: f.nom[0], taille, couleur, design, qte: qte || 1, prix: f.prix }; };
   const cmd = (ref, j, nom, mail, lignes, atelier, plus) => { const port = 449, st = lignes.reduce((t, l) => t + l.prix * l.qte, 0);
-    return Object.assign({ session: "cs_test_banc" + ref, cree_le: iso(-j), nom, email: mail, telephone: "0600000000", livraison: "relais", point_relais: "Relais inventé, 67000 Strasbourg", adresse: { line1: "1 rue Inventée", postal_code: "67000", city: "Strasbourg", country: "FR" }, lignes, port, promo: null, remise: 0, total: st + port, expedition: jour(21 - j), statut: "payee", atelier: { l: (atelier || []).map((x) => Object.assign({}, x)) }, mails: {}, retractations: [], remboursements: [], rembourse: 0, suivi: null, note: null }, plus); };
+    return Object.assign({ session: "cs_live_banc" + ref, cree_le: iso(-j), nom, email: mail, telephone: "0600000000", livraison: "relais", point_relais: "Relais inventé, 67000 Strasbourg", adresse: { line1: "1 rue Inventée", postal_code: "67000", city: "Strasbourg", country: "FR" }, lignes, port, promo: null, remise: 0, total: st + port, expedition: jour(21 - j), statut: "payee", atelier: { l: (atelier || []).map((x) => Object.assign({}, x)) }, mails: {}, retractations: [], remboursements: [], rembourse: 0, suivi: null, note: null }, plus); };
   const R = { a: 1, r: true }, F = { a: 1, r: true, m: true };
   const COM = VIDE ? [] : [
     cmd("A1B2C3", 1, "Client Un", "client1@example.com", [L("hoodie-arch", "M", "navy", "A"), L("fox40-classic", "", "rose", "", 2)]),
@@ -24,12 +24,12 @@
     cmd("N4P5Q6", 19, "Client Cinq", "client5@example.com", [L("hoodie-arch", "XL", "navy", "A")], [{}]),
     cmd("R7S8T9", 40, "Alex Martin", "alex@example.com", [L("fox40-classic", "", "noir", "")], [F], { statut: "livree", suivi: "MR000000001", expediee_le: iso(-30), livree_le: iso(-27), cout_envoi: 377, facture_numero: "TT-2026-0001", facture_pdf: "https://pay.stripe.com/invoice/banc", mail_envoye: true, mail_expedition: true, suivi_etat: "livre", etiquette: { service: "Mondial Relay", id: "BX1", document: true, cree_le: iso(-31) }, mails: { fabrication: iso(-38), relais: iso(-28), livraison: iso(-27), avis: iso(-22) } }),
     cmd("U1V2W3", 70, "Client Sept", "client7@example.com", [L("hoodie-arch", "S", "noir", "A")], [F], { statut: "remboursee", rembourse: 4949, remboursements: [{ le: iso(-55), montant: 4949 }] })];
-  const ACH = VIDE ? [] : [{ id: 2, fournisseur: "TopTex", cree_le: iso(-4), ref: "BANC-002", statut: "commande", cout: 1290, lignes: [{ ref: "PA438", coloris: "Sporty Navy", taille: "L", qte: 2, article: "Tee Session", design: "B « Signals »", coupe: "" }], commandes: ["cs_test_bancD4E5F6"], note: null },
+  const ACH = VIDE ? [] : [{ id: 2, fournisseur: "TopTex", cree_le: iso(-4), ref: "BANC-002", statut: "commande", cout: 1290, lignes: [{ ref: "PA438", coloris: "Sporty Navy", taille: "L", qte: 2, article: "Tee Session", design: "B « Signals »", coupe: "" }], commandes: ["cs_live_bancD4E5F6"], note: null },
     { id: 1, fournisseur: "TopTex", cree_le: iso(-20), ref: "BANC-001", statut: "recu", recu_le: iso(-17), cout: 5240, lignes: [], commandes: [], note: null }];
-  const SAV = VIDE ? [] : [{ id: 12, cree_le: iso(-3), motif: "echange", nom: "Alex Martin", email: "alex@example.com", session: "cs_test_bancR7S8T9", message: "Bonjour, je voudrais <b>changer</b> de couleur.", statut: "ouvert", note: null },
+  const SAV = VIDE ? [] : [{ id: 12, cree_le: iso(-3), motif: "echange", nom: "Alex Martin", email: "alex@example.com", session: "cs_live_bancR7S8T9", message: "Bonjour, je voudrais <b>changer</b> de couleur.", statut: "ouvert", note: null },
     { id: 13, cree_le: iso(-0.2), motif: "question", nom: "Cliente Huit", email: "client8@example.com", session: null, message: "Le hoodie taille-t-il grand ?", statut: "ouvert", note: null },
-    { id: 14, cree_le: iso(-1), motif: "retour", nom: "Client Sept", email: "client7@example.com", session: "cs_test_bancU1V2W3", message: "Le logo se décolle déjà, je voudrais le renvoyer.", statut: "en_cours", note: null },
-    { id: 15, cree_le: iso(-2), motif: "retour", nom: "Alex Martin", email: "alex@example.com", session: "cs_test_bancR7S8T9", message: "Finalement je n'en ai plus besoin.", statut: "ouvert", note: null }];
+    { id: 14, cree_le: iso(-1), motif: "retour", nom: "Client Sept", email: "client7@example.com", session: "cs_live_bancU1V2W3", message: "Le logo se décolle déjà, je voudrais le renvoyer.", statut: "en_cours", note: null },
+    { id: 15, cree_le: iso(-2), motif: "retour", nom: "Alex Martin", email: "alex@example.com", session: "cs_live_bancR7S8T9", message: "Finalement je n'en ai plus besoin.", statut: "ouvert", note: null }];
   const STO = VIDE ? [] : [{ article: "fox40-classic", couleur: "noir", qte: 8, maj_le: iso(-5) }, { article: "fox40-classic", couleur: "rose", qte: 2, maj_le: iso(-5) }];
   const PRO = VIDE ? [] : [{ code: "BANC10", type: "pourcent", valeur: 10, debut: null, fin: null, max_usages: null, usages: 3, actif: true, min_panier: null, lot: null, note: "inventé" }];
   const CFG = { actif: false, vendeur: "", dons: {}, auto: {}, livraison: { seuil: 5900, relais: [449, 0], domicile: [749, 399] } };
@@ -41,7 +41,7 @@
   window.__banqueBoutique = {
     admin(a, b) {   // actions boutique.* de la fonction « admin »
       if (MODE === "absente") return ko("Action inconnue");
-      if (a === "boutique.liste") return ok(copie({ commandes: COM, stock: STO, promos: PRO, achats: ACH, sav: SAV, config: CFG }));
+      if (a === "boutique.liste") return ok(copie({ commandes: /[?&]essai=/.test(location.search) && COM[0] ? COM.concat({ ...COM[0], session: "cs_test_ESSAI1" }) : COM, stock: STO, promos: PRO, achats: ACH, sav: SAV, config: CFG }));
       if (a === "boutique.ligne") { const c = trouver(b.session); if (!c || !ENC.includes(c.statut)) return ko("Commande introuvable, expédiée ou remboursée"); const x = lignes(c)[b.i]; if (!x) return ko("Ligne invalide");
         if (b.op === "recu" || b.op === "stock") { x.r = b.v !== false; if (!x.r) x.m = false; } else if (b.op === "marque") { if (!x.r) return ko("Pièce pas encore reçue"); x.m = b.v !== false; } else if (b.op === "retirer") x.x = b.v !== false; else return ko("Opération inconnue");
         statut(c); return ok({ statut: c.statut, etiquette: "eteint" }); }

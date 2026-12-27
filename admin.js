@@ -176,16 +176,20 @@
   function erreur(e) { const m = $("msg"); m.textContent = e && e.message ? e.message : String(e); m.classList.remove("hidden"); if (/AUTH_REQUIRED/.test(m.textContent)) sortir("Session expirée ou compte sans accès admin : reconnecte-toi."); }
   function effacerMsg() { $("msg").classList.add("hidden"); }
   let dlgAnnuler = null;   // callback d'annulation du dialogue courant (✕ ou Échap)
-  /** Le vrai PDF (celui de Stripe ou du fournisseur), affiché ici. Le serveur va le chercher : le navigateur n'a pas le droit de lire Stripe directement.
-      action : action de la fonction « admin » qui rend { pdf: "<base64>", nom } ou { url } (lien signé de l'espace privé). */
+  /** La facture d'origine : le serveur va la chercher (le navigateur n'a pas le droit de lire Stripe). action rend { pdf: "<base64>", nom }. */
+  async function lirePdf(action, corps) {
+    try { const j = await admin(action, corps); return { nom: j.nom || "facture.pdf", octets: Uint8Array.from(atob(j.pdf), (c) => c.charCodeAt(0)) }; }
+    catch (e) { throw /Action inconnue/.test(e.message) ? new Error("Le serveur ne sait pas encore montrer les factures : il faut mettre à jour la fonction « admin ».") : e; }
+  }
   async function voirPdf(titre, action, corps) {
-    dialogue(titre, '<p class="mut" role="status">Ouverture de la facture…</p>');
+    dialogue(titre, '<div class="pdf"><div class="cx-pdf" tabindex="0" aria-label="' + esc(titre) + '"><p class="mut" role="status">Ouverture de la facture…</p></div><div class="dlg-actions"></div></div>');
+    const z = $("dlgBody").querySelector(".cx-pdf"), pied = $("dlgBody").querySelector(".dlg-actions");
     try {
-      const j = await admin(action, corps), o = Uint8Array.from(atob(j.pdf), (c) => c.charCodeAt(0)), url = URL.createObjectURL(new Blob([o], { type: "application/pdf" })), nom = j.nom || "facture.pdf";
-      if (!$("dlg").open || $("dlgTitre").textContent !== titre) return URL.revokeObjectURL(url);   // fermé entre-temps
-      $("dlgBody").innerHTML = '<div class="pdf"><iframe title="' + esc(titre) + '" src="' + url + '#navpanes=0&view=FitH"></iframe><div class="dlg-actions"><a class="btn" href="' + url + '" target="_blank" rel="noopener">Ouvrir en grand</a><a class="btn pri" href="' + url + '" download="' + esc(nom) + '">Télécharger</a></div></div>';
+      const f = await lirePdf(action, corps), url = URL.createObjectURL(new Blob([f.octets.slice()], { type: "application/pdf" }));
       $("dlg").addEventListener("close", () => setTimeout(() => URL.revokeObjectURL(url), 60000), { once: true });
-    } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) { fermerDlg(); return erreur(e); } $("dlgBody").innerHTML = '<p class="err">' + esc(/Action inconnue/.test(e.message) ? "Le serveur ne sait pas encore montrer les factures : il faut mettre à jour la fonction « admin »." : e.message) + "</p>"; }
+      pied.innerHTML = '<a class="btn" href="' + url + '" target="_blank" rel="noopener">Ouvrir en grand</a><a class="btn pri" href="' + url + '" download="' + esc(f.nom) + '">Télécharger</a>';
+      await OUTILS.compta.pdfDans(z, f.octets);
+    } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) { fermerDlg(); return erreur(e); } z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
   }
   function dialogue(titre, html, apres) { dlgAnnuler = null; $("dlgTitre").textContent = titre; $("dlgBody").innerHTML = html; if (!$("dlg").open) $("dlg").showModal(); if (apres) apres($("dlgBody")); }
   const fermerDlg = () => { dlgAnnuler = null; try { $("dlg").close(); } catch (e) {} };
@@ -3286,7 +3290,7 @@
     let j; try { j = await admin("liste", { quoi, q: r.q, tri: (o.tris || {})[r.tri], sens: r.sens, page: r.page, par: r.parPage, jours: o.jours ? o.jours() : undefined, filtres: F }); }
     catch (e) { throw /Action inconnue/.test(e.message) ? new Error("le serveur de l'admin doit d'abord recevoir sa mise à jour") : e; }
     if (o.recu) o.recu(j); return { lignes: j.lignes || [], total: j.total || 0 }; };
-  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, rond: RT_COMMUNS.rond, voirPdf, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, rond: RT_COMMUNS.rond, voirPdf, lirePdf, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

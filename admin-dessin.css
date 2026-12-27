@@ -168,7 +168,7 @@ td.actes { white-space: nowrap; }
 a.tile:hover, .tile.clic:hover, a.cue:hover, a.ach-b:hover, .bande button:hover, a.pi-e:hover { border-color: var(--k); filter: none; } a.vz-kpi:hover { filter: brightness(1.08); } .tile.on, .bande .on { outline: 2px solid var(--k); outline-offset: -1px; }
 .card :is(.tile, .cue, .an-stock > *, .sy-k), .drawer .tile { box-shadow: none; }
 .cue { flex-basis: 104px; } .cue span { overflow-wrap: anywhere; hyphens: auto; }
-@media (min-width: 1101px) { :is(.tiles, .bd-k, .bande, .ct-ch):has(> :nth-child(6):last-child) > * { flex-basis: 118px; padding-inline: 13px; } }
+@media (min-width: 1101px) { .vz-hero:has(> :nth-child(5):last-child) > .vz-h { flex-basis: 140px; padding-inline: 14px; } :is(.tiles, .bd-k, .bande, .ct-ch):has(> :nth-child(6):last-child) > * { flex-basis: 118px; padding-inline: 13px; } }
 @media (min-width: 701px) and (max-width: 1100px) { :is(.tiles, .vz-hero, .bd-k, .bande, .ct-ch):has(> :nth-child(6):last-child) > * { flex-basis: 30%; } }   /* six cases : trois et trois, jamais cinq et une */
 @media (min-width: 701px) and (max-width: 1000px) { .tile, .vz-h, .bd-c, .vz-kpi, .ct-ch > div, .cl-kpi > *, .ach-b, .bande button, .bande div { flex-basis: 130px; padding-inline: 14px; } .cue { flex-basis: 86px; padding-inline: 12px; } .cues:has(> :nth-child(7)) > .cue { flex-basis: 21%; } .vz-kpis > .vz-kpi, .vz-hero > .vz-h { flex-basis: 130px; padding-inline: 14px; } .vz-kpi .vz-v, .vz-h .vz-v { font-size: 23px; } }
 @media (max-width: 700px) {

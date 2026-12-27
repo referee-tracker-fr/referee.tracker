@@ -306,7 +306,9 @@
           erp_variantes: { code: "ART-" + String(i + 1).padStart(5, "0"), couleur: l.couleur, taille: l.taille, article_id: l.article, erp_articles: { nom: l.article, ref_fournisseur: "K239" } } })) });
         return ok({ id, numero }); }
       case "erp.bon.maj": { const x = BONS.find((y) => y.id === b.id); if (!x) return { ok: false, error: "Bon introuvable", _status: 404 };
-        Object.assign(x, { statut: b.statut }, b.statut === "commande" ? { ref_fournisseur: b.ref_fournisseur, total: b.total, ancien_achat_id: b.ancien_achat_id } : {}); return ok(); }
+        Object.assign(x, { statut: b.statut }, b.statut === "commande" ? { ref_fournisseur: b.ref_fournisseur, total: b.total, ancien_achat_id: b.ancien_achat_id } : {});
+        let pc = 0; if (b.statut === "recu") for (const l of x.erp_bon_lignes) for (const it of l.items || []) if (window.__banqueBoutique.admin("boutique.ligne", { session: it.session, i: it.i, op: "recu" }).ok) pc++;   // comme le vrai serveur
+        return ok(pc ? { pieces_clients: pc } : {}); }
       // b242 — stock (INVENTÉ) : variantes, mouvements, réception
       case "erp.stock.liste": return ok({ data: VARS });
       case "erp.mouvements.liste": return ok({ data: MVTS.slice().reverse() });

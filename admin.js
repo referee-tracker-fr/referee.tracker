@@ -176,6 +176,17 @@
   function erreur(e) { const m = $("msg"); m.textContent = e && e.message ? e.message : String(e); m.classList.remove("hidden"); if (/AUTH_REQUIRED/.test(m.textContent)) sortir("Session expirée ou compte sans accès admin : reconnecte-toi."); }
   function effacerMsg() { $("msg").classList.add("hidden"); }
   let dlgAnnuler = null;   // callback d'annulation du dialogue courant (✕ ou Échap)
+  /** Le vrai PDF (celui de Stripe ou du fournisseur), affiché ici. Le serveur va le chercher : le navigateur n'a pas le droit de lire Stripe directement.
+      action : action de la fonction « admin » qui rend { pdf: "<base64>", nom } ou { url } (lien signé de l'espace privé). */
+  async function voirPdf(titre, action, corps) {
+    dialogue(titre, '<p class="mut" role="status">Ouverture de la facture…</p>');
+    try {
+      const j = await admin(action, corps), o = Uint8Array.from(atob(j.pdf), (c) => c.charCodeAt(0)), url = URL.createObjectURL(new Blob([o], { type: "application/pdf" })), nom = j.nom || "facture.pdf";
+      if (!$("dlg").open || $("dlgTitre").textContent !== titre) return URL.revokeObjectURL(url);   // fermé entre-temps
+      $("dlgBody").innerHTML = '<div class="pdf"><iframe title="' + esc(titre) + '" src="' + url + '#navpanes=0&view=FitH"></iframe><div class="dlg-actions"><a class="btn" href="' + url + '" target="_blank" rel="noopener">Ouvrir en grand</a><a class="btn pri" href="' + url + '" download="' + esc(nom) + '">Télécharger</a></div></div>';
+      $("dlg").addEventListener("close", () => setTimeout(() => URL.revokeObjectURL(url), 60000), { once: true });
+    } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) { fermerDlg(); return erreur(e); } $("dlgBody").innerHTML = '<p class="err">' + esc(/Action inconnue/.test(e.message) ? "Le serveur ne sait pas encore montrer les factures : il faut mettre à jour la fonction « admin »." : e.message) + "</p>"; }
+  }
   function dialogue(titre, html, apres) { dlgAnnuler = null; $("dlgTitre").textContent = titre; $("dlgBody").innerHTML = html; if (!$("dlg").open) $("dlg").showModal(); if (apres) apres($("dlgBody")); }
   const fermerDlg = () => { dlgAnnuler = null; try { $("dlg").close(); } catch (e) {} };
   const annulerDlg = () => { const f = dlgAnnuler; fermerDlg(); if (f) f(); };
@@ -225,7 +236,7 @@
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
   const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Afficher un message", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
     arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Nouveaux comptes et blocages", agenda: "Matchs à venir", paiements: "Paiements", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Documents", bord: "Tableau de bord comparé", finance: "Trésorerie", apps: "Applications", rapports: "Rapports de la semaine et du mois",
-    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Opérations", charges: "Factures", budget: "Budget", compta: "Cotisations estimées", cloture: "Clôture du mois", connexions: "Connexions" };
+    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Demandes et retours des clients", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Opérations", charges: "Factures", budget: "Budget", compta: "Cotisations estimées", cloture: "Clôture du mois", connexions: "Connexions" };
   // b203 — MENU PAR MODULES : une entrée du menu = un module ; ses pages se déplient dessous. Les adresses ne changent pas : le module se déduit de la page.
   const MODULES = [
     // b289 (revue de Clément du 26/12, INBOX/RETOURS-ADMIN-2026-12-26) — moins d'entrées, plus d'air : { g } = titre discret d'un groupe, « caches » = pages
@@ -235,9 +246,9 @@
     { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["synthese", "assistant"] },
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Boutique" },
-    { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["parcours", "boutique", "colis"], caches: ["atelier", "of", "bons", "station", "materiel", "bqexped"] },
+    { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique", "colis"], caches: ["atelier", "of", "bons", "station", "materiel", "bqexped"] },
     { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "articles", "bqpromos"], caches: ["bqstock", "mouvements"] },
-    { id: "clients", ic: "clients", nom: "Clients", pages: ["bqretours", "bqsav", "clients", "factures"], caches: ["retours"] },
+    { id: "clients", ic: "clients", nom: "Clients", pages: ["bqsav", "clients", "factures"], caches: ["retours"] },
     { id: "achats", ic: "expedition", nom: "Fournisseurs", pages: ["bqfourn"] },
     { g: "Logiciels" },
     { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "agenda", "paiements", "messages", "fiches"] },
@@ -257,7 +268,7 @@
   // Pages d'une même famille : une seule ligne dans le menu, des onglets en haut de la page.
   const FAMILLES = [[["articles", "Stock réel"], ["bqstock", "En vente sur le site"], ["mouvements", "Mouvements"]]];
   // Anciennes adresses (favoris, notifications, liens dans les mails) : elles ouvrent la page qui les remplace.
-  const ANCIENNES = { userstats: "arbitres", alertes: "accueil", sante: "moteurs", otmniv: "otm", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips" };
+  const ANCIENNES = { parcours: "boutique", bqretours: "bqsav", userstats: "arbitres", alertes: "accueil", sante: "moteurs", otmniv: "otm", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips" };
   // b289 — icônes pleines d'une même famille (Material Symbols, licence Apache 2.0), toujours suivies d'un mot.
   const ICONES = {
     accueil: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
@@ -311,7 +322,7 @@
     rapports: "Les chiffres du jour, de la semaine ou du mois, comparés à la période d'avant. À télécharger en Excel ou en PowerPoint.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { parcours: "Parcours des commandes", bqretours: "Retours à traiter", factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "E-mails", recettes: "Opérations", charges: "Factures", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Cotisations", cloture: "Clôture du mois", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
+  const ONGLETS = { boutique: "Commandes", bqsav: "Demandes et retours", factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "E-mails", recettes: "Opérations", charges: "Factures", comm: "Planning", mails: "Mails automatiques", retours: "Étiquettes retour", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Cotisations", cloture: "Clôture du mois", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", messages: "Envois", communication: "Afficher un message", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rctech: "Versions et erreurs", otm: "Vue d'ensemble", otmoff: "Officiels de table", otmact: "Activité", otmniv: "Niveaux et rôles", otmabo: "Abonnements", otmsav: "Tickets", budget: "Budget", connexions: "Connexions" };
   const liensPages = (mod, sec) => mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + "><span>" + esc(ONGLETS[p] || SECTIONS[p]) + '</span><b class="nav-count"></b></a>').join("");
@@ -1154,7 +1165,6 @@
         dlgAnnuler = () => res(null);
       });
   });
-  let bqFiltre = "encours", bqSavFiltre = "ouvertes";
   // b212 — une seule lecture à la fois : l'accueil, la recherche, la comptabilité et l'Atelier demandent la même liste.
   let bqLecture = null, bqAOuvrir = null;
   async function chargerBoutique(force) {
@@ -1218,26 +1228,9 @@
     if (courant !== page) return;
     BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
-    const recues = C.filter((x) => x.statut === "payee"), prep = C.filter((x) => x.statut === "fournisseur" || x.statut === "marquage");
-    const vendues = C.filter((x) => x.statut !== "remboursee" && x.statut !== "contestee");
-    const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
-    compter("boutique", recues.length); compter("bqsav", savATraiter.length);
-    const probleme = (x) => ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x);   // b256 : même règle pour la case de la bande et le filtre
-    el.innerHTML = '<p class="bq-etat" data-bq="boutique">' + (cfg.actif === true ? badge("Boutique ouverte", "green") : badge("Boutique fermée", "gray") + " aucune vente possible") + ' <a href="#bqreglages">Réglages</a></p>' +
-      // b247 (D39 lot 2) — bandeau de couleurs façon QuickBooks : chaque case filtre la liste ; pastilles de filtre ; actions groupées sur les lignes cochées.
-      '<div class="bande" data-bq="boutique"><button type="button" data-bqf="payee"><span>À commander</span><b>' + recues.length + '</b></button><button type="button" data-bqf="encours"><span>En préparation</span><b>' + prep.length + '</b></button>' +
-      '<button type="button" data-bqf="probleme"><span>Rétractations, litiges</span><b>' + C.filter(probleme).length + '</b></button><button type="button" data-bqf="expediee"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
-      '<button type="button" data-bqf="livree"><span>Livrées</span><b>' + C.filter((x) => ["livree", "remise"].includes(x.statut)).length + '</b></button><div><span>Encaissé</span><b>' + esc(eurC(vendues.reduce((t, x) => t + (x.total || 0), 0))) + "</b></div></div>" +
-      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Commandes</h3><span class="sub">' + C.length + ' au total · coche des lignes pour les actions groupées</span></div><select id="bqF" hidden><option value="encours">En cours (reçues + préparation)</option><option value="payee">Reçues</option><option value="fournisseur">Chez le fournisseur</option><option value="marquage">Marquage</option><option value="expediee">Expédiées</option><option value="probleme">Remboursées / contestées</option><option value="tout">Toutes</option></select><div id="bqT"></div></div>' +   // b255 : le tableau reste DANS la carte Commandes (un </div> de trop depuis b247 le faisait sortir, donc apparaître sur les 5 pages boutique)
-      // b255 (D39, « SAV : développer un max ») — 4 chiffres, pastilles de filtre, une ligne d'explication.
-      '<div class="tiles" data-bq="bqsav"><div class="tile ' + (savATraiter.length ? "red" : "green") + '"><b>' + savATraiter.length + '</b><span>À traiter</span><small>réponse promise sous 2 jours ouvrés</small></div><div class="tile gold"><b>' + (savOuverts.length - savATraiter.length) + '</b><span>En cours</span><small>répondu, pas encore résolu</small></div>' +
-      '<div class="tile"><b>' + (SAV.length - savOuverts.length) + '</b><span>Résolues</span><small>depuis le début</small></div><div class="tile navy"><b>' + C.filter((x) => retractationATraiter(x)).length + '</b><span>Rétractations</span><small><a href="#retours">Retours et échanges ›</a></small></div></div>' +
-      '<div class="card" data-bq="bqsav"><div class="card-head"><h3>Demandes</h3><select id="bqSavF" hidden><option value="ouvertes">Non résolues</option><option value="tout">Toutes</option></select>' +
-      '<div class="filtres"><button type="button" data-bqsf="ouvertes">Non résolues (' + savOuverts.length + ')</button><button type="button" data-bqsf="tout">Toutes (' + SAV.length + ')</button></div></div>' +
-      '<p class="mut tiny">Formulaire « Service client » du site et boîte boutique@ : répondre d\'ici envoie le mail au client.</p><div id="bqSav"></div></div>' +
-      '<div class="card" data-bq="boutique"><div class="card-head"><h3>Préparation des commandes</h3><span class="sub">achat fournisseur → réception → flocage → expédition</span></div>' +
-      '<p class="mut tiny">Tout se fait dans l\'Atelier : bons de commande par fournisseur, réception des pièces, fiche de flocage, bons de livraison et dates limites. Le statut des commandes y avance tout seul.</p>' +
-      '<div class="row"><a class="btn pri" href="#atelier">Ouvrir l\'Atelier</a><span class="mut tiny">' + recues.length + " commande(s) à lancer</span></div></div>" +
+    const SAV = d.sav || [];
+    compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut !== "resolu").length + C.filter(retractationATraiter).length);
+    el.innerHTML = '<div id="bqCmd" data-bq="boutique"></div><div id="bqDem" data-bq="bqsav"></div>' +   // 27/12 : Commandes et Demandes sont dessinées par admin-parcours.js et admin-retours.js
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">ouverture, frais de port, vendeur affiché, dons · lus par le site au chargement</span></div><div id="bqCfg"></div></div>' +
       '<div class="ensuite" data-bq="bqreglages"><div><b>Les automatisations de la boutique ont déménagé.</b><span>Mails au client à chaque étape, récap du matin, bilan du mois : tout est dans Automatismes.</span></div><a class="btn pri" href="#auto">Ouvrir ›</a></div>' +
       '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
@@ -1252,12 +1245,6 @@
       '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></details></div>';
     el.querySelectorAll("[data-bq]").forEach((x) => { x.hidden = x.dataset.bq !== page; });
     // --- commandes
-    el.querySelector("#bqF").value = bqFiltre; el.querySelector("#bqF").onchange = (e) => { bqFiltre = e.target.value; relire(false); };
-    const FILTRES = [["encours", "En cours"], ["payee", "À commander"], ["fournisseur", "Chez le fournisseur"], ["marquage", "À floquer"], ["expediee", "En route"], ["livree", "Livrées"], ["probleme", "Rétractations, litiges"], ["tout", "Toutes"]];
-    el.querySelector("#bqF").insertAdjacentHTML("afterend", '<div class="filtres">' + FILTRES.map(([k, l]) => '<button type="button" class="' + (k === bqFiltre ? "on" : "") + '" data-bqf="' + k + '">' + l + "</button>").join("") + "</div>" +
-      '<div class="actions-groupe" id="bqGroupe" hidden><b id="bqNbSel">0</b> cochée(s) :<button type="button" class="btn sm" data-lot="bons">Imprimer les bons de livraison</button><button type="button" class="btn sm" data-lot="csv">Exporter (CSV)</button><button type="button" class="btn sm" data-lot="rien">Tout décocher</button></div>');
-    el.querySelectorAll("[data-bqf]").forEach((b) => (b.onclick = () => { bqFiltre = b.dataset.bqf; relire(false); }));
-    const vues = C.filter((x) => bqFiltre === "tout" ? true : bqFiltre === "encours" ? BQ_ENCOURS.includes(x.statut) : bqFiltre === "probleme" ? probleme(x) : bqFiltre === "livree" ? ["livree", "remise"].includes(x.statut) : x.statut === bqFiltre);
     const avancer = async (x) => {
       const s = BQ_SUIVANT[x.statut]; if (!s) return;
       let exp = null;
@@ -1271,26 +1258,10 @@
       } catch (e) { toast(e.message, "err"); }
     };
     const bqExpedier = bqExpedierDlg;   // dialogue commun avec l'Atelier
-    tableau(el.querySelector("#bqT"), [
-      { t: "", cl: "sel", r: (x) => '<input type="checkbox" class="bq-sel" data-s="' + esc(x.session) + '" aria-label="Choisir ' + esc(refCmd(x.session)) + '">' },
-      { t: "Réf.", k: "session", r: (x) => "<b>" + esc(refCmd(x.session)) + "</b>" },
-      { t: "Date", k: "cree_le", r: (x) => '<span title="' + esc(fmt(x.cree_le)) + '">' + esc(fmtD(x.cree_le)) + "</span>" },
-      { t: "Client", k: "nom", r: (x) => "<strong>" + esc(x.nom || "—") + '</strong><br><span class="mut tiny">' + esc(x.email || "") + "</span>" },
-      { t: "Articles", cl: "txt", k: (x) => (x.lignes || []).length, r: (x) => (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") + '<br><span class="mut tiny"' + (x.point_relais ? ' title="' + esc(x.point_relais) + '"' : "") + ">" + (x.livraison === "relais" ? "Point relais" : "À domicile") + (x.suivi ? ", suivi " + esc(x.suivi) : "") + "</span>" },
-      { t: "Total", k: "total", cl: "num right", r: (x) => esc(eurC(x.total)) + (x.promo ? '<br><span class="mut tiny">' + esc(x.promo) + " −" + esc(eurC(x.remise)) + "</span>" : "") },
-      { t: "Statut", k: "statut", r: (x) => bqBadge(x.statut) + (retractionDe(x) ? "<br>" + badge((retractionDe(x).hors_delai ? "rétractation HORS DÉLAI " : "rétractation ") + new Date(retractionDe(x).le).toLocaleDateString("fr-FR"), retractationATraiter(x) || retractionDe(x).hors_delai ? "red" : "gray") : "") +
-        (x.contestation ? "<br>" + badge("contestation " + ({ ouverte: "ouverte", won: "gagnée", lost: "perdue" }[x.contestation.etat] || "close"), x.contestation.etat === "ouverte" || x.contestation.etat === "lost" ? "red" : "gray") : "") +
-        (Number(x.rembourse) > 0 && x.statut !== "remboursee" ? "<br>" + badge("remboursé " + eurC(x.rembourse), "orange") : "") + (x.note ? '<br><span class="mut tiny" title="' + esc(x.note) + '">✎ note</span>' : "") },
-      { t: "", cl: "actions", r: (x) => (BQ_SUIVANT[x.statut] ? '<button class="btn sm" data-act="suite">' + esc(BQ_SUIVANT[x.statut][1]) + "</button>" : x.statut === "payee" || x.statut === "fournisseur" ? '<a class="btn sm" href="#atelier">Atelier</a>' : "") + ' <button class="btn sm" data-act="fiche">Ouvrir</button>' },
-    ], vues, { recherche: rechercheCourante, vide: "Aucune commande", action: (act, x) => (act === "suite" ? avancer(x) : bqDetail(x)), clic: (x) => bqDetail(x) });
-    // b247 — actions groupées : bons de livraison des lignes cochées en une impression, export CSV des lignes cochées
-    const coches = () => [...el.querySelectorAll(".bq-sel:checked")].map((cb) => C.find((c) => c.session === cb.dataset.s)).filter(Boolean);
-    const majGroupe = () => { const n = el.querySelectorAll(".bq-sel:checked").length; el.querySelector("#bqGroupe").hidden = !n; el.querySelector("#bqNbSel").textContent = n; };
-    el.querySelector("#bqT").addEventListener("change", (e) => { if (e.target.classList.contains("bq-sel")) majGroupe(); });
-    new MutationObserver(majGroupe).observe(el.querySelector("#bqT"), { childList: true });   // b256 : tri ou recherche redessinent le tableau, les cases repartent à zéro
-    el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => { const L = coches(); if (b.dataset.lot === "rien") { el.querySelectorAll(".bq-sel:checked").forEach((cb) => (cb.checked = false)); return majGroupe(); } if (!L.length) return;
-      if (b.dataset.lot === "bons") imprimer("Bons de livraison", L.map(bonLivraison).join('<div style="page-break-after:always"></div>'));
-      else csv([["reference", "date", "client", "email", "articles", "livraison", "total_eur", "statut", "suivi"]].concat(L.map((x) => [refCmd(x.session), x.cree_le, x.nom || "", x.email || "", (x.lignes || []).map(bqLigneTxt).join(" | "), x.livraison, (Number(x.total) || 0) / 100, x.statut, x.suivi || ""])), "commandes"); }));
+    const allerCommande = (c) => { bqAOuvrir = c.session; if (courant === "boutique") bqDetail(c); else location.hash = "#boutique"; };
+    if (page === "boutique") await OUTILS.commandes.monter(el.querySelector("#bqCmd"), d, { detail: (c, k) => bqDetail(c, k), avancer, rembourser: (c) => bqRembourser(c), relire: () => relire(true) });
+    if (page === "bqsav") OUTILS.demandes.monter(el.querySelector("#bqDem"), d, { ouvrir: (s) => savDetail(s), rembourser: (c) => bqRembourser(c), commande: allerCommande, relire: () => relire(true), motif: (m) => SAV_MOTIFS[m] || m, etat: (s) => savBadge(s.statut), age: savAge });
+    if (courant !== page) return;
     if (page === "boutique" && bqAOuvrir) { const x = C.find((c) => c.session === bqAOuvrir); bqAOuvrir = null; if (x) bqDetail(x); }   // demandée par la recherche ou une fiche d'arbitre
     // b215 — ce que le client a vu de sa commande, étape par étape (fiche « une commande de A à Z ») : statut, étiquette, mails partis, état chez le transporteur.
     function suiviClientHtml(x) {
@@ -1309,36 +1280,32 @@
         (extra.length ? '<p class="mut">Autres mails : ' + esc(extra.join(" · ")) + "</p>" : "") + "</div>";
     }
     function bqDetail(x) {
-      const ad = x.adresse || {};
-      const ETAPES_C = [["payee", "Payée"], ["fournisseur", "Chez le fournisseur"], ["marquage", "Floquée"], ["expediee", "Expédiée"], ["livree", "Livrée"]], ki = ["remise", "livree"].includes(x.statut) ? 4 : Math.max(0, ETAPES_C.findIndex((e) => e[0] === x.statut));
-      const horsCircuit = ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut);
-      const suivant = BQ_SUIVANT[x.statut] ? { t: BQ_SUIVANT[x.statut][1].replace(/^→ /, "").replace(/…$/, ""), act: "suite" } : x.statut === "payee" ? { t: "Commander les pièces (Atelier)", href: "#atelier" } : x.statut === "fournisseur" ? { t: "Réceptionner et floquer (Atelier)", href: "#atelier" } : null;
-      const enTete = (horsCircuit ? '<p class="bq-hc">' + bqBadge(x.statut) + " · commande sortie du circuit</p>" : '<ol class="fleches">' + ETAPES_C.map((e, i) => '<li class="' + (i < ki ? "fait" : i === ki ? "ici" : "") + '">' + e[1] + "</li>").join("") + "</ol>") +
-        (retractationATraiter(x) ? '<div class="ensuite urg"><b>Et maintenant : rembourser la rétractation.</b><span>Sous 14 jours. Le bouton « Rembourser… » propose le bon montant.</span></div>'
-          : suivant ? '<div class="ensuite"><div><b>Et maintenant : ' + esc(suivant.t.toLowerCase()) + '.</b><span>Délai promis : expédition le ' + esc(x.expedition ? fmtD(x.expedition) : "—") + "</span></div>" + (suivant.href ? '<a class="btn pri" href="' + suivant.href + '" id="bqSuivHref">' + esc(suivant.t) + "</a>" : '<button class="btn pri" id="bqSuiv">' + esc(suivant.t) + "</button>") + "</div>"
-          : x.statut === "livree" || x.statut === "remise" ? '<div class="ensuite ok"><b>Terminée : le client l\'a reçue.</b><span>Plus rien à faire.</span></div>' : "");
-      dialogue("Commande " + refCmd(x.session) + " · " + (x.nom || "—"), enTete + '<div class="tiny">' +
-        "<p><b>" + esc(fmt(x.cree_le)) + "</b> · " + bqBadge(x.statut) + (x.expediee_le ? " · expédiée " + esc(fmt(x.expediee_le)) : "") + "</p>" +
-        "<p>" + (x.lignes || []).map((l) => esc(bqLigneTxt(l)) + " — " + esc(eurC(l.prix * l.qte))).join("<br>") + "</p>" +
-        "<p>" + (x.promo ? "Code promo " + esc(x.promo) + " : −" + esc(eurC(x.remise)) + "<br>" : "") + "Port : " + esc(eurC(x.port)) + " · <b>Total payé : " + esc(eurC(x.total)) + "</b></p>" +
-        "<p>" + esc(x.email || "—") + " · " + esc(x.telephone || "—") + "<br>" + esc([ad.line1, ad.line2, [ad.postal_code, ad.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—") +
-        (x.point_relais ? "<br>Point relais souhaité : " + esc(x.point_relais) : "") + (x.relais_id ? " [" + esc(x.relais_id) + "]" : "") + "</p>" +
-        "<p>Expédition promise : " + esc(x.expedition ? fmtD(x.expedition) : "—") + (x.suivi ? " · suivi " + esc(x.suivi) : "") + "<br>Référence : <b>" + esc(refCmd(x.session)) + "</b> · session Stripe : <code>" + esc(x.session) + "</code></p>" +
-        margeHtml(x) +
-        (Array.isArray(x.retractations) && x.retractations.length ? '<div class="cat-err"><b>Rétractation(s) faite(s) en ligne :</b><ul>' + x.retractations.map((r) => "<li>" + esc(new Date(r.le).toLocaleString("fr-FR")) + " · " +
-          esc(r.articles === "tout" ? "toute la commande" : (r.articles || []).map((i) => bqLigneTxt((x.lignes || [])[i] || { qte: "?", nom: "?" })).join(", ")) + (r.message ? " · « " + esc(r.message) + " »" : "") + "</li>").join("") +
-          "</ul>Le client a reçu un accusé de réception. Rembourse (bouton ci-dessous : prix + port de départ si toute la commande) sous 14 jours, au plus tard à réception des articles ou de la preuve d'envoi.</div>" : "") +
-        suiviClientHtml(x) +
-        '<label>Note interne<br><textarea id="bqNote" rows="2" maxlength="400" style="width:100%">' + esc(x.note || "") + "</textarea></label>" +
+      const ad = x.adresse || {}, horsCircuit = ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut), prepa = BQ_ENCOURS.includes(x.statut), L = lignesAt(x), act = L.filter((l) => !l.x);
+      // Même règle que la liste (admin-parcours.js) : l'étape vient des pièces, pas seulement du statut.
+      const pret = prepa && act.length && act.every((l) => l.m), recu = prepa && act.length && act.every((l) => l.r), attend = prepa && act.some((l) => l.r || l.a != null || l.b != null || l.s);
+      const ki = ["remise", "livree"].includes(x.statut) ? 5 : x.statut === "expediee" ? 4 : pret ? 3 : recu ? 2 : attend || x.statut === "fournisseur" ? 1 : 0;
+      const NOMS = ["À commander", "Chez le fournisseur", "À floquer", "À expédier", "En route", "Livrée"], suivant = pret ? "Expédier…" : prepa ? "Faire l'étape suivante" : x.statut === "expediee" ? "Elle est livrée" : "";
+      const enTete = horsCircuit ? '<p class="bq-hc">' + bqBadge(x.statut) + " Commande sortie du circuit.</p>" : '<ol class="fleches">' + NOMS.map((e, i) => '<li class="' + (i < ki ? "fait" : i === ki ? "ici" : "") + '">' + e + "</li>").join("") + "</ol>";
+      const appel = retractationATraiter(x) ? '<div class="ensuite urg"><div><b>Rétractation à rembourser</b><span>Sous 14 jours. Le bon montant est déjà proposé.</span></div><button class="btn pri" id="bqRemb2">Rembourser…</button></div>'
+        : suivant ? '<div class="ensuite"><div><b>' + esc(NOMS[ki]) + "</b><span>" + (prepa ? "Envoi promis le " + esc(x.expedition ? fmtD(x.expedition) : "—") : x.suivi ? "Suivi " + esc(x.suivi) : "Sans numéro de suivi") + '</span></div><button class="btn pri" id="bqSuiv">' + esc(suivant) + "</button></div>" : "";
+      const bloc = (t, h, plus) => '<section class="fc-b"><h4>' + t + (plus || "") + "</h4>" + h + "</section>", ligne = (k, v, cl) => '<div class="fc-l' + (cl ? " " + cl : "") + '"><span>' + k + "</span><b>" + v + "</b></div>";
+      dialogue("Commande " + refCmd(x.session) + " · " + (x.nom || "—"), '<div class="fc">' + enTete + appel + '<div class="fc-g">' +
+        bloc("Articles", (x.lignes || []).map((l, i) => ligne(esc(bqLigneTxt(l)) + (L[i] && L[i].x ? ' <span class="mut">retirée</span>' : ""), esc(eurC(l.prix * l.qte)))).join("") + (x.promo ? ligne("Code " + esc(x.promo), "−" + esc(eurC(x.remise))) : "") + ligne("Livraison", esc(eurC(x.port))) + ligne("Payé", esc(eurC(x.total)), "tot") + (Number(x.rembourse) > 0 ? ligne("Déjà remboursé", "−" + esc(eurC(x.rembourse))) : "")) +
+        bloc("Client", "<p><b>" + esc(x.nom || "—") + "</b><br>" + esc(x.email || "—") + "<br>" + esc(x.telephone || "—") + "</p><p>" + esc([ad.line1, ad.line2, [ad.postal_code, ad.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—") + (x.point_relais ? "<br>Point relais : " + esc(x.point_relais) + (x.relais_id ? " [" + esc(x.relais_id) + "]" : "") : "") + "</p>") +
+        bloc("Facture", '<p class="mut">' + (x.facture_numero ? "N° " + esc(x.facture_numero) : "Le numéro arrive de Stripe après le paiement.") + "</p>" + (x.facture_pdf ? '<button class="btn sm" id="bqFac">Voir la facture</button>' : "") + margeHtml(x)) +
+        "</div>" +
+        (Array.isArray(x.retractations) && x.retractations.length ? '<div class="cat-err"><b>Rétractation faite en ligne</b><ul>' + x.retractations.map((r) => "<li>" + esc(new Date(r.le).toLocaleString("fr-FR")) + " · " +
+          esc(r.articles === "tout" ? "toute la commande" : (r.articles || []).map((i) => bqLigneTxt((x.lignes || [])[i] || { qte: "?", nom: "?" })).join(", ")) + (r.message ? " · « " + esc(r.message) + " »" : "") + (r.hors_delai ? " · hors délai" : "") + "</li>").join("") + "</ul></div>" : "") +
+        '<details class="fc-p"><summary>Ce que le client a reçu, étape par étape</summary>' + suiviClientHtml(x) + "</details>" +
+        '<label class="fc-n">Note pour toi<textarea id="bqNote" rows="2" maxlength="400">' + esc(x.note || "") + '</textarea></label><p class="mut tiny">Commandée le ' + esc(fmt(x.cree_le)) + (x.expediee_le ? ", expédiée le " + esc(fmt(x.expediee_le)) : "") + ". Paiement Stripe <code>" + esc(x.session) + "</code></p>" +
         '<div class="dlg-actions">' + (OUTILS.docs ? '<button class="btn" id="bqDoc">Fiche complète</button>' : "") + (x.email ? '<button class="btn" id="bqClient">Fiche client</button>' : "") + (["remboursee", "contestee"].includes(x.statut) ? "" : '<button class="btn danger" id="bqRemb">Rembourser…</button>') + '<button class="btn" id="bqNoteSave">Garder la note</button></div></div>', (bo) => {
-          const dc = bo.querySelector("#bqDoc"); if (dc) dc.onclick = () => { fermerDlg(); OUTILS.docs.ouvrirCommande(x.session).catch(erreur); };
-          const cl = bo.querySelector("#bqClient"); if (cl) cl.onclick = () => { fermerDlg(); OUTILS.compte.ouvrir({ email: x.email }).catch(erreur); };
-          bo.querySelector("#bqNoteSave").onclick = async () => {
-            try { await admin("boutique.statut", { session: x.session, note: bo.querySelector("#bqNote").value.trim() }); fermerDlg(); toast("Note gardée ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
-          };
-          const rb = bo.querySelector("#bqRemb"); if (rb) rb.onclick = () => bqRembourser(x);
-          const sv = bo.querySelector("#bqSuiv"); if (sv) sv.onclick = () => { fermerDlg(); avancer(x); };
-          const sh = bo.querySelector("#bqSuivHref"); if (sh) sh.onclick = () => fermerDlg();
+          const sur = (id, f) => { const b = bo.querySelector("#" + id); if (b) b.onclick = f; };
+          sur("bqDoc", () => { fermerDlg(); OUTILS.docs.ouvrirCommande(x.session).catch(erreur); });
+          sur("bqClient", () => { fermerDlg(); OUTILS.compte.ouvrir({ email: x.email }).catch(erreur); });
+          sur("bqFac", () => voirPdf("Facture " + (x.facture_numero || refCmd(x.session)), "boutique.facture", { session: x.session }));
+          sur("bqNoteSave", async () => { try { await admin("boutique.statut", { session: x.session, note: bo.querySelector("#bqNote").value.trim() }); fermerDlg(); toast("Note gardée ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); } });
+          sur("bqRemb", () => bqRembourser(x)); sur("bqRemb2", () => bqRembourser(x));
+          sur("bqSuiv", () => { fermerDlg(); if (prepa && !pret) OUTILS.commandes.suite(x, () => relire(true)).catch(erreur); else avancer(x); });
         });
     }
     // Remboursement en un clic (rétractation, défaut, retard) : montant proposé = articles rétractés (+ port si toute la commande), sinon tout.
@@ -1380,26 +1347,16 @@
     }
     // --- service client : demandes du formulaire du site, avec les gestes du SAV (étiquette retour, échange, remboursement)
     const commandeDe = new Map(C.map((x) => [x.session, x]));
-    el.querySelector("#bqSavF").value = bqSavFiltre; el.querySelector("#bqSavF").onchange = (e) => { bqSavFiltre = e.target.value; relire(false); };
-    el.querySelectorAll("[data-bqsf]").forEach((b) => { b.classList.toggle("on", b.dataset.bqsf === bqSavFiltre); b.onclick = () => { bqSavFiltre = b.dataset.bqsf; relire(false); }; });
-    tableau(el.querySelector("#bqSav"), [
-      { t: "Reçue", k: "cree_le", r: (s) => esc(fmt(s.cree_le)) + "<br>" + savAge(s) },
-      { t: "Demande", k: "motif", r: (s) => "<strong>SAV-" + esc(s.id) + "</strong> · " + esc(SAV_MOTIFS[s.motif] || s.motif) + '<br><span class="mut tiny">' + esc(String(s.message || "").slice(0, 140)) + (String(s.message || "").length > 140 ? "…" : "") + "</span>" },
-      { t: "Client", k: "email", r: (s) => "<strong>" + esc(s.nom || "—") + '</strong><br><span class="mut tiny">' + esc(s.email || "") + "</span>" },
-      { t: "Commande", k: "session", r: (s) => (s.session ? esc(refCmd(s.session)) + "<br>" + bqBadge((commandeDe.get(s.session) || {}).statut) : '<span class="mut">—</span>') },
-      { t: "État", k: "statut", r: (s) => savBadge(s.statut) + (s.note ? '<br><span class="mut tiny" title="' + esc(s.note) + '">✎ note</span>' : "") },
-      { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="ouvrir">Ouvrir</button>' },
-    ], SAV.filter((s) => bqSavFiltre === "tout" || s.statut !== "resolu"), { vide: bqSavFiltre === "tout" ? "Aucune demande pour l'instant" : "Rien à traiter", action: (act, s) => savDetail(s) });
     function savDetail(s) {
-      const c = s.session ? commandeDe.get(s.session) : null, et = s.etiquette || {}, lignes = c ? c.lignes || [] : [];
+      const c = s.session ? commandeDe.get(s.session) : null, vu = OUTILS.demandes.pourDemande(s, C, SAV), et = s.etiquette || {}, lignes = c ? c.lignes || [] : [];
       const taillesDe = (l) => { const f = FICHES[l.id] || {}; return ((l.coupe === "F" ? (f.femme || {}).tailles : f.tailles) || []).filter((t) => t !== l.taille); };
       const sujet = "SAV-" + s.id + (c ? " · commande " + refCmd(c.session) : "") + " · Third Team";
       dialogue("SAV-" + s.id + " · " + (SAV_MOTIFS[s.motif] || s.motif), '<div class="tiny">' +
         "<p><b>" + esc(fmt(s.cree_le)) + "</b> · " + savBadge(s.statut) + " " + savAge(s) + "<br>" + esc(s.nom || "—") + " · " + esc(s.email || "") + "</p>" +
-        '<pre class="bq-apercu">' + esc(s.message || "") + "</pre>" +
+        '<pre class="bq-apercu">' + esc(s.message || "") + "</pre>" + OUTILS.demandes.encadre(vu, true) +
         (s.reponses || []).map((x) => '<p class="mut">Ta réponse du ' + esc(fmt(x.le)) + " :</p><pre class=\"bq-apercu\">" + esc(x.texte || "") + "</pre>").join("") +   // b236
         '<label style="display:block;margin:8px 0">Réponse au client <span class="mut">(part par mail ; s\'il répond, sa réponse arrive à boutique@)</span><br>' +
-        ((regle("admin.modeles").liste || []).length ? '<select id="svMod" style="margin:4px 0 6px" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + "</select>" : "") + '<textarea id="svRep" rows="4" maxlength="4000" style="width:100%" placeholder="Bonjour ' + esc(String(s.nom || "").split(" ")[0]) + ', …"></textarea></label>' +
+        ((regle("admin.modeles").liste || []).length ? '<select id="svMod" style="margin:4px 0 6px" aria-label="Réponse toute prête"><option value="">Réponse toute prête…</option>' + (regle("admin.modeles").liste || []).map((m, i) => '<option value="' + i + '">' + esc(m.nom) + "</option>").join("") + "</select>" : "") + '<textarea id="svRep" rows="4" maxlength="4000" style="width:100%" placeholder="Bonjour ' + esc(String(s.nom || "").split(" ")[0]) + ', …"></textarea></label>' + (vu && vu.reponse ? '<button class="btn sm" id="svPro">Partir de la réponse conseillée</button>' : "") +
         (c ? "<p>Commande <b>" + esc(refCmd(c.session)) + "</b> · " + bqBadge(c.statut) + " · payé " + esc(eurC(c.total)) + (c.suivi ? " · suivi " + esc(c.suivi) : "") + (c.livree_le ? " · livrée le " + esc(fmtD(c.livree_le)) : "") + "<br>" + lignes.map((l) => esc(bqLigneTxt(l))).join("<br>") + "</p>" : "") +
         (et.id ? '<p class="mut">Étiquette retour créée le ' + esc(fmtD(et.cree_le)) + (et.envoyee_le ? " · envoyée au client le " + esc(fmtD(et.envoyee_le)) : " · PDF en attente chez Boxtal (il part tout seul au client)") + (et.recu_le ? " · <b>colis revenu le " + esc(fmtD(et.recu_le)) + "</b>" : "") + "</p>" : "") +
         (s.echange ? "<p>Échange lancé : commande <b>" + esc(refCmd(s.echange)) + "</b> (à 0 €, dans l'Atelier).</p>" : "") +
@@ -1410,7 +1367,7 @@
           '<p class="mut tiny">Crée une commande à 0 € pour la nouvelle taille (elle passe par l\'Atelier comme les autres) et prévient le client par mail. À lancer quand l\'article est revenu, ou tout de suite si tu le décides.</p></fieldset>' : "") +
         '<p id="svErr" class="err tiny"></p><div class="dlg-actions">' +
         (mailSur(s.email) ? '<a class="btn" href="mailto:' + encodeURIComponent(s.email) + "?subject=" + encodeURIComponent(sujet) + '">Répondre par mail</a>' : "") +
-        (c && !et.id ? '<button class="btn" id="svEtq">Étiquette retour gratuite</button>' : "") +
+        (c && !et.id ? '<button class="btn" id="svEtq">Offrir l\'étiquette retour' + (vu && vu.qui === "client" ? " (pas obligatoire)" : "") + '</button>' : "") +
         (c && !["remboursee", "contestee"].includes(c.statut) ? '<button class="btn danger" id="svRemb">Rembourser…</button>' : "") +
         '<button class="btn" id="svEnv">Envoyer la réponse</button><button class="btn pri" id="svOk">Enregistrer</button></div></div>', (bo) => {
           const err = (e) => { bo.querySelector("#svErr").textContent = SAV_ERREURS[e.message] || e.message; };
@@ -1418,6 +1375,7 @@
           bo.querySelector("#svOk").onclick = async () => {
             try { await admin("boutique.sav.maj", { id: s.id, statut: bo.querySelector("#svSt").value, note: bo.querySelector("#svNote").value.trim() }); fermerDlg(); toast("Demande SAV-" + s.id + " mise à jour ✓", "ok"); relire(true); } catch (e) { err(e); }
           };
+          const pr = bo.querySelector("#svPro"); if (pr) pr.onclick = () => { const z = bo.querySelector("#svRep"); z.value = vu.reponse.replace(/\{prenom\}/g, String(s.nom || "").split(" ")[0]); z.rows = 8; z.focus(); };
           const rb = bo.querySelector("#svRemb"); if (rb) rb.onclick = () => bqRembourser(c);
           bo.querySelector("#svEnv").onclick = async () => {   // b236 : réponse envoyée depuis l'admin, gardée dans la demande
             const texte = bo.querySelector("#svRep").value.trim(), st = bo.querySelector("#svSt").value; if (texte.length < 2) return err(new Error("Écris d'abord ta réponse"));
@@ -1457,20 +1415,16 @@
       const G0 = { seuil: 5900, relais: [449, 0], domicile: [749, 399] };   // grille de départ (doc LIVRAISON du 29/11)
       const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {};
       const e2 = (c) => ((Number(c) || 0) / 100).toFixed(2).replace(".", ",");
-      const champE = (id, v, lib) => '<label class="mut tiny bq-cfg-c">' + lib + '<br><input id="' + id + '" inputmode="decimal" value="' + e2(v) + '" style="width:80px"> €</label>';
+      const champE = (id, v, lib) => '<span class="eu"><input id="' + id + '" inputmode="decimal" value="' + e2(v) + '" aria-label="' + lib + '"><i>€</i></span>';
+      const partie = (t, sous, h) => '<fieldset class="rgb"><legend>' + t + "</legend>" + (sous ? '<p class="mut">' + sous + "</p>" : "") + h + "</fieldset>";
       el.querySelector("#bqCfg").innerHTML =
-        '<label class="chk"><input type="checkbox" id="bqCfgActif"' + (cfg.actif === true ? " checked" : "") + "> <span><b>Boutique ouverte</b> : les clients peuvent payer (sinon le site affiche les articles sans bouton d'achat)</span></label>" +
-        '<h4 style="margin:12px 0 4px">Frais de port' + (g ? "" : ' <span class="badge orange">pas encore réglés : sans grille, aucune commande possible</span>') + "</h4>" +
-        '<div class="row" style="flex-wrap:wrap;gap:12px">' + champE("bqCfgSeuil", gg.seuil, "Port réduit dès") +
-        champE("bqCfgR0", gg.relais[0], "Point relais, sous le seuil") + champE("bqCfgR1", gg.relais[1], "Point relais, dès le seuil") +
-        champE("bqCfgD0", gg.domicile[0], "Domicile, sous le seuil") + champE("bqCfgD1", gg.domicile[1], "Domicile, dès le seuil") + "</div>" +
-        '<h4 style="margin:12px 0 4px">Vendeur (mentions légales, bons de livraison)</h4>' +
-        '<input id="bqCfgVend" maxlength="200" style="width:100%" placeholder="Prénom Nom EI, adresse complète, SIRET" value="' + esc(cfg.vendeur || "") + '">' +
-        '<h4 style="margin:12px 0 4px">Dons (1 € par pièce rose ou bleue)</h4>' +
-        '<div class="row" style="flex-wrap:wrap;gap:12px"><label class="mut tiny">Organisme « rose »<br><input id="bqCfgRose" maxlength="120" style="width:260px" value="' + esc(dons.rose || "") + '"></label>' +
-        '<label class="mut tiny">Organisme « bleu »<br><input id="bqCfgBleu" maxlength="120" style="width:260px" value="' + esc(dons.bleu || "") + '"></label></div>' +
-        '<p class="mut tiny">La loi demande de nommer l\'organisme qui reçoit le don. Tant qu\'il est vide, la fiche dit seulement « 1 € reversé à… » sans nom.</p>' +
-        '<div class="row" style="margin-top:10px"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
+        partie("Vente", "", '<label class="chk"><input type="checkbox" id="bqCfgActif"' + (cfg.actif === true ? " checked" : "") + "> <span><b>Boutique ouverte</b> : les clients peuvent payer</span></label>") +
+        partie("Frais de port", g ? "" : badge("pas encore réglés : aucune commande possible", "orange"), '<label class="rgb-s">Port réduit dès ' + champE("bqCfgSeuil", gg.seuil, "Port réduit dès") + ' d\'achats</label><table class="rgb-t"><thead><tr><th></th><th>En dessous</th><th>Au-dessus</th></tr></thead><tbody>' +
+          "<tr><th>Point relais</th><td>" + champE("bqCfgR0", gg.relais[0], "Point relais, sous le seuil") + "</td><td>" + champE("bqCfgR1", gg.relais[1], "Point relais, dès le seuil") + "</td></tr>" +
+          "<tr><th>À domicile</th><td>" + champE("bqCfgD0", gg.domicile[0], "Domicile, sous le seuil") + "</td><td>" + champE("bqCfgD1", gg.domicile[1], "Domicile, dès le seuil") + "</td></tr></tbody></table>") +
+        partie("Vendeur", "Affiché dans les mentions légales et sur les bons de livraison.", '<input id="bqCfgVend" maxlength="200" aria-label="Vendeur" placeholder="Prénom Nom EI, adresse complète, SIRET" value="' + esc(cfg.vendeur || "") + '">') +
+        partie("Dons", "1 € par pièce rose ou bleue. La loi demande de nommer l'organisme qui le reçoit.", '<div class="rgb-g"><label>Pièces roses<input id="bqCfgRose" maxlength="120" value="' + esc(dons.rose || "") + '"></label><label>Pièces bleues<input id="bqCfgBleu" maxlength="120" value="' + esc(dons.bleu || "") + '"></label></div>') +
+        '<div class="row"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
       const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
       if (cfg.actif !== true && OUTILS.pret) OUTILS.pret.garder(el.querySelector("#bqCfgActif"), "boutique");   // b283 : la case d'ouverture est grisée tant que « Prêt à vendre » dit non
       el.querySelector("#bqCfgOk").onclick = async (ev) => {
@@ -2259,7 +2213,7 @@
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
-    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⛽", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
+    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⌁", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
     CFG_IC["admin.seuils"] = ["♥", "#DC2626", "Technique"];
     (OUTILS.reglages.schemas || []).forEach((x) => { CFG_IC[x.cle] = [x.ic, x.coul, ""]; });
     const court = (d) => String(d || "").split(" · ")[0];
@@ -3331,7 +3285,7 @@
     let j; try { j = await admin("liste", { quoi, q: r.q, tri: (o.tris || {})[r.tri], sens: r.sens, page: r.page, par: r.parPage, jours: o.jours ? o.jours() : undefined, filtres: F }); }
     catch (e) { throw /Action inconnue/.test(e.message) ? new Error("le serveur de l'admin doit d'abord recevoir sa mise à jour") : e; }
     if (o.recu) o.recu(j); return { lignes: j.lignes || [], total: j.total || 0 }; };
-  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, rond: RT_COMMUNS.rond, voirPdf, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

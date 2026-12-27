@@ -27,7 +27,9 @@
   const ACH = VIDE ? [] : [{ id: 2, fournisseur: "TopTex", cree_le: iso(-4), ref: "BANC-002", statut: "commande", cout: 1290, lignes: [{ ref: "PA438", coloris: "Sporty Navy", taille: "L", qte: 2, article: "Tee Session", design: "B « Signals »", coupe: "" }], commandes: ["cs_test_bancD4E5F6"], note: null },
     { id: 1, fournisseur: "TopTex", cree_le: iso(-20), ref: "BANC-001", statut: "recu", recu_le: iso(-17), cout: 5240, lignes: [], commandes: [], note: null }];
   const SAV = VIDE ? [] : [{ id: 12, cree_le: iso(-3), motif: "echange", nom: "Alex Martin", email: "alex@example.com", session: "cs_test_bancR7S8T9", message: "Bonjour, je voudrais <b>changer</b> de couleur.", statut: "ouvert", note: null },
-    { id: 13, cree_le: iso(-0.2), motif: "question", nom: "Cliente Huit", email: "client8@example.com", session: null, message: "Le hoodie taille-t-il grand ?", statut: "ouvert", note: null }];
+    { id: 13, cree_le: iso(-0.2), motif: "question", nom: "Cliente Huit", email: "client8@example.com", session: null, message: "Le hoodie taille-t-il grand ?", statut: "ouvert", note: null },
+    { id: 14, cree_le: iso(-1), motif: "retour", nom: "Client Sept", email: "client7@example.com", session: "cs_test_bancU1V2W3", message: "Le logo se décolle déjà, je voudrais le renvoyer.", statut: "en_cours", note: null },
+    { id: 15, cree_le: iso(-2), motif: "retour", nom: "Alex Martin", email: "alex@example.com", session: "cs_test_bancR7S8T9", message: "Finalement je n'en ai plus besoin.", statut: "ouvert", note: null }];
   const STO = VIDE ? [] : [{ article: "fox40-classic", couleur: "noir", qte: 8, maj_le: iso(-5) }, { article: "fox40-classic", couleur: "rose", qte: 2, maj_le: iso(-5) }];
   const PRO = VIDE ? [] : [{ code: "BANC10", type: "pourcent", valeur: 10, debut: null, fin: null, max_usages: null, usages: 3, actif: true, min_panier: null, lot: null, note: "inventé" }];
   const CFG = { actif: false, vendeur: "", dons: {}, auto: {}, livraison: { seuil: 5900, relais: [449, 0], domicile: [749, 399] } };
@@ -35,6 +37,7 @@
   const lignes = (c) => c.lignes.map((_, i) => (c.atelier.l[i] = c.atelier.l[i] || {}));
   const statut = (c) => { const a = lignes(c).filter((x) => !x.x); if (a.length) c.statut = a.every((x) => x.r) ? "marquage" : a.every((x) => x.a != null || x.r) ? "fournisseur" : "payee"; };
   const copie = (o) => JSON.parse(JSON.stringify(o));
+  COM.filter((c) => c.total > 0 && !c.facture_pdf).slice(1).forEach((c, i) => { c.facture_numero = "TT-2026-" + String(i + 2).padStart(4, "0"); c.facture_pdf = "https://pay.stripe.com/invoice/banc/pdf"; });
   window.__banqueBoutique = {
     admin(a, b) {   // actions boutique.* de la fonction « admin »
       if (MODE === "absente") return ko("Action inconnue");
@@ -47,7 +50,8 @@
         b.lignes.forEach((x) => { const c = trouver(x.session); lignes(c)[x.i].a = id; statut(c); }); return ok({ id, ignorees: [] }); }
       if (/^boutique\.achat\.(recu|annuler|maj)$/.test(a)) { const x = ACH.find((y) => y.id === Number(b.id)); if (!x) return ko("Achat introuvable");
         if (a.endsWith("maj")) Object.assign(x, { ref: b.ref, cout: b.cout, note: b.note }); else { x.statut = a.endsWith("recu") ? "recu" : "annule"; x.recu_le = iso(0); COM.forEach((c) => { lignes(c).forEach((l) => { if (l.a === x.id) { if (x.statut === "recu") l.r = true; else delete l.a; } }); if (ENC.includes(c.statut)) statut(c); }); } return ok(); }
-      if (a === "boutique.sav.maj") { Object.assign(SAV.find((x) => x.id === Number(b.id)) || {}, { statut: b.statut, note: b.note || null }); return ok(); }
+      if (a === "boutique.facture") { const c = trouver(b.session); return c && c.facture_pdf ? ok({ nom: (c.facture_numero || "facture") + ".pdf", pdf: "JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9iagozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgNTk1IDg0Ml0vQ29udGVudHMgNCAwIFIvUmVzb3VyY2VzPDwvRm9udDw8L0YxIDUgMCBSPj4+Pj4+ZW5kb2JqCjQgMCBvYmo8PC9MZW5ndGggMTY2Pj5zdHJlYW0KQlQgL0YxIDI0IFRmIDYwIDc2MCBUZCAoRmFjdHVyZSBpbnZlbnRlZSBUVC0yMDI2LTAwMDEpIFRqIC9GMSAxMiBUZiAwIC00MCBUZCAoQmFuYyBkIGVzc2FpIDogYXVjdW5lIHZyYWllIGZhY3R1cmUuKSBUaiAwIC0yNCBUZCAoMSB4IEZveCA0MCBDbGFzc2ljICAgMTAsOTAgRVVSKSBUaiBFVAplbmRzdHJlYW1lbmRvYmoKNSAwIG9iajw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYT4+ZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDUyIDAwMDAwIG4gCjAwMDAwMDAxMDEgMDAwMDAgbiAKMDAwMDAwMDIxMSAwMDAwMCBuIAowMDAwMDAwNDIzIDAwMDAwIG4gCnRyYWlsZXI8PC9TaXplIDYvUm9vdCAxIDAgUj4+CnN0YXJ0eHJlZgo0ODQKJSVFT0Y=" }) : ko("Pas encore de facture pour cette commande"); }
+      if (a === "boutique.sav.maj") { Object.assign(SAV.find((x) => x.id === Number(b.id)) || {}, { statut: b.statut || (SAV.find((x) => x.id === Number(b.id)) || {}).statut, note: b.note || null }); return ok(); }
       if (a === "boutique.stock.set") { const x = STO.find((y) => y.article === b.article && y.couleur === b.couleur); if (x) { x.qte = b.qte; x.maj_le = iso(0); } else STO.push({ article: b.article, couleur: b.couleur, qte: b.qte, maj_le: iso(0) }); return ok(); }
       if (a === "boutique.promo.set") { const x = PRO.find((y) => y.code === b.code), n = { code: b.code, type: b.type, valeur: b.valeur, debut: b.debut, fin: b.fin, max_usages: b.max_usages, min_panier: b.min_panier, note: b.note, actif: b.actif !== false }; if (x) Object.assign(x, n); else PRO.unshift(Object.assign({ usages: 0, lot: null }, n)); return ok(); }
       if (a === "boutique.promo.supprimer") { PRO.splice(PRO.findIndex((x) => x.code === b.code), 1); return ok(); }

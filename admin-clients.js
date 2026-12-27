@@ -60,7 +60,7 @@
     const el = $("sec-materiel");
     // b250 — court : essai de la douchette, planche de réglage, où imprimer quoi.
     el.innerHTML = '<div class="grid-2"><div class="card"><div class="card-head"><h3>Essayer la douchette</h3></div><p class="tiny">Branche-la (USB ou Bluetooth) et scanne une étiquette : le code s\'affiche ici. Rien ne s\'affiche ? Règle-la pour ajouter « Entrée » après chaque code (notice : Suffix CR).</p><ul class="ma-lus" id="maLus"></ul></div>' +
-      '<div class="card"><div class="card-head"><h3>Planche d\'étiquettes A4</h3></div><p class="tiny">Imprime une planche de réglage sur papier blanc, pose-la sur une planche d\'étiquettes : les codes doivent tomber au centre des cases. Impression à 100 %, sans marge.</p><div class="row"><button class="btn" data-g="3x8">Réglage 3 × 8</button><button class="btn" data-g="2x7">Réglage 2 × 7</button></div>' +
+      '<div class="card"><div class="card-head"><h3>Planche d\'étiquettes A4</h3></div><p class="tiny">Imprime une planche de réglage sur papier blanc, pose-la sur une planche d\'étiquettes : les codes doivent tomber au centre des cases. Impression à 100 %, sans marge.</p><div class="row"><button class="btn" data-g="3x8">Réglage 3 × 8</button><button class="btn" data-g="2x7">Réglage 2 × 7</button></div>' +
       '<p class="tiny" style="margin-top:12px"><b>Où imprimer :</b> articles → <a href="#articles">Inventaire</a> · pièces → <a href="#atelier">Atelier</a> · ordres → <a href="#of">Flocage</a> · colis → <a href="#colis">Expédition</a>.</p></div></div>';
     dessinerLus(el.querySelector("#maLus"));
     el.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const G = A.etiquettesA4.GABARITS[b.dataset.g], n = G.c * G.r;

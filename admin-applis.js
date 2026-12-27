@@ -130,7 +130,7 @@
     // b267 (retour de Clément : « la vue d'ensemble, c'est le menu le plus important ») — tout le logiciel en huit chiffres cliquables.
     const C = A.compteurs || {}, nM = ((M && M.data) || []).length, aLheure = ((M && M.data) || []).filter((m) => (m.etat || {}).sante === "ok" || m.sante === "ok").length;
     const cue = (n, l, lien, coul, on) => '<a class="cue' + (on ? " on" : "") + '" href="' + lien + '" style="--c:' + coul + '"><b>' + n + "</b><span>" + esc(l) + "</span></a>";
-    el.innerHTML = '<div class="ac-act"><section><h3>Referee Tracker en un coup d\'œil</h3><div class="cues">' +
+    el.innerHTML = '<div class="ac-act"><section><h3>En bref</h3><div class="cues">' +
         cue(L.length, "Comptes", "#arbitres", "#257de0", true) + cue(L.length ? Math.round((actifs7 * 100) / L.length) + " %" : "—", "Actifs sur 7 jours", "#appstats", "#16A34A", true) +
         cue(abo ? payants : "—", "Abonnés payants", "#abos", "#16A34A", !!(abo && payants)) + cue(abo ? essais : "—", "En essai", "#abos", "#F2B705", !!(abo && essais)) +
         cue(Number(C.inscriptions) || 0, "Inscriptions à traiter", "#inscriptions", "#EA580C", !!Number(C.inscriptions)) + cue(Number(C.suivi) || 0, "À relancer", "#suivi", "#EA580C", !!Number(C.suivi)) +

@@ -75,8 +75,8 @@
       '<div class="card"><div class="card-head"><h3>Avoirs</h3><span class="sub">une facture ne s\'efface jamais : un remboursement crée un avoir</span></div><div id="fcA"></div></div>' +
       '<p class="mut tiny">Les factures des abonnements (Referee Tracker, OTM, REF CLIPS) sont dans Finance et dans la fiche de chaque abonné.</p>';
     tableau($("fcT"), [
-      { t: "N°", k: "facture_numero", r: (c) => (c.facture_numero ? "<b>" + esc(c.facture_numero) + "</b>" : '<span class="mut">en attente de Stripe</span>') },
-      { t: "Date", k: "cree_le", r: (c) => esc(fmt(c.cree_le)) },
+      { t: "N°", k: "facture_numero", r: (c) => (c.facture_numero ? "<b>" + esc(c.facture_numero) + "</b>" : '<span class="mut nw" title="Le numéro arrive de Stripe">en attente</span>') },
+      { t: "Date", k: "cree_le", r: (c) => '<span title="' + esc(fmt(c.cree_le)) + '">' + esc(A.fmtD(c.cree_le)) + "</span>" },
       { t: "Client", k: "nom", r: (c) => esc(c.nom || c.email || "—") },
       { t: "Commande", k: "session", r: (c) => esc(bq.refCmd(c.session)) },
       { t: "État", k: "statut", r: (c) => bq.badge(c.statut) + (Number(c.rembourse) > 0 && c.statut !== "remboursee" ? " " + badge("avoir " + bq.eurC(c.rembourse), "orange") : "") },

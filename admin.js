@@ -1977,7 +1977,7 @@
       { t: "Marge", k: (p) => (p.fiche.atelier || {}).marge ?? null, cl: "num right", r: (p) => bqMarge(p.fiche) },
       { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
       { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
-      { t: "Modifié", k: "maj_le", r: (p) => esc(fmt(p.maj_le)) },
+      { t: "Modifié", k: "maj_le", r: (p) => '<span title="' + esc(fmt(p.maj_le)) + '">' + esc(fmtD(p.maj_le)) + "</span>" },
       { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="mod">Modifier</button> <button class="btn sm" data-act="copie">Dupliquer</button>' },
     ], P, { recherche: rechercheCourante, tri: "Ordre", sens: 1, action: (act, p) => { location.hash = act === "mod" ? "#catalogue/" + p.id : "#catalogue/copie-" + p.id; } });
   }

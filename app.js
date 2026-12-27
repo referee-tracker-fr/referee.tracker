@@ -2124,8 +2124,8 @@ function briefHtml_(r) {
   const vig = dossierVigilance_(r);
   const b7 = bloc(7, "Tes points de vigilance", vig === null ? nd("Fiches d'observation en cours de chargement…") : vig.length ? `<ul class="dos-vig">${vig.map(v => `<li>${escapeHtml(v.txt)}${v.date ? ` <small>(observation du ${escapeHtml(v.date)})</small>` : ""}</li>`).join("")}</ul>` : nd("Aucune fiche d'observation enregistrée."));
   // 8. Règles
-  const regles = briefRegles_(r), hn = typeof qcmNiveau_ === "function" && qcmNiveau_() === "HN";
-  const b8 = bloc(8, "Règles à revoir", regles.length ? `<p class="dos-sous">${hn ? "Haut niveau" : "Hors haut niveau"}</p><ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`);
+  const regles = briefRegles_(r);
+  const b8 = bloc(8, "Règles à revoir", regles.length ? `<ol class="brief-regles">${regles.map(q => `<li><b>${escapeHtml(qcmTheme_(q))}</b>${escapeHtml(q.explanation)}</li>`).join("")}</ol>` : `<p class="card-sub" id="briefReglesAttente">Chargement des règles…</p>`);
   return tete + otmHaut + b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + dossierPied_(r);
 }
 function dossierPied_(r) {
@@ -6738,21 +6738,16 @@ function loadQcmBank() {
 /* b199 — règles selon le niveau. FFBB 2026-2027 : les articles 36 à 38 du règlement 2026 (techniques catégorie 1/2, faute disruptive,
    faute flagrante) ne s'appliquent qu'au haut niveau (Betclic Élite, Élite 2, Espoirs, LBWL, LF2, NM1). Ailleurs : faute antisportive
    et anciennes fautes techniques. Banque : "niveau": "HN" = haut niveau seulement, "AM" = autres championnats seulement,
-   "amateur": {...} = texte à utiliser hors haut niveau. Choix : celui de l'arbitre (mémorisé), sinon son grade, sinon ses matchs. */
-const QCM_NIVEAU_KEY_ = "rt_qcm_niveau";
+   "amateur": {...} = texte à utiliser hors haut niveau. Choix automatique : son grade, sinon ses matchs (b294 : plus de bouton, demande de Clément). */
 const QCM_HN_GRADE_RE_ = /haut niveau|\bhn\d?\b|fiba|international/i;
 const QCM_HN_COMPET_RE_ = /^(NM1|LFB|LF2|LBWL|PRO ?[AB]|BETCLIC|ELITE|ESP)/i;
-function qcmNiveauAuto_() {
+function qcmNiveau_() {
   let grade = ""; try { grade = (Profil && Profil.config && Profil.config.profil && Profil.config.profil.niveau) || ""; } catch (e) { /* profil absent */ }
   if (QCM_HN_GRADE_RE_.test(grade)) return "HN";
   const saison = getCurrentSeason();
   const hn = (state.allRows || []).some(r => r._isActive && r._season === saison &&
     (QCM_HN_COMPET_RE_.test(codeCompetition(r)) || /BETCLIC|[ÉE]LITE 2|ESPOIRS|LIGUE F[ÉE]MININE|LBWL/i.test(cleanText(get(r, "Libellé compétition")))));
   return hn ? "HN" : "AM";
-}
-function qcmNiveau_() {
-  let v = ""; try { v = localStorage.getItem(QCM_NIVEAU_KEY_) || ""; } catch (e) { /* stockage indisponible */ }
-  return v === "HN" || v === "AM" ? v : qcmNiveauAuto_();
 }
 function qcmBanque_() {
   const hn = qcmNiveau_() === "HN";
@@ -6905,12 +6900,6 @@ function renderQcm() {
   root.innerHTML = `
     <h2 class="section-title">QCM arbitrage${QCM_BANQUE_URL ? infoI_("D'où viennent les questions ?", "Questions rédigées par Referee Tracker à partir du règlement officiel 2026. Seul le texte officiel fait foi.") : ""}</h2>
     ${!QCM_BANQUE_URL ? `<div class="qz-plan qz-plan--vide"><p><strong>La banque de questions fait peau neuve.</strong> Une nouvelle banque, rédigée par Referee Tracker, arrive bientôt. Tes résultats passés restent visibles ci-dessous.</p></div>` : `
-    <div class="qz-niv">
-      <div class="qz-niv-t">Règles de tes matchs${infoI_("Pourquoi choisir ?", "Saison 2026-2027 : la faute disruptive, la faute flagrante et les 2 catégories de fautes techniques ne s'appliquent qu'en haut niveau (Betclic Élite, Élite 2, Espoirs, LBWL, LF2, NM1). Dans les autres championnats, la faute antisportive et les fautes techniques restent comme avant. Les questions suivent ton choix.")}</div>
-      <div class="tel-seg qz-niv-seg" role="group" aria-label="Règles utilisées pour les questions">
-        ${[["AM", "Autres niveaux"], ["HN", "Haut niveau"]].map(([v, l]) => `<button type="button" class="tel-seg-b${qcmNiveau_() === v ? " is-on" : ""}" aria-pressed="${qcmNiveau_() === v}" data-qcm-niv="${v}">${l}</button>`).join("")}
-      </div>
-    </div>
     <div class="qz-modes">
       <div class="qz-mode">
         <h3>Entraînement</h3>
@@ -6959,10 +6948,6 @@ function renderQcm() {
     </table></div></div>` : ""}
   `;
 
-  root.querySelectorAll("[data-qcm-niv]").forEach(b => b.addEventListener("click", () => {
-    try { localStorage.setItem(QCM_NIVEAU_KEY_, b.dataset.qcmNiv); } catch (e) { /* stockage indisponible */ }
-    renderQcm();
-  }));
   const t = document.getElementById("btnQcmTrain"); if (t) t.addEventListener("click", () => demarrerSerieQcm("train"));
   const pf = document.getElementById("btnQcmFaibles"); if (pf) pf.addEventListener("click", () => demarrerSerieQcm("train", qcmPointsFaibles_().map(x => x.theme)));
   const rb = document.getElementById("btnQcmRetry"); if (rb) rb.addEventListener("click", () => { state._qcmBankErreur = 0; loadQcmBank(); renderQcm(); });

@@ -7,12 +7,11 @@ const banque = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "qu
 const bloc = nom => { const i = src.indexOf("\nfunction " + nom + "("); assert.ok(i >= 0, nom + " introuvable"); return src.slice(i, src.indexOf("\nfunction ", i + 1)); };
 const fn = nom => eval("(" + bloc(nom).trim().replace(/\n(const|let|\/\*|\/\/)[\s\S]*$/, "") + ")");
 const cst = nom => { const m = new RegExp("\\nconst " + nom + " = ([^\\n]+);").exec(src); assert.ok(m, nom + " introuvable"); return eval("(" + m[1] + ")"); };
-const QCM_NIVEAU_KEY_ = cst("QCM_NIVEAU_KEY_"), QCM_HN_GRADE_RE_ = cst("QCM_HN_GRADE_RE_"), QCM_HN_COMPET_RE_ = cst("QCM_HN_COMPET_RE_");
-const memoire = {}, localStorage = { getItem: k => (k in memoire ? memoire[k] : null), setItem: (k, v) => { memoire[k] = String(v); } };
+const QCM_HN_GRADE_RE_ = cst("QCM_HN_GRADE_RE_"), QCM_HN_COMPET_RE_ = cst("QCM_HN_COMPET_RE_");
 const get = (r, k) => r[k] ?? "", cleanText = s => String(s || ""), codeCompetition = r => r["Code compétition"] || "", getCurrentSeason = () => "2026-2027";
 let Profil = { config: { profil: { niveau: "" } } };
 var state = { allRows: [], qcmBank: null };
-const qcmNiveauAuto_ = fn("qcmNiveauAuto_"), qcmNiveau_ = fn("qcmNiveau_"), qcmBanque_ = fn("qcmBanque_");
+const qcmNiveau_ = fn("qcmNiveau_"), qcmBanque_ = fn("qcmBanque_");
 
 // 1. La banque est valide, y compris les versions « autres championnats »
 const ok = q => Array.isArray(q.answers) && q.answers.length >= 2 && Array.isArray(q.correct) && q.correct.length >= 1 && q.correct.every(i => Number.isInteger(i) && i >= 0 && i < q.answers.length);
@@ -29,7 +28,6 @@ assert.strictEqual(new Set(banque.map(q => q.id)).size, banque.length, "identifi
 
 // 2. Autres championnats : aucune notion réservée au haut niveau
 state.qcmBank = banque;
-memoire[QCM_NIVEAU_KEY_] = "AM";
 const am = qcmBanque_();
 const HN_SEUL = /disruptiv|flagrante|techniques?( de| \()? ?cat[ée]gorie|techniques? cat\.|\bGD\b|\bT1\b/i;   // les « catégories » des erreurs rectifiables (Art. 45) valent pour tous
 am.forEach(q => {
@@ -42,7 +40,7 @@ assert.strictEqual(am.find(q => q.id === 298).question.indexOf("antisportive") >
 assert.strictEqual(banque.find(q => q.id === 298).question.indexOf("flagrante") >= 0, true, "la banque d'origine n'est pas modifiée");
 
 // 3. Haut niveau : règlement 2026 complet, sans les questions « autres championnats »
-memoire[QCM_NIVEAU_KEY_] = "HN";
+Profil.config.profil.niveau = "Haut niveau";
 const hn = qcmBanque_();
 assert.ok(hn.every(q => q.niveau !== "AM"), "aucune question réservée aux autres championnats");
 assert.ok(hn.some(q => /disruptive/.test(q.question + q.answers.join(" "))), "la faute disruptive est travaillée");
@@ -50,8 +48,9 @@ assert.strictEqual(hn.find(q => q.id === 298).question.indexOf("flagrante") >= 0
 assert.strictEqual(hn.length + banque.filter(q => q.niveau === "AM").length, banque.length);
 assert.strictEqual(am.length + banque.filter(q => q.niveau === "HN").length, banque.length);
 
-// 4. Choix automatique : grade du profil, puis matchs de la saison ; le choix de l'arbitre l'emporte
-delete memoire[QCM_NIVEAU_KEY_];
+// 4. Choix automatique : grade du profil, puis matchs de la saison. Aucun bouton à l'écran.
+assert.ok(!/data-qcm-niv|Autres niveaux/.test(src), "pas de choix de niveau dans le QCM");
+Profil.config.profil.niveau = "";
 assert.strictEqual(qcmNiveau_(), "AM", "sans indice : autres championnats");
 Profil.config.profil.niveau = "Haut niveau";
 assert.strictEqual(qcmNiveau_(), "HN", "grade haut niveau");
@@ -66,6 +65,4 @@ state.allRows = [match("NM2"), match("NF1")];
 assert.strictEqual(qcmNiveau_(), "AM", "NM2 / NF1 : pas haut niveau");
 state.allRows = [match("NM1", "2025-2026")];
 assert.strictEqual(qcmNiveau_(), "AM", "un match de NM1 la saison passée ne compte pas");
-memoire[QCM_NIVEAU_KEY_] = "HN";
-assert.strictEqual(qcmNiveau_(), "HN", "choix de l'arbitre");
 console.log("qcm-niveau : OK (" + am.length + " questions hors haut niveau, " + hn.length + " en haut niveau)");

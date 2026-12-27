@@ -33,12 +33,15 @@ window.RT_COMMUNS = (function () {
   }
 
   // ---------- petites pièces ----------
+  /** Un compte ou un réseau relié (ou pas) : source({ nom, i, c, ton, etat, corps, choix, on }). i : une ou deux lettres ; ton : green, orange, red ou gray ; choix : la carte se clique (data-src). */
+  const source = (o) => { const t = o.choix ? "button" : "article"; return "<" + t + (o.choix ? ' type="button" data-src="' + esc(o.choix) + '" aria-pressed="' + !!o.on + '"' : "") + ' class="src' + (o.on ? " on" : "") + '"><span class="src-h"><i style="--c:' + esc(o.c) + '" aria-hidden="true">' + esc(o.i) + "</i><b>" + esc(o.nom) + '</b><span class="badge ' + (o.ton || "gray") + '">' + esc(o.etat) + "</span></span>" + (o.corps || "") + "</" + t + ">"; };
   /** Étiquettes toujours espacées et qui passent à la ligne proprement : etiquettes([badge(…), badge(…)]). */
   const etiquettes = (L) => '<span class="etqs">' + L.filter(Boolean).join("") + "</span>";
   /** Encadré lisible dans les deux thèmes. ton : "info", "urg" (à faire), "ok". texte et bouton sont du HTML déjà sûr. */
-  const encadre = (ton, titre, texte, bouton) => '<div class="pi-ensuite' + (ton === "urg" ? " pi-urg" : ton === "ok" ? " pi-ok" : "") + '"><span class="pi-i" aria-hidden="true">' + (ton === "ok" ? "✓" : ton === "urg" ? "!" : "→") + '</span><div class="pi-t"><b>' + titre + "</b>" + (texte ? "<small>" + texte + "</small>" : "") + "</div>" + (bouton || "") + "</div>";
+  const colle = (h) => String(h).replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»");   // un guillemet ne reste jamais seul en bout de ligne
+  const encadre = (ton, titre, texte, bouton) => '<div class="pi-ensuite' + (ton === "urg" ? " pi-urg" : ton === "ok" ? " pi-ok" : "") + '"><span class="pi-i" aria-hidden="true">' + (ton === "ok" ? "✓" : ton === "urg" ? "!" : "→") + '</span><div class="pi-t"><b>' + colle(titre) + "</b>" + (texte ? "<small>" + colle(texte) + "</small>" : "") + "</div>" + (bouton || "") + "</div>";
   /** La phrase de conclusion d'un graphique, en mots simples. ton : "bien", "mal" ou rien. bouton : HTML d'un lien ou bouton pour agir. */
-  const dit = (phrase, ton, bouton) => '<p class="dit' + (ton ? " " + ton : "") + '"><span>' + phrase + "</span>" + (bouton || "") + "</p>";
+  const dit = (phrase, ton, bouton) => '<p class="dit' + (ton ? " " + ton : "") + '"><span>' + colle(phrase) + "</span>" + (bouton || "") + "</p>";
   /** Un chiffre, ou « pas encore mesuré » quand on ne le connaît pas. */
   const mesure = (v, fmt) => (v == null || v === "" || Number.isNaN(v) ? '<span class="mut">pas encore mesuré</span>' : esc(fmt ? fmt(v) : v));
   /** « 12 de plus que la semaine d'avant (+20 %) ». quoi : « la semaine d'avant », « l'objectif »… fmt : mise en forme du chiffre. */
@@ -195,5 +198,5 @@ window.RT_COMMUNS = (function () {
     const revoir = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; document.querySelectorAll(".sec.active .gr, .drawer .gr").forEach(tracer); document.querySelectorAll(".sec.active :is(.tile small, .vz-s)").forEach(raccourcir); document.querySelectorAll(".sec.active table, .drawer table, dialog table").forEach(mettreEnFiches); vigie.takeRecords(); }); };   // takeRecords : nos propres changements ne relancent rien
     const vigie = new MutationObserver(revoir); vigie.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "open"] }); window.addEventListener("resize", revoir); }
 
-  return { graphe, graduer, initiales, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
+  return { graphe, graduer, initiales, net, fautes, correspond, source, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
 })();

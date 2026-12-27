@@ -215,7 +215,7 @@
   const RECEP_RE = /^[a-z0-9._-]+@referee-tracker\.fr$/;
 
   // b289 — tableau, repli, étiquettes, encadrés, phrases : dans admin-communs.js.
-  const { tableau, tableaux: tablesVues, replier, etiquettes, encadre, dit, mesure, evolution, correspond } = window.RT_COMMUNS, COMMUNS = window.RT_COMMUNS;
+  const { tableau, tableaux: tablesVues, replier, etiquettes, encadre, dit, mesure, evolution, correspond, source } = window.RT_COMMUNS, COMMUNS = window.RT_COMMUNS;
   function hbarres(serie, fmtV, cl) { // barres horizontales
     const max = Math.max(1, ...serie.map((s) => s.v));
     return '<div class="hbars">' + serie.map((s) => '<span class="lbl" title="' + esc(s.l) + '">' + esc(s.l) + '</span><span class="trk"><i class="' + (s.cl || cl || "") + '" style="width:' + Math.round((s.v / max) * 100) + '%"></i></span><span class="val">' + esc(fmtV ? fmtV(s.v) : s.v) + "</span>").join("") + "</div>";
@@ -223,7 +223,7 @@
 
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
-  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envois aux arbitres", communication: "Afficher un message", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
+  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envoyer un message", envois: "Historique et résultats", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
     arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Nouveaux comptes et blocages", agenda: "Matchs à venir", paiements: "Paiements", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Documents", bord: "Tableau de bord comparé", finance: "Trésorerie", apps: "Applications", rapports: "Rapports de la semaine et du mois",
     boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Service client de la boutique", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Opérations", charges: "Factures", budget: "Budget", compta: "Cotisations estimées", cloture: "Clôture du mois", connexions: "Connexions" };
   // b203 — MENU PAR MODULES : une entrée du menu = un module ; ses pages se déplient dessous. Les adresses ne changent pas : le module se déduit de la page.
@@ -240,7 +240,7 @@
     { id: "clients", ic: "clients", nom: "Clients", pages: ["bqretours", "bqsav", "clients", "factures"], caches: ["retours"] },
     { id: "achats", ic: "expedition", nom: "Fournisseurs", pages: ["bqfourn"] },
     { g: "Logiciels" },
-    { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "agenda", "paiements", "messages", "fiches"] },
+    { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "agenda", "paiements", "fiches"] },
     { id: "otm", ic: "table", nom: "OTM Tracker", pages: ["otm", "otmoff", "otmact", "otmabo"] },
     { id: "clips", ic: "video", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rctech"] },
     { g: "Argent" },
@@ -248,7 +248,7 @@
     { g: "Communication" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo"] },
     { id: "comm", ic: "planning", nom: "Réseaux et pubs", pages: ["comm", "compub", "compubs"] },
-    { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["commails", "communication"] },
+    { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["messages", "commails", "envois"] },
     { id: "clubs", ic: "clubs", nom: "Clubs", pages: ["comclubs"] },
     { g: "Réglages" },
     { id: "config", ic: "reglages", nom: "Centre de contrôle", pages: ["config", "pret", "auto", "bqreglages"] },
@@ -257,7 +257,7 @@
   // Pages d'une même famille : une seule ligne dans le menu, des onglets en haut de la page.
   const FAMILLES = [[["articles", "Stock réel"], ["bqstock", "En vente sur le site"], ["mouvements", "Mouvements"]]];
   // Anciennes adresses (favoris, notifications, liens dans les mails) : elles ouvrent la page qui les remplace.
-  const ANCIENNES = { userstats: "arbitres", alertes: "accueil", sante: "moteurs", otmniv: "otm", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips" };
+  const ANCIENNES = { userstats: "arbitres", alertes: "accueil", sante: "moteurs", otmniv: "otm", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips", communication: "messages/app" };
   // b289 — icônes pleines d'une même famille (Material Symbols, licence Apache 2.0), toujours suivies d'un mot.
   const ICONES = {
     accueil: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
@@ -309,10 +309,16 @@
     tech: "Chiffres techniques de toute la plateforme (Referee Tracker et OTM Tracker) : moteurs, base, erreurs, coût de l'IA.",
     journal: "Chaque action faite dans l'admin, par qui et quand. Rien ne s'efface.",
     rapports: "Les chiffres du jour, de la semaine ou du mois, comparés à la période d'avant. À télécharger en Excel ou en PowerPoint.",
+    messages: "Tout ce que tu écris toi-même : un message envoyé, ou un texte affiché dans l'app ou sur le site.",
+    commails: "Les mails qui partent sans toi, rangés par moment de la vie d'un arbitre ou d'un client.",
+    envois: "Ce qui est parti, ce qui est affiché, et ce que ça donne.",
+    compub: "Tu valides chaque publication une par une. Le serveur l'envoie à l'heure prévue.",
+    seo: "Ce que Google et Bing montrent du site, relu une fois par jour à l'ouverture de la page.",
+    comclubs: "Les clubs à qui tu demandes de parler de tes outils à leurs arbitres.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { parcours: "Parcours des commandes", bqretours: "Retours à traiter", factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "E-mails", recettes: "Opérations", charges: "Factures", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Cotisations", cloture: "Clôture du mois", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
-    agenda: "Matchs à venir", paiements: "Paiements", messages: "Envois", communication: "Afficher un message", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons",
+  const ONGLETS = { parcours: "Parcours des commandes", bqretours: "Retours à traiter", factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "Automatiques", recettes: "Opérations", charges: "Factures", comm: "Planning", mails: "Mails automatiques", retours: "Retours et échanges", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Cotisations", cloture: "Clôture du mois", finance: "Trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes des clients", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
+    agenda: "Matchs à venir", paiements: "Paiements", messages: "Envoyer", envois: "Historique", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rctech: "Versions et erreurs", otm: "Vue d'ensemble", otmoff: "Officiels de table", otmact: "Activité", otmniv: "Niveaux et rôles", otmabo: "Abonnements", otmsav: "Tickets", budget: "Budget", connexions: "Connexions" };
   const liensPages = (mod, sec) => mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + "><span>" + esc(ONGLETS[p] || SECTIONS[p]) + '</span><b class="nav-count"></b></a>').join("");
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
@@ -3331,7 +3337,7 @@
     let j; try { j = await admin("liste", { quoi, q: r.q, tri: (o.tris || {})[r.tri], sens: r.sens, page: r.page, par: r.parPage, jours: o.jours ? o.jours() : undefined, filtres: F }); }
     catch (e) { throw /Action inconnue/.test(e.message) ? new Error("le serveur de l'admin doit d'abord recevoir sa mise à jour") : e; }
     if (o.recu) o.recu(j); return { lignes: j.lignes || [], total: j.total || 0 }; };
-  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, source, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });
@@ -3368,7 +3374,7 @@
   // Actualisation automatique : jamais pendant une saisie, une fenêtre ouverte ou un onglet caché.
   let derniereMaj = Date.now(); window.addEventListener("hashchange", () => { derniereMaj = Date.now(); });
   setInterval(() => { const min = regle("admin.interface").actualiser_min; if (!min || !courant || Date.now() - derniereMaj < min * 6e4) return;
-    if (document.hidden || $("dlg").open || !$("drawer").classList.contains("hidden") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || ["config", "assistant", "synthese", "messages", "communication", "catalogue"].includes(courant)) return;
+    if (document.hidden || $("dlg").open || !$("drawer").classList.contains("hidden") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || ["config", "assistant", "synthese", "messages", "catalogue"].includes(courant)) return;
     derniereMaj = Date.now(); naviguer(true); }, 20000);
 
   demarrer();

@@ -3,6 +3,8 @@
    Le chemin : validée → à son heure, la fonction serveur « com-publier » (toutes les 5 minutes, 3 publications au plus par passage) l'envoie →
    publiée, ou en erreur avec la raison. Une vidéo ou un contenu fait avec l'IA n'est jamais envoyé par ce programme : ils se posent à la main.
    La page le dit sur chaque carte (fonction suite). « Tout suspendre » arrête tout d'un clic. Rangement : tables com_publications, com_journal, com_reglages (admin seulement).
+   27/12 (« comment le système fonctionne ? ») : les quatre étapes en haut servent aussi de filtre, chaque réseau dit s'il part tout seul,
+   chaque carte montre la publication comme sur le réseau, et chaque défaut dit comment le corriger (fonction defauts).
    Ce module n'envoie rien aux arbitres : ni mail, ni notification, ni message privé. Chargé avant admin.js (RT_ADMIN_PAGES). */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
@@ -68,7 +70,26 @@
     if (p.etat === "erreur") return [seul ? "Pas partie : " + seul + ". Elle t'attend dans « À poser à la main »." : (p.erreur || "Le réseau a refusé l'envoi").replace(/\.?$/, ".") + " Rien ne repart tout seul : corrige, puis « Réessayer ».", "mal"];
     return [p.etat === "refusee" ? "Ne partira pas." + (p.motif_refus ? " Raison : " + p.motif_refus : "") : "Pas encore prête.", ""];
   }
-  A.publier = { lireLot, GESTES, OUTILS, fileMain, reseaux, suite, aRenouveler: (c, n) => aRenouveler(c, n), lireChiffres: (v) => lireChiffres(v), chiffresTxt: (p) => chiffresTxt(p) };   // lu par tests/publier.test.js
+  const EXPORT = "Sur ton Mac : ouvre l'image dans Aperçu, Fichier, Exporter, JPEG.", REPOSER = " Dépose la nouvelle au même jour du planning, puis refuse celle-ci.";
+  // Les refus des réseaux, en clair : [ce que dit le réseau, la phrase, quoi faire].
+  const REFUS = [[/interrompu/i, "L'envoi a été coupé en route : on ne sait pas s'il est parti.", "Regarde sur Instagram et Facebook. Elle y est : refuse celle-ci. Elle n'y est pas : clique « Réessayer »."],
+    [/aspect ratio|proportion/i, "Instagram refuse les proportions de l'image.", "Il accepte de 4:5 (1080 × 1350) à 1,91:1 (1080 × 566). Exporte-la à la bonne taille." + REPOSER],
+    [/oauth|access token|session|clé (absente|expirée|refusée)|permission/i, "Meta refuse la clé. Tout s'est arrêté tout seul, rien d'autre n'est parti.", "Il faut refaire la clé Meta, puis cliquer « Reprendre les publications » et « Réessayer »."],
+    [/prépare encore|n'a pas pu préparer/i, "Instagram n'a pas fini de préparer l'image.", "Attends cinq minutes, puis clique « Réessayer »."],
+    [/limit|too many|trop de/i, "Le réseau trouve qu'il y a trop de publications d'un coup.", "Attends demain, puis clique « Réessayer »."],
+    [/media|image|photo|jpe?g|format|download/i, "Le réseau n'a pas pu lire l'image.", "Il lui faut un JPG de moins de 8 Mo. " + EXPORT + REPOSER],
+    [/ne répond pas/i, "Le réseau ne répondait pas.", "Clique « Réessayer »."]];
+  /** Ce qui bloquera ou a bloqué, et comment le corriger : [{ t, faire, brut }]. */
+  function defauts(p) {
+    const D = [], R = p.reseaux || [], M = p.medias || [], fini = ["publiee", "programmee", "refusee"].includes(p.etat); if (fini) return D;
+    if (p.etat === "erreur" && !toutMain(p)) { const e = String(p.erreur || ""), x = REFUS.find((y) => y[0].test(e)); D.push(x ? { t: x[1], faire: x[2], brut: e } : { t: e || "Le réseau a refusé l'envoi.", faire: "Clique « Réessayer ». Si ça recommence, refuse-la et dépose-la de nouveau dans le planning." }); }
+    if (toutMain(p)) return D;
+    const png = M.some((m) => /\.png(\?|$)/i.test(m.url || "")), qui = ["instagram", "tiktok"].filter((x) => R.includes(x));
+    if (png && qui.length) D.push({ t: noms(qui) + (qui.length > 1 ? " refusent" : " refuse") + " le PNG." + (R.includes("instagram") && R.length > 1 ? " Tant qu'Instagram refuse, elle ne part nulle part." : ""), faire: EXPORT + REPOSER });
+    if (R.includes("instagram") && (String(p.legende || "") + "\n\n" + (p.hashtags || "")).length > 2200) D.push({ t: "Le texte est trop long pour Instagram : 2 200 signes au plus.", faire: "Raccourcis-le et dépose la publication de nouveau, puis refuse celle-ci." });
+    return D;
+  }
+  A.publier = { defauts, lireLot, GESTES, OUTILS, fileMain, reseaux, suite, aRenouveler: (c, n) => aRenouveler(c, n), lireChiffres: (v) => lireChiffres(v), chiffresTxt: (p) => chiffresTxt(p) };   // lu par tests/publier.test.js
 
   const absente = (e) => /does not exist|Could not find the table|schema cache|404/.test(e.message);
   async function lire() {
@@ -100,23 +121,32 @@
   function lireChiffres(v) { const n = String(v || "").trim().split(/[\s;,/]+/).map(Number); return n.length === 3 && n.every((x) => Number.isInteger(x) && x >= 0) ? { vues: n[0], reactions: n[1], clics: n[2] } : null; }
   const visuel = (m, i) => (/\.mp4(\?|$)/i.test(m.url || "") ? '<video src="' + esc(m.url) + '" controls preload="metadata" aria-label="' + esc(m.alt || "Vidéo de la publication") + '"></video>'
     : '<img src="' + esc(m.url) + '" alt="' + esc(m.alt || "Visuel de la publication") + '" loading="lazy">');
+  const COUL = { instagram: "#D62976", facebook: "#0866FF", linkedin: "#0A66C2", tiktok: "#121212", youtube: "#C4302B" }, INI = { instagram: "Ig", facebook: "f", linkedin: "in", tiktok: "Tk", youtube: "Yt" };
+  const vueDe = new Map();   // le réseau montré sur chaque carte
+  /** La publication comme sur le réseau : texte au-dessus pour Facebook et LinkedIn, en dessous pour Instagram et TikTok. */
+  function apercu(p, x) {
+    const compte = OUTILS[p.outil] || "Referee Tracker", M = p.medias || [], txt = '<p class="cx-leg">' + (x === "instagram" || x === "tiktok" ? "<b>" + esc(compte) + "</b> " : "") + esc(p.legende) + (p.hashtags ? '<span class="cx-has">' + esc(p.hashtags) + "</span>" : "") + "</p>", dessous = x === "instagram" || x === "tiktok";
+    return '<div class="cx-post" data-x="' + x + '"><div class="cx-qui"><img src="./apple-touch-icon.png" alt=""><span><b>' + esc(compte) + "</b><small>" + esc(quand(p.prevue_le)) + "</small></span></div>" + (dessous ? "" : txt) + '<div class="cx-med">' + M.map(visuel).join("") + (M.length > 1 ? '<span class="cx-n">1/' + M.length + "</span>" : "") + "</div>" + (dessous ? txt : "") + "</div>";
+  }
   function carte(p, E) {
-    const e = ETATS[p.etat] || [p.etat, "gray"], w = suite(p, E, Date.now()), main = (p.reseaux || []).filter((x) => ((p.a_la_main || {})[x] || {}).etat === "programmee");
-    const b = { valider: '<button type="button" class="btn sm pri" data-g="valider">Valider</button>', refuser: '<button type="button" class="btn sm" data-g="refuser">Refuser</button>', commenter: '<button type="button" class="btn sm" data-g="commenter">Commenter</button>' };
-    return '<article class="card pb-c" data-id="' + esc(p.id) + '"><div class="pb-h">' + badge(e[0], e[1]) + "<span>" + esc(OUTILS[p.outil] || p.outil) + '</span><span class="sp"></span><span class="mut">' + esc(quand(p.prevue_le)) + "</span></div>" +
-      '<div class="pb-m">' + (p.medias || []).map(visuel).join("") + '</div><p class="pb-w' + (/ Attention : /.test(w[0]) ? "" : " " + w[1]) + '">' + esc(w[0].split(" Attention : ")[0]) + "</p>" + (/ Attention : /.test(w[0]) ? '<p class="pb-e">' + esc(w[0].split(" Attention : ")[1]) + "</p>" : "") +
-      '<p class="pb-l">' + esc(p.legende) + "</p>" + (p.hashtags ? '<p class="pb-s">' + esc(p.hashtags) + "</p>" : "") +
-      '<p class="pb-s">' + esc((p.reseaux || []).map((r) => RESEAUX[r] || r).join(", ")) + (p.contenu_ia ? " · contenu fait avec l'IA" : "") + "</p>" +
-      ((p.controles || []).length ? '<p class="pb-s">Contrôles faits : ' + esc(p.controles.join(", ")) + "</p>" : "") +
+    const e = ETATS[p.etat] || [p.etat, "gray"], w = suite(p, E, Date.now()), main = (p.reseaux || []).filter((x) => ((p.a_la_main || {})[x] || {}).etat === "programmee"), D = defauts(p), R = p.reseaux || [], x = R.includes(vueDe.get(p.id)) ? vueDe.get(p.id) : R[0];
+    const b = { valider: '<button type="button" class="btn pri" data-g="valider">Valider</button>', refuser: '<button type="button" class="btn" data-g="refuser">Refuser</button>', commenter: '<button type="button" class="btn" data-g="commenter">Commenter</button>' };
+    return '<article class="card pb-c" data-id="' + esc(p.id) + '"><div class="pb-h">' + badge(e[0], e[1]) + '<span class="sp"></span><div class="cx-res" role="group" aria-label="Aperçu par réseau">' + R.map((r) => '<button type="button" data-vue="' + r + '" title="' + esc(RESEAUX[r] || r) + '" aria-label="Voir sur ' + esc(RESEAUX[r] || r) + '" aria-pressed="' + (r === x) + '" style="--c:' + (COUL[r] || "#5E6C84") + '">' + (INI[r] || "?") + "</button>").join("") + "</div></div>" + apercu(p, x) +
+      '<p class="pb-w ' + (D.length ? "" : w[1]) + '">' + esc(p.etat === "erreur" && D.length ? "Pas partie. Rien ne repart sans toi." : w[0].split(" Attention : ")[0]) + "</p>" +
+      D.map((d) => '<div class="cx-def"><b>' + esc(d.t) + "</b><p>" + esc(d.faire) + "</p>" + (d.brut ? "<details><summary>Le message du réseau</summary><p>" + esc(d.brut) + "</p></details>" : "") + "</div>").join("") +
+      (p.contenu_ia || (p.controles || []).length ? '<p class="pb-s">' + esc([p.contenu_ia ? "Fait avec l'IA" : "", (p.controles || []).length ? "Déjà contrôlé : " + p.controles.join(", ") : ""].filter(Boolean).join(". ")) + "</p>" : "") +
       chiffresTxt(p).map((t) => '<p class="pb-s">' + esc(t) + "</p>").join("") +
-      '<div class="pb-a">' + (VALIDE.includes(p.etat) ? main.map((x) => '<button type="button" class="btn sm" data-c="' + x + '">Chiffres ' + esc(RESEAUX[x]) + "</button>").join("") : "") + (GESTES[p.etat] || []).filter((g) => !(g === "valider" && p.etat === "erreur" && toutMain(p))).map((g) => (g === "valider" && p.etat === "erreur" ? b.valider.replace("Valider", "Réessayer") : b[g])).join("") + "</div></article>";
+      '<div class="pb-a">' + (VALIDE.includes(p.etat) ? main.map((r) => '<button type="button" class="btn sm" data-c="' + r + '">Chiffres ' + esc(RESEAUX[r]) + "</button>").join("") : "") + (GESTES[p.etat] || []).filter((g) => !(g === "valider" && p.etat === "erreur" && toutMain(p))).map((g) => (g === "valider" && p.etat === "erreur" ? b.valider.replace("Valider", "Réessayer") : b[g])).join("") + "</div></article>";
   }
   // État de la clé Meta, écrit par le serveur à chaque passage (jamais la clé elle-même). Alerte 10 jours avant sa fin.
   // Une connexion qui a une date de fin se refait à la main : rappel à partir de 14 jours avant, puis tant qu'elle est dépassée.
   const aRenouveler = (cles, now) => Object.keys(cles || {}).map((nom) => ({ nom, j: cles[nom] && cles[nom].expire_le ? Math.floor((Date.parse(cles[nom].expire_le) - now) / 864e5) : null })).filter((x) => x.j !== null && x.j <= 14);
-  const cleTxt = (nom, c) => { if (!c) return nom === "Meta" ? badge("clé Meta : pas encore posée", "gray") : ""; if (!c.ok) return badge("clé " + nom + " : " + (c.erreur || "refusée"), "red");
-    const j = c.expire_le ? Math.floor((Date.parse(c.expire_le) - Date.now()) / 864e5) : null;
-    return badge(j === null ? "clé " + nom + " en place" : j < 0 ? "clé " + nom + " dépassée : à reconnecter" : "clé " + nom + " en place, " + j + " jours restants", j !== null && j < 0 ? "red" : j !== null && j <= 14 ? "orange" : "green"); };
+  /** Un réseau : part-il tout seul ? Avec la fin de sa clé quand elle en a une. */
+  function carteReseau(x, n, c) {
+    const j = c && c.expire_le ? Math.floor((Date.parse(c.expire_le) - Date.now()) / 864e5) : null, ko = c && !c.ok, bout = j !== null && j <= 14;
+    const etat = ko || (j !== null && j < 0) ? ["red", "clé à refaire"] : n.auto ? [bout ? "orange" : "green", "part tout seul"] : x === "tiktok" && c && c.ok ? [bout ? "orange" : "blue", "brouillon"] : ["gray", "à la main"];
+    return A.source({ nom: RESEAUX[x], i: INI[x], c: COUL[x], ton: etat[0], etat: etat[1], corps: "<p>" + esc(ko ? c.erreur || "la clé est refusée" : n.t.charAt(0).toUpperCase() + n.t.slice(1)) + "." + (j !== null && !ko ? " " + (j < 0 ? "Clé dépassée : à reconnecter." : "Clé valable encore " + j + " jour" + (j > 1 ? "s" : "") + ".") : "") + "</p>" });
+  }
   function carteMain(l) {
     const p = l.p, ko = l.fait && l.fait.etat === "erreur";
     return '<article class="card pb-c" data-id="' + esc(p.id) + '" data-r="' + esc(l.reseau) + '"><div class="pb-h">' + badge(RESEAUX[l.reseau] || l.reseau, ko ? "red" : "orange") + "<span>" + esc(OUTILS[p.outil] || p.outil) + '</span><span class="sp"></span><span class="mut">' + esc(quand(p.prevue_le)) + "</span></div>" +
@@ -127,23 +157,25 @@
   }
   let filtre = "a_valider";
   function dessiner(E) {
-    const el = $("sec-compub"), n = (k) => E.pubs.filter((p) => p.etat === k).length, F = [["a_valider", "À valider"], ["validee", "Validées"], ["publiee", "Publiées"], ["erreur", "En erreur"], ["refusee", "Refusées"], ["", "Toutes"]];
-    const vus = E.pubs.filter((p) => !filtre || p.etat === filtre || (filtre === "validee" && p.etat === "programmee")), auto = Object.entries(reseaux(E.R, E.pubs)).filter((x) => x[1].auto).map((x) => x[0]), file = fileMain(E.pubs, E.suspendu, auto);
+    const el = $("sec-compub"), n = (k) => E.pubs.filter((p) => p.etat === k).length;
+    const vus = E.pubs.filter((p) => !filtre || p.etat === filtre), auto = Object.entries(reseaux(E.R, E.pubs)).filter((x) => x[1].auto).map((x) => x[0]), file = fileMain(E.pubs, E.suspendu, auto);
     const nv = n("a_valider"), ne = n("erreur"), N = reseaux(E.R, E.pubs), dep = E.pubs.filter((p) => p.etat === "validee" && Date.parse(p.prevue_le) > Date.now())[0];
     const phrase = E.suspendu ? ["urg", "Tout est suspendu.", "Rien ne part tant que tu n'as pas repris."] : !N.instagram.auto ? ["urg", "Rien ne peut partir.", "La clé Meta n'est pas en place, et sans elle le serveur n'envoie rien, même ailleurs."]
-      : E.arret ? ["urg", "L'envoi automatique est arrêté sur le serveur.", "Les publications validées attendent."] : ne ? ["urg", ne + (ne > 1 ? " publications ne sont pas parties." : " publication n'est pas partie."), "La raison est écrite sur la carte."]
+      : E.arret ? ["urg", "L'envoi automatique est arrêté sur le serveur.", "Les publications validées attendent."] : ne ? ["urg", ne + (ne > 1 ? " publications ne sont pas parties." : " publication n'est pas partie."), "Ouvre « En erreur » : la raison et la correction sont sur la carte."]
       : nv ? ["info", nv + (nv > 1 ? " publications attendent" : " publication attend") + " ta validation.", "Tu valides, elle part toute seule à son heure."] : ["ok", "Rien n'attend ta validation.", dep ? "Prochain départ : " + esc(quand(dep.prevue_le)) + "." : "Aucun départ prévu."];
-    el.innerHTML = A.encadre(phrase[0], phrase[1], phrase[2]) + '<div class="pb-top">' + Object.keys(E.cles).map((k) => cleTxt(k, E.cles[k])).join("") + '<span class="sp"></span>' +
-      '<label class="btn sm">Importer un lot<input type="file" accept="application/json,.json" hidden aria-label="Importer un lot de publications"></label>' +
-      '<button type="button" class="pb-stop' + (E.suspendu ? " on" : "") + '" data-stop>' + (E.suspendu ? "Reprendre les publications" : "Tout suspendre") + "</button></div>" +
-      A.replier({ cle: "pb-aide", titre: "Comment ça marche", resume: "tu valides, ça part tout seul à l'heure prévue", corps: "<p>Un visuel déposé dans le planning, ou un lot importé, arrive ici « à valider ». Tu le lis tel qu'il partira et tu cliques Valider. Le serveur regarde toutes les 5 minutes : quand l'heure est passée, il l'envoie une seule fois, puis la carte passe en « Publiée ». Si le réseau refuse, elle passe en « En erreur » avec la raison, et rien ne repart sans toi.</p><p>Une vidéo ou un contenu fait avec l'IA se pose toujours à la main.</p>" +
-        '<ul class="pb-ou">' + ["instagram", "facebook", "linkedin", "tiktok"].map((x) => "<li><b>" + RESEAUX[x] + "</b> : " + esc(N[x].t) + "</li>").join("") + "</ul>" }) +
-      '<div class="filtres">' + F.map(([k, l]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + (k ? " (" + n(k) + ")" : "") + "</button>").join("") + '<button type="button" data-f="main" class="' + (filtre === "main" ? "on" : "") + '">À poser à la main (' + file.length + ")</button></div>" +
+    const etape = (k, i, t, d, c) => '<li><button type="button" data-f="' + k + '" aria-pressed="' + (filtre === k) + '" class="' + (filtre === k ? "on" : "") + (c && k === "a_valider" ? " cx-att" : "") + '"><i>' + i + "</i><b>" + t + "</b><em>" + c + "</em><small>" + d + "</small></button></li>";
+    const autres = [["main", "À poser à la main", file.length], ["erreur", "En erreur", ne], ["refusee", "Refusées", n("refusee")], ["", "Toutes", E.pubs.length]], CLE = { instagram: "Meta", facebook: "Meta", linkedin: "LinkedIn", tiktok: "TikTok" };
+    el.innerHTML = A.encadre(phrase[0], phrase[1], phrase[2], '<button type="button" class="btn pb-stop' + (E.suspendu ? " on" : "") + '" data-stop>' + (E.suspendu ? "Reprendre les publications" : "Tout suspendre") + "</button>") +
+      '<ol class="cx-flux">' + etape("a_valider", 1, "À valider", "Tu relis, tu cliques Valider", nv) + etape("validee", 2, "Validée", "Elle attend son heure", n("validee")) + etape("programmee", 3, "Envoi", "Le serveur regarde toutes les 5 minutes", n("programmee")) + etape("publiee", 4, "Publiée", "Partie une seule fois, chiffres lus chaque jour", n("publiee")) + "</ol>" +
+      '<div class="toolbar"><div class="filtres">' + autres.map(([k, l, c]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + " (" + c + ")</button>").join("") + '</div><span class="cx-fin"><a class="btn sm" href="#comm">Ajouter au planning</a><label class="btn sm">Importer un lot<input type="file" accept="application/json,.json" hidden aria-label="Importer un lot de publications"></label></span></div>' +
       (filtre === "main" ? (file.length ? '<div class="pb-top"><span class="mut">Télécharge le visuel, pose-le dans le planificateur du réseau, puis marque-le ici.</span><span class="sp"></span><button type="button" class="btn sm" data-export>Exporter la file</button></div><div class="pb-g">' + file.map(carteMain).join("") + "</div>"
         : '<p class="mut">' + (E.suspendu ? "Tout est suspendu : la file est vide tant que tu n'as pas repris." : "Rien à poser à la main.") + "</p>")
-      : vus.length ? '<div class="pb-g">' + vus.map((p) => carte(p, E)).join("") + "</div>" : '<p class="mut">' + (E.pubs.length ? "Aucune publication dans cet état." : "Aucune publication pour l'instant. Importe le lot préparé pour ce mois.") + "</p>");
+      : vus.length ? '<div class="pb-g">' + vus.map((p) => carte(p, E)).join("") + "</div>" : '<p class="mut">' + (E.pubs.length ? "Aucune publication dans cet état." : "Aucune publication pour l'instant. Dépose un visuel sur un jour du planning : il arrive ici.") + "</p>") +
+      '<h2 class="cx-sous">Où ça part</h2><div class="srcs">' + ["instagram", "facebook", "linkedin", "tiktok"].map((x) => carteReseau(x, N[x], E.cles[CLE[x]])).join("") + "</div>" +
+      A.replier({ cle: "pb-aide", titre: "Dans le détail", resume: "ce que fait le serveur, et ce qu'il ne fait jamais", corps: '<ul class="cx-regles"><li>Toutes les 5 minutes, il prend les publications validées dont l\'heure est passée, trois au plus à chaque passage.</li><li>« Tout suspendre » est relu avant chaque envoi.</li><li>Une publication part une seule fois. En cas de refus, elle passe « En erreur » et attend ton clic.</li><li>Instagram passe en premier : s\'il refuse, rien ne part sur les autres réseaux.</li><li>Une vidéo ou une image faite avec l\'IA se pose toujours à la main.</li><li>Si Meta refuse la clé, tout s\'arrête tout seul.</li></ul>' });
     el.querySelector("input[type=file]").onchange = (ev) => importer(ev.target.files[0]).catch(erreur);
-    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop], [data-m], [data-export], [data-c]"); if (!t) return;
+    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop], [data-m], [data-export], [data-c], [data-vue]"); if (!t) return;
+      if (t.dataset.vue) { const c = t.closest(".pb-c"), p = E.pubs.find((y) => String(y.id) === c.dataset.id); vueDe.set(p.id, t.dataset.vue); c.outerHTML = carte(p, E); const v = el.querySelector('.pb-c[data-id="' + CSS.escape(String(p.id)) + '"] [data-vue="' + t.dataset.vue + '"]'); if (v) v.focus(); return; }
       if (t.dataset.c) return chiffrer(E.pubs.find((p) => String(p.id) === t.closest(".pb-c").dataset.id), t.dataset.c).catch(erreur);
       if (t.dataset.export !== undefined) return exporter(file);
       if (t.dataset.m) { const c = t.closest(".pb-c"); return marquer(E.pubs.find((p) => String(p.id) === c.dataset.id), c.dataset.r, t.dataset.m).catch(erreur); }

@@ -1,7 +1,8 @@
 /* Écrire aux arbitres (refait le 26/12/2026, retours de Clément : « juste à exprimer mes idées », « bandeau et bannière, je ne vois pas la différence »).
-   - Envois aux arbitres (#messages) : une phrase, l'IA prépare tout, Clément relit et envoie. Rien ne part sans son clic, et le nombre de
-     destinataires affiché est compté par le serveur (mêmes règles que l'envoi).
-   - Dans l'app et sur le site (#communication) : « Afficher un message », deux choix, puis le bandeau du site et la maintenance.
+   - Envoyer (#messages, et #messages/mail, push, wa, app, bandeau, site) : on choisit d'abord par où (27/12, « le bazar » : trois pages en faisaient autant).
+     Ce qui arrive chez l'arbitre : à qui, le texte (l'IA peut tout préparer), l'aperçu, puis l'envoi. Rien ne part sans son clic, et le nombre de
+     destinataires affiché est compté par le serveur (mêmes règles que l'envoi). Ce qui s'affiche : message dans l'app, bandeau de l'app (et maintenance), bandeau du site.
+   - Historique et résultats (#envois) : ce qui est parti, ce qui est affiché, les ouvertures, la liste de diffusion. Les mails automatiques sont dans admin-comm.js (#commails).
    - A.saisirBareme() : « J'ai reçu un barème ou un échéancier » (Paramètres), lu par l'IA, vérifié ligne par ligne, puis enregistré.
    Chargé avant admin.js (voir RT_ADMIN_PAGES). */
 "use strict";
@@ -36,8 +37,8 @@
   // =====================================================================
   // 1. ENVOIS AUX ARBITRES
   // =====================================================================
-  const CANAUX = [["les2", "Mail et notification"], ["mail", "Mail seulement"], ["push", "Notification seulement"], ["wa", "WhatsApp, un par un"]], PAR = { les2: "par mail et notification", mail: "par mail", push: "par notification", wa: "par WhatsApp, un par un" };
-  const TYPES = [["service", "Information (tout le monde la reçoit)"], ["promo", "Offre ou promotion (seulement ceux qui ont accepté)"]], ZONES = [["cd", "Comité"], ["ligue", "Ligue"], ["niveau", "Niveau"]];
+  const CANAUX = [["les2", "Mail et notification", "le plus sûr", "mails"], ["mail", "Mail", "dans sa boîte", "mails"], ["push", "Notification", "sur son téléphone", "cloche"], ["wa", "WhatsApp", "un par un, à la main", "bulle"]], PAR = { les2: "par mail et notification", mail: "par mail", push: "par notification", wa: "par WhatsApp, un par un" };
+  const TYPES = [["service", "Une information"], ["promo", "Une offre (avec accord)"]], ZONES = [["cd", "Comité"], ["ligue", "Ligue"], ["niveau", "Niveau"]];
   /** Ce qu'on lit dans la phrase sans l'IA : destinataires, canal et type d'après les mots. K : { cd, ligue, niveau } connus. */
   function lireDemande(t, K) {
     const s = plat(t), a = (re) => re.test(s), dans = (L) => (L || []).filter((v) => plat(v).trim().length > 1 && s.includes(plat(v)));
@@ -69,36 +70,57 @@
   const neuf = () => ({ cible: "actifs", cd: new Set(), ligue: new Set(), niveau: new Set(), canal: "les2", type: "service", quand: "", doute: [] });
   A.messages = { proposer, lireDemande };   // lu par tests/messages.test.js
 
-  A.SECTIONS.messages = "Envois aux arbitres";
+  // ---------- Par où ? Un seul choix en haut de la page, pour tout ce qui part vers les arbitres ou s'affiche ----------
+  const AFFICHE = [["app", "Message dans l'app", "à certains, à fermer", "tel"], ["bandeau", "Bandeau de l'app", "en haut, pour tous", "haut"], ["site", "Bandeau du site", "en bas, tous les visiteurs", "site"]];
+  const DESSINS = { cloche: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1z", bulle: "M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z",
+    tel: "M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10z", haut: "M4 3h16a1 1 0 0 1 1 1v5H3V4a1 1 0 0 1 1-1zM3 11h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm3 3v2h9v-2z" };
+  let voie = "les2", garde = null;   // garde : le message commencé, repris si on va voir un bandeau entre-temps
+  const estEnvoi = (k) => CANAUX.some((c) => c[0] === k);
+  const dessin = (k) => (DESSINS[k] ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + DESSINS[k] + '"/></svg>' : A.icone(k));
+  const choixVoie = () => '<div class="cx-voies">' + [["Ça arrive chez l'arbitre", CANAUX], ["Ça s'affiche quand il passe", AFFICHE]].map(([t, L]) => '<div role="group" aria-label="' + t + '"><h3>' + t + '</h3><div>' + L.map((c) => '<button type="button" data-voie="' + c[0] + '">' + dessin(c[3]) + "<b>" + esc(c[1]) + "</b><small>" + esc(c[2]) + "</small></button>").join("") + "</div></div>").join("") + "</div>";
+  const allumerVoie = () => document.querySelectorAll("#sec-messages [data-voie]").forEach((b) => { const on = b.dataset.voie === voie; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+
+  A.SECTIONS.messages = "Envoyer un message";
   A.rendus.messages = async function (force, params) {
-    const el = $("sec-messages"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const l = (await comptes(force)).filter((a) => !a.banni); if (A.courant() !== "messages") return;
+    const el = $("sec-messages"), veut = params && params[0]; if (estEnvoi(veut) || AFFICHE.some((c) => c[0] === veut)) voie = veut;
+    el.innerHTML = choixVoie() + '<div id="msZone"><p class="mut">Chargement…</p></div>'; allumerVoie();
+    el.querySelectorAll("[data-voie]").forEach((b) => (b.onclick = () => { const avant = voie; if (b.dataset.voie === avant) return; voie = b.dataset.voie; history.replaceState(null, "", "#messages/" + voie); allumerVoie();
+      if (estEnvoi(avant) !== estEnvoi(voie)) A.rendus.messages(false).catch(A.erreur); else $("msZone").dispatchEvent(new Event("voie")); }));
+    return estEnvoi(voie) ? envoi($("msZone"), force) : affichage($("msZone"), force);
+  };
+
+  async function envoi(el, force) {
+    const l = (await comptes(force)).filter((a) => !a.banni); if (A.courant() !== "messages" || !estEnvoi(voie)) return;
     const K = { arbitres: l.map((a) => ({ id: a.id, nom: nomA(a) })) }; ZONES.forEach(([k]) => { K[k] = [...new Set(l.map((a) => zone(a, k)).filter(Boolean))].sort(); });
     let M = neuf(), cle = "", nb = null, tour = 0;
-    el.innerHTML = '<div class="card ms-chat"><label class="f" for="msDemande"><b>Dis ce que tu veux envoyer</b></label><div class="ms-chat-l"><textarea id="msDemande" rows="3" maxlength="1500" placeholder="Ex. : préviens les arbitres du CD67 par notification que la nouvelle version sort lundi"></textarea><button class="btn pri" id="msDemGo" type="button">Préparer</button></div>' +
-      '<p class="mut tiny" id="msDemEtat" role="status">L\'IA choisit à qui, par où, et écrit le message. Rien ne part tant que tu n\'as pas cliqué sur « Envoyer ».</p><button type="button" class="btn sm" id="msSeul">Écrire moi-même</button></div>' +
-      '<div class="card" id="msProp" hidden><div id="msRes"></div><div class="grid-2 msg-grid"><div>' + champ("Sujet", '<input id="msSujet" maxlength="120">') + champ("Message", '<textarea id="msTxt" rows="9" placeholder="Commence tout seul par « Bonjour Prénom, »."></textarea>') + '</div><div id="msPrev" class="mail-prev"></div></div>' +
-      '<div id="msWa" class="wa-liste" hidden></div><div class="row"><button class="btn pri" id="msEnv">Envoyer</button><button class="btn" id="msTest">M\'envoyer un essai</button><button class="btn" id="msBrSave">Garder le brouillon</button></div>' +
-      replier({ titre: "Réglages avancés", resume: "destinataires, canal, type, modèle", cle: "ms-avance", corps: '<div class="form-grid">' + champ("Destinataires", '<select id="msCible"><option value="" disabled>Choisis à qui écrire</option>' + options([["actifs", "Arbitres actifs"], ["tous", "Tous les comptes"], ["un", "Une seule personne"]]) + "</select>") +
-        '<div id="msQuiZ" hidden>' + champ("Son nom", '<input id="msQui" list="msNoms" autocomplete="off" placeholder="Tape son nom"><datalist id="msNoms">' + l.map((a) => '<option value="' + esc(nomA(a) + " · " + (a.email || "")) + '">').join("") + "</datalist>") + "</div>" + champ("Canal", '<select id="msCanal">' + options(CANAUX) + "</select>") + champ("Type", '<select id="msType">' + options(TYPES) + "</select>") +
-        champ("Modèle", '<select id="msModele"><option value="">Partir d\'un modèle</option>' + options(modeles().map((m, i) => [String(i), m[0]])) + "</select>") + '</div><div class="cases" id="msZones">' + ZONES.map(([k]) => '<details data-z="' + k + '"></details>').join("") + "</div>" }) + "</div>" +
-      '<p class="env-cpt" id="envCpt">Offres et nouveautés du mois : <b>…</b></p>' +
-      replier({ titre: "Envois programmés et automatiques", resume: "nouveautés, bilan du mois, relances, avis", cle: "ms-auto", corps: '<div id="msAuto"></div>' }) + '<div id="msDiff"></div><div id="msHist"></div>';
+    M.canal = voie;
+    el.innerHTML = '<div class="card ms-chat cx-ia"><label for="msDemande"><b>Dis-le en une phrase, l\'IA remplit tout</b></label><div class="ms-chat-l"><textarea id="msDemande" rows="2" maxlength="1500" placeholder="Ex. : préviens les arbitres du CD67 par notification que la nouvelle version sort lundi"></textarea><button class="btn" id="msDemGo" type="button">Préparer</button></div>' +
+      '<p class="mut tiny" id="msDemEtat" role="status">Elle choisit à qui, par où, et écrit. Rien ne part sans ton clic sur « Envoyer ».</p></div>' +
+      '<div class="cx-2"><div class="card"><div class="cx-tete"><h2><i>1</i>À qui</h2></div><div class="form-grid">' + champ("Destinataires", '<select id="msCible"><option value="" disabled>Choisis à qui écrire</option>' + options([["actifs", "Arbitres actifs"], ["tous", "Tous les comptes"], ["un", "Une seule personne"]]) + "</select>") +
+        '<div id="msQuiZ" hidden>' + champ("Son nom", '<input id="msQui" list="msNoms" autocomplete="off" placeholder="Tape son nom"><datalist id="msNoms">' + l.map((a) => '<option value="' + esc(nomA(a) + " · " + (a.email || "")) + '">').join("") + "</datalist>") + "</div>" + champ("C'est", '<select id="msType">' + options(TYPES) + "</select>") + "</div>" +
+        '<div class="cases" id="msZones">' + ZONES.map(([k]) => '<details data-z="' + k + '"></details>').join("") + "</div>" +
+        '<div class="cx-tete"><h2><i>2</i>Ton message</h2><select id="msModele" aria-label="Partir d\'un modèle"><option value="">Partir d\'un modèle</option>' + options(modeles().map((m, i) => [String(i), m[0]])) + "</select></div>" + champ("Sujet", '<input id="msSujet" maxlength="120">') + champ("Message", '<textarea id="msTxt" rows="8" placeholder="Commence tout seul par « Bonjour Prénom, »."></textarea>') + "</div>" +
+      '<div class="card cx-relis"><div class="cx-tete"><h2><i>3</i>Relis, puis envoie</h2></div><div id="msRes"></div><div id="msPrev"></div><div id="msWa" class="wa-liste" hidden></div>' +
+        '<div class="row"><button class="btn pri" id="msEnv">Envoyer</button><button class="btn" id="msTest">M\'envoyer un essai</button><button class="btn" id="msBrSave">Garder le brouillon</button></div><p class="mut tiny" id="envCpt">Offres et nouveautés du mois : <b>…</b></p></div></div>' +
+      replier({ titre: "Deux envois tout prêts", resume: "nouveautés à une date choisie, relance de ceux qui n'ont pas fini leur configuration", cle: "ms-auto", corps: '<div id="msAuto"></div>' });
     window.majCompteurEnvois = (j) => { const z = $("envCpt"); if (!z || !j) return; const plein = j.envois_ce_mois >= j.max, p = (j.programmes || [])[0];
-      z.className = "env-cpt" + (plein ? " plein" : ""); z.innerHTML = "Offres et nouveautés du mois : <b>" + esc(j.envois_ce_mois) + " sur " + esc(j.max) + "</b>" + (plein ? ", limite atteinte jusqu'au 1er du mois" : "") + (p ? " · prochain envoi programmé le <b>" + esc(quandTxt(p.quand)) + "</b>" : ""); };
+      z.className = plein ? "err tiny" : "mut tiny"; z.innerHTML = "Offres et nouveautés du mois : <b>" + esc(j.envois_ce_mois) + " sur " + esc(j.max) + "</b>" + (plein ? ", limite atteinte jusqu'au 1er du mois" : "") + (p ? " · prochain envoi programmé le <b>" + esc(quandTxt(p.quand)) + "</b>" : ""); };
     doux(nvMail("etat")).then((j) => (j ? window.majCompteurEnvois(j) : $("envCpt") && ($("envCpt").innerHTML = "Offres et nouveautés du mois : " + A.mesure(null))));
 
     const filtres = () => Object.fromEntries(ZONES.map(([k]) => [k, [...M[k]]]).filter((x) => x[1].length));
     const corpsDe = () => ({ cible: M.cible, sujet: $("msSujet").value.trim(), texte: $("msTxt").value.trim(), canal: M.canal, type: M.type, filtres: filtres() });
     const destinataires = () => l.filter((a) => (M.cible === "tous" ? (a.profil || {}).statut !== "suspendu" : M.cible === "actifs" ? (a.profil || {}).statut === "actif" : a.id === M.cible) && (M.type !== "promo" || comm(a).offres === true) && ZONES.every(([k]) => !M[k].size || M[k].has(zone(a, k))));
     const aQui = () => { const un = l.find((a) => a.id === M.cible), z = ZONES.flatMap(([k]) => [...M[k]]).join(", "); return un ? "à " + nomA(un) : (M.cible === "tous" ? "à tous les comptes" : "aux arbitres actifs") + (z ? " (" + z + ")" : ""); };
-    const apercu = () => { $("msPrev").innerHTML = '<div class="mp-head">REFEREE <b>TRACKER</b></div><div class="mp-body"><h3>' + esc($("msSujet").value.trim() || "Sujet") + "</h3><p>Bonjour Prénom,</p>" + ($("msTxt").value.trim() || "…").split(/\n{2,}/).map((x) => "<p>" + esc(x).replace(/\n/g, "<br>") + "</p>").join("") + '<span class="mp-btn">Ouvrir l\'application</span><small>Message de l\'équipe Referee Tracker</small></div>'; if (M.canal === "wa") listeWa(); };
+    const apercu = () => { const su = $("msSujet").value.trim(), tx = $("msTxt").value.trim(), c = M.canal;
+      $("msPrev").innerHTML = (c !== "mail" && c !== "wa" ? '<div class="cx-notif"><img src="./apple-touch-icon.png" alt=""><div><b>' + esc(su || "Sujet") + "</b><p>" + esc((tx || "Ton message").replace(/\s+/g, " ").slice(0, 160)) + "</p></div></div>" : "") +
+        (c === "mail" || c === "les2" ? '<div class="mail-prev"><div class="mp-head">REFEREE <b>TRACKER</b></div><div class="mp-body"><h3>' + esc(su || "Sujet") + "</h3><p>Bonjour Prénom,</p>" + (tx || "…").split(/\n{2,}/).map((x) => "<p>" + esc(x).replace(/\n/g, "<br>") + "</p>").join("") + '<span class="mp-btn">Ouvrir l\'application</span><small>Message de l\'équipe Referee Tracker</small></div></div>' : "");
+      if (c === "wa") listeWa(); };
     function resumer() {
       const z = $("msRes"); if (!z) return;
-      if (!M.cible) { z.innerHTML = encadre("urg", "À qui veux-tu écrire ?", (M.doute.length ? esc(M.doute.join(". ")) + ". " : "") + "Choisis dans « Réglages avancés »."); return; }
+      if (!M.cible) { z.innerHTML = encadre("urg", "À qui veux-tu écrire ?", (M.doute.length ? esc(M.doute.join(". ")) + ". " : "") + "Choisis au point 1."); return; }
       const n = M.canal === "wa" ? destinataires().filter(telDe).length : nb && (nb.total ?? nb.destinataires), noms = nb && M.canal !== "wa" ? (nb.noms || []).slice(0, 6).join(", ") + (nb.total > 6 ? "…" : "") : "";
-      z.innerHTML = nb && nb.erreur ? encadre("urg", esc(nb.erreur), "Change les destinataires dans « Réglages avancés ».")
-        : encadre("info", (n == null ? "Comptage en cours" : n + (n > 1 ? " personnes" : " personne")) + " : " + esc(aQui()) + ", " + PAR[M.canal] + ".", (M.type === "promo" ? "Offre : seulement ceux qui ont accepté. " : "Information. ") + (nb && nb.total > nb.limite && M.canal !== "wa" ? "Trop de monde : " + nb.limite + " au plus par envoi. Choisis un comité, une ligue ou un niveau dans « Réglages avancés »." : "Part tout de suite quand tu cliques. " + esc(noms))) +
+      z.innerHTML = nb && nb.erreur ? encadre("urg", esc(nb.erreur), "Change les destinataires au point 1.")
+        : encadre("info", (n == null ? "Comptage en cours" : n + (n > 1 ? " personnes" : " personne")) + " : " + esc(aQui()) + ", " + PAR[M.canal] + ".", (M.type === "promo" ? "Offre : seulement ceux qui ont accepté. " : "Information : tout le monde la reçoit. ") + (nb && nb.total > nb.limite && M.canal !== "wa" ? "Trop de monde : " + nb.limite + " au plus par envoi. Choisis un comité, une ligue ou un niveau." : M.canal === "wa" ? "" : "Part tout de suite quand tu cliques. " + esc(noms))) +
         (M.quand ? dit("Tu as demandé un envoi pour « " + esc(M.quand) + " ». Envoyer à une date n'existe pas encore : garde le brouillon et clique sur « Envoyer » ce jour-là.", "mal") : "");
     }
     // Le nombre affiché vient du serveur (compter : rien ne part). WhatsApp n'est pas envoyé par le serveur : compté ici.
@@ -113,17 +135,18 @@
       z.querySelectorAll(".wa-btn").forEach((b) => b.addEventListener("click", () => { try { vus[b.dataset.k] = Date.now(); localStorage.setItem("rt-wa-envoyes", JSON.stringify(vus)); } catch (x) { /* navigation privée */ } setTimeout(listeWa, 300); }));
     }
     function montrer() {   // remet l'écran d'accord avec M
-      $("msProp").hidden = false; $("msDemGo").classList.remove("pri"); $("msDemGo").textContent = "Refaire"; $("msSeul").hidden = true;
+      if (voie !== M.canal) { voie = M.canal; history.replaceState(null, "", "#messages/" + voie); allumerVoie(); }
       const un = l.find((a) => a.id === M.cible); $("msCible").value = un ? "un" : M.cible; $("msQuiZ").hidden = !un; if (un) $("msQui").value = nomA(un) + " · " + (un.email || "");
-      $("msCanal").value = M.canal; $("msType").value = M.type; el.querySelectorAll("[data-z]").forEach((d) => { const [k, t] = ZONES.find((z) => z[0] === d.dataset.z); d.hidden = !!un; cocher(d, t, K[k], M[k], () => { listeWa(); compter(); }); });
-      if (!M.cible) el.querySelector('[data-repli="ms-avance"]').open = true; listeWa(); apercu(); compter();
+      $("msType").value = M.type; el.querySelectorAll("[data-z]").forEach((d) => { const [k, t] = ZONES.find((z) => z[0] === d.dataset.z); d.hidden = !!un; cocher(d, t, K[k], M[k], () => { listeWa(); compter(); }); });
+      garde = { M, sujet: $("msSujet").value, texte: $("msTxt").value }; listeWa(); apercu(); compter();
     }
     const changerM = () => { M.doute = []; listeWa(); compter(); };
     $("msCible").onchange = (e) => { const un = e.target.value === "un"; M.cible = un ? "" : e.target.value; $("msQuiZ").hidden = !un; if (un) ZONES.forEach(([k]) => M[k].clear()); el.querySelectorAll("[data-z]").forEach((d) => (d.hidden = un)); changerM(); };
     $("msQui").onchange = (e) => { const a = l.find((x) => nomA(x) + " · " + (x.email || "") === e.target.value); M.cible = a ? a.id : ""; changerM(); };
-    $("msCanal").onchange = (e) => { M.canal = e.target.value; changerM(); }; $("msType").onchange = (e) => { M.type = e.target.value; changerM(); };
+    el.addEventListener("voie", () => { M.canal = voie; apercu(); changerM(); }); $("msType").onchange = (e) => { M.type = e.target.value; changerM(); };
     $("msModele").onchange = (e) => { const m = modeles()[Number(e.target.value)]; if (e.target.value && m) { $("msSujet").value = m[0]; $("msTxt").value = m[1]; apercu(); } };
-    $("msTxt").oninput = $("msSujet").oninput = apercu; $("msSeul").onclick = () => { montrer(); $("msSujet").focus(); };
+    $("msTxt").oninput = $("msSujet").oninput = () => { garde = { M, sujet: $("msSujet").value, texte: $("msTxt").value }; apercu(); };
+    if (garde) { M = Object.assign(garde.M, { canal: voie }); $("msSujet").value = garde.sujet; $("msTxt").value = garde.texte; }
 
     $("msDemGo").onclick = async () => {
       const t = $("msDemande").value.trim(), bt = $("msDemGo"); if (t.length < 8) return toast("Écris ce que tu veux envoyer, en une phrase", "err");
@@ -134,7 +157,7 @@
       catch (e) { if (AUTH.test(e.message)) return A.erreur(e); r = null; }
       const p = proposer(t, r, K);
       if (!p.texte) { try { const x = await A.iaRediger(p.canal === "push" ? "notification" : "mail", cacher(t), ""); p.sujet = voir(x.sujet || p.sujet).slice(0, 120); p.texte = voir(x.texte || ""); } catch (e) { if (AUTH.test(e.message)) return A.erreur(e); panne = e.message; } }   // secours : la rédaction simple, destinataires lus dans la phrase
-      if (A.courant() !== "messages" || !$("msProp")) return;
+      if (A.courant() !== "messages" || !$("msEnv")) return;
       M = Object.assign(neuf(), { cible: p.cible, canal: p.canal, type: p.type, quand: p.quand, doute: p.doute, cd: new Set(p.cd), ligue: new Set(p.ligue), niveau: new Set(p.niveau) }); cle = "";
       $("msSujet").value = p.sujet; $("msTxt").value = p.texte; bt.disabled = false;
       $("msDemEtat").textContent = panne ? "L'IA ne répond pas (" + panne + ") : écris le message toi-même, le reste est déjà réglé." : "C'est prêt. Relis, change ce que tu veux, puis envoie."; montrer();
@@ -157,7 +180,7 @@
           if (!v) return; corps.motif = v;
         } else if (!(await confirmer("Envoyer le message", "<b>" + n.destinataires + " destinataire(s)</b> : " + esc(aQui()) + promo + ", " + PAR[canal] + ".<br><br><b>" + esc(sujet) + "</b><br>" + esc(texte.slice(0, 300)) + (texte.length > 300 ? "…" : "") + "<br><br>Chacun reçoit son propre message. Un envoi ne se rattrape pas.", "Envoyer"))) return;
         bt.textContent = "Envoi en cours…"; const j = await admin("message.envoyer", corps);
-        try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) { /* navigation privée */ }
+        garde = null; try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) { /* navigation privée */ }
         toast(j.destinataires + " destinataire(s) · " + j.mails + " mail(s) · " + j.pushs + " notification(s)", "ok"); A.cache.journal = null; await A.rendus.messages(false);
       } catch (e) { if (AUTH.test(e.message)) A.erreur(e); else toast(e.message, "err"); }
       finally { bt.disabled = btT.disabled = false; bt.textContent = "Envoyer"; }
@@ -166,25 +189,37 @@
       b.disabled = true; try { const j = await admin("message.envoyer", Object.assign({ test: true }, c, c.canal === "wa" ? { canal: "mail" } : null)); toast(j.ok ? "Essai envoyé à " + j.a + ", à toi seul" : "L'essai n'est pas parti", j.ok ? "ok" : "err"); } catch (e) { toast(e.message, "err"); } finally { b.disabled = false; } };
     $("msBrSave").onclick = () => { const c = corpsDe(); try { localStorage.setItem("rt-msg-brouillon", JSON.stringify({ sujet: c.sujet, texte: c.texte, type: c.type, canal: c.canal, cible: c.cible, cd: [...M.cd], lg: [...M.ligue], nv: [...M.niveau], le: Date.now() })); toast("Brouillon gardé dans ce navigateur", "ok"); } catch (e) { toast("Ce navigateur refuse de garder le brouillon", "err"); } };
     let br = null; try { br = JSON.parse(localStorage.getItem("rt-msg-brouillon") || "null"); } catch (e) { br = null; }
-    if (br) { $("msSeul").insertAdjacentHTML("afterend", ' <button type="button" class="btn sm" id="msBrLoad">Reprendre le brouillon' + (br.le ? " du " + esc(A.fmtD(br.le)) : "") + "</button>");
+    if (br) { $("msBrSave").insertAdjacentHTML("afterend", ' <button type="button" class="btn sm" id="msBrLoad">Reprendre le brouillon' + (br.le ? " du " + esc(A.fmtD(br.le)) : "") + "</button>");
       $("msBrLoad").onclick = () => { const S = (v, k) => new Set([].concat(v || []).filter((x) => K[k].includes(x))); M = Object.assign(neuf(), { cible: ["actifs", "tous"].includes(br.cible) || l.some((a) => a.id === br.cible) ? br.cible : "", canal: PAR[br.canal] ? br.canal : "les2", type: br.type === "promo" ? "promo" : "service", cd: S(br.cd, "cd"), ligue: S(br.lg, "ligue"), niveau: S(br.nv, "niveau") });
         $("msSujet").value = br.sujet || ""; $("msTxt").value = br.texte || ""; montrer(); }; }
 
-    // Envois programmés : construits à l'ouverture du bloc seulement.
-    const auto = el.querySelector('[data-repli="ms-auto"]'), monterAuto = () => { const z = $("msAuto"); if (!auto.open || z.dataset.pret) return; z.dataset.pret = "1";
-      [A.nouveautesCarte, A.bilanCarte, A.campagneCarte, A.statsMailsCarte, A.avisCarte].forEach((f) => { if (!f) return; const d = document.createElement("div"); z.appendChild(d); f(d); });
-      const d = document.createElement("div"); z.appendChild(d); reglage("pub.mails").then((ml) => { d.innerHTML = '<div class="card-head"><h3>Mails de l\'inscription</h3><a class="btn sm" href="#config/pub.mails">Modifier les textes</a></div>' + [["attente", "Liste d'attente"], ["recue", "Demande reçue"], ["guides", "Guide et manuel"], ["compte_pret", "Compte prêt"]].map(([k, t]) => { const x = ml[k] || {}; return '<p class="tiny"><b>' + t + "</b> : " + (x.sujet ? esc(x.sujet) : '<span class="mut">texte d\'origine</span>') + (x.message ? ' <span class="mut">' + esc(x.message.slice(0, 80)) + "</span>" : "") + "</p>"; }).join(""); }, (e) => { d.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }); };
+    montrer();
+    const auto = el.querySelector('[data-repli="ms-auto"]'), monterAuto = () => { const z = $("msAuto"); if (!auto.open || z.dataset.pret) return; z.dataset.pret = "1"; monter(z, [A.nouveautesCarte, A.campagneCarte]); };   // construits à l'ouverture du bloc seulement
     auto.addEventListener("toggle", monterAuto); monterAuto();
+  }
+  const monter = (z, F) => F.forEach((f) => { if (!f) return; const d = document.createElement("div"); z.appendChild(d); f(d); });
+  /** Les textes des mails de l'inscription (lus par la page des mails automatiques). */
+  A.mailsInscription = (d) => reglage("pub.mails").then((ml) => { d.innerHTML = '<div class="card"><div class="card-head"><h3>Mails de l\'inscription</h3><a class="btn sm" href="#config/pub.mails">Modifier les textes</a></div>' + [["attente", "Liste d'attente"], ["recue", "Demande reçue"], ["guides", "Guide et manuel"], ["compte_pret", "Compte prêt"]].map(([k, t]) => { const x = ml[k] || {}; return "<p><b>" + t + "</b> : " + (x.sujet ? esc(x.sujet) : '<span class="mut">texte d\'origine</span>') + (x.message ? ' <span class="mut">' + esc(x.message.slice(0, 80)) + "</span>" : "") + "</p>"; }).join("") + "</div>"; }, (e) => { d.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; });
 
-    diffusion($("msDiff"), l);
+  // ---------- Historique et résultats : ce qui est parti, ce qui est affiché, ce que ça donne ----------
+  A.SECTIONS.envois = "Historique et résultats";
+  A.rendus.envois = async function (force) {
+    const el = $("sec-envois"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
+    const [T, et, ann] = await Promise.all([comptes(force), doux(nvMail("etat")), doux(A.sbRest(ANNONCES))]); if (A.courant() !== "envois") return;
+    const l = T.filter((a) => !a.banni), n = (f) => l.filter(f).length, p = et && (et.programmes || [])[0], now = Date.now(), attend = (ann || []).filter((x) => !x.masque_le && !(x.expire_le && Date.parse(x.expire_le) < now)).length, tuile = (v, t, s, cl) => '<div class="tile ' + (cl || "") + '"><b>' + v + "</b><span>" + t + "</span><small>" + s + "</small></div>";
+    el.innerHTML = '<div class="tiles">' + tuile(et ? esc(et.envois_ce_mois) + " sur " + esc(et.max) : A.mesure(null), "Offres et nouveautés ce mois", p ? "prochain envoi le " + esc(quandTxt(p.quand)) : "rien de programmé", et && et.envois_ce_mois >= et.max ? "orange" : "") +
+        tuile(ann ? attend : A.mesure(null), "Messages dans l'app", "pas encore lus") + tuile(n((a) => comm(a).offres === true), "Acceptent les offres", "sur " + l.length + " comptes") + tuile(n((a) => !!telDe(a)), "Joignables par WhatsApp", "numéro et accord donnés") + "</div>" +
+      '<div id="msHist"></div><div id="anT"></div><div id="msRes2"></div><div id="msDiff"></div>' + replier({ titre: "Avis des testeurs", resume: "réponses au questionnaire", cle: "en-avis", corps: '<div id="enAvis"></div>' }) +
+      dit('Jamais mesuré : l\'heure, le lieu, l\'appareil, ni qui a cliqué. Pour suivre l\'ouverture d\'une offre, la CNIL demande l\'accord de la personne : <a target="_blank" rel="noopener" href="https://www.cnil.fr/fr/recommandation-pixel-suivi-courriels">sa recommandation du 12 mars 2026</a>.');
     const DC = { les2: "mail et notification", mail: "mail", push: "notification" };
     A.tableau($("msHist"), [{ t: "Date", r: (x) => esc(A.fmt(x.at)) }, { t: "Message", r: (x) => { const d = x.details || {}; return "<strong>" + esc(d.sujet || "") + "</strong>" + (d.extrait ? '<br><span class="mut tiny">' + esc(String(d.extrait).slice(0, 140)) + "</span>" : ""); } },
-      { t: "Destinataires", r: (x) => { const d = x.details || {}, u = l.find((a) => a.id === d.cible); return d.test ? badge("essai à toi", "gray") : esc((d.destinataires != null ? d.destinataires + " · " : "") + (d.cible === "tous" ? "tous" : d.cible === "actifs" ? "actifs" : u ? nomA(u) : "")) + (d.commence ? " " + badge("commencé", "orange") : ""); } },
+      { t: "Destinataires", r: (x) => { const d = x.details || {}, u = l.find((a) => a.id === d.cible); return d.test ? badge("essai à toi", "gray") : esc((d.destinataires != null ? d.destinataires + " " : "") + (d.cible === "tous" ? "tous" : d.cible === "actifs" ? "actifs" : u ? nomA(u) : "")) + (d.commence ? " " + badge("commencé", "orange") : ""); } },
       { t: "Résultat", r: (x) => { const d = x.details || {}; return esc((DC[d.canal] || "") + (d.mails != null ? " · " + d.mails + " mail(s), " + (d.pushs || 0) + " notification(s)" : "")); } }], [],
-    { titre: "Historique des envois", resume: (L, n) => (n ? n + " lignes, la plus récente d'abord" : "aucun envoi"), vide: "Aucun envoi pour l'instant", parPage: 100, serveur: async ({ page }) => { const j = await admin("journal.liste", { page, filtre_action: "message.envoyer" }); return { lignes: j.data || [], total: j.total == null ? (j.data || []).length : j.total }; } });
-    let dem = ""; try { dem = sessionStorage.getItem("rt_msg_demande") || ""; sessionStorage.removeItem("rt_msg_demande"); } catch (e) { dem = ""; }   // phrase venue du planning (admin-comm.js)
-    if (dem) { $("msDemande").value = dem; $("msDemGo").click(); }
-    if (params && params[0] === "ecrire") $("msSeul").click();   // « Écrire un mail », depuis la page E-mails
+    { titre: "Messages envoyés", ouvert: true, resume: (L, n) => (n ? n + " lignes, la plus récente d'abord" : "aucun envoi"), vide: "Aucun envoi pour l'instant", parPage: 10, serveur: async ({ page }) => { const n = 10, j = await admin("journal.liste", { page: Math.floor(page / n), filtre_action: "message.envoyer" }), de = (page % n) * n;   // le serveur rend 100 lignes à la fois
+      return { lignes: (j.data || []).slice(de, de + n), total: j.total == null ? (j.data || []).length : j.total }; } });
+    messagesAffiches($("anT"), ann, now);
+    monter($("msRes2"), [A.statsMailsCarte]); diffusion($("msDiff"), l);
+    const av = el.querySelector('[data-repli="en-avis"]'), monterAvis = () => { if (av.open && !$("enAvis").innerHTML) monter($("enAvis"), [A.avisCarte]); }; av.addEventListener("toggle", monterAvis); monterAvis();
   };
 
   // Liste de diffusion : qui reçoit les offres, opposition, réinscription sur demande, export.
@@ -210,7 +245,7 @@
   }
 
   // =====================================================================
-  // 2. AFFICHER UN MESSAGE (app, site, maintenance)
+  // 2. CE QUI S'AFFICHE (message dans l'app, bandeau de l'app, maintenance, bandeau du site)
   // =====================================================================
   const STYLES = [["info", "Information (bleu)"], ["succes", "Bonne nouvelle (vert)"], ["alerte", "Important (orange)"]], TONS = [["info", "Information (bleu)"], ["alerte", "Important (orange)"], ["promo", "Promotion (jaune)"]];
   const MOD_BANDEAU = [["Maintenance prévue ce soir de 22 h à 23 h : l'app peut être indisponible quelques minutes.", "alerte"], ["Sauvegarde en cours : tes données sont protégées, certaines mises à jour peuvent prendre quelques minutes de plus.", "info"], ["Nouvelle version disponible : recharge l'app pour en profiter.", "succes"], ["Incident en cours sur la lecture des convocations : nous corrigeons, rien n'est perdu.", "alerte"]];
@@ -221,40 +256,36 @@
   const etatAffichage = (texte, debut, fin, maintenant) => (!String(texte || "").trim() ? "aucun" : fin && fin < maintenant ? "termine" : debut && debut > maintenant ? "programme" : "ligne");
   const ETAT_A = { aucun: "rien d'affiché", programme: "programmé", ligne: "affiché", termine: "terminé" }, lienSite = (u) => /^(\/(?![/\\])|https:\/\/(www\.)?referee-tracker\.fr\/)/.test(u);
   Object.assign(A.messages, { etatAffichage, lienSite });
-  let choixMsg = "tous";
-  A.SECTIONS.communication = "Afficher un message";
-  A.rendus.communication = async function (force) {
-    const el = $("sec-communication"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
+  const ANNONCES = "annonces?select=id,user_id,texte,action,lib_action,style,cree_le,expire_le,masque_le&order=cree_le.desc&limit=200";
+  async function affichage(el, force) {
     let v, si, L, ann; try { v = await reglage("pub.textes", force); si = await reglage("pub.site"); }
     catch (e) { if (AUTH.test(e.message)) throw e; el.innerHTML = encadre("urg", "Les réglages ne se lisent pas pour l'instant.", "Rien n'est modifiable ici, pour ne rien effacer. Réessaie dans un moment."); return; }
-    [L, ann] = await Promise.all([doux(comptes(force)), doux(A.sbRest("annonces?select=id,user_id,texte,action,lib_action,style,cree_le,expire_le,masque_le&order=cree_le.desc&limit=200"))]); if (A.courant() !== "communication") return;
+    [L, ann] = await Promise.all([doux(comptes(force)), doux(A.sbRest(ANNONCES))]); if (A.courant() !== "messages" || estEnvoi(voie)) return;
     L = (L || []).filter((a) => a.profil && a.profil.statut !== "suspendu" && !a.banni); const now = Date.now(), jour = A.jourIso(now), dt = (x) => (x ? String(x).slice(0, 16) : "");
     const eA = etatAffichage(v.bandeau, Date.parse(v.bandeau_debut || "") || 0, Date.parse(v.bandeau_fin || "") || 0, now), eS = si.actif === true ? etatAffichage(si.texte, si.debut, si.fin, jour) : "aucun", enCours = (ann || []).filter((x) => !x.masque_le && !(x.expire_le && Date.parse(x.expire_le) < now)).length;
     const ia = (id) => '<div class="ms-chat-l"><input id="' + id + '" maxlength="400" placeholder="Dis ce que tu veux annoncer, l\'IA l\'écrit" aria-label="Ce que tu veux annoncer"><button type="button" class="btn" data-ia="' + id + '">Rédiger</button></div>';
-    el.innerHTML = encadre(v.maintenance === true ? "urg" : "info", v.maintenance === true ? "L'app est en maintenance : personne ne peut s'en servir." : eA === "ligne" || eS === "ligne" || enCours ? "Des messages sont affichés en ce moment." : "Aucun message affiché en ce moment.",
-        "En haut de l'app : " + ETAT_A[eA] + ". Messages ciblés : " + (ann ? enCours + " en attente de lecture" : "illisibles") + ". Bandeau du site : " + ETAT_A[eS] + ".") +
-      '<div class="card"><div class="card-head"><h3>Afficher un message</h3></div><div class="filtres ms-vues" role="group" aria-label="À qui"><button type="button" data-ch="tous">À tout le monde, en haut de l\'app</button><button type="button" data-ch="cible">Un message ciblé, à fermer</button></div>' +
-      '<div data-vue="tous"><p class="mut tiny">Une seule phrase, la même pour tous. Elle disparaît toute seule à la date de fin.</p>' + ia("bdIa") + '<div class="form-grid">' + champ("Modèle", '<select id="bdMod"><option value="">Partir d\'un modèle</option>' + options(MOD_BANDEAU.map((m, i) => [String(i), m[0].slice(0, 55) + "…"])) + "</select>") + champ("Couleur", '<select id="bdSty">' + options(STYLES, v.bandeau_style || "info") + "</select>") + "</div>" +
-        champ("Texte", '<textarea id="bdTxt" rows="2" maxlength="300">' + esc(v.bandeau || "") + "</textarea>") + '<div class="form-grid">' + champ("À partir du (vide : tout de suite)", '<input type="datetime-local" id="bdDeb" value="' + esc(dt(v.bandeau_debut)) + '">') + champ("Jusqu'au (vide : sans fin)", '<input type="datetime-local" id="bdFin" value="' + esc(dt(v.bandeau_fin)) + '">') + "</div>" +
-        '<div id="bdPrev"></div><div class="row"><button class="btn pri" id="bdPub">Afficher à tout le monde</button>' + (eA !== "aucun" ? '<button class="btn" id="bdOff">Retirer</button>' : "") + "</div></div>" +
-      '<div data-vue="cible"><p class="mut tiny">Un message pour certains arbitres, sur leur accueil, jusqu\'à ce qu\'ils cliquent sur « OK ». Il s\'affiche tout de suite.</p>' + ia("anIa") + '<div class="form-grid">' + champ("À qui", '<select id="anQui">' + options([["sans", "Sans aucun match (" + L.filter((a) => !a.matchs).length + ")"], ["choix", "Je choisis les personnes"], ["tous", "Tous les arbitres (" + L.length + ")"]]) + "</select>") + champ("Modèle", '<select id="anMod"><option value="">Partir d\'un modèle</option>' + options(MOD_CIBLE.map((m, i) => [String(i), m[0]])) + "</select>") + champ("Couleur", '<select id="anSty">' + options([STYLES[0], STYLES[2]]) + "</select>") + champ("Dernier jour (facultatif)", '<input type="date" id="anFin" min="' + jour + '">') + "</div>" +
-        '<div class="cases" id="anChoixZ" hidden><details id="anChoix"></details></div>' + champ("Message ({prenom} et {adresse} se remplissent tout seuls)", '<textarea id="anTxt" rows="3" maxlength="400"></textarea>') + '<div class="form-grid">' + champ("Bouton", '<select id="anAct">' + options(BOUTONS) + "</select>") + champ("Texte du bouton", '<input id="anLib" maxlength="40" placeholder="Ouvrir">') + "</div>" +
-        '<div id="anPrev"></div><div class="row"><button class="btn pri" id="anGo">Afficher à ces arbitres</button></div></div></div>' +
-      '<div id="anT"></div>' +
-      replier({ titre: "Bandeau du site", resume: ETAT_A[eS] + (eS === "ligne" && si.fin ? " jusqu'au " + A.fmtD(si.fin) : ""), cle: "co-site", corps: '<p class="mut tiny">Une phrase en bas de toutes les pages du site.</p>' + champ("Texte", '<input id="siTxt" maxlength="160" value="' + esc(si.texte || "") + '">') + champ("Texte en anglais (facultatif)", '<input id="siEn" maxlength="160" value="' + esc(si.texte_en || "") + '">') +
-        '<div class="form-grid">' + champ("Couleur", '<select id="siTon">' + options(TONS, si.ton || "info") + "</select>") + champ("Premier jour (facultatif)", '<input type="date" id="siDeb" value="' + esc(si.debut || "") + '">') + champ("Dernier jour (facultatif)", '<input type="date" id="siFin" value="' + esc(si.fin || "") + '">') + champ("Lien vers une page du site (facultatif)", '<input id="siLien" maxlength="200" placeholder="/boutique/" value="' + esc(si.lien || "") + '">') + "</div>" +
-        '<div id="siPrev"></div><div class="row"><button class="btn" id="siPub">Afficher sur le site</button>' + (si.actif === true ? '<button class="btn" id="siOff">Retirer</button>' : "") + "</div>" }) +
-      replier({ titre: "Maintenance", resume: v.maintenance === true ? "ACTIVÉE, l'app est fermée" : "désactivée", ouvert: v.maintenance === true, cle: "co-maint", corps: '<p class="mut tiny">Un écran remplace l\'app pour tout le monde, jusqu\'à ce que tu l\'enlèves : il n\'a pas de date de fin. Pour prévenir avant, affiche un message en haut de l\'app.</p>' + champ("Message", '<textarea id="mtTxt" rows="2" maxlength="300">' + esc(v.maintenance_texte || "") + "</textarea>") + '<div id="mtPrev"></div><div class="row"><button class="btn' + (v.maintenance === true ? "" : " danger") + '" id="mtGo">' + (v.maintenance === true ? "Rouvrir l'app" : "Fermer l'app pour maintenance") + "</button></div>" });
+    const cote = (titre, prev, corps) => '<div class="card cx-relis"><div class="cx-tete"><h2>' + titre + '</h2></div><div id="' + prev + '"></div>' + corps + "</div>";
+    el.innerHTML = encadre(v.maintenance === true ? "urg" : "info", v.maintenance === true ? "L'app est en maintenance : personne ne peut s'en servir." : eA === "ligne" || eS === "ligne" || enCours ? "Affiché en ce moment" : "Aucun message affiché en ce moment.",
+        "Dans l'app : " + (ann ? enCours + " en attente de lecture" : "illisible") + ". Bandeau de l'app : " + ETAT_A[eA] + ". Bandeau du site : " + ETAT_A[eS] + ".", '<a class="btn sm" href="#envois">Voir l\'historique</a>') +
+      '<div data-vue="app" class="cx-2"><div class="card"><div class="cx-tete"><h2>Pour certains arbitres</h2></div><p class="mut">Sur leur accueil, jusqu\'à ce qu\'ils cliquent sur « OK ».</p>' + ia("anIa") + '<div class="form-grid">' + champ("À qui", '<select id="anQui">' + options([["sans", "Sans aucun match (" + L.filter((a) => !a.matchs).length + ")"], ["choix", "Je choisis les personnes"], ["tous", "Tous les arbitres (" + L.length + ")"]]) + "</select>") + champ("Modèle", '<select id="anMod"><option value="">Partir d\'un modèle</option>' + options(MOD_CIBLE.map((m, i) => [String(i), m[0]])) + "</select>") + "</div>" +
+        '<div class="cases" id="anChoixZ" hidden><details id="anChoix"></details></div>' + champ("Message ({prenom} et {adresse} se remplissent tout seuls)", '<textarea id="anTxt" rows="4" maxlength="400"></textarea>') + '<div class="form-grid">' + champ("Bouton", '<select id="anAct">' + options(BOUTONS) + "</select>") + champ("Texte du bouton", '<input id="anLib" maxlength="40" placeholder="Ouvrir">') + champ("Couleur", '<select id="anSty">' + options([STYLES[0], STYLES[2]]) + "</select>") + champ("Dernier jour (facultatif)", '<input type="date" id="anFin" min="' + jour + '">') + "</div></div>" +
+        cote("Relis, puis affiche", "anPrev", '<div class="row"><button class="btn pri" id="anGo">Afficher à ces arbitres</button></div>') + "</div>" +
+      '<div data-vue="bandeau"><div class="cx-2"><div class="card"><div class="cx-tete"><h2>Pour tous, en haut de l\'app</h2></div><p class="mut">Une seule phrase. Elle disparaît toute seule à la date de fin.</p>' + ia("bdIa") + '<div class="form-grid">' + champ("Modèle", '<select id="bdMod"><option value="">Partir d\'un modèle</option>' + options(MOD_BANDEAU.map((m, i) => [String(i), m[0].slice(0, 55) + "…"])) + "</select>") + champ("Couleur", '<select id="bdSty">' + options(STYLES, v.bandeau_style || "info") + "</select>") + "</div>" +
+        champ("Texte", '<textarea id="bdTxt" rows="3" maxlength="300">' + esc(v.bandeau || "") + "</textarea>") + '<div class="form-grid">' + champ("À partir du (vide : maintenant)", '<input type="datetime-local" id="bdDeb" value="' + esc(dt(v.bandeau_debut)) + '">') + champ("Jusqu'au (vide : sans fin)", '<input type="datetime-local" id="bdFin" value="' + esc(dt(v.bandeau_fin)) + '">') + "</div></div>" +
+        cote("Relis, puis affiche", "bdPrev", '<div class="row"><button class="btn pri" id="bdPub">Afficher à tout le monde</button>' + (eA !== "aucun" ? '<button class="btn" id="bdOff">Retirer</button>' : "") + "</div>") + "</div>" +
+        replier({ titre: "Maintenance", resume: v.maintenance === true ? "ACTIVÉE, l'app est fermée" : "désactivée", ouvert: v.maintenance === true, cle: "co-maint", corps: '<p class="mut">Un écran remplace l\'app pour tout le monde, jusqu\'à ce que tu l\'enlèves : il n\'a pas de date de fin.</p>' + champ("Message", '<textarea id="mtTxt" rows="2" maxlength="300">' + esc(v.maintenance_texte || "") + "</textarea>") + '<div id="mtPrev"></div><div class="row"><button class="btn' + (v.maintenance === true ? "" : " danger") + '" id="mtGo">' + (v.maintenance === true ? "Rouvrir l'app" : "Fermer l'app pour maintenance") + "</button></div>" }) + "</div>" +
+      '<div data-vue="site" class="cx-2"><div class="card"><div class="cx-tete"><h2>Pour tous les visiteurs du site</h2></div><p class="mut">Une phrase en bas de toutes les pages.</p>' + champ("Texte", '<input id="siTxt" maxlength="160" value="' + esc(si.texte || "") + '">') + champ("Texte en anglais (facultatif)", '<input id="siEn" maxlength="160" value="' + esc(si.texte_en || "") + '">') +
+        '<div class="form-grid">' + champ("Couleur", '<select id="siTon">' + options(TONS, si.ton || "info") + "</select>") + champ("Page du site à ouvrir (facultatif)", '<input id="siLien" maxlength="200" placeholder="/boutique/" value="' + esc(si.lien || "") + '">') + champ("Premier jour (facultatif)", '<input type="date" id="siDeb" value="' + esc(si.debut || "") + '">') + champ("Dernier jour (facultatif)", '<input type="date" id="siFin" value="' + esc(si.fin || "") + '">') + "</div></div>" +
+        cote("Relis, puis affiche", "siPrev", '<div class="row"><button class="btn pri" id="siPub">Afficher sur le site</button>' + (si.actif === true ? '<button class="btn" id="siOff">Retirer</button>' : "") + "</div>") + "</div>";
 
     const q = (id) => el.querySelector("#" + id), val = (id) => q(id).value.trim(), auto = MAINTENANCE;
-    const voir = () => { el.querySelectorAll("[data-vue]").forEach((x) => (x.hidden = x.dataset.vue !== choixMsg)); el.querySelectorAll("[data-ch]").forEach((b) => { b.classList.toggle("on", b.dataset.ch === choixMsg); b.setAttribute("aria-pressed", b.dataset.ch === choixMsg); }); };
-    el.querySelectorAll("[data-ch]").forEach((b) => (b.onclick = () => { choixMsg = b.dataset.ch; voir(); })); voir();
+    const voir = () => el.querySelectorAll("[data-vue]").forEach((x) => (x.hidden = x.dataset.vue !== voie)); el.addEventListener("voie", voir); voir();
     const peindre = () => {
       const ex = L[0] || {}, libre = '<span class="mut">Ton message apparaîtra ici.</span>', lib = q("anAct").value ? '<span class="btn sm">' + esc(val("anLib") || "Ouvrir") + "</span>" : "", fin = q("siFin").value;
-      q("bdPrev").innerHTML = '<p class="mut tiny">Aperçu, en haut de l\'app</p><div class="ap-bd ' + esc(q("bdSty").value) + '"><span>' + (esc(val("bdTxt")) || libre) + "</span><b>×</b></div>";
-      q("anPrev").innerHTML = '<p class="mut tiny">Aperçu' + (ex.profil ? " pour " + esc(ex.profil.prenom || "un arbitre") : "") + '</p><div class="ap-bd ' + esc(q("anSty").value) + '"><span>' + (esc(remplir(val("anTxt"), ex)) || libre) + "</span>" + lib + '<span class="btn sm">OK</span></div>';
-      q("siPrev").innerHTML = '<p class="mut tiny">Aperçu, en bas du site</p><div class="ap-site ' + esc(q("siTon").value) + '">' + (esc(val("siTxt")) || "Ton message apparaîtra ici.") + (fin ? " · jusqu'au " + esc(new Date(fin + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" })) : "") + (val("siLien") ? " <u>En savoir plus</u>" : "") + "</div>";
-      q("mtPrev").innerHTML = '<p class="mut tiny">Aperçu, à la place de l\'app</p><div class="ap-bd alerte"><span><b>Maintenance en cours</b><br>' + esc(val("mtTxt") || auto) + "</span></div>";
+      q("bdPrev").innerHTML = '<div class="ap-bd ' + esc(q("bdSty").value) + '"><span>' + (esc(val("bdTxt")) || libre) + "</span><b>×</b></div>";
+      q("anPrev").innerHTML = (ex.profil ? '<p class="mut">Ce que verra ' + esc(ex.profil.prenom || "un arbitre") + "</p>" : "") + '<div class="ap-bd ' + esc(q("anSty").value) + '"><span>' + (esc(remplir(val("anTxt"), ex)) || libre) + "</span>" + lib + '<span class="btn sm">OK</span></div>';
+      q("siPrev").innerHTML = '<div class="ap-site ' + esc(q("siTon").value) + '">' + (esc(val("siTxt")) || "Ton message apparaîtra ici.") + (fin ? " · jusqu'au " + esc(new Date(fin + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" })) : "") + (val("siLien") ? " <u>En savoir plus</u>" : "") + "</div>";
+      q("mtPrev").innerHTML = '<p class="mut tiny">À la place de l\'app</p><div class="ap-bd alerte"><span><b>Maintenance en cours</b><br>' + esc(val("mtTxt") || auto) + "</span></div>";
     };
     el.oninput = el.onchange = peindre; peindre();
     q("bdMod").onchange = (e) => { const m = MOD_BANDEAU[Number(e.target.value)]; if (e.target.value && m) { q("bdTxt").value = m[0]; q("bdSty").value = m[1]; } };
@@ -263,7 +294,7 @@
     el.querySelectorAll("[data-ia]").forEach((b) => (b.onclick = async () => { const c = q(b.dataset.ia), cible = b.dataset.ia === "bdIa" ? ["bandeau", "bdTxt"] : ["banniere", "anTxt"]; if (c.value.trim().length < 5) return toast("Dis d'abord ce que tu veux annoncer", "err");
       b.disabled = true; b.textContent = "Écriture…"; try { const r = await A.iaRediger(cible[0], c.value.trim(), ""); if (r.texte) { q(cible[1]).value = String(r.texte).slice(0, cible[0] === "bandeau" ? 300 : 400); peindre(); } } catch (e) { toast(e.message, "err"); } finally { b.disabled = false; b.textContent = "Rédiger"; } }));
     /** Un clic qui écrit : jamais deux fois, l'erreur est dite, la page est redessinée si c'est passé. */
-    const agir = (id, f) => { const b = q(id); if (b) b.onclick = async () => { if (b.disabled) return; b.disabled = true; try { const t = await f(); if (t) { toast(t, "ok"); await A.rendus.communication(true); } } catch (e) { if (AUTH.test(e.message)) A.erreur(e); else toast(/inconnu|invalide|hors/i.test(e.message) && /^si/.test(id) ? "Le serveur ne connaît pas encore les dates, le texte anglais ou la couleur jaune : enlève-les pour l'instant." : e.message, "err"); } finally { b.disabled = false; } }; };
+    const agir = (id, f) => { const b = q(id); if (b) b.onclick = async () => { if (b.disabled) return; b.disabled = true; try { const t = await f(); if (t) { toast(t, "ok"); await A.rendus.messages(true); } } catch (e) { if (AUTH.test(e.message)) A.erreur(e); else toast(/inconnu|invalide|hors/i.test(e.message) && /^si/.test(id) ? "Le serveur ne connaît pas encore les dates, le texte anglais ou la couleur jaune : enlève-les pour l'instant." : e.message, "err"); } finally { b.disabled = false; } }; };
     const refus = (t) => { toast(t, "err"); return ""; };
     agir("bdPub", async () => { const t = val("bdTxt"), d = q("bdDeb").value, f = q("bdFin").value; if (t.length < 5) return refus("Texte trop court"); if (f && f <= (d || dt(new Date(now - new Date().getTimezoneOffset() * 6e4).toISOString()))) return refus("La fin doit être après le début");
       if (!(await confirmer("Afficher à tout le monde", "Tous les arbitres verront ce message en haut de l'app, " + (d ? "à partir du " + esc(quandTxt(d)) : "tout de suite") + (f ? " et jusqu'au " + esc(quandTxt(f)) : ", sans date de fin") + ".<br><br><em>" + esc(t) + "</em>", "Afficher"))) return "";
@@ -279,10 +310,14 @@
       await changer("pub.site", { actif: true, texte: t, lien, ton: q("siTon").value, texte_en: ou(val("siEn"), "texte_en"), debut: ou(d, "debut"), fin: ou(f, "fin") }); return "Bandeau du site enregistré"; });
     agir("siOff", async () => { if (!(await confirmer("Retirer le bandeau du site", "Il disparaît du site. Le texte reste gardé ici.", "Retirer"))) return ""; await changer("pub.site", { actif: false }); return "Bandeau du site retiré"; });
     agir("mtGo", async () => { const on = v.maintenance !== true, t = val("mtTxt"); if (!(await confirmer(on ? "Fermer l'app pour maintenance" : "Rouvrir l'app", on ? "Plus <strong>aucun arbitre</strong> ne pourra se servir de l'app tant que tu ne la rouvres pas. Ils verront :<br><br><em>" + esc(t || auto) + "</em>" : "L'app redevient utilisable pour tout le monde.", on ? "Fermer l'app" : "Rouvrir", on))) return ""; await changer("pub.textes", { maintenance: on, maintenance_texte: t }); return on ? "App en maintenance" : "App rouverte"; });
+  }
+  /** Les messages déjà affichés dans l'app, avec « Retirer » (page Historique). */
+  function messagesAffiches(z, ann, now) {
+    const enCours = (ann || []).filter((x) => !x.masque_le && !(x.expire_le && Date.parse(x.expire_le) < now)).length;
     const etatN = (x) => (x.masque_le ? 2 : x.expire_le && Date.parse(x.expire_le) < now ? 1 : 0), tous = new Map((A.cache.arbitres || []).map((a) => [a.id, nomA(a)])), nom = (x) => tous.get(x.user_id) || "compte supprimé";
-    A.tableau(q("anT"), [{ t: "Arbitre", k: nom, r: (x) => esc(nom(x)) }, { t: "Message", k: "texte", r: (x) => '<span class="tiny">' + esc(String(x.texte || "").slice(0, 140)) + "</span>" }, { t: "Affiché le", k: "cree_le", r: (x) => esc(A.fmtD(x.cree_le)) }, { t: "État", k: etatN, r: (x) => [badge("pas encore lu", "gold"), badge("terminé", "gray"), badge("lu le " + A.fmtD(x.masque_le), "green")][etatN(x)] }, { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="suppr">Retirer</button>' }], ann || [],
-      { titre: "Messages ciblés déjà affichés", resume: ann ? enCours + " en attente de lecture, " + ann.filter((x) => x.masque_le).length + " lus" + (ann.length === 200 ? " (les 200 derniers)" : "") : "liste illisible pour l'instant", tri: "Affiché le", sens: -1, texte: (x) => nom(x) + " " + x.texte, vide: "Aucun message ciblé", action: async (act, x) => { if (!(await confirmer("Retirer le message", "Retirer le message affiché à " + esc(nom(x)) + " ?", "Retirer"))) return; try { await A.sbRest("annonces?id=eq." + encodeURIComponent(x.id), "DELETE"); toast("Message retiré", "ok"); await A.rendus.communication(false); } catch (e) { A.erreur(e); } } });
-  };
+    A.tableau(z, [{ t: "Arbitre", k: nom, r: (x) => esc(nom(x)) }, { t: "Message", k: "texte", r: (x) => '<span class="tiny">' + esc(String(x.texte || "").slice(0, 140)) + "</span>" }, { t: "Affiché le", k: "cree_le", r: (x) => esc(A.fmtD(x.cree_le)) }, { t: "État", k: etatN, r: (x) => [badge("pas encore lu", "gold"), badge("terminé", "gray"), badge("lu le " + A.fmtD(x.masque_le), "green")][etatN(x)] }, { t: "", cl: "actions", r: () => '<button class="btn sm" data-act="suppr">Retirer</button>' }], ann || [],
+      { titre: "Messages affichés dans l'app", resume: ann ? enCours + " en attente de lecture, " + ann.filter((x) => x.masque_le).length + " lus" + (ann.length === 200 ? " (les 200 derniers)" : "") : "liste illisible pour l'instant", tri: "Affiché le", sens: -1, texte: (x) => nom(x) + " " + x.texte, vide: "Aucun message ciblé", action: async (act, x) => { if (!(await confirmer("Retirer le message", "Retirer le message affiché à " + esc(nom(x)) + " ?", "Retirer"))) return; try { await A.sbRest("annonces?id=eq." + encodeURIComponent(x.id), "DELETE"); toast("Message retiré", "ok"); await A.rendus.envois(false); } catch (e) { A.erreur(e); } } });
+  }
   const remplir = (t, a) => t.replace(/\{prenom\}/g, (a.profil || {}).prenom || "").replace(/\{adresse\}/g, (a.profil || {}).adresse_reception || "ton adresse Referee Tracker");
   const MAINTENANCE = "Referee Tracker est en cours de mise à jour. Tes données sont en sécurité : reviens dans quelques minutes.";   // texte affiché par l'app quand rien n'est écrit (rt-auth.js)
 

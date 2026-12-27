@@ -54,15 +54,18 @@
   }
   const otm = () => { try { return officielUtilisateur_() === "otm"; } catch (e) { return false; } };
   // b200 — fonctions Élite à l'intérieur d'une page ouverte (brief de match, coach de progression).
-  const FONCTIONS = { brief: "elite", coach: "elite" };
+  const FONCTIONS = { brief: "elite", coach: "elite", rapport: "pro" };
   function permisFonction(nom) {
     if (A.pack === "complet") return true;
     if (A.pack === "lecture_seule") return false;
     return (RANG[A.pack] || 0) >= (RANG[FONCTIONS[nom] || "elite"] || 4);
   }
   function verrouFonction(nom, titre) {
-    return `<div class="rt-verrou rt-verrou--fonction"><h2>${esc(titre)}</h2><p>Cette fonction fait partie de la formule Élite.${store() ? "" : " Tu peux changer de formule sur referee-tracker.fr."}</p>${lienCompte("Voir les formules")}</div>`;
+    return `<div class="rt-verrou rt-verrou--fonction"><h2>${esc(titre)}</h2><p>Cette fonction ${FONCTIONS[nom] === "pro" ? "est comprise à partir de la formule Pro" : "fait partie de la formule Élite"}.${store() ? "" : " Tu peux changer de formule sur referee-tracker.fr."}</p>${lienCompte("Voir les formules")}</div>`;
   }
+
+  // b290 — refus venu du serveur ou de la base (formule changée depuis l'ouverture de l'app) : la raison en clair, rien d'autre ne bouge à l'écran.
+  const refusServeur = (f) => f === "elite" ? "Cette action fait partie de la formule Élite." : f === "pro" || f === "essentiel" ? "Cette action est comprise à partir de la formule " + NOMS[f] + "." : "Cette action n'est pas comprise dans ta formule.";
 
   /* ---------- Pages fermées ---------- */
   function appliquer() {
@@ -143,5 +146,5 @@
       ${store() ? "" : `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule", CHOIX) : lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
   }
 
-  window.rtAbonnement = { charger, permis, verrou, lectureSeule, refusEcriture, reprendre, profil, permisFonction, verrouFonction, _poser: (x, d) => { poser(x, d); appliquer(); }, _badges: badges, _resume: (a) => { A = Object.assign({}, a); return resume(); }, _aChoisir: aChoisir };
+  window.rtAbonnement = { charger, permis, verrou, lectureSeule, refusEcriture, refusServeur, reprendre, profil, permisFonction, verrouFonction, _poser: (x, d) => { poser(x, d); appliquer(); }, _badges: badges, _resume: (a) => { A = Object.assign({}, a); return resume(); }, _aChoisir: aChoisir };
 })();

@@ -2150,7 +2150,7 @@ document.addEventListener("change", ev => {
   const n = c.closest("section").querySelector(".sac-n"); if (n) n.textContent = SAC_OTM_.filter(([k]) => e[k]).length + " / " + SAC_OTM_.length;
 });
 
-/* b229 — « Je ne peux pas venir » : appel et mail au répartiteur (Mon profil), SMS aux autres officiels et au club dont le numéro est connu. */
+/* b229 — « Je ne peux pas venir » : appel et mail au répartiteur (fiche de zone, sinon contact saisi ici, b291), SMS aux autres officiels et au club dont le numéro est connu. */
 function repartiteur_() {
   let p = {}; try { p = (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {}; } catch (e) {}
   let tel = p.repartiteur_tel || "", mail = p.repartiteur_email || "";
@@ -2160,7 +2160,7 @@ function repartiteur_() {
 function ouvrirEmpeche_(uid) {
   const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
   const perso = repartiteur_(), zone = window.rtFichesZone && r._format !== "3x3" ? window.rtFichesZone.pour(niveauRencontre(r), dossierEstOtm_(r)) : null;
-  // La fiche du bon niveau (comité, ligue, France) d'abord ; Mon profil complète ce qui manque, sous son propre nom.
+  // La fiche du bon niveau (comité, ligue, France) d'abord ; le contact de l'arbitre complète ce qui manque, sous son propre nom.
   const rep = zone || perso, plus = { tel: zone && !zone.tel ? perso.tel : "", mail: zone && !zone.mail ? perso.mail : "" };
   const manque = [!rep.tel && !plus.tel && "le téléphone", !rep.mail && !plus.mail && "l'e-mail"].filter(Boolean);
   const rec = cleanText(get(r, "Recevant")), vis = cleanText(get(r, "Visiteur / événement"));
@@ -2176,16 +2176,28 @@ function ouvrirEmpeche_(uid) {
   const ecrire = (m, lib) => m ? `<a class="small-btn secondary" href="mailto:${encodeURIComponent(m)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}">${lib}</a>` : "";
   ouvrirInfo_("Je ne peux pas venir", `<p><strong>Le règlement demande de prévenir le répartiteur par mail ET par téléphone</strong>, le plus tôt possible.</p>
     ${zone ? `<p>Pour ce match : <strong>${escapeHtml(zone.titre)}</strong>${zone.a_verifier ? " (pas encore vérifié cette saison)" : ""}</p>` : ""}
-    ${manque.length < 2 ? `<div class="brief-act">${appel(rep.tel, "Appeler le répartiteur")}${ecrire(rep.mail, "Écrire au répartiteur")}${appel(plus.tel, "Appeler (Mon profil)")}${ecrire(plus.mail, "Écrire (Mon profil)")}</div>` : ""}
-    ${manque.length ? `<p>Il manque ${manque.join(" et ")} du répartiteur : ajoute-${manque.length > 1 ? "les" : "le"} dans Mon profil pour l'avoir ici en un geste.</p><p><button type="button" class="small-btn secondary" data-empeche-profil>Remplir dans Mon profil</button></p>` : ""}
+    ${manque.length < 2 ? `<div class="brief-act">${appel(rep.tel, "Appeler le répartiteur")}${ecrire(rep.mail, "Écrire au répartiteur")}${appel(plus.tel, "Appeler ton contact")}${ecrire(plus.mail, "Écrire à ton contact")}</div>` : ""}
+    ${zone && zone.tel && zone.mail ? "" : `<details class="dos-note"${manque.length ? " open" : ""}><summary>${manque.length ? `Il manque ${manque.join(" et ")} du répartiteur` : "Modifier ton contact"}</summary><form data-rep-form="${escapeHtml(uid)}">
+      <label>Téléphone<input name="tel" type="tel" inputmode="tel" autocomplete="off" value="${escapeHtml(perso.tel)}"></label>
+      <label>E-mail<input name="mail" type="email" autocomplete="off" value="${escapeHtml(perso.mail)}"></label>
+      <button type="submit" class="small-btn secondary">Enregistrer</button><p role="status"></p></form></details>`}
     ${autres.length ? `<p>Préviens aussi :</p><div class="brief-act">${autres.map(([n, t]) => `<a class="small-btn secondary" href="sms:${t}?&body=${sms}">SMS · ${escapeHtml(n)}</a>`).join("")}</div>` : `<p>Préviens aussi les autres officiels et le club${dossierEstOtm_(r) ? " (les autres OTM de la table)" : ""} : leurs numéros ne sont pas sur la convocation.</p>`}`);
 }
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-empeche]"); if (b) return ouvrirEmpeche_(b.dataset.empeche);
-  if (e.target.closest && e.target.closest("[data-empeche-profil]")) {
-    ["rtInfoOv", "rtBrief"].forEach(id => { const x = document.getElementById(id); if (x) x.remove(); });
-    const p = document.getElementById("rtProfileBtn"); if (p) p.click();
-  }
+});
+document.addEventListener("submit", async e => {   // b291 — contact du répartiteur demandé là où il sert, plus dans Mon profil
+  const f = e.target.closest && e.target.closest("[data-rep-form]"); if (!f) return;
+  e.preventDefault();
+  const tel = f.elements.tel.value.trim(), mail = f.elements.mail.value.trim(), b = f.querySelector("button"), dire = m => { f.querySelector("[role=status]").textContent = m; };
+  if (tel && normalizePhoneFr(tel).length !== 10) { dire("Ce numéro n'a pas 10 chiffres."); f.elements.tel.focus(); return; }
+  b.disabled = true; dire("Enregistrement…");
+  try {
+    await SB.write("POST", "rpc/rt_profil_repartiteur", { p_tel: tel, p_email: mail });
+    const p = typeof Profil !== "undefined" && Profil.config && Profil.config.profil; if (p) { p.repartiteur_tel = tel; p.repartiteur_email = mail; }
+    try { [["rt_rep_tel", tel], ["rt_rep_mail", mail]].forEach(([k, v]) => v ? localStorage.setItem(k, v) : localStorage.removeItem(k)); } catch (err) {}
+    ouvrirEmpeche_(f.dataset.repForm);
+  } catch (err) { b.disabled = false; dire("Pas enregistré, réessaie dans un instant."); }
 });
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-dos-note-ok]"); if (!b) return;

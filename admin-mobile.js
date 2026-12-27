@@ -6,11 +6,11 @@
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { esc } = A;
   // [nom, page ouverte, modules qui allument l'onglet, compteurs additionnés pour la pastille]
-  const ONGLETS = [["Accueil", "accueil", ["accueil"], [], "⌂"], ["Commandes", "boutique", ["ventes", "production", "expedition"], [], "⬢"], ["Arbitres", "arbitres", ["rt", "otm", "tickets"], ["inscriptions", "suivi", "tickets"], "◉"], ["SAV", "bqsav", ["sav"], ["bqsav"], "✉"]];
+  const ONGLETS = [["Accueil", "accueil", ["accueil"], [], "accueil"], ["Commandes", "boutique", ["ventes"], [], "commandes"], ["Arbitres", "arbitres", ["rt", "otm"], ["inscriptions", "suivi"], "clients"], ["Tickets", "tickets", ["tickets"], ["tickets"], "tickets"]];
   const barre = document.createElement("nav");
   barre.className = "mob"; barre.setAttribute("aria-label", "Navigation principale (téléphone)");
-  barre.innerHTML = ONGLETS.map((o) => '<a href="#' + o[1] + '" data-o="' + o[1] + '"><i aria-hidden="true">' + o[4] + "</i><span>" + esc(o[0]) + '</span><b class="mob-n"></b></a>').join("") +
-    '<button type="button" id="mobPlus" aria-expanded="false" aria-controls="nav"><i aria-hidden="true">☰</i><span>Plus</span></button>';
+  barre.innerHTML = ONGLETS.map((o) => '<a href="#' + o[1] + '" data-o="' + o[1] + '">' + A.icone(o[4]) + "<span>" + esc(o[0]) + '</span><b class="mob-n"></b></a>').join("") +
+    '<button type="button" id="mobPlus" aria-expanded="false" aria-controls="nav"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v-2H3zm0-5h18v-2H3zm0-7v2h18V6z"/></svg><span>Plus</span></button>';
   const voile = document.createElement("div"); voile.className = "mob-voile"; voile.hidden = true;
   document.body.append(voile, barre);
   const plus = barre.querySelector("#mobPlus");
@@ -18,7 +18,7 @@
   plus.onclick = () => menu(!document.body.classList.contains("mob-menu"));
   voile.onclick = () => menu(false);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("mob-menu")) { menu(false); plus.focus(); } });
-  const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.includes(p)) || {}).id;
+  const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.concat(m.caches || []).includes(p)) || {}).id;
   function maj() {
     const m = modDe(A.courant()), C = A.compteurs || {};
     let pris = false;

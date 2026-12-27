@@ -70,19 +70,20 @@
     const AV = C.flatMap((c) => (c.remboursements || []).map((r) => ({ c, le: r.le, montant: r.montant })));
     const payees = C.filter((c) => !["remboursee", "contestee"].includes(c.statut));
     el.innerHTML = '<div class="tiles">' + tuile(bq.eurC(payees.filter((c) => Date.parse(c.cree_le) > j30).reduce((t, c) => t + (Number(c.total) || 0), 0)), "Facturé sur 30 jours", "navy") + tuile(C.filter((c) => c.facture_numero).length + " / " + C.length, "Factures numérotées", "green", "numéro Stripe, PDF joint") +
-      tuile(AV.length, "Avoirs", AV.length ? "orange" : "gray", AV.length ? bq.eurC(AV.reduce((t, a) => t + (Number(a.montant) || 0), 0)) + " remboursés" : "créés tout seuls à chaque remboursement") + tuile(C.filter((c) => c.contestation && c.contestation.etat === "ouverte").length, "Contestations ouvertes", "red") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Factures des commandes</h3><span class="sub">une facture Stripe par paiement · numéros qui se suivent · mentions légales et TVA réglées dans Stripe</span><span class="sp"></span><button class="btn sm" id="fcCsv">Exporter (CSV)</button></div><div id="fcT"></div></div>' +
+      tuile(AV.length, "Avoirs", AV.length ? "orange" : "gray", AV.length ? bq.eurC(AV.reduce((t, a) => t + (Number(a.montant) || 0), 0)) + " remboursés" : "créés tout seuls à chaque remboursement") + tuile(C.filter((c) => c.contestation && c.contestation.etat === "ouverte").length, "Contestations ouvertes", C.some((c) => c.contestation && c.contestation.etat === "ouverte") ? "red" : "gray") + "</div>" +
+      '<div class="card"><div class="card-head"><h3>Factures des commandes</h3><span class="sub">le PDF affiché est celui que ton client a reçu</span><span class="sp"></span><button class="btn sm" id="fcCsv">Exporter (CSV)</button></div><div id="fcT"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Avoirs</h3><span class="sub">une facture ne s\'efface jamais : un remboursement crée un avoir</span></div><div id="fcA"></div></div>' +
       '<p class="mut tiny">Les factures des abonnements (Referee Tracker, OTM, REF CLIPS) sont dans Finance et dans la fiche de chaque abonné.</p>';
+    const pdf = (c) => A.voirPdf("Facture " + (c.facture_numero || bq.refCmd(c.session)), "boutique.facture", { session: c.session }), aller = (c) => { location.hash = "#boutique"; bq.ouvrir(c.session); };
     tableau($("fcT"), [
-      { t: "N°", k: "facture_numero", r: (c) => (c.facture_numero ? "<b>" + esc(c.facture_numero) + "</b>" : '<span class="mut">en attente de Stripe</span>') },
-      { t: "Date", k: "cree_le", r: (c) => esc(fmt(c.cree_le)) },
+      { t: "N°", k: "facture_numero", r: (c) => (c.facture_numero ? "<b>" + esc(c.facture_numero) + "</b>" : '<span class="mut nw" title="Le numéro arrive de Stripe">en attente</span>') },
+      { t: "Date", k: "cree_le", r: (c) => '<span title="' + esc(fmt(c.cree_le)) + '">' + esc(A.fmtD(c.cree_le)) + "</span>" },
       { t: "Client", k: "nom", r: (c) => esc(c.nom || c.email || "—") },
       { t: "Commande", k: "session", r: (c) => esc(bq.refCmd(c.session)) },
       { t: "État", k: "statut", r: (c) => bq.badge(c.statut) + (Number(c.rembourse) > 0 && c.statut !== "remboursee" ? " " + badge("avoir " + bq.eurC(c.rembourse), "orange") : "") },
       { t: "Montant", k: "total", cl: "num right", r: (c) => esc(bq.eurC(c.total)) },
-      { t: "", cl: "actions", r: (c) => (c.facture_pdf ? '<a class="btn sm" href="' + esc(c.facture_pdf) + '" target="_blank" rel="noopener">PDF</a> ' : "") + '<button class="btn sm" data-act="ouvrir">Ouvrir</button>' },
-    ], C, { recherche: A.recherche, vide: "Aucune commande, donc aucune facture", action: (act, c) => { location.hash = "#boutique"; bq.ouvrir(c.session); } });
+      { t: "", cl: "actions", r: (c) => (c.facture_pdf ? '<button class="btn sm pri" data-act="pdf">Ouvrir la facture</button> ' : "") + '<button class="btn sm" data-act="cmd">Voir la commande</button>' },
+    ], C, { recherche: A.recherche, vide: "Aucune commande, donc aucune facture", clic: (c) => (c.facture_pdf ? pdf(c) : aller(c)), action: (act, c) => (act === "pdf" ? pdf(c) : aller(c)) });
     tableau($("fcA"), [
       { t: "Date", k: "le", r: (a) => esc(fmt(a.le)) }, { t: "Client", r: (a) => esc(a.c.nom || a.c.email || "—") }, { t: "Commande", r: (a) => esc(bq.refCmd(a.c.session)) + (a.c.facture_numero ? '<br><span class="mut tiny">facture ' + esc(a.c.facture_numero) + "</span>" : "") },
       { t: "Montant", k: "montant", cl: "num right", r: (a) => "− " + esc(bq.eurC(a.montant)) }, { t: "Avoir", r: () => badge("créé par Stripe", "green") },

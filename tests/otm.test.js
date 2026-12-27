@@ -67,4 +67,12 @@ Profil.config.profil.officiel = "les-deux"; assert.strictEqual(officielChoisi_()
 Profil.config.profil.officiel = "pirate"; memo.rt_officiel = "n'importe quoi"; assert.strictEqual(officielChoisi_(), "", "valeur inconnue refusée");
 assert.strictEqual(droitOutilsOtm_(), true, "pas encore de packs : outils OTM ouverts");
 
+// 6. Pages OTM Tracker de l'admin (admin-applis.js) : abonnements sans double compte, valeurs les plus fréquentes.
+{ global.window = { RT_ADMIN_PAGES: [] }; (0, eval)(require("fs").readFileSync(require("path").join(__dirname, "..", "admin-applis.js"), "utf8"));
+  const Z = { $: () => null, esc: String, badge: String, regle: () => ({}), bq: {}, rendus: {}, cache: {}, aFaire: { ajouter() {} }, SECTIONS: {}, ONGLETS: {} }; window.RT_ADMIN_PAGES[0](Z);
+  const LA = [{ user_id: 1, formule: "otm" }, { user_id: 1, formule: "pro" }, { user_id: 2, formule: "elite" }, { user_id: 3, formule: "pro" }, { user_id: 4, formule: "pro", etat: "essai" }, { user_id: 5, formule: "otm", pack: "lecture_seule" }, { user_id: 6, formule: "clips" }, { user_id: 7, formule: "otm" }, { user_id: 8 }];
+  const R = Z.otm.otmAbos(LA, new Set([1, 2, 4, 5, 6, 8])), id = (k) => R[k].map((x) => x.user_id);
+  assert.deepStrictEqual([id("seul"), id("inclus"), id("essai"), id("lecture"), id("autre")], [[1, 7], [2], [4], [5], [6, 8]], "une personne = une case ; l'arbitre seul (3) n'y est pas ; REF CLIPS seul n'inclut pas la table");
+  assert.deepStrictEqual(Z.otm.compterPar([{ r: "a" }, { r: "b" }, { r: "b" }, { r: "" }], (x) => x.r), [{ l: "b", v: 2 }, { l: "a", v: 1 }]); }
+
 console.log("otm : OK (rôle par match, postes, rapports, filtre, Mes fonctions)");

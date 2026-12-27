@@ -14,26 +14,22 @@
     let n = 0; const t = setInterval(() => { const e = document.querySelector(sel); if (e && e.offsetParent !== null) { clearInterval(t); e.scrollIntoView({ block: "center" }); if (mode === "clic") e.click(); else e.focus(); } else if (++n > 60) clearInterval(t); }, 150);   // jusqu'à 9 s : Comptabilité et Finance lisent Stripe et la boutique
   }
   // [libellé, adresse, élément visé, "clic" si on appuie sur le bouton existant]
-  const NOUVEAU = [["Message aux arbitres", "#messages", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#invEmail"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
-    ["Dépense", "#charges", "#dpF input[name=quoi]"], ["Question à l'assistant", "#assistant", "#asQ"]];
-  const RUBAN = {   // b256 : clés = identifiants des modules (b246) ; avant, le ruban avait disparu de presque toutes les pages
-    rt: [["Inviter un arbitre", "#arbitres", "#invEmail"], ["À relancer", "#suivi"], ["Inscriptions", "#inscriptions"], ["Paiements en retard", "#paiements"], ["Rapports", "#rapports"], ["Exporter (CSV)", "#arbitres", "#btnCsvArb", "clic"]],
-    ia: [["Nouvelle question", "#assistant", "#asQ"], ["Synthèse du jour", "#synthese"], ["Rapports", "#rapports"]],
-    sav: [["Nouveau message", "#messages", "#msSujet"], ["Tickets", "#tickets"], ["Retours et échanges", "#retours"], ["Exporter les tickets", "#tickets", "#btnCsvTk", "clic"]],
-    ventes: [["Atelier", "#atelier"], ["Nouveau produit", "#catalogue/nouveau"], ["Nouveau code promo", "#bqpromos", "#bqPCode"], ["Service client", "#bqsav"], ["Stock", "#articles"]],
-    compta: [["Nouvelle dépense", "#charges", "#dpF input[name=quoi]"], ["Prochaine déclaration", "#compta"], ["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Réglages", "#config/admin.compta"]],
-    tech: [["Moteurs", "#moteurs"], ["Services et coûts", "#services"], ["Alertes pour toi", "#config/admin.alertes"]],
-    clips: [["Signalements", "#rcsignal"], ["Versions et erreurs", "#rctech"]],
-    config: [["Vue d'ensemble", "#config/vue"], ["Alertes pour toi", "#config/admin.alertes"], ["Automatismes", "#auto"]],
+  const NOUVEAU = [["Message aux arbitres", "#messages/les2", "#msSujet"], ["Invitation d'un arbitre", "#arbitres", "#arInviter", "clic"], ["Produit de la boutique", "#catalogue/nouveau"], ["Code promo", "#bqpromos", "#bqPCode"],
+    ["Dépense", "#charges", "#dpAjouter", "clic"], ["Question à l'assistant", "#assistant", "#asQ"]];
+  // b289 : le menu de gauche montre déjà toutes les pages ; la barre ne garde que ce qui fait quelque chose sur la page visée.
+  const RUBAN = {
+    ia: [["Nouvelle question", "#assistant", "#asQ"]],
+    compta: [["Dossier Excel pour l'expert-comptable", "#finance", "#fiXlsx", "clic"], ["Réglages", "#config/admin.compta"]],
   };
-  const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.includes(p)) || {}).id;
+  const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.concat(m.caches || []).includes(p)) || {}).id;
   const bouton = (x, i, attr) => '<button type="button" class="btn sm" ' + attr + '="' + i + '">' + esc(x[0]) + "</button>";
   function ruban() {
-    let z = $("ruban"); if (!z) { z = document.createElement("div"); z.id = "ruban"; z.className = "ruban"; z.setAttribute("role", "toolbar"); z.setAttribute("aria-label", "Actions de la page"); $("sousNav").after(z); }
+    // Les outils du module (dossier de l'expert-comptable, réglages, imprimer) tiennent dans un bouton de l'en-tête : plus de rangée de boutons en haut de chaque page.
+    let z = $("ruban"); if (!z) { z = document.createElement("details"); z.id = "ruban"; z.className = "ruban"; $("btnRefresh").after(z); document.addEventListener("click", (e) => { if (!z.contains(e.target)) z.open = false; }); }
     const L = RUBAN[modDe(A.courant())] || [];
-    z.hidden = !L.length; z.innerHTML = L.map((x, i) => bouton(x, i, "data-r")).join("") + (L.length ? '<span class="sp"></span><button type="button" class="btn sm" data-imp>Imprimer</button>' : "");
-    z.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { const x = L[Number(b.dataset.r)]; aller(x[1], x[2], x[3]); }));
-    const imp = z.querySelector("[data-imp]"); if (imp) imp.onclick = () => window.print();
+    z.open = false; z.hidden = !L.length; z.innerHTML = '<summary class="btn" aria-label="Outils de la page">⋯</summary><div class="nv-m">' + L.map((x, i) => bouton(x, i, "data-r")).join("") + '<button type="button" class="btn sm" data-imp>Imprimer</button></div>';
+    z.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { z.open = false; const x = L[Number(b.dataset.r)]; aller(x[1], x[2], x[3]); }));
+    z.querySelector("[data-imp]").onclick = () => { z.open = false; window.print(); };
   }
   // « + Nouveau » dans l'en-tête, avant Actualiser.
   (function nouveau() {
@@ -58,7 +54,7 @@
       T.push(["Commandes à lancer", E.filter((c) => c.statut === "payee").length, "#atelier", "⬢"], ["Pièces à floquer", E.reduce((t, c) => t + P(c).filter((x) => x.r && !x.m).length, 0), "#atelier", "✂"],
         ["Colis à expédier", E.filter((c) => { const L = P(c); return L.length && L.every((x) => x.m); }).length, "#atelier", "▣"], ["Clients en attente", (d.sav || []).filter((s) => s.statut === "ouvert").length, "#bqsav", "✉"]); }
     T.push(["Tickets ouverts", Number(C.tickets) || 0, "#tickets", "✉"], ["Inscriptions à traiter", Number(C.inscriptions) || 0, "#inscriptions", "✚"], ["Arbitres à relancer", Number(C.suivi) || 0, "#suivi", "◉"],
-      ["Alertes de paiement", Number(C.alertes) || 0, "#alertes", "€"], ["Moteurs à surveiller", Number(C.moteurs) || 0, "#moteurs", "⚙"], ["Signalements REF CLIPS", Number(C.rcsignal) || 0, "#rcsignal", "▶"]);
+      ["Moteurs à surveiller", Number(C.moteurs) || 0, "#moteurs", "⚙"]);
     if (A.courant() !== "accueil" || !$("acActiv")) return;
     z.innerHTML = '<div class="card-head"><h2>Mes activités</h2><span class="sub">' + (T.some((x) => x[1]) ? "touche une tuile pour ouvrir la file" : "rien n'attend") + '</span></div><div class="cue">' +
       T.map((x) => '<a class="cue-t' + (x[1] ? " on" : "") + '" href="' + x[2] + '"><span class="cue-i" aria-hidden="true">' + x[3] + "</span><b>" + (x[1] || "✓") + "</b><span>" + esc(x[0]) + "</span></a>").join("") + "</div>";

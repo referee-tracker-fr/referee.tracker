@@ -202,13 +202,13 @@
       // b250 (D39, retours de Clément) — un seul écran court : un champ de scan qui comprend n'importe quelle étiquette, 4 choix, et c'est tout.
       // Le plein écran sombre (station) ne s'ouvre qu'une fois un travail choisi, pour l'atelier.
       quitter(); S.actif = true; S.mode = "accueil";
-      const ICO = { reception: "📦", flocage: "🔥", colis: "📮" };
+      const ic = (k) => (A.icone ? A.icone(k) : ""), ICO = { reception: ic("stock"), flocage: ic("tickets"), colis: ic("expedition") };
       el.innerHTML = '<div class="ensuite"><div><b>Scanne n\'importe quelle étiquette : l\'admin ouvre la bonne page.</b><span>Bon ACH- → réception · pièce TT-…-n ou OF- → flocage · commande TT- ou COL- → colis · ART- → article · EMP- → emplacement.</span></div></div>' +
         '<div class="scan grand"><span aria-hidden="true">▮▮▯▮</span><input id="scTout" aria-label="Code à scanner" autocomplete="off" placeholder="Scanne ici (douchette), ou tape le code puis Entrée">' +
-        ("BarcodeDetector" in window && navigator.mediaDevices ? '<button type="button" class="btn" id="scCam">📷 Appareil photo</button>' : "") + "</div>" +
+        ("BarcodeDetector" in window && navigator.mediaDevices ? '<button type="button" class="btn" id="scCam">Appareil photo</button>' : "") + "</div>" +
         '<div class="cam" hidden><video autoplay playsinline muted></video><p>Vise le code-barres</p><button type="button" class="btn" id="camStop">Fermer</button></div>' +
-        '<div class="choix">' + Object.entries(S.modes).filter(([, x]) => !x.cache).map(([k, x]) => '<a href="#station/' + k + '"><span class="choix-i" aria-hidden="true">' + (ICO[k] || "▶") + "</span><b>" + esc(x.nom) + "</b><span>" + esc(x.aide) + "</span></a>").join("") +
-        '<a href="#articles"><span class="choix-i" aria-hidden="true">🏷️</span><b>Étiquettes</b><span>imprimer des codes-barres sur planche A4 : articles, pièces, ordres, colis</span></a></div>' +
+        '<div class="choix">' + Object.entries(S.modes).filter(([, x]) => !x.cache).map(([k, x]) => '<a href="#station/' + k + '"><span class="choix-i" aria-hidden="true">' + (ICO[k] || ic("commandes")) + "</span><b>" + esc(x.nom) + "</b><span>" + esc(x.aide) + "</span></a>").join("") +
+        '<a href="#articles"><span class="choix-i" aria-hidden="true">' + ic("table") + '</span><b>Étiquettes</b><span>imprimer des codes-barres sur planche A4 : articles, pièces, ordres, colis</span></a></div>' +
         '<p class="mut tiny">Douchette USB ou Bluetooth : elle tape le code comme un clavier, rien à installer. Réglage et planche d\'essai : <a href="#materiel">Matériel</a>.</p>';
       const i = el.querySelector("#scTout"); i.focus({ preventScroll: true });
       i.onkeydown = (ev) => { if (ev.key !== "Enter") return; ev.preventDefault(); const c = i.value.trim().toUpperCase(); i.value = ""; if (c) S.modes.accueil.scan(c); };

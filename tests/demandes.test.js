@@ -1,0 +1,33 @@
+/* Avis sur un retour (27/12/2026) : qui paie, d'après les CGV publiées (article 12). Données inventées. */
+"use strict";
+const assert = require("assert"), fs = require("fs"), path = require("path");
+global.window = { RT_ADMIN_PAGES: [] };
+(0, eval)(fs.readFileSync(path.join(__dirname, "..", "admin-retours.js"), "utf8"));
+const A = { esc: String, badge: String, bq: {} }; window.RT_ADMIN_PAGES.forEach((f) => f(A));
+const { avis, dernierJour, pourDemande } = A.demandes, iso = (t) => new Date(t).toISOString().slice(0, 10);
+const c = (recu, plus) => Object.assign({ session: "cs_1", livree_le: recu, lignes: [{ id: "hoodie", nom: "Hoodie" }] }, plus), d = (motif, message, cree_le) => ({ motif, message, cree_le: cree_le || "2026-12-10T10:00:00Z" });
+const qui = (...a) => avis(...a).qui;
+assert.strictEqual(avis(d("question", "Quelle taille ?"), null), null, "une question n'est pas un retour");
+assert.strictEqual(qui(d("retour", "Je n'en ai plus besoin"), c("2026-12-01T09:00:00Z")), "client", "14 jours : valable, renvoi à sa charge");
+// reçue le 01/12, 14 jours = mardi 15/12 ; le 16 est trop tard
+assert.strictEqual(qui(d("retour", "Finalement non", "2026-12-15T21:00:00Z"), c("2026-12-01T09:00:00Z")), "client");
+assert.strictEqual(qui(d("retour", "Finalement non", "2026-12-16T09:00:00Z"), c("2026-12-01T09:00:00Z")), "refus");
+assert.strictEqual(iso(dernierJour("2026-12-11T09:00:00Z", 14)), "2026-12-28", "25/12 férié puis samedi, dimanche : lundi 28");
+assert.strictEqual(iso(dernierJour("2027-03-15T09:00:00Z", 14)), "2027-03-30", "lundi de Pâques 29/03/2027 : mardi 30");
+assert.strictEqual(qui(d("defaut", "Le logo se décolle"), c("2026-12-01")), "nous");
+assert.strictEqual(qui(d("retour", "Il y a un trou à la manche"), c("2026-11-01")), "nous", "retour coché, défaut décrit : garantie");
+assert.strictEqual(qui(d("defaut", "Il est trop petit"), c("2026-12-01")), "client", "défaut coché, taille décrite : échange");
+assert.strictEqual(qui(d("defaut", "Le logo est parti après lavage à 60"), c("2026-12-01")), "voir");
+assert.strictEqual(qui(d("defaut", "Il est déchiré"), c("2024-11-01")), "refus", "plus de 2 ans");
+assert.strictEqual(qui(d("colis", "Je n'ai rien reçu"), c(null)), "nous");
+assert.strictEqual(qui(d("colis", "Je n'ai jamais reçu mon colis"), c("2026-12-05")), "voir", "le suivi dit livré");
+assert.strictEqual(qui(d("echange", "Il me faut un L"), c("2026-11-20")), "client");
+assert.strictEqual(qui(d("echange", "Il me faut un L"), c("2026-11-01")), "refus", "plus de 30 jours");
+assert.strictEqual(qui(d("echange", "Il me faut un L"), c("2026-12-01"), true), "refus", "un échange par commande");
+assert.strictEqual(qui(d("retour", "Je vous retrouve bientôt, il ne me va pas"), c("2026-12-01")), "client", "« retrouve » n'est pas « trou »");
+assert.strictEqual(qui(d("echange", "Je voudrais changer de couleur"), c("2026-12-01")), "voir", "l'échange prévu est celui de la taille");
+assert.strictEqual(qui(d("retour", "x"), null), "voir", "sans commande");
+assert.match(avis(d("retour", "Plus besoin"), c("2026-12-01", { lignes: [{ id: "fox40", nom: "Sifflet Fox 40" }] })).pourquoi, /sachet ouvert/);
+const S = [{ id: 1, session: "cs_1", motif: "echange", message: "un L", cree_le: "2026-12-10" , echange: null }, { id: 2, session: "cs_1", echange: { taille: "M" } }];
+assert.strictEqual(pourDemande(S[0], [c("2026-12-01")], S).qui, "refus", "une autre demande de la même commande a déjà eu son échange");
+console.log("demandes : OK");

@@ -13,7 +13,7 @@
   let filtre = "", etat = null, enCours = null;   // etat = { points, attente (sources pas encore arrivées), pannes (sources illisibles), le }
 
   const pl = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
-  const moduleDePage = (l) => { const p = String(l || "").replace(/^#/, "").split("/")[0], m = A.MODULES.find((x) => x.pages && x.pages.includes(p)); return m ? m.nom : "Autre"; };
+  const moduleDePage = (l) => { const p = String(l || "").replace(/^#/, "").split("/")[0], m = A.MODULES.find((x) => x.pages && x.pages.concat(x.caches || []).includes(p)); return m ? m.nom : "Autre"; };
   const lireTard = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(CLE_TARD) || "{}") || {}; } catch (e) { o = {}; }
     const n = Date.now(), r = {}; Object.keys(o).forEach((k) => { if (Number(o[k]) > n) r[k] = Number(o[k]); }); return r; };
   const ecrireTard = (o) => { try { localStorage.setItem(CLE_TARD, JSON.stringify(o)); } catch (e) { /* stockage refusé : le point reste affiché */ } };
@@ -81,7 +81,7 @@
   // qui traîne. Un rappel coché « C'est fait » ne revient plus (gardé dans ce navigateur). shortcut: liste écrite ici, à ranger en base si elle grandit.
   const CLE_FAITS = "rt_admin_rappels_faits", lireFaits = () => { try { return JSON.parse(localStorage.getItem(CLE_FAITS) || "[]") || []; } catch (e) { return []; } };
   const RAPPELS = [
-    { cle: "rappel|smtp", s: 2, t: "Clé d'envoi pour « mot de passe oublié »", d: "à coller toi-même dans Supabase (fiche AUTH-SMTP-RESEND) : sans elle, ces mails peuvent ne pas arriver", l: "#sante" },
+    { cle: "rappel|smtp", s: 2, t: "Clé d'envoi pour « mot de passe oublié »", d: "à coller toi-même dans Supabase (fiche AUTH-SMTP-RESEND) : sans elle, ces mails peuvent ne pas arriver", l: "#moteurs" },
     { cle: "rappel|linkedin-api", avant: "2027-01-15", t: "Formulaire LinkedIn « Community Management API »", d: "à envoyer avec le SIRET : sans lui, pas de publication automatique sur la page", l: "#compub" },
     { cle: "rappel|resend", comptes: 400, s: 2, t: "Offre payante de Resend", d: "à prendre avant 500 arbitres : l'offre gratuite limite les envois par jour", l: "#services" }];
   /** Les rappels à montrer : auj (AAAA-MM-JJ), faits (clés cochées), comptes (nombre de comptes, null si inconnu). */

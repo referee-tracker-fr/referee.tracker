@@ -67,4 +67,8 @@ assert.strictEqual(k("c_mdp", E({})), "on");
   assert.strictEqual(k("c_un_an", r({ actif: true, un_an: true })), "on"); assert.strictEqual(k("c_un_an", r({ actif: true })), "off");
   assert.strictEqual(k("c_aide", r({ actif: true })), "on"); assert.strictEqual(k("c_aide", r({ actif: false })), "off"); assert.strictEqual(k("c_aide", E({ reglages: { "pub.aide_inscription": { actif: true } } })), "panne", "allumé sans minuteur");
   assert.strictEqual(k("c_parrain", E({})), "attente"); assert.ok(!de("t_ticket_ia"), "doublon retiré"); }
+// 26/12 — chaque ligne éteinte dit pourquoi ; ce qui suit l'ouverture de la vente renvoie à #pret, les étiquettes non.
+{ const pq = (id, e) => A.autos.pourquoi(de(id), etatDe(de(id), e, now), e), vide = E({}), ouvert = E({ reglages: { "pub.boutique": { actif: true, auto: {} } } });
+  for (const a of CATALOGUE) for (const e of [vide, ouvert, E({ centraux: 3 })]) { const s = etatDe(a, e, now); if (["off", "attente", "creer"].includes(s.k)) assert.ok((A.autos.pourquoi(a, s, e) || {}).t, "éteint sans raison : " + a.id); if (s.k === "on" || s.k === "panne") assert.strictEqual(A.autos.pourquoi(a, s, e), null); }
+  for (const id of ["a_essai", "bq_confirmee", "bq_avis", "bq_recap"]) assert.strictEqual(pq(id, vide).l, "pret", id); assert.strictEqual(pq("bq_etiquette", vide).l, undefined); assert.match(pq("bq_lancee", ouvert).t, /par choix/); assert.match(pq("bq_transporteur", ouvert).t, /transporteur/); }
 console.log("automatismes : OK (" + CATALOGUE.length + " automatismes, états allumé / éteint / en panne)");

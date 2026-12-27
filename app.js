@@ -6726,7 +6726,7 @@ function loadQcmStats() {
 }
 
 /* b186 — banque fédérale retirée (droit d'auteur). b188 — banque rédigée par Referee Tracker (règlement 2026), mise de côté.
-   b294 — banque officielle 2025 remise telle quelle, risque accepté par Clément. Vide = écran « peau neuve ». */
+   b294 — banque officielle 2025 remise telle quelle, risque accepté par Clément ; b296 : bonne réponse corrigée pour les n° 110, 269, 394 et 400. Vide = écran « peau neuve ». */
 const QCM_BANQUE_URL = "./data/questions.json";
 function loadQcmBank() {
   if (!QCM_BANQUE_URL) return;   // pas de requête : aucune erreur 404 en console
@@ -6911,7 +6911,7 @@ function renderQcm() {
   const s = state.qcmStats;
   const pret = !!state.qcmBank;
   root.innerHTML = `
-    <h2 class="section-title">QCM arbitrage${QCM_BANQUE_URL ? infoI_("D'où viennent les questions ?", "Banque de questions FFBB d'août 2025, reprise telle quelle pour t'entraîner. Seul le règlement officiel en vigueur fait foi.") : ""}</h2>
+    <h2 class="section-title">QCM arbitrage${QCM_BANQUE_URL ? infoI_("D'où viennent les questions ?", "Banque de questions FFBB d'août 2025 pour t'entraîner. Les questions et les choix sont ceux d'origine. Dans 4 questions, la bonne réponse était fausse : elle est corrigée, avec son explication. Seul le règlement officiel en vigueur fait foi.") : ""}</h2>
     ${!QCM_BANQUE_URL ? `<div class="qz-plan qz-plan--vide"><p><strong>La banque de questions fait peau neuve.</strong> Une nouvelle banque, rédigée par Referee Tracker, arrive bientôt. Tes résultats passés restent visibles ci-dessous.</p></div>` : `
     <div class="qz-modes">
       <div class="qz-mode">

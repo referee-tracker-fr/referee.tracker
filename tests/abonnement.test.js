@@ -44,4 +44,9 @@ assert.strictEqual(D.reduite("VU"), false, "reçu pendant l'essai : en entier");
 A._poser({ pack: "essentiel" }); assert.strictEqual(A.refusEcriture("payment.update"), ""); assert.strictEqual(D.reduite("X"), false); assert.strictEqual(D.ensuite(), "");
 A._poser({ pack: "lecture_seule" }); assert.ok(A.refusEcriture("addContact"));
 assert.strictEqual(A._aChoisir({ paiement_actif: true, pack: "decouverte" }), true);
+// b290 — refus venu du serveur : la raison en clair, et l'encadré commun avec la bonne formule.
+assert.ok(/à partir de la formule Pro\./.test(A.refusServeur("pro")) && /formule Élite\./.test(A.refusServeur("elite")) && /pas comprise dans ta formule/.test(A.refusServeur()));
+assert.ok(/à partir de la formule Pro\./.test(A.verrouFonction("rapport", "x")) && /Voir les formules/.test(A.verrouFonction("rapport", "x")) && /formule Élite\./.test(A.verrouFonction("coach", "x")));
+doc.documentElement.classList.contains = (c) => c === "rt-store";
+assert.ok(!/href|referee-tracker\.fr/.test(A.verrouFonction("rapport", "x")), "app des stores : aucun lien"); doc.documentElement.classList.contains = () => false;
 console.log("abonnement : OK (" + pages.length + " pages, 6 formules)");

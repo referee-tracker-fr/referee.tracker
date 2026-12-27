@@ -106,10 +106,10 @@
   const COLIS = [];   // b244
   const BONS = VIDE ? [] : [   // b241
     { id: 7, numero: "ACH-2026-0007", fournisseur_id: 1, statut: "a_commander", date_limite: "2026-12-22", factures: [], erp_bon_lignes: [
-      { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_test_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
-      { id: 2, qte: 2, prix_unitaire: 2420, items: [{ session: "cs_test_D4E5F6", i: 1 }], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
+      { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_live_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
+      { id: 2, qte: 2, prix_unitaire: 2420, items: [{ session: "cs_live_D4E5F6", i: 1 }], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
     { id: 6, numero: "ACH-2026-0006", fournisseur_id: 1, statut: "commande", total: 9680, ref_fournisseur: "TX-480", factures: [], erp_bon_lignes: [
-      { id: 61, qte: 3, recu: 0, prix_unitaire: 1290, items: [{ session: "cs_test_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
+      { id: 61, qte: 3, recu: 0, prix_unitaire: 1290, items: [{ session: "cs_live_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
       { id: 62, qte: 2, recu: 0, prix_unitaire: 2420, items: [], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
     { id: 4, numero: "ACH-2026-0004", fournisseur_id: 1, statut: "recu", total: 5240, ancien_achat_id: 1, ref_fournisseur: "T-991", factures: [{ id: 9, montant: 8040, quoi: "Facture TopTex T-991" }], erp_bon_lignes: [
       { id: 3, qte: 4, prix_unitaire: 1310, items: [], erp_variantes: { code: "ART-00043", couleur: "navy", taille: "M", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } }] }];

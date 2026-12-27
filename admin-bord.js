@@ -17,6 +17,7 @@
   }
   const dans = (d, p) => { const x = String(d).slice(0, 10); return x >= p[0] && x <= p[1]; };
   const somme = (E, p, comptes, signe) => E.filter((e) => dans(e.le, p) && comptes.includes(e.compte) && (!signe || Math.sign(e.v) === signe)).reduce((t, e) => t + e.v, 0);
+  const CHARGES = !A.finance ? [] : Object.keys(A.finance.COMPTES).map(Number).filter((c) => c >= 600 && c < 700);
   A.bord = { periodes, somme };
 
   /** Écart en barre, de part et d'autre d'un trait : à droite c'est mieux, à gauche c'est moins bien. Au-delà de 100 %, la barre est pleine. */
@@ -34,7 +35,7 @@
     if (A.courant() !== "bord") return;
     const E = G.flatMap((g, i) => g.E.filter((e) => String(e.le).startsWith(ans[i]))), arb = A.cache.arbitres || [], L = D.L.map((x) => Object.assign({}, x, { le: A.docs.jourParis(x.le) }));
     const cmd = (p) => L.filter((x) => x.t === "CMD" && dans(x.le, p)), tk = (p) => L.filter((x) => x.t === "TK" && dans(x.le, p)).length, neufs = (p) => arb.filter((a) => a.cree && dans(iso(new Date(a.cree)), p)).length;
-    const m = (p) => { const ca = somme(E, p, [706, 707]), ch = somme(E, p, [607, 624, 627, 628]), C = cmd(p); return { ca, abo: somme(E, p, [706]), bq: somme(E, p, [707]), ch: -ch, res: ca + ch, n: C.length, panier: C.length ? Math.round(C.reduce((t, x) => t + x.montant, 0) / C.length) : 0, arb: neufs(p), tk: tk(p) }; };
+    const m = (p) => { const ca = somme(E, p, [706, 707]), ch = somme(E, p, CHARGES), C = cmd(p); return { ca, abo: somme(E, p, [706]), bq: somme(E, p, [707]), ch: -ch, res: ca + ch, n: C.length, panier: C.length ? Math.round(C.reduce((t, x) => t + x.montant, 0) / C.length) : 0, arb: neufs(p), tk: tk(p) }; };
     const a = m(P.cur), b = m(P.comp), eur = (c) => bq.eurC(Math.round(c));
     const delta = (x, y, inverse) => { if (!y) return x ? '<span class="bd-d up">nouveau</span>' : '<span class="bd-d">=</span>'; const p = Math.round(((x - y) / Math.abs(y)) * 100); const bon = inverse ? p <= 0 : p >= 0; return '<span class="bd-d ' + (p === 0 ? "" : bon ? "up" : "down") + '">' + (p > 0 ? "+" : "") + p + " %</span>"; };
     const JA = (SA && SA.jours) || [], jrs = (p) => JA.filter((d) => dans(d.jour, p)), actifs = (p) => { const L = jrs(p); return L.length ? L.reduce((t, d) => t + (d.actifs || 0), 0) / L.length : 0; }, matchs = (p) => jrs(p).reduce((t, d) => t + (d.matchs || 0), 0);
@@ -50,7 +51,7 @@
     const liste = (L, vide) => (L.length ? '<ul class="kpi-ff">' + L.map((k) => "<li><span>" + esc(k.l) + ' <small class="mut">' + esc(k.g) + "</small></span>" + k.d + "</li>").join("") + "</ul>" : '<p class="mut tiny">' + vide + "</p>");
     const an = Number(P.cur[0].slice(0, 4)), mois = (y) => Array.from({ length: 12 }, (_, i) => Math.round(somme(E, [y + "-" + String(i + 1).padStart(2, "0") + "-01", y + "-" + String(i + 1).padStart(2, "0") + "-31"], [706, 707]) / 100));
     const prec = ans.includes(String(an - 1)) ? mois(an - 1) : null;
-    const charges = [[607, "Achats"], [624, "Étiquettes"], [627, "Frais Stripe"], [628, "Autres charges"]].map(([c, l]) => ({ l, v: Math.round(-somme(E, P.cur, [c]) / 100) }));
+    const charges = [[[607], "Achats"], [[624], "Étiquettes"], [[627], "Frais Stripe et banque"], [CHARGES.filter((c) => ![607, 624, 627].includes(c)), "Autres charges"]].map(([c, l]) => ({ l, v: Math.round(-somme(E, P.cur, c) / 100) }));
     el.innerHTML = '<div class="toolbar bd-t"><div class="seg" role="group" aria-label="Période">' + [["mois", "Mois"], ["trimestre", "Trimestre"], ["annee", "Année"]].map(([k, l]) => '<button class="btn sm' + (k === type ? " pri" : "") + '" data-ty="' + k + '">' + l + "</button>").join("") +
       '</div><select id="bdComp" aria-label="Comparer à"><option value="avant"' + (comp === "avant" ? " selected" : "") + '>comparé à la période d\'avant</option><option value="an"' + (comp === "an" ? " selected" : "") + '>comparé à l\'an dernier</option></select><span class="sp"></span><button class="btn sm" id="bdXlsx">Exporter (Excel)</button></div>' +
       '<p class="mut tiny">' + esc(P.lib) + " face à " + esc(P.libComp) + " (même durée).</p>" +
@@ -67,15 +68,16 @@
   // ---------- Dossier Excel pour l'expert-comptable (une feuille par registre) ----------
   A.dossierComptable = async (an) => {
     const [{ E, source }, D] = await Promise.all([A.finance.ecritures(an, false), A.docs.pieces(false)]), e2 = (c) => Math.round(c) / 100, jj = (d) => String(d).slice(0, 10).split("-").reverse().join("/");
-    const COMPTES = { 706: "Prestations de services (abonnements)", 707: "Ventes de marchandises (boutique)", 607: "Achats de marchandises", 624: "Transports (étiquettes)", 627: "Frais bancaires (Stripe, estimés)", 628: "Autres charges" };
+    const V = await A.finance.versements(an + "-01-01", an + "-12-31"), DB = A.finance.partieDouble(E, V.L), nom = A.finance.nomCompte;
     const lignes = (f) => E.filter(f).map((e) => [jj(e.le), e.compte, e.lib, e.piece || "", e2(Math.abs(e.v))]);
     window.rtXlsx("dossier-expert-comptable-" + an, [
-      { nom: "Lisez-moi", lignes: [["Dossier comptable " + an], ["Source des recettes : " + source], ["Montants en euros TTC (micro-entreprise, TVA non applicable)."], ["Frais Stripe estimés d'après les réglages de l'admin : à rapprocher des relevés Stripe."], ["Cotisations URSSAF : non incluses (estimations seulement dans l'admin)."]] },
-      { nom: "Balance", lignes: [["Compte", "Intitulé", "Montant"]].concat(Object.keys(COMPTES).map((c) => [Number(c), COMPTES[c], e2(E.filter((e) => String(e.compte) === c).reduce((t, e) => t + e.v, 0))])) },
+      { nom: "Lisez-moi", lignes: [["Dossier comptable " + an], ["Source des recettes : " + source], ["Montants en euros TTC (micro-entreprise, TVA non applicable)."], ["Frais Stripe estimés d'après les réglages de l'admin : à rapprocher des relevés Stripe."], ["Cotisations URSSAF : non incluses (estimations seulement dans l'admin)."], ["Micro-entreprise : les pièces légales sont le livre des recettes et le registre des achats. Journaux et balance sont une aide de lecture, pas une comptabilité certifiée."]].concat(V.erreur ? [["Virements Stripe non lus : le compte 512 ne montre que les paiements."]] : []) },
+      { nom: "Balance", lignes: [["Compte", "Intitulé", "Débit", "Crédit", "Solde débiteur", "Solde créditeur"]].concat(A.finance.balance(DB).map((b) => [b.compte, b.nom, e2(b.d), e2(b.c), b.solde > 0 ? e2(b.solde) : "", b.solde < 0 ? e2(-b.solde) : ""])) },
+      { nom: "Journaux", lignes: [["Journal", "Date", "Compte", "Pièce", "Libellé", "Débit", "Crédit"]].concat(DB.map((x) => [x.j, jj(x.le), nom(x.compte), x.piece, x.lib + (x.est ? " (estimés)" : ""), x.d ? e2(x.d) : "", x.c ? e2(x.c) : ""])) },
       { nom: "Grand livre", lignes: [["Date", "Compte", "Libellé", "Pièce", "Débit", "Crédit"]].concat(E.map((e) => [jj(e.le), e.compte, e.lib, e.piece || "", e.v < 0 ? e2(-e.v) : "", e.v > 0 ? e2(e.v) : ""])) },
       { nom: "Livre des recettes", lignes: [["Date", "Compte", "Libellé", "Pièce", "Montant"]].concat(E.filter((e) => e.compte === 706 || e.compte === 707).map((e) => [jj(e.le), e.compte, e.lib, e.piece || "", e2(e.v)])) },
       { nom: "Registre des achats", lignes: [["Date", "Compte", "Libellé", "Pièce", "Montant"]].concat(lignes((e) => e.compte === 607)) },
-      { nom: "Autres charges", lignes: [["Date", "Compte", "Libellé", "Pièce", "Montant"]].concat(lignes((e) => e.compte === 624 || e.compte === 627 || e.compte === 628)) },
+      { nom: "Autres charges", lignes: [["Date", "Compte", "Libellé", "Pièce", "Montant"]].concat(lignes((e) => e.compte < 700 && e.compte !== 607)) },
       { nom: "Registre des pièces", lignes: [["N°", "Date", "Type", "Tiers", "Montant", "État", "Référence"]].concat(D.L.filter((x) => A.docs.jourParis(x.le).startsWith(String(an))).map((x) => [x.n, jj(x.le), x.t, x.tiers, x.montant == null ? "" : e2(x.montant), x.statut, x.ref])) },
     ]);
   };

@@ -186,16 +186,16 @@
   const ETAT_DEP = { "à vérifier": "orange", "facture manquante": "red", "en ordre": "green", "déjà comptée ailleurs": "gray", "annulée": "gray" };
   const etatDep = (d) => (d.statut === "annule" ? "annulée" : d.statut === "a_verifier" ? "à vérifier" : d.justificatif ? "déjà comptée ailleurs" : aPiece(d) ? "en ordre" : "facture manquante");
   const boutonDep = (act, d, t, pri) => '<button type="button" class="btn sm' + (pri ? " pri" : "") + '" data-dep="' + act + '" data-id="' + esc(d.id) + '">' + t + "</button>";
-  const colsDep = (achats) => [{ t: "Date", k: "le", r: (d) => esc(A.fmtD(d.le)) },
-    { t: "Quoi", k: "quoi", r: (d) => "<b>" + esc(d.quoi) + "</b>" + (d.piece ? ' <span class="mut tiny">n° ' + esc(d.piece) + "</span>" : "") + (d.note ? '<br><small class="mut">' + esc(d.note) + "</small>" : "") + achatHtml(d, achats) },
-    { t: "Poste", k: "cat", r: (d) => esc(d.cat) + (d.mode ? '<br><small class="mut">' + esc(d.mode) + "</small>" : "") }, { t: "État", k: etatDep, r: (d) => badge(etatDep(d), ETAT_DEP[etatDep(d)]) },
-    { t: "Montant", k: "montant", cl: "num right", r: (d) => (d.montant == null ? badge("à lire", "orange") : esc(bq.eurC(d.montant))) },
-    { t: "Actions", k: () => 0, cl: "dp-b", r: (d) => (aPiece(d) ? boutonDep("voir", d, "Voir") : d.statut === "annule" ? "" : boutonDep("joindre", d, "Joindre")) + (d.statut === "annule" ? "" : (d.statut === "a_verifier" && d.montant != null ? boutonDep("valider", d, "Valider", true) : "") + boutonDep("corriger", d, "Corriger") + boutonDep("annuler", d, "Annuler")) }];
-  function depensesHtml(dep, an) {
-    if (dep.err) return '<div class="card"><p class="mut">' + (/Action inconnue|compta_depenses/.test(dep.err.message) ? "Prêt, mais pas encore installé sur le serveur." : "Lecture impossible : " + esc(dep.err.message)) + "</p></div>";
-    const PE = periodeDe(an), T = dep.L.filter((d) => PE.dans(d.le)), sans = T.filter(A.compta.sansPiece).length, av = T.filter((d) => d.statut === "a_verifier").length, tot = T.filter(compte).reduce((t, d) => t + d.montant, 0);
-    return '<p class="ct-dit">' + (!T.length ? "Aucune facture sur la période (" + esc(PE.nom) + "). Ajoute la première avec le bouton ci-dessus." : "<b>" + esc(bq.eurC(tot)) + "</b> de dépenses sur la période (" + esc(PE.nom) + "), " + T.length + " facture(s). " + (av || sans ? [av ? av + " à vérifier" : "", sans ? sans + " sans facture jointe" : ""].filter(Boolean).join(", ") + "." : "Tout est en ordre.")) + "</p>" +
-      (T.length ? '<div class="card"><div id="dpT"></div><p><button class="btn sm" id="dpCsv">Exporter (CSV)</button></p></div>' : "");
+  const colsDep = [{ t: "Date", k: "le", r: (d) => esc(A.fmtD(d.le)) }, { t: "Pièce", k: "quoi", r: (d) => '<b data-cle="' + esc(d.id) + '">' + esc(d.quoi) + "</b>" + '<br><small class="mut">' + esc((d.justificatif ? "" : A.finance.compteDe(d.cat) + " ") + d.cat + (d.piece ? " · n° " + d.piece : "")) + "</small>" },
+    { t: "État", k: etatDep, r: (d) => badge(etatDep(d), ETAT_DEP[etatDep(d)]) },
+    { t: "Montant", k: "montant", cl: "num right", r: (d) => (d.montant == null ? badge("à lire", "orange") : esc(bq.eurC(d.montant))) }];
+  // La fiche de la pièce choisie : ce qu'elle dit, ce qu'on peut en faire. Le PDF est dessous.
+  const panneauDep = (d, achats) => A.compta.fichePiece([["Fournisseur", d.fournisseur], ["Numéro", d.piece], ["Date", A.fmtD(d.le)], ["Montant", d.montant == null ? "à saisir" : bq.eurC(d.montant)], ["Compte", d.justificatif ? "déjà comptée ailleurs" : A.finance.nomCompte(A.finance.compteDe(d.cat))], ["Poste", d.cat], ["Réglée par", d.mode], ["Note", d.note]]).replace("</dl>", "<div><dt>État</dt><dd>" + badge(etatDep(d), ETAT_DEP[etatDep(d)]) + "</dd></div></dl>") + (achatHtml(d, achats).replace(/^<br>/, '<div class="cx-ach">') + (achatHtml(d, achats) ? "</div>" : "")) +
+    '<div class="row">' + (d.statut === "a_verifier" && d.montant != null ? boutonDep("valider", d, "Valider", true) : "") + (aPiece(d) ? boutonDep("voir", d, "Ouvrir") : d.statut === "annule" ? "" : boutonDep("joindre", d, "Joindre la facture", true)) + (d.statut === "annule" ? "" : boutonDep("corriger", d, "Corriger") + boutonDep("annuler", d, "Annuler")) + "</div>";
+  async function apercuDep(z, d) {
+    if (!aPiece(d)) { z.innerHTML = '<p class="vide">Aucune facture jointe.</p>'; return; }
+    if (!d.sha256) { z.innerHTML = '<p class="vide">Cette facture est rangée dans Drive : le bouton « Ouvrir » l\'affiche.</p>'; return; }
+    try { await A.compta.pdfDans(z, (await A.admin("compta.piece.lien", { id: d.id })).url); } catch (e) { z.innerHTML = '<p class="vide">Aperçu impossible ici : ' + esc(pasAJour(e, "ouvrir cette facture")) + "</p>"; }
   }
 
   // ---------- Dépense = facture d'abord : photo ou fichier → lecture automatique → vérification → enregistrement ----------
@@ -270,17 +270,21 @@
         catch (x) { toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore corriger une dépense : la fonction « admin » doit être mise à jour." : x.message, "err"); } };
     });
   }
-  function brancherDepenses(el, dep, relire2, annee) {
-    if (dep.err) return; const relire = () => { A.cache.depenses = null; return relire2(); }, an = annee, T = dep.L.filter((d) => periodeDe(an).dans(d.le)), z = el.querySelector("#dpT"); if (!z) return;
-    A.tableau(z, colsDep(dep.achats), T, { chercher: "Trouver une facture", texte: (d) => d.quoi + " " + (d.fournisseur || "") + " " + d.cat + " " + (d.piece || ""), cases: [{ t: "État", v: etatDep }, { t: "Poste", v: (d) => d.cat }] });
+  const ONGLET_DEP = { achats: () => true, verifier: (d) => d.statut === "a_verifier", manquantes: (d) => A.compta.sansPiece(d) }, VIDE_DEP = { achats: "Aucune facture sur la période. Ajoute la première avec le bouton ci-dessus.", verifier: "Rien à vérifier : tout est en ordre.", manquantes: "Aucune facture ne manque." };
+  function brancherDepenses(el, dep, relire2, annee, onglet) {
+    if (dep.err) { el.innerHTML = '<div class="card"><p class="mut">' + (/Action inconnue|compta_depenses/.test(dep.err.message) ? "Prêt, mais pas encore installé sur le serveur." : "Lecture impossible : " + esc(dep.err.message)) + "</p></div>"; return; }
+    const relire = () => { A.cache.depenses = null; return relire2(); }, an = annee, T = dep.L.filter((d) => periodeDe(an).dans(d.le) && ONGLET_DEP[onglet](d)).sort((x, y) => String(y.le).localeCompare(String(x.le)));
     const trouve = (id) => dep.L.find((x) => String(x.id) === String(id));
     const lier = async (id, achat) => { try { await A.admin("compta.depenses.lier", { id: Number(id), achat_id: achat }); toast(achat ? "Facture rattachée à l'achat ✓" : "Facture détachée", "ok"); await relire(); } catch (x) { toast(pasAJour(x, "rattacher une facture"), "err"); } };   // b237
     const FAIRE = { voir: voirPiece, joindre: (d) => joindre(d, relire), corriger: (d) => corriger(d, relire),
       annuler: async (d) => { if (!(await A.confirmer("Annuler la dépense", esc(d.quoi) + (d.montant == null ? "" : " · " + esc(bq.eurC(d.montant))) + ". Elle sort des totaux mais reste dans la liste, marquée annulée : en comptabilité, rien ne s'efface.", "Marquer annulée", true))) return; await A.admin("compta.depenses.supprimer", { id: d.id }); await relire(); },
       valider: async (d) => { await A.admin("compta.depenses.corriger", { id: d.id, le: d.le, quoi: d.quoi, cat: d.cat, montant: d.montant, fournisseur: d.fournisseur || "", piece: d.piece || "", justificatif: !!d.justificatif, mode: d.mode || MODES[0] }); toast("Validée ✓", "ok"); await relire(); } };
-    z.onclick = async (e) => { const b = e.target.closest("[data-dep]"), l = e.target.closest("[data-delier]"); if (l) return lier(l.dataset.delier, null); if (!b) return; b.disabled = true; try { await FAIRE[b.dataset.dep](trouve(b.dataset.id)); } catch (x) { toast(pasAJour(x, "faire ça"), "err"); } finally { b.disabled = false; } };
-    z.onchange = (e) => { const x = e.target.closest("[data-lier]"); if (x && x.value) lier(x.dataset.lier, Number(x.value)); };
-    const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Fournisseur", "N° de pièce", "Catégorie", "Mode de règlement", "Montant", "Compté dans les totaux", "État", "PDF"]].concat(dep.L.filter((d) => periodeDe(an).dans(d.le)).map((d) => [A.fmtD(d.le), d.quoi, d.fournisseur || "", d.piece || "", d.cat, d.mode || "", d.montant == null ? "" : (d.montant / 100).toFixed(2).replace(".", ","), compte(d) ? "oui" : "non", d.statut === "a_verifier" ? "à vérifier" : d.statut === "annule" ? "annulée" : "", d.pdf_url || ""])), "depenses-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
+    const brancher = (z, x, dlg) => {
+      z.onclick = async (e) => { const b = e.target.closest("[data-dep]"), l = e.target.closest("[data-delier]"); if (l) { if (dlg) A.fermerDlg(); return lier(l.dataset.delier, null); } if (!b) return; b.disabled = true; if (dlg && b.dataset.dep !== "voir") A.fermerDlg(); try { await FAIRE[b.dataset.dep](trouve(b.dataset.id)); } catch (x2) { toast(pasAJour(x2, "faire ça"), "err"); } finally { b.disabled = false; } };
+      z.onchange = (e) => { const s = e.target.closest("[data-lier]"); if (s && s.value) { if (dlg) A.fermerDlg(); lier(s.dataset.lier, Number(s.value)); } }; };
+    A.compta.listeApercu(el, { L: T, cols: colsDep, cle: (d) => d.id, titre: (d) => d.quoi, panneau: (d) => panneauDep(d, dep.achats), brancher, ouvrir: apercuDep, pied: T.length ? '<p class="cx-pied"><button class="btn sm" id="dpCsv">Exporter (CSV)</button></p>' : "",
+      tableau: { chercher: T.length ? "Trouver une facture" : "", vide: VIDE_DEP[onglet], texte: (d) => d.quoi + " " + (d.fournisseur || "") + " " + d.cat + " " + (d.piece || ""), cases: T.length ? [{ t: "État", v: etatDep }, { t: "Poste", v: (d) => d.cat }] : [] } });
+    const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Fournisseur", "N° de pièce", "Catégorie", "Mode de règlement", "Montant", "Compté dans les totaux", "État", "PDF"]].concat(T.map((d) => [A.fmtD(d.le), d.quoi, d.fournisseur || "", d.piece || "", d.cat, d.mode || "", d.montant == null ? "" : (d.montant / 100).toFixed(2).replace(".", ","), compte(d) ? "oui" : "non", d.statut === "a_verifier" ? "à vérifier" : d.statut === "annule" ? "annulée" : "", d.pdf_url || ""])), "depenses-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
   }
   // ---------- Robot RT Compta (D33/D34) : état écrit par la fonction compta-entree dans config_globale « admin.compta_robot » ----------
   // b236 — archives comptables figées (livre du mois et du trimestre, PDF des factures et avoirs clients), 10 ans, lecture seule.
@@ -339,7 +343,7 @@
 
   // ---------- Comptabilité : page ----------
   let an = new Date().getFullYear();
-  A.SECTIONS.compta = "Cotisations estimées";
+  A.SECTIONS.compta = "Déclarations";
   // Réglages rangés dans config_globale (abonnements, budget) : lus avec le reste des réglages, écrits avec leur historique.
   A.compta.lireCle = async (cle) => { const c = A.cache.config || (A.cache.config = await A.admin("config.get")); return ((c.data || []).find((r) => r.cle === cle) || {}).valeur || null; };
   A.compta.ecrireCle = async (cle, valeur) => { try { await A.admin("config.set", { cle, valeur }); } catch (e) { if (/Clé de configuration inconnue/.test(e.message)) throw new Error("Pas enregistré : la fonction « admin » du serveur doit être mise à jour."); throw e; } A.cache.config = null; };
@@ -362,19 +366,19 @@
     const retard = R.creation ? enRetard(new Date(), decl.map((d) => d.periode)) : [], pl = plafonds(an).concat(R.objectif ? [["Objectif de l'année", R.objectif * 100, (t) => t.m + t.s, 0]] : []).map(([nom, max, val, maj]) => { const but = nom === "Objectif de l'année", v = Math.max(0, val(but ? tot : totE)), pr = projection(an, v, max, A.jourIso()); return { nom, max, maj, but, v, pr, p: Math.round((v / max) * 100) }; }), haut = pl.filter((x) => !x.but).sort((x, y) => y.p - x.p)[0];
     const tete = '<div class="toolbar"><label class="chk">Année <select id="cpAn">' + ans.map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + "</option>").join("") + "</select></label></div>" +
       (stripe ? "" : '<p class="ct-dit ct-att"><b>Chiffres incomplets.</b> Stripe ne répond pas : seules les commandes de la boutique sont comptées.</p>');
-    const hero = '<p class="ct-dit">' + (ca > 0 ? "Sur <b>" + esc(eur(ca)) + "</b> encaissés en " + an + ", garde environ <b>" + esc(eur(cot)) + "</b> de côté pour les cotisations." : "Rien d'encaissé en " + an + " : aucune cotisation à prévoir.") + " C'est une estimation pour Referee Tracker. La vraie déclaration se fait au niveau de l'entreprise, toutes activités réunies, sur <a target=\"_blank\" rel=\"noopener\" href=\"https://www.autoentrepreneur.urssaf.fr\">autoentrepreneur.urssaf.fr</a>.</p>" +
+    const hero = A.compta.chiffres([{ l: "À déclarer en " + an, v: eur(ca), d: "encaissé par Referee Tracker" }, { l: "Cotisations estimées", v: eur(cot), d: "à garder de côté" }, { l: "Prochaine échéance", v: R.creation ? E.le.toLocaleDateString("fr-FR") : "À venir", d: R.creation ? esc(E.quoi) : "après la création" }, { l: "Plafond le plus proche", v: haut ? haut.p + " %" : "Aucun", d: haut ? esc(haut.nom) : "" }]) +
       retard.map((x) => '<p class="ct-dit ct-att"><b>En retard : ' + esc(x.quoi) + "</b>, c'était avant le " + esc(x.le.toLocaleDateString("fr-FR")) + '. <button class="btn sm" data-decl="' + esc(x.quoi) + '">C\'est fait</button></p>').join("");
     const g1 = '<div class="grid-2"><div class="card"><div class="card-head"><h3>Prochaine déclaration</h3>' + (dE ? badge("faite le " + A.fmtD(dE.le), "green") : badge(!R.creation ? "après la création" : E.dans === 0 ? "aujourd'hui" : "dans " + E.dans + " jours", R.creation && E.dans <= 10 ? "red" : R.creation && E.dans <= 30 ? "orange" : "gray")) + "</div>" +
       (R.creation ? "<p><b>" + esc(E.quoi) + "</b>, avant le " + esc(E.le.toLocaleDateString("fr-FR")) + ". À faire même à 0 €.</p>" + (dE ? '<p class="mut">Déclaré : abonnements ' + esc(eur(dE.ca_s)) + ", ventes " + esc(eur(dE.ca_m)) + ", cotisations " + esc(eur(dE.cotisations)) + ".</p>"
         : (connu ? '<table><tbody><tr><td>Abonnements encaissés (' + pct("s") + ')</td><td class="num right">' + esc(eur(som("s"))) + "</td></tr><tr><td>Ventes de la boutique (" + pct("m") + ')</td><td class="num right">' + esc(eur(som("m"))) + '</td></tr><tr><td><b>Cotisations estimées</b></td><td class="num right"><b>' + esc(eur(aPrevoir)) + "</b></td></tr></tbody></table>" : "") + '<p><button class="btn pri" id="cpDecl">Noter que c\'est déclaré</button></p>')
         : '<p>L\'entreprise n\'est pas encore créée, donc rien à déclarer. Une fois créée, <a href="#config/admin.compta">note la date ici</a> : les échéances se calculent toutes seules.</p>') +
         (decl.length ? '<p class="mut tiny">Déjà faites : ' + decl.slice(-4).reverse().map((d) => esc(d.periode) + " (" + esc(A.fmtD(d.le)) + ")").join(", ") + "</p>" : "") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Plafonds de l\'année</h3>' + (haut ? badge(haut.p >= 100 ? "dépassé" : haut.p >= R.pl_alerte ? "à surveiller" : "large marge", haut.p >= 100 ? "red" : haut.p >= R.pl_alerte ? "orange" : "green") : "") + "</div><p>" + (haut ? "Le plus proche : <b>" + esc(haut.nom.toLowerCase().replace("tva", "TVA")) + "</b>, " + haut.p + " % utilisés (" + esc(eur(haut.v)) + " sur " + esc(eur(haut.max)) + ")." : "Aucun plafond réglé.") + "</p>" +
-        '<details><summary>Voir tous les plafonds</summary><div class="cp-p">' + pl.map((x) => '<div><span>' + esc(x.nom) + "</span><b>" + x.p + ' %</b><i class="cp-j"><em class="' + (x.but ? "" : x.p >= 100 ? "r" : x.p >= R.pl_alerte ? "o" : "") + '" style="width:' + Math.min(100, x.p) + '%"></em></i><small class="mut">' + esc(eur(x.v)) + " sur " + esc(eur(x.max)) + (x.pr ? ", " + esc(eur(x.pr.fin)) + " au 31/12 à ce rythme" : "") + "</small>" +
-          (x.pr && x.pr.le && !x.but ? '<small class="cp-al">' + badge("atteint vers le " + A.fmtD(x.pr.le), "orange") + "</small>" : "") + (x.maj ? '<small class="mut">Au-delà de ' + esc(eur(x.maj)) + ", la TVA est due dès le jour du dépassement.</small>" : "") + "</div>").join("") + '</div></details><p class="mut tiny">' + (oA.m + oA.s ? "Comptés : Referee Tracker, plus " + esc(eur(oA.m + oA.s)) + " des autres activités." : "Compté : Referee Tracker seulement. Si l'entreprise a d'autres revenus, ajoute-les.") + ' <a href="#config/admin.compta">Régler</a></p></div></div>';
-    const mois = '<details class="card pli"><summary class="card-head"><h3>Mois par mois</h3><span class="sub">' + esc(eur(ca)) + ' encaissés, ' + esc(eur(cot)) + ' de cotisations estimées</span></summary><p><button class="btn sm" id="cpCsv">Exporter (CSV)</button></p><div class="tbl"><table><thead><tr><th>Mois</th><th class="right">Boutique</th><th class="right">Abonnements</th><th class="right">À déclarer</th><th class="right">Achats</th><th class="right">Étiquettes</th><th class="right">Autres</th><th class="right">Cotisations</th></tr></thead><tbody>' +
+      '<div class="card"><div class="card-head"><h3>Plafonds de l\'année</h3>' + (haut ? badge(haut.p >= 100 ? "dépassé" : haut.p >= R.pl_alerte ? "à surveiller" : "large marge", haut.p >= 100 ? "red" : haut.p >= R.pl_alerte ? "orange" : "green") : "") + "</div>" + (haut ? "" : "<p>Aucun plafond réglé.</p>") +
+        '<div class="cp-p">' + pl.map((x) => '<div><span>' + esc(x.nom) + "</span><b>" + x.p + ' %</b><i class="cp-j"><em class="' + (x.but ? "" : x.p >= 100 ? "r" : x.p >= R.pl_alerte ? "o" : "") + '" style="width:' + Math.min(100, x.p) + '%"></em></i><small class="mut">' + esc(eur(x.v)) + " sur " + esc(eur(x.max)) + (x.pr ? ", " + esc(eur(x.pr.fin)) + " au 31/12 à ce rythme" : "") + "</small>" +
+          (x.pr && x.pr.le && !x.but ? '<small class="cp-al">' + badge("atteint vers le " + A.fmtD(x.pr.le), "orange") + "</small>" : "") + (x.maj ? '<small class="mut">Au-delà de ' + esc(eur(x.maj)) + ", la TVA est due dès le jour du dépassement.</small>" : "") + "</div>").join("") + '</div><p class="mut tiny cx-pied">' + (oA.m + oA.s ? "Comptés : Referee Tracker, plus " + esc(eur(oA.m + oA.s)) + " des autres activités." : "Compté : Referee Tracker seulement. Si l'entreprise a d'autres revenus, ajoute-les.") + ' <a href="#config/admin.compta">Régler</a></p></div></div>';
+    const mois = '<div class="card"><div class="card-head"><h3>Mois par mois</h3><button class="btn sm" id="cpCsv">Exporter (CSV)</button></div><div class="tbl"><table><thead><tr><th>Mois</th><th class="right">Boutique</th><th class="right">Abonnements</th><th class="right">À déclarer</th><th class="right">Achats</th><th class="right">Étiquettes</th><th class="right">Autres</th><th class="right">Cotisations</th></tr></thead><tbody>' +
       T.map((x) => "<tr><td>" + x.nom + "</td>" + cel(x.m) + cel(x.s) + '<td class="num right"><b>' + esc(eur(x.m + x.s)) + "</b></td>" + cel(x.achats) + cel(x.port) + cel(x.dep) + cel(x.cot) + "</tr>").join("") +
-      "<tr><td><b>Total</b></td>" + cel(tot.m) + cel(tot.s) + '<td class="num right"><b>' + esc(eur(ca)) + "</b></td>" + cel(tot.achats) + cel(tot.port) + cel(tot.dep) + cel(cot) + "</tr></tbody></table></div></details>";
+      "<tr><td><b>Total</b></td>" + cel(tot.m) + cel(tot.s) + '<td class="num right"><b>' + esc(eur(ca)) + "</b></td>" + cel(tot.achats) + cel(tot.port) + cel(tot.dep) + cel(cot) + '</tr></tbody></table></div></div><p class="mut tiny">Estimation pour Referee Tracker. La vraie déclaration réunit toutes les activités de l\'entreprise, sur <a target="_blank" rel="noopener" href="https://www.autoentrepreneur.urssaf.fr">autoentrepreneur.urssaf.fr</a>.</p>';
     // b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — la page fourre-tout est découpée : ici les déclarations (URSSAF, plafonds, mois par mois) ;
     // les dépenses vont dans l'onglet Dépenses (depensesDans), le livre, Pennylane et les archives dans Documents (livresDans).
     el.innerHTML = tete + hero + g1 + mois;
@@ -398,17 +402,17 @@
   };
 
   // ---------- b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — blocs posés dans leur onglet ----------
-  // Dépenses (onglet Dépenses, admin-ca.js) : la liste complète avec validation et correction, le registre des achats, le robot des factures.
+  // Pièces (admin-journaux.js) : la liste complète avec validation et correction, le registre des achats, le robot des factures.
   function achatsHtml(A2, an) { const eur = bq.eurC; return '<div><div class="row"><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div>';  }
-  A.compta.depensesDans = async function (box, annee, relire) {
+  A.compta.depensesDans = async function (box, annee, relire, onglet) { onglet = onglet || "achats";
     const AUTH = /AUTH_REQUIRED|MFA_REQUIRED/;
     const [bout, dep, robot] = await Promise.all([bq.charger(false).then((d) => ({ d }), (e) => ({ err: e })), A.admin("compta.depenses.liste").then((j) => ({ L: (A.cache.depenses = j.data || []) }), (e) => ({ err: e })), robotEtat().catch(() => null)]);
     for (const x of [bout, dep]) if (x.err && AUTH.test(x.err.message)) throw x.err;
     if (!box.isConnected) return;
     const achats = (bout.d || {}).achats || [], A2 = achats.filter((a) => a.statut !== "annule" && periodeDe(annee).dans(jourP(a.cree_le)));
     dep.achats = bout.d ? achats : null;
-    box.innerHTML = depensesHtml(dep, annee) + '<details class="card pli"><summary class="card-head"><h3>Achats de la boutique</h3><span class="sub">' + (A2.length ? A2.length + " commande(s) chez les fournisseurs, " + esc(bq.eurC(A2.reduce((t, a) => t + (Number(a.cout) || 0), 0))) : "aucun achat fournisseur sur la période") + "</span></summary>" + achatsHtml(A2, annee) + "</details>";
-    brancherDepenses(box, dep, relire, annee);
+    box.innerHTML = '<div id="dpT"></div>' + (onglet !== "achats" ? "" : '<details class="card pli"><summary class="card-head"><h3>Achats de la boutique</h3><span class="sub">' + (A2.length ? A2.length + " commande(s) chez les fournisseurs, " + esc(bq.eurC(A2.reduce((t, a) => t + (Number(a.cout) || 0), 0))) : "aucun achat fournisseur sur la période") + "</span></summary>" + achatsHtml(A2, annee) + "</details>");
+    brancherDepenses(box.querySelector("#dpT"), dep, relire, annee, onglet);
     const b = box.querySelector("#cpAch"), an = annee; if (b) b.onclick = () => A.csv([["Date", "Fournisseur", "Référence", "Montant TTC", "Note"]].concat(A2.map((a) => [A.fmtD(a.cree_le), a.fournisseur, a.ref || "", a.cout == null ? "" : n2(a.cout), a.note || ""])), "registre-achats-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
   };
   // Documents : le livre des recettes, Pennylane et les archives comptables (10 ans).
@@ -450,7 +454,7 @@
     try { await A.admin("config.set", { cle: CLE_CLOT, valeur: { mois } }); A.cache.config = null; }
     catch (e) { if (!/Clé de configuration inconnue/.test(e.message)) throw e; }   // shortcut: clé pas encore connue du serveur → gardé sur cet appareil
   }
-  A.SECTIONS.cloture = "Clôture du mois";
+  A.SECTIONS.cloture = "Clôture et exports";
   A.rendus.cloture = async function (force) {
     const el = $("sec-cloture"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture du mois…</p>';
     const AUTH = /AUTH_REQUIRED|MFA_REQUIRED/, auj = A.jourIso(), d0 = new Date(), M6 = [];

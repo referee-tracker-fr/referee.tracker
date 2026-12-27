@@ -19,6 +19,7 @@ window.RT_ADMIN_PAGES[0](A);
   livre = "Date;Référence;Client;Nature;Montant;Mode\n10/01/2027;in_1;A;Abonnement (services);55,99;carte\n10/01/2027;cs_1;C;Vente de marchandises;50,00;carte\n20/01/2027;re_1;C;Vente de marchandises;-10,00;carte\nTotal;;;;95,99;";
   ({ E } = await A.finance.ecritures(2027));
   assert.deepStrictEqual([s(706), s(707), s(627)], [5599, 4000, -(Math.round(5599 * 0.015 + 25) + 100)], "avec le livre Stripe : la vente n'est pas comptée deux fois");
+  A.compta.aPiece = () => false; { const O = await A.finance.operations("2027-01-01", "2027-12-31"), f = O.L.filter((x) => x.compte === 627); assert.deepStrictEqual([f.length, O.L.find((x) => x.d).facture, O.entre - O.sorti === O.reste, O.entre], [1, false, true, 9599], "opérations : frais Stripe groupés par mois, facture manquante"); }
   const P = A.finance.prevision([{ le: "2027-01-15", compte: 707, v: 3000 }, { le: "2027-02-15", compte: 707, v: 3000 }, { le: "2027-03-15", compte: 706, v: 6000 }, { le: "2027-03-20", compte: 607, v: -3000 }], Date.UTC(2027, 3, 2));
   assert.strictEqual(P[0].flux, 3000, "moyenne des 3 derniers mois (janvier à mars)");
   assert.strictEqual(P[0].coti, Math.round(6000 * 0.124) + Math.round(6000 * 0.214), "avril : cotisations du 1er trimestre");

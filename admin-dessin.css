@@ -365,3 +365,48 @@ input[type="checkbox"]:not(.am-sw input) { appearance: none; flex: none; width: 
 @media (max-width: 1260px) { .vz-g2 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 380px) { table.bd-f.reste { font-size: 12px; } table.bd-f.reste :is(td, th) { padding-inline: 3px; } table.bd-f.reste :is(td, th):first-child { padding-left: 9px; } table.bd-f.reste :is(td, th):last-child { padding-right: 8px; } .cues > .cue { flex-basis: 40%; } .cmd-flux { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sec table.dense:not(.fiches) :is(td, th) { padding-inline: 6px; } .cue span, .cmd-e span { font-size: 12px; } .cmd-e { padding-inline: 8px; } }
 /* === fin COMMANDES ET DEMANDES === */
+
+/* === COMPTA === */
+/* la barre d'activités, bleue comme dans un logiciel comptable */
+.cx-on { display: flex; gap: 2px; margin: 0 0 16px; padding: 5px; border-radius: 12px; background: var(--t1); overflow-x: auto; scrollbar-width: none; }
+.cx-on a { flex: none; display: flex; align-items: center; min-height: 36px; padding: 6px 15px; border-radius: 8px; color: #fff; font: 600 14px/1.2 var(--body); text-decoration: none; white-space: nowrap; }
+.cx-on a:hover { background: rgba(255, 255, 255, .14); } .cx-on a[aria-current] { background: #fff; color: #1C3F7E; } .cx-on a:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.cx-on b { margin-left: 7px; min-width: 20px; padding: 1px 6px; border-radius: 9px; background: rgba(255, 255, 255, .2); font: 600 12.5px/1.45 var(--body); text-align: center; } .cx-on a[aria-current] b { background: #E3ECFB; } .cx-on b:empty { display: none; }
+.cx-pied { margin: 14px 0 0; } .ct-dit.ct-att { max-width: none; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--g-orange); border-radius: 10px; background: var(--surface); font-size: 14px; }
+.cx-f { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; } .cx-f .cherche { flex: 1 1 260px; margin: 0; } .cx-f select { flex: 0 1 200px; min-width: 0; height: 44px; margin: 0; }
+/* les écritures */
+.cx-t { container: cxt / inline-size; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cx-t table { width: 100%; border-collapse: collapse; } .cx-t :is(th, td) { padding: 8px 12px; vertical-align: top; } .cx-t td.num { white-space: nowrap; text-align: right; }
+.cx-t thead th { background: var(--surface-2); font-size: 13px; }
+.cx-t tbody tr:nth-child(even) { background: none; } .cx-t tbody tr:hover { background: color-mix(in srgb, var(--accent-doux) 45%, transparent); }
+.cx-t tr.cx-g, .cx-t tr.cx-g:hover { background: color-mix(in srgb, var(--accent-doux) 60%, var(--surface)); } .cx-t tr.cx-g th { padding-block: 7px; border: 0; background: none; color: var(--text); font: 700 14px/1.4 var(--titre); text-align: left; } .cx-t tr.cx-g th::first-letter { text-transform: uppercase; }
+.cx-t tr:has(+ .cx-s) > td { border-bottom-color: transparent; padding-bottom: 2px; } .cx-t tr.cx-s > td { padding-top: 2px; }
+.cx-t tr.cx-st > td { border-top: 1px solid var(--line); background: var(--surface-2); font-weight: 650; } .cx-t tr.cx-st > td:first-child::first-letter { text-transform: none; }
+.cx-t tr.cx-tt > td { border-top: 2px solid var(--line); font-weight: 700; } .cx-t tfoot td { padding-block: 10px; }
+.cx-d { white-space: nowrap; } .cx-j i { display: inline-block; min-width: 30px; padding: 1px 5px; border-radius: 5px; background: var(--accent-doux); color: var(--accent); font: 700 12px/1.5 var(--body); text-align: center; } .cx-l small, .cx-p { color: var(--muted); } .cx-p { overflow-wrap: anywhere; }
+.cx-t a { color: inherit; text-decoration: none; } .cx-t a:hover { text-decoration: underline; } .cx-t a b { color: var(--accent); font-variant-numeric: tabular-nums; } .cx-t .ct-j { min-width: 60px; margin-top: 7px; } .cx-t th i { font-style: normal; } .cx-b td:first-child { overflow-wrap: normal; } #sec-compta .cp-j { margin: 3px 0; }
+.cx-t td[data-n]::before { display: none; content: attr(data-n) " "; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.cx-u :is(th, td) { padding-inline: 8px; } .cx-p { min-width: 84px; } .cx-c { min-width: 140px; } .cx-t .cx-c, .cx-l { overflow-wrap: break-word; } .cx-b th::first-letter { text-transform: uppercase; }
+@container cxt (max-width: 760px) { .cx-t :is(th, td) { padding-inline: 8px; } }
+@media (min-width: 701px) and (max-width: 1000px) { .ct-ch b { font-size: 20px; } .cx-f select { flex-basis: 158px; } }
+@container cxt (max-width: 600px) {   /* au téléphone : date, journal et pièce ; puis le libellé ; puis le compte et son montant */
+  .cx-t:not(.cx-b) thead { display: none; } .cx-t:not(.cx-b) :is(table, tbody) { display: block; } .cx-t:not(.cx-b) td[data-n]::before { display: inline; }
+  .cx-t:not(.cx-b) tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: baseline; gap: 2px 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); } .cx-t:not(.cx-b) tr > :is(td, th) { min-width: 0; padding: 0; border: 0; background: none; } .cx-t:not(.cx-b) td:empty { display: none; }
+  .cx-t:not(.cx-b) td.cx-l { grid-area: 2 / 1 / auto / -1; } .cx-t:not(.cx-b) td.cx-c { grid-area: 3 / 1 / auto / 4; } .cx-t:not(.cx-b) td.num { grid-area: 3 / 4; }
+  .cx-u td.cx-l { grid-column-end: 4 !important; } .cx-u td.num { grid-row: 2 !important; } .cx-u td.cx-so { grid-row: 1 !important; font-weight: 650; }
+  .cx-t:not(.cx-b) tr:has(+ .cx-s) { border-bottom: 0; padding-bottom: 2px; } .cx-t:not(.cx-b) tr.cx-s { padding-top: 0; }
+  .cx-t:not(.cx-b) tr.cx-g > th { grid-column: 1 / -1; } .cx-t:not(.cx-b) tr.cx-st { display: flex; flex-wrap: wrap; background: var(--surface-2); } .cx-t:not(.cx-b) tr.cx-st > td:first-child { flex: 1 1 100%; }
+}
+@container cxt (max-width: 560px) { .cx-b .cx-m { display: none; } .cx-b :is(th, td) { padding-inline: 9px; } .cx-b th i { display: none; } }
+/* grand livre : les comptes à gauche, le détail à droite */
+.cx-2 { display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: 16px; align-items: start; } .cx-2 > .card { margin: 0; } .cx-cp > label { display: none; }
+.cx-cp { padding: 12px; } .cx-cp h4 { margin: 14px 8px 4px; font: 650 13px/1.4 var(--body); color: var(--muted); } .cx-cp h4:first-child { margin-top: 2px; }
+.cx-cp a { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 7px 8px; border-radius: 8px; color: var(--text); font-size: 13.5px; text-decoration: none; } .cx-cp a:hover { background: var(--surface-2); } .cx-cp a[aria-current] { background: var(--accent-doux); } .cx-cp a b { color: var(--accent); } .cx-cp em { font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* pièces : la liste, et la facture à côté */
+.cx-pi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); gap: 16px; align-items: start; margin-bottom: 16px; } .cx-pi > .card { margin: 0; } .cx-pi.cx-vide { grid-template-columns: minmax(0, 1fr); } .cx-pi.cx-vide .cx-ap { display: none; }
+.cx-ap { position: sticky; top: calc(var(--ct-h) + 60px); max-height: calc(100vh - var(--ct-h) - 76px); overflow-y: auto; } .cx-ap h3 { margin: 0 0 10px; overflow-wrap: anywhere; } tr.cx-sel, tr.cx-sel:hover { background: var(--accent-doux) !important; }
+.cx-dd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; margin: 0 0 14px; } .cx-dd dt { font-size: 13px; color: var(--muted); } .cx-dd dd { margin: 0; font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
+.cx-ach { margin: 0 0 14px; } .cx-ach select { width: 100%; } .cx-pdf { margin-top: 14px; } .cx-pdf canvas { display: block; width: 100%; height: auto; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; } .cx-pdf .vide { padding: 26px 14px; border: 1px dashed var(--line); border-radius: 10px; text-align: center; }
+@media (max-width: 1180px) { .cx-2 { grid-template-columns: minmax(0, 1fr); } .cx-cp { padding: 14px 16px; } .cx-cp > nav { display: none; } .cx-cp > label { white-space: nowrap; display: flex; align-items: center; gap: 10px; } .cx-cp select { flex: 1 1 auto; min-width: 0; max-width: 420px; margin: 0; } }
+@media (max-width: 1000px) { .cx-pi { grid-template-columns: minmax(0, 1fr); } .cx-ap { display: none; } }
+@media (max-width: 700px) { .cx-f select { flex: 1 1 140px; } .cx-on { flex-wrap: wrap; } .cx-on a { flex: 1 0 auto; justify-content: center; min-height: 40px; padding-inline: 11px; } }

@@ -1,13 +1,16 @@
 /* Comptabilité : opérations, budget, abonnements et services, trésorerie (refaite le 26/12/2026, revue de Clément, lot 3).
    Lecture seule, sauf le budget et la liste des abonnements (réglages « admin.budget » et « admin.services »).
    Recettes : livre Stripe de la fonction « paiement » quand elle répond (abonnements ET boutique), sinon les commandes de la boutique.
-   Numéros du plan comptable, gardés pour l'expert-comptable et montrés seulement en détail : 706 services (abonnements), 707 marchandises
-   (boutique), 607 achats, 624 transports (étiquettes), 627 frais bancaires (Stripe, ESTIMÉS d'après Paramètres), 628 autres charges.
-   Ce ne sont pas des comptes bancaires. Les cotisations ne sont pas des écritures : ce sont des estimations. */
+   Comptes : COMPTES (numéro et nom) et COMPTE_POSTE (poste d'une dépense vers son compte) sont la SEULE table de correspondance de l'admin.
+   Les frais Stripe des écritures sont ESTIMÉS d'après Paramètres. Les cotisations ne sont pas des écritures : ce sont des estimations. */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { $, esc, bq, badge, toast } = A, eur = (c) => bq.eurC(Math.round(Number(c) || 0));
-  const COMPTES = { 706: "Prestations de services (abonnements)", 707: "Ventes de marchandises (boutique)", 607: "Achats de marchandises", 624: "Transports (étiquettes)", 627: "Frais bancaires (Stripe, estimés)", 628: "Autres charges (dépenses notées)" };
+  // Plan comptable français, à trois chiffres. Une micro-entreprise n'a pas à tenir ces comptes : c'est une aide de lecture, à faire relire par l'expert-comptable.
+  const COMPTES = { 401: "Fournisseurs", 411: "Clients", 512: "Banque", 517: "Stripe, avant virement", 602: "Emballages", 606: "Matériel et fournitures", 607: "Achats de marchandises", 613: "Hébergement et locations", 616: "Assurances", 622: "Honoraires et formalités", 623: "Publicité", 624: "Transports, étiquettes",
+    626: "Téléphone et internet", 627: "Frais bancaires et Stripe", 628: "Autres charges", 651: "Logiciels et licences", 658: "Dons", 706: "Abonnements et services", 707: "Ventes de la boutique" };
+  const COMPTE_POSTE = { "Outils et logiciels": 651, "Hébergement": 613, "Intelligence artificielle": 651, "Matériel": 606, "Emballage": 602, "Publicité": 623, "Banque et Stripe": 627, "Assurance": 616, "Téléphone et internet": 626, "Comptable et juridique": 622, "Formalités": 622, "Don cancer du sein": 658, "Don cancers masculins": 658, "Autre": 628 };
+  const compteDe = (poste) => COMPTE_POSTE[poste] || 628, nomCompte = (c) => c + " " + (COMPTES[c] || "Compte inconnu");
   const sur = (p) => p.then((v) => v, (e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; });
   const frais = (t) => { const K = A.regle("admin.compta"); return t > 0 ? Math.round(t * K.stripe_pct / 100 + K.stripe_fixe * 100) : 0; };
   const moisParis = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
@@ -32,28 +35,49 @@
     P.L.filter((p) => dans(p.le)).forEach((p) => {
       if (p.t === "CMD") { if (!L) E.push({ le: p.le, compte: 707, lib: "Vente " + p.tiers, piece: p.n, v: p.montant }); if (!L) E.push({ le: p.le, compte: 627, lib: "Frais Stripe " + p.n, piece: p.n, v: -frais(p.montant) }); }
       if (p.t === "AV" && !L) E.push({ le: p.le, compte: 707, lib: "Avoir " + p.tiers, piece: p.n, v: p.montant });
-      if (p.t === "ACH" && p.montant != null && p.o.statut !== "annule") E.push({ le: p.le, compte: 607, lib: "Achat " + p.tiers + (p.ref ? " " + p.ref : ""), piece: p.n, v: p.montant });
-      if (p.t === "DEP" && (!A.compta.compte || A.compta.compte(p.o))) E.push({ le: p.le, compte: 628, lib: p.tiers + " (" + p.statut + ")", piece: p.n, v: p.montant, d: p.o });
+      if (p.t === "ACH" && p.montant != null && p.o.statut !== "annule") E.push({ le: p.le, compte: 607, lib: "Achat " + p.tiers + (p.ref ? " " + p.ref : ""), piece: p.n, v: p.montant, paye: P.L.some((x) => x.t === "DEP" && x.o.achat_id === p.o.id && x.o.statut !== "annule") });   // payé : seulement si sa facture est rattachée
+      if (p.t === "DEP" && (!A.compta.compte || A.compta.compte(p.o))) E.push({ le: p.le, compte: compteDe(p.o.cat), lib: p.tiers + " (" + p.statut + ")", piece: p.n, v: p.montant, d: p.o });
     });
     E.forEach((e) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(e.le)) e.le = moisParis(e.le); });   // date et heure de la base → jour à Paris
     E.sort((x, y) => String(x.le).localeCompare(String(y.le)) || x.compte - y.compte);
     return { E, source: L ? "livre Stripe (abonnements et boutique)" : P.absent.boutique ? "aucune vente enregistrée (paiement et boutique pas encore installés)" : "commandes de la boutique (Stripe pas encore branché : abonnements absents)" };
   }
-  A.finance = { ecritures, lignesLivre, COMPTES };
+  // ---------- Partie double : chaque écriture devient deux lignes, un débit et un crédit du même montant ----------
+  // VE = ventes, AC = achats, BQ = banque (Stripe compris). Un achat de l'Atelier sans facture rattachée reste dû au fournisseur (401) : rien ne dit qu'il est payé.
+  const JOURNAUX = { VE: "Ventes", AC: "Achats", BQ: "Banque" };
+  function partieDouble(E, virements) {
+    const L = [], F = {}; let n = 0;
+    const poser = (j, e, debit, credit, v, est) => { if (!v) return; if (v < 0) { [debit, credit] = [credit, debit]; v = -v; } n++; [[debit, v, 0], [credit, 0, v]].forEach(([compte, d, c]) => L.push({ n, j, le: e.le, compte, piece: e.piece || "", lib: e.lib, d, c, est: !!est })); };
+    E.forEach((e) => {
+      if (e.compte > 700) { poser("VE", e, 411, e.compte, e.v); poser("BQ", e, 517, 411, e.v); }
+      else if (e.compte === 627 && !e.d) { const m = e.le.slice(0, 7), f = F[m] || (F[m] = { le: e.le, v: 0 }); f.v += e.v; if (e.le > f.le) f.le = e.le; }   // une écriture par mois, pas une par paiement
+      else { poser("AC", e, e.compte, 401, -e.v); if (e.paye !== false) poser("BQ", e, 401, 512, -e.v); }
+    });
+    Object.entries(F).forEach(([m, f]) => poser("BQ", { le: f.le, lib: "Frais Stripe de " + new Date(m + "-15T12:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) }, 627, 517, -f.v, true));
+    (virements || []).filter((v) => v.statut === "paid" && v.arrivee).forEach((v) => poser("BQ", { le: v.arrivee, lib: "Virement de Stripe vers la banque", piece: v.id }, 512, 517, v.montant));
+    return L.sort((x, y) => x.le.localeCompare(y.le) || x.n - y.n || y.d - x.d);
+  }
+  /** Un total par compte, dans l'ordre des numéros. solde > 0 = débiteur. */
+  const balance = (L) => { const B = {}; L.forEach((x) => { const b = B[x.compte] || (B[x.compte] = { compte: x.compte, nom: COMPTES[x.compte] || "Compte inconnu", d: 0, c: 0, solde: 0 }); b.d += x.d; b.c += x.c; b.solde = b.d - b.c; }); return Object.values(B).sort((x, y) => x.compte - y.compte); };
+  A.finance = { ecritures, lignesLivre, COMPTES, COMPTE_POSTE, compteDe, nomCompte, JOURNAUX, partieDouble, balance };
+  // Les écritures entre deux jours (une saison couvre deux années civiles).
+  async function entre(du, au, force) {
+    const R = []; for (let a = Number(du.slice(0, 4)); a <= Number(au.slice(0, 4)); a++) R.push(await ecritures(a, force));
+    return { E: R.flatMap((r) => r.E).filter((e) => e.le >= du && e.le <= au), source: R[R.length - 1].source, stripe: R.some((r) => /Stripe \(/.test(r.source)) };
+  }
+  A.finance.entre = entre;
   // Les mêmes écritures, en mots simples, entre deux jours : une seule liste pour ce qui entre et ce qui sort. Les frais Stripe (un par paiement)
   // sont regroupés par mois. poste = la ligne du budget.
   const POSTE = { 607: "Achats boutique", 624: "Envois de colis", 627: "Banque et Stripe" }, GENRE = { 706: "Abonnement", 707: "Boutique", 607: "Achat fournisseur", 624: "Envoi de colis", 627: "Frais Stripe estimés" };
   async function operations(du, au, force) {
-    const R = [], ans = []; for (let a = Number(du.slice(0, 4)); a <= Number(au.slice(0, 4)); a++) ans.push(a);
-    for (const a of ans) R.push(await ecritures(a, force));
-    const L = [], F = {};
-    R.flatMap((r) => r.E).filter((e) => e.le >= du && e.le <= au).forEach((e) => {
-      if (e.compte === 627) { const m = e.le.slice(0, 7), f = F[m] || (F[m] = { le: e.le, compte: 627, genre: GENRE[627], poste: POSTE[627], lib: "Frais Stripe de " + new Date(m + "-15T12:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), piece: "", facture: null, v: 0, n: 0 }); f.v += e.v; f.n++; if (e.le > f.le) f.le = e.le; return; }
+    const R = await A.finance.entre(du, au, force), L = [], F = {};
+    R.E.forEach((e) => {
+      if (e.compte === 627 && !e.d) { const m = e.le.slice(0, 7), f = F[m] || (F[m] = { le: e.le, compte: 627, genre: GENRE[627], poste: POSTE[627], lib: "Frais Stripe de " + new Date(m + "-15T12:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), piece: "", facture: null, v: 0, n: 0 }); f.v += e.v; f.n++; if (e.le > f.le) f.le = e.le; return; }
       L.push(Object.assign({}, e, { genre: e.d ? e.d.cat : (GENRE[e.compte] || "Autre") + (e.v < 0 && e.compte > 700 ? " remboursé" : ""), poste: e.compte > 700 ? "" : e.d ? e.d.cat : POSTE[e.compte] || "Autre", lib: e.d ? e.d.quoi : e.lib, facture: e.d ? A.compta.aPiece(e.d) : null }));
     });
     L.push(...Object.values(F)); L.sort((x, y) => y.le.localeCompare(x.le));
     const som = (T) => T.reduce((t, x) => t + x.v, 0), entre = som(L.filter((x) => x.compte > 700)), sorti = -som(L.filter((x) => x.compte < 700));
-    return { L, entre, sorti, reste: entre - sorti, source: R[R.length - 1].source, stripe: R.some((r) => /Stripe \(/.test(r.source)) };
+    return { L, entre, sorti, reste: entre - sorti, source: R.source, stripe: R.stripe };
   }
   A.finance.operations = operations;
 
@@ -101,25 +125,29 @@
       .concat(lignes.map((l, i) => (libre[i] && l.v > 0 && /stripe/i.test(l.lib) ? { v: null, ligne: l } : null)).filter(Boolean));   // crédits « Stripe » sans virement connu
   }
   A.finance.lireReleve = lireReleve; A.finance.rapprocher = rapprocher;
-  let versements = null, releve = null, versAn = null;
+  // Virements de Stripe vers la banque, une année à la fois, gardés jusqu'à « Actualiser ». { L, erreur } : une panne se dit, elle ne vide pas la page.
+  async function versementsDe(an, force) {
+    const K = (A.cache.versements = A.cache.versements || {}), auj = A.jourIso(), du = an + "-01-01", au = auj < an + "-12-31" ? auj : an + "-12-31"; if (K[an] && !force) return K[an]; if (du > auj) return { L: [] };
+    try { const r = await fetch(A.SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: A.SB_KEY, Authorization: "Bearer " + (await A.jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "admin_versements", du, au }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error === "PAIEMENT_FERME" ? "le paiement n'est pas branché" : j.error === "ACTION" || r.status === 400 && !j.error ? "la fonction « paiement » doit être mise à jour" : j.error || "Erreur " + r.status);
+      return (K[an] = { L: j.versements || [], plus: !!j.plus }); }
+    catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { L: [], erreur: e.message }; }
+  }
+  A.finance.versements = async (du, au, force) => { const R = []; for (let a = Number(du.slice(0, 4)); a <= Number(au.slice(0, 4)); a++) R.push(await versementsDe(String(a), force)); return { L: R.flatMap((r) => r.L).filter((v) => v.arrivee >= du && v.arrivee <= au), erreur: (R.find((r) => r.erreur) || {}).erreur }; };
+  let releve = null;
   async function carteVirements(z, an) {
-    if (versAn !== an) { versements = null; versAn = an; }   // autre année : on relit
-    const d = new Date(), du = an + "-01-01", au = an === String(d.getFullYear()) ? A.jourIso() : an + "-12-31";
+    let lu = await versementsDe(an); if (!z.isConnected) return;
     const dessiner = () => {
-      const R = versements ? rapprocher(versements, releve || []) : [], eur2 = (c) => (c == null ? "—" : eur(c)), tot = (k) => (versements || []).reduce((t, v) => t + (v[k] || 0), 0);
-      z.innerHTML = '<div class="card"><div class="card-head"><h3>Virements Stripe et banque ' + esc(an) + '</h3><span class="sub">frais Stripe réels · rapprochement avec ton relevé</span></div>' +
+      const versements = lu.erreur ? null : lu.L, R = versements ? rapprocher(versements, releve || []) : [], eur2 = (c) => (c == null ? "—" : eur(c)), tot = (k) => (versements || []).reduce((t, v) => t + (v[k] || 0), 0);
+      z.innerHTML = '<div class="card"><div class="card-head"><h3>Rapprochement bancaire ' + esc(an) + '</h3><span class="sub">' + (versements && versements.length ? "frais Stripe prélevés : " + esc(eur(tot("frais"))) : "virements Stripe et relevé de la banque") + '</span></div>' +
         (versements ? (versements.length ? '<div class="tbl"><table><thead><tr><th>Arrivée</th><th class="right">Virement</th><th class="right">Encaissé</th><th class="right">Remboursé</th><th class="right">Frais Stripe</th><th>Banque</th></tr></thead><tbody>' +
           R.map((x) => x.v ? "<tr><td>" + esc(A.fmtD(x.v.arrivee)) + (x.v.statut !== "paid" ? " " + badge(x.v.statut === "in_transit" ? "en route" : x.v.statut, "orange") : "") + '</td><td class="num right"><b>' + esc(eur(x.v.montant)) + '</b></td><td class="num right">' + esc(eur(x.v.brut)) + " (" + x.v.paiements + ')</td><td class="num right">' + esc(eur2(x.v.remboursements || null)) + '</td><td class="num right">' + esc(eur(x.v.frais)) + "</td><td>" +
             (!releve ? '<span class="mut tiny">relevé non chargé</span>' : x.ligne ? badge("trouvé le " + A.fmtD(x.ligne.le), "green") : badge("pas dans le relevé", "red")) + "</td></tr>"
             : '<tr><td>' + esc(A.fmtD(x.ligne.le)) + '</td><td class="num right">' + esc(eur(x.ligne.v)) + '</td><td colspan="3" class="tiny">' + esc(x.ligne.lib) + "</td><td>" + badge("crédit Stripe sans virement connu", "orange") + "</td></tr>").join("") +
           '<tr><td><b>Total</b></td><td class="num right"><b>' + esc(eur(tot("montant"))) + '</b></td><td class="num right">' + esc(eur(tot("brut"))) + '</td><td class="num right">' + esc(eur(tot("remboursements"))) + '</td><td class="num right">' + esc(eur(tot("frais"))) + "</td><td></td></tr></tbody></table></div>"
-          : '<p class="vide">Aucun virement Stripe sur la période.</p>') : '<p class="mut tiny">Lis les virements que Stripe a faits vers ton compte bancaire, avec les frais réellement prélevés.</p>') +
-        '<div class="row"><button class="btn sm" id="viLire">' + (versements ? "Relire les virements" : "Lire les virements Stripe") + '</button><label class="btn sm">Charger le relevé bancaire (CSV)<input type="file" id="viCsv" accept=".csv,text/csv,.txt" hidden></label>' + (releve ? '<span class="mut tiny">' + releve.length + " ligne(s) lues dans le relevé (gardé dans cette page seulement)</span>" : "") + "</div></div>";
-      z.querySelector("#viLire").onclick = async () => { const b = z.querySelector("#viLire"); b.disabled = true;
-        try { const r = await fetch(A.SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: A.SB_KEY, Authorization: "Bearer " + (await A.jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "admin_versements", du, au }) });
-          const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error === "PAIEMENT_FERME" ? "le paiement n'est pas branché" : j.error === "ACTION" || r.status === 400 && !j.error ? "la fonction « paiement » doit être mise à jour" : j.error || "Erreur " + r.status);
-          versements = j.versements; if (j.plus) A.toast("Plus de 100 virements : seuls les 100 premiers sont affichés", "err"); dessiner(); }
-        catch (e) { b.disabled = false; A.toast("Virements illisibles : " + e.message, "err"); } };
+          : '<p class="vide">Aucun virement Stripe sur la période.</p>') : '<p class="mut">Virements Stripe illisibles : ' + esc(lu.erreur) + ".</p>") + (lu.plus ? '<p class="mut">Plus de 100 virements : seuls les 100 premiers sont affichés.</p>' : "") +
+        '<div class="row cx-pied"><button class="btn sm" id="viLire">Relire les virements</button><label class="btn sm">Charger le relevé bancaire (CSV)<input type="file" id="viCsv" accept=".csv,text/csv,.txt" hidden></label>' + (releve ? '<span class="mut tiny">' + releve.length + " ligne(s) lues, gardées dans cette page seulement</span>" : "") + "</div></div>";
+      z.querySelector("#viLire").onclick = async (e) => { e.target.disabled = true; try { lu = await versementsDe(an, true); dessiner(); if (lu.erreur) toast("Virements illisibles : " + lu.erreur, "err"); } catch (x) { A.erreur(x); } };
       z.querySelector("#viCsv").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; releve = lireReleve(await f.text()); if (!releve.length) A.toast("Aucune ligne reconnue : il faut une date et un montant par ligne", "err"); dessiner(); };
     };
     dessiner();
@@ -207,27 +235,24 @@
     $("buOk").onclick = () => enregistrer(); $("buF").onsubmit = enregistrer;
   };
 
-  // ---------- Trésorerie ----------
+  // ---------- Banque et trésorerie (le grand livre et la balance sont dans admin-journaux.js) ----------
   let an = String(new Date().getFullYear());
   A.rendus.finance = async function (force) {
     const el = $("sec-finance"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture…</p>';
     const voulu = an, { E, source } = await ecritures(voulu, force), d = new Date(), cette = String(d.getFullYear()) === voulu;
     const Eprec = cette ? (await ecritures(String(Number(voulu) - 1), false)).E : [];   // la prévision de janvier à mars regarde aussi l'année d'avant (audit 13/12)
     if (A.courant() !== "finance" || voulu !== an) return;
-    const bal = Object.keys(COMPTES).map((c) => [c, E.filter((e) => String(e.compte) === c).reduce((t, e) => t + e.v, 0)]), res = bal.reduce((t, x) => t + x[1], 0), T = Eprec.concat(E), il3 = new Date(d.getFullYear(), d.getMonth() - 3, 1).toLocaleDateString("sv-SE"), connu = T.some((e) => e.le >= il3 && e.le < A.jourIso().slice(0, 7) + "-01"), P = cette && connu ? prevision(T, Date.now()) : null, creux = P && P.find((x) => x.reste < 0);
+    const V = await A.finance.versements(Number(voulu) - 1 + "-01-01", voulu + "-12-31", force); if (A.courant() !== "finance" || voulu !== an) return;
+    const res = E.reduce((t, e) => t + e.v, 0), T = Eprec.concat(E), il3 = new Date(d.getFullYear(), d.getMonth() - 3, 1).toLocaleDateString("sv-SE"), connu = T.some((e) => e.le >= il3 && e.le < A.jourIso().slice(0, 7) + "-01"), P = cette && connu ? prevision(T, Date.now()) : null, creux = P && P.find((x) => x.reste < 0);
+    const chez = !cette || V.erreur || !T.length ? null : (balance(partieDouble(T, V.L)).find((b) => b.compte === 517) || { solde: 0 }).solde;
     el.innerHTML = '<div class="ct-tete"><label class="chk">Année <select id="fiAn" aria-label="Année">' + [String(d.getFullYear()), String(d.getFullYear() - 1)].map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + '</option>').join("") + '</select></label><span class="sp"></span><button class="btn" id="fiXlsx">Dossier Excel pour le comptable</button></div>' +
-      '<p class="ct-dit">' + (P ? (creux ? "<b>Attention à " + esc(creux.mois) + "</b> : il sortirait " + esc(eur(-creux.reste)) + " de plus qu'il n'en rentre." : "Ce mois-ci et les deux suivants restent <b>positifs</b>, cotisations comprises.") : "La prévision s'affichera après un premier mois complet d'activité.") + " Le solde de ton compte bancaire n'est <b>pas encore relié</b> : cette page dit ce qui entre et ce qui sort, pas ce qu'il y a sur le compte.</p>" +
-      A.compta.chiffres([{ l: "Solde du compte bancaire", v: "Pas encore relié", d: '<a href="#connexions">Voir les connexions</a>' }, { l: "Entrées moins sorties en " + voulu, v: E.length ? eur(res) : "Pas encore mesuré", d: "avant cotisations et impôt" }, { l: "Par mois en ce moment", v: P ? eur(P[0].flux) : "Pas encore mesuré", d: "moyenne des 3 derniers mois" }]) +
-      (P ? '<div class="card"><div class="card-head"><h3>Ce mois-ci et les deux suivants</h3><span class="sub">estimation</span></div><div class="tbl"><table class="fi-tr"><thead><tr><th>Mois</th><th class="right">Reste habituel</th><th class="right">Cotisations à payer</th><th class="right">Il resterait</th></tr></thead><tbody>' + P.map((x) => "<tr><td>" + esc(x.mois) + '</td><td class="num right">' + esc(eur(x.flux)) + '</td><td class="num right">' + (x.coti ? "−" + esc(eur(x.coti)) : '<span class="mut">aucune</span>') + '</td><td class="num right"><b' + (x.reste < 0 ? ' class="err"' : "") + ">" + esc(eur(x.reste)) + "</b></td></tr>").join("") + "</tbody></table></div></div>" : "") +
-      '<div id="fiVir"></div>' +
-      '<details class="card pli"><summary class="card-head"><h3>Entrées et sorties par nature</h3><span class="sub">pour l\'expert-comptable</span></summary><div class="tbl"><table class="fi-bal"><thead><tr><th>Nature</th><th>Numéro comptable</th><th class="right">' + esc(voulu) + "</th></tr></thead><tbody>" + bal.map(([c, v]) => "<tr><td>" + esc(COMPTES[c]) + '</td><td class="mut">' + c + '</td><td class="num right">' + esc(eur(v)) + "</td></tr>").join("") + '</tbody></table></div><p class="mut tiny">Ces numéros sont ceux du plan comptable, une liste officielle pour classer les opérations. Ce ne sont pas des comptes bancaires. Source des recettes : ' + esc(source) + ".</p></details>" +
-      '<details class="card pli" id="fiGl"><summary class="card-head"><h3>Grand livre</h3><span class="sub">' + (E.length ? E.length + " écritures, solde " + esc(eur(res)) : "aucune écriture en " + esc(voulu)) + '</span></summary><p><button class="btn sm" id="fiCsv"' + (E.length ? "" : " disabled") + '>Exporter (CSV)</button></p><div id="fiGlT"></div></details>';
-    let solde = 0; const L = E.map((e) => { solde += e.v; return [e, solde]; }).reverse();
-    A.tableau($("fiGlT"), [{ t: "Date", k: (x) => x[0].le, r: ([e]) => esc(e.le.split("-").reverse().join("/")) }, { t: "Libellé", k: (x) => x[0].lib, r: ([e]) => esc(e.lib) + ' <small class="mut">' + e.compte + "</small>" }, { t: "Pièce", k: (x) => x[0].piece || "", r: ([e]) => esc(e.piece || "") },
-      { t: "Entrée", k: (x) => x[0].v, cl: "num right", r: ([e]) => (e.v > 0 ? esc(eur(e.v)) : "") }, { t: "Sortie", k: (x) => -x[0].v, cl: "num right", r: ([e]) => (e.v < 0 ? esc(eur(-e.v)) : "") }, { t: "Solde", k: (x) => x[1], cl: "num right", r: (x) => esc(eur(x[1])) }], L, { texte: ([e]) => e.lib + " " + (e.piece || ""), vide: "Aucune écriture." });
+      (creux ? '<p class="ct-dit ct-att"><b>Attention à ' + esc(creux.mois) + "</b> : il sortirait " + esc(eur(-creux.reste)) + " de plus qu'il n'en rentre.</p>" : "") +
+      A.compta.chiffres([{ l: "Compte bancaire", v: "À relier", d: '<a href="#connexions">Voir les connexions</a>' }, { l: "Encore chez Stripe", v: chez == null ? "Pas mesuré" : eur(chez), d: chez == null ? (V.erreur ? "virements non lus" : "") : "estimé, avant virement" }, { l: "Entrées moins sorties " + voulu, v: E.length ? eur(res) : "Pas mesuré", d: "avant cotisations et impôt" }, { l: "Par mois en ce moment", v: P ? eur(P[0].flux) : "Pas mesuré", d: "moyenne des 3 derniers mois" }]) +
+      '<div id="fiVir"><p class="mut">Lecture des virements…</p></div>' +
+      '<div class="card"><div class="card-head"><h3>Prévision de trésorerie</h3><span class="sub">estimation sur trois mois</span></div>' + (P ? '<div class="tbl"><table class="fi-tr"><thead><tr><th>Mois</th><th class="right">Reste habituel</th><th class="right">Cotisations à payer</th><th class="right">Il resterait</th></tr></thead><tbody>' + P.map((x) => "<tr><td>" + esc(x.mois) + '</td><td class="num right">' + esc(eur(x.flux)) + '</td><td class="num right">' + (x.coti ? "−" + esc(eur(x.coti)) : '<span class="mut">aucune</span>') + '</td><td class="num right"><b' + (x.reste < 0 ? ' class="err"' : "") + ">" + esc(eur(x.reste)) + "</b></td></tr>").join("") + "</tbody></table></div>" : '<p class="mut">' + (cette ? "Elle s'affichera après un premier mois complet d'activité." : "Elle se fait sur l'année en cours.") + "</p>") + "</div>" +
+      '<p class="mut tiny">Source des recettes : ' + esc(source) + ".</p>";
     carteVirements($("fiVir"), an).catch(A.erreur);   // b236
     $("fiXlsx").onclick = () => A.dossierComptable(an).catch(A.erreur);
     $("fiAn").onchange = (e) => { an = e.target.value; A.rendus.finance(false).catch(A.erreur); };
-    $("fiCsv").onclick = () => A.csv([["Date", "Compte", "Intitulé du compte", "Libellé", "Pièce", "Débit", "Crédit"]].concat(E.map((e) => [e.le.split("-").reverse().join("/"), e.compte, COMPTES[e.compte], e.lib, e.piece || "", e.v < 0 ? (-e.v / 100).toFixed(2).replace(".", ",") : "", e.v > 0 ? (e.v / 100).toFixed(2).replace(".", ",") : ""])), "grand-livre-" + an + ".csv");
   };
 });

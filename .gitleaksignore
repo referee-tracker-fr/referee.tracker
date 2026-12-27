@@ -32,3 +32,10 @@ a9a707041c8632c3718cadebbf56ed31eaec9c15:app.js:rt-id-google:10358
 4a86be82140aa8d351186bf39bec1878e290422d:tests/premiere-connexion.test.js:rt-telephone:21
 e01718b80e60ab054db22ba2f3ee9f6b35806f3b:confidentialite.html:rt-email:122
 e01718b80e60ab054db22ba2f3ee9f6b35806f3b:confidentialite.html:rt-email:132
+# 27/12 : nouvel admin. Adresses inventées (exemples, essais) et dessins d'icônes pris pour un identifiant Google.
+2529a8045b167ca9df691d455d16e5966fd457df:admin-sitepages.js:rt-email:17
+2529a8045b167ca9df691d455d16e5966fd457df:tests/sitepages.test.js:rt-email:10
+4280879d637bf1e636092756e3433d2f840efa2a:tests/technique.test.js:rt-email:33
+01ae06749a5c650eb7c80e5557d29b410749b661:admin-mobile.js:rt-id-google:13
+01ae06749a5c650eb7c80e5557d29b410749b661:admin.js:rt-id-google:267
+e7ed7cd2cbee2acb60d96fd7a1537aabb8a20dfd:admin-abonnes.js:rt-email:86

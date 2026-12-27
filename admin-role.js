@@ -24,11 +24,12 @@
   const modDe = (p) => (A.MODULES.find((m) => m.pages && m.pages.concat(m.caches || []).includes(p)) || {}).id;
   const bouton = (x, i, attr) => '<button type="button" class="btn sm" ' + attr + '="' + i + '">' + esc(x[0]) + "</button>";
   function ruban() {
-    let z = $("ruban"); if (!z) { z = document.createElement("div"); z.id = "ruban"; z.className = "ruban"; z.setAttribute("role", "toolbar"); z.setAttribute("aria-label", "Actions de la page"); $("sousNav").after(z); }
+    // Les outils du module (dossier de l'expert-comptable, réglages, imprimer) tiennent dans un bouton de l'en-tête : plus de rangée de boutons en haut de chaque page.
+    let z = $("ruban"); if (!z) { z = document.createElement("details"); z.id = "ruban"; z.className = "ruban"; $("btnRefresh").after(z); document.addEventListener("click", (e) => { if (!z.contains(e.target)) z.open = false; }); }
     const L = RUBAN[modDe(A.courant())] || [];
-    z.hidden = !L.length; z.innerHTML = L.map((x, i) => bouton(x, i, "data-r")).join("") + (L.length ? '<span class="sp"></span><button type="button" class="btn sm" data-imp>Imprimer</button>' : "");
-    z.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { const x = L[Number(b.dataset.r)]; aller(x[1], x[2], x[3]); }));
-    const imp = z.querySelector("[data-imp]"); if (imp) imp.onclick = () => window.print();
+    z.open = false; z.hidden = !L.length; z.innerHTML = '<summary class="btn" aria-label="Outils de la page">⋯</summary><div class="nv-m">' + L.map((x, i) => bouton(x, i, "data-r")).join("") + '<button type="button" class="btn sm" data-imp>Imprimer</button></div>';
+    z.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { z.open = false; const x = L[Number(b.dataset.r)]; aller(x[1], x[2], x[3]); }));
+    z.querySelector("[data-imp]").onclick = () => { z.open = false; window.print(); };
   }
   // « + Nouveau » dans l'en-tête, avant Actualiser.
   (function nouveau() {

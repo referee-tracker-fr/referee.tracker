@@ -215,7 +215,7 @@
   const RECEP_RE = /^[a-z0-9._-]+@referee-tracker\.fr$/;
 
   // b289 — tableau, repli, étiquettes, encadrés, phrases : dans admin-communs.js.
-  const { tableau, tableaux: tablesVues, replier, etiquettes, encadre, dit, mesure, evolution, correspond } = window.RT_COMMUNS;
+  const { tableau, tableaux: tablesVues, replier, etiquettes, encadre, dit, mesure, evolution, correspond } = window.RT_COMMUNS, COMMUNS = window.RT_COMMUNS;
   function hbarres(serie, fmtV, cl) { // barres horizontales
     const max = Math.max(1, ...serie.map((s) => s.v));
     return '<div class="hbars">' + serie.map((s) => '<span class="lbl" title="' + esc(s.l) + '">' + esc(s.l) + '</span><span class="trk"><i class="' + (s.cl || cl || "") + '" style="width:' + Math.round((s.v / max) * 100) + '%"></i></span><span class="val">' + esc(fmtV ? fmtV(s.v) : s.v) + "</span>").join("") + "</div>";
@@ -291,7 +291,8 @@
     articles: "Ce que tu as physiquement en stock : quantités, seuils, valeur.",
     mouvements: "Le journal de chaque entrée et sortie de stock (réception, fabrication, expédition, rebut). Il sert à retrouver une erreur et à justifier le stock.",
     materiel: "Les planches d'étiquettes à imprimer et le réglage de la douchette.",
-    atelier: "Chaque commande payée passe par 4 étapes : commander chez le fournisseur, recevoir, floquer, expédier.",
+    boutique: "Circuit d'une commande : reçue, chez le fournisseur (bon envoyé), marquage (logos), expédiée (n° de suivi). Les remboursements et les contestations arrivent tout seuls de Stripe.",
+    atelier: "Chaque commande payée passe par 4 étapes : commander chez le fournisseur, recevoir, floquer, expédier. Le client est prévenu tout seul.",
     of: "Une carte par pièce à presser : réglages, 3 contrôles, puis « Floquée » ou « Ratée » (une pièce ratée est recommandée toute seule).",
     bons: "Tes commandes chez les fournisseurs : envoyées, reçues, en retard.",
     inscriptions: "Les nouveaux comptes qui coincent, et le bouton qui débloque.",
@@ -373,7 +374,7 @@
     const ongletActif = sn.querySelector("a.active");   // sur téléphone, la rangée d'onglets défile : l'onglet ouvert reste visible
     if (ongletActif) sn.scrollLeft += ongletActif.getBoundingClientRect().left - sn.getBoundingClientRect().left - 16;
     document.querySelectorAll(".sec").forEach((s) => s.classList.toggle("active", s.id === "sec-" + sec));
-    $("topTitre").textContent = mod.pages.length > 1 ? ONGLETS[sec] || SECTIONS[sec] : mod.nom; $("topModule").textContent = mod.pages.length > 1 ? mod.nom : ""; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; } }
+    $("topTitre").textContent = mod.pages.length > 1 ? ONGLETS[sec] || SECTIONS[sec] : mod.nom; $("topModule").textContent = mod.pages.length > 1 ? mod.nom : ""; { const z = $("aidePage"); if (z) { z.textContent = AIDE[sec] || ""; z.hidden = !AIDE[sec]; z.parentElement.open = false; } }
     { const n = $("famNav"), F = FAMILLES.find((f) => f.some((x) => x[0] === sec)); n.hidden = !F; n.innerHTML = F ? F.map(([p, t]) => '<a class="btn sm" href="#' + p + '"' + (p === sec ? ' aria-current="page"' : "") + ">" + esc(t) + "</a>").join("") : ""; }   // b246 : toujours le nom court du module (la page est dans le sous-menu)
     $("recherche").value = recherches[sec] || "";
     try { await rendus[sec](force, h.slice(1)); } catch (e) { erreur(e); }
@@ -1222,8 +1223,7 @@
     const SAV = d.sav || [], savOuverts = SAV.filter((s) => s.statut !== "resolu"), savATraiter = SAV.filter((s) => s.statut === "ouvert");
     compter("boutique", recues.length); compter("bqsav", savATraiter.length);
     const probleme = (x) => ["remboursee", "remboursee_partiel", "contestee"].includes(x.statut) || (x.contestation && x.contestation.etat === "ouverte") || retractationATraiter(x);   // b256 : même règle pour la case de la bande et le filtre
-    el.innerHTML = '<p class="mut tiny" data-bq="boutique">' + (cfg.actif === true ? "Boutique OUVERTE" : "Boutique fermée : aucune vente possible") + ' (<a href="#bqreglages">Réglages</a>).' +
-      " Circuit d'une commande : <b>Reçue</b> → <b>Chez le fournisseur</b> (bon de commande envoyé) → <b>Marquage</b> (logos) → <b>Expédiée</b> (n° de suivi). Remboursements et contestations arrivent tout seuls de Stripe.</p>" +
+    el.innerHTML = '<p class="bq-etat" data-bq="boutique">' + (cfg.actif === true ? badge("Boutique ouverte", "green") : badge("Boutique fermée", "gray") + " aucune vente possible") + ' <a href="#bqreglages">Réglages</a></p>' +
       // b247 (D39 lot 2) — bandeau de couleurs façon QuickBooks : chaque case filtre la liste ; pastilles de filtre ; actions groupées sur les lignes cochées.
       '<div class="bande" data-bq="boutique"><button type="button" data-bqf="payee"><span>À commander</span><b>' + recues.length + '</b></button><button type="button" data-bqf="encours"><span>En préparation</span><b>' + prep.length + '</b></button>' +
       '<button type="button" data-bqf="probleme"><span>Rétractations, litiges</span><b>' + C.filter(probleme).length + '</b></button><button type="button" data-bqf="expediee"><span>En route</span><b>' + C.filter((x) => x.statut === "expediee").length + '</b></button>' +
@@ -1274,10 +1274,9 @@
     tableau(el.querySelector("#bqT"), [
       { t: "", cl: "sel", r: (x) => '<input type="checkbox" class="bq-sel" data-s="' + esc(x.session) + '" aria-label="Choisir ' + esc(refCmd(x.session)) + '">' },
       { t: "Réf.", k: "session", r: (x) => "<b>" + esc(refCmd(x.session)) + "</b>" },
-      { t: "Date", k: "cree_le", r: (x) => esc(fmt(x.cree_le)) },
+      { t: "Date", k: "cree_le", r: (x) => '<span title="' + esc(fmt(x.cree_le)) + '">' + esc(fmtD(x.cree_le)) + "</span>" },
       { t: "Client", k: "nom", r: (x) => "<strong>" + esc(x.nom || "—") + '</strong><br><span class="mut tiny">' + esc(x.email || "") + "</span>" },
-      { t: "Articles", k: (x) => (x.lignes || []).length, r: (x) => (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") },
-      { t: "Livraison", k: "livraison", r: (x) => esc(x.livraison === "relais" ? "Point relais" : "Domicile") + (x.point_relais ? '<br><span class="mut tiny">' + esc(x.point_relais) + "</span>" : "") + (x.suivi ? '<br><span class="tiny">suivi ' + esc(x.suivi) + "</span>" : "") },
+      { t: "Articles", cl: "txt", k: (x) => (x.lignes || []).length, r: (x) => (x.lignes || []).map((l) => esc(bqLigneTxt(l))).join("<br>") + '<br><span class="mut tiny"' + (x.point_relais ? ' title="' + esc(x.point_relais) + '"' : "") + ">" + (x.livraison === "relais" ? "Point relais" : "À domicile") + (x.suivi ? ", suivi " + esc(x.suivi) : "") + "</span>" },
       { t: "Total", k: "total", cl: "num right", r: (x) => esc(eurC(x.total)) + (x.promo ? '<br><span class="mut tiny">' + esc(x.promo) + " −" + esc(eurC(x.remise)) + "</span>" : "") },
       { t: "Statut", k: "statut", r: (x) => bqBadge(x.statut) + (retractionDe(x) ? "<br>" + badge((retractionDe(x).hors_delai ? "rétractation HORS DÉLAI " : "rétractation ") + new Date(retractionDe(x).le).toLocaleDateString("fr-FR"), retractationATraiter(x) || retractionDe(x).hors_delai ? "red" : "gray") : "") +
         (x.contestation ? "<br>" + badge("contestation " + ({ ouverte: "ouverte", won: "gagnée", lost: "perdue" }[x.contestation.etat] || "close"), x.contestation.etat === "ouverte" || x.contestation.etat === "lost" ? "red" : "gray") : "") +
@@ -1651,9 +1650,8 @@
     compter("atelier", aFloquer.length + aExpedier.length);   // « à commander » est déjà compté dans l'onglet Commandes
     const savOuverts = (d.sav || []).filter((s) => s.statut !== "resolu").length, rien = !aCommander.length && !enCours.length && !aFloquer.length && !aExpedier.length && !savOuverts;   // b231 : page d'arrivée de la Boutique
     el.innerHTML = (rien ? '<div class="card au-note"><b>Rien à faire pour l\'instant.</b> Les nouvelles commandes payées apparaîtront ici, étape par étape.</div>' : "") +
-      '<p class="mut tiny">Chaque commande passe par 4 étapes : <b>1. commander</b> chez le fournisseur, <b>2. recevoir</b>, <b>3. floquer</b>, <b>4. expédier</b>. Le client est prévenu tout seul.</p>' +
       '<form class="row at-scan" id="atScan"><label for="atCode"><b>Douchette</b></label><input id="atCode" placeholder="Scanne, ou tape le code : TT-XXXXXX-1" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"><button class="btn sm">Ouvrir</button><span class="mut tiny">Tu peux scanner depuis n\'importe quelle page.</span></form>' +
-      (risque.length ? '<div class="card at-alerte"><b>' + risque.length + " commande(s) demandent ton attention</b> (rythme cible : commandée à J+" + regle("admin.atelier").commander_j + ", reçue à J+" + regle("admin.atelier").recevoir_j + ", expédiée à J+" + regle("admin.atelier").expedier_j + ") :<br>" + risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + "</div>" : "") +
+      (risque.length ? encadre("urg", risque.length + (risque.length > 1 ? " commandes prennent" : " commande prend") + " du retard", risque.map((c) => { const a = alerteCmd(c); return esc(refCmd(c.session)) + " " + esc(c.nom || "") + " " + badge(a[0], a[1]); }).join("<br>") + '<br><span title="Réglable dans Réglages, rubrique Boutique">Rythme visé : commandée à J+' + regle("admin.atelier").commander_j + ", reçue à J+" + regle("admin.atelier").recevoir_j + ", expédiée à J+" + regle("admin.atelier").expedier_j + ".</span>") : "") +
       '<div class="tiles">' + tuileB(pieces(aCommander), "Pièces à commander", aCommander.length ? "orange" : "gray") + tuileB(enCours.length, "Achats en attente de livraison", enCours.length ? "blue" : "gray") +
       tuileB(pieces(aFloquer), "Pièces à floquer", aFloquer.length ? "gold" : "gray") + tuileB(aExpedier.length, "Colis à expédier", aExpedier.length ? "green" : "gray") + '<a class="tile ' + (savOuverts ? "red" : "gray") + '" href="#bqsav"><b>' + savOuverts + "</b><span>Clients qui attendent une réponse</span></a>" + "</div>" +
       '<div class="card"><div class="card-head"><h3>Commandes en cours</h3><span class="sub">les plus urgentes en premier</span></div><div id="atC"></div></div>' +
@@ -2249,13 +2247,15 @@
     { id: "rapport", rub: "ia", ic: "✉", coul: "#7C3AED", titre: "Synthèse automatique", desc: "Heure, par e-mail ou non, allumée ou éteinte", mots: "rapport automatique 23h59 synthèse e-mail quotidien", nu: true, rendre: (box) => rapportAutoCarte(box, null) },
     { id: "secrets", rub: "secrets", ic: "◈", coul: "#475569", titre: "Clés du serveur", desc: "Présentes ou absentes. Leur valeur n'est jamais affichée", mots: "secret clé token mot de passe api stripe resend anthropic", rendre: cfgSecrets },
   ];
-  const CFG_HAUT = '<button type="button" class="btn sm cfg3-haut">↑ Tous les réglages</button>';   // sur téléphone seulement : l'éditeur est sous la liste
+  const CFG_HAUT = '<button type="button" class="btn sm cfg3-haut">‹ Tous les réglages</button>';   // sur téléphone : la liste, ou le réglage ouvert, jamais les deux à la suite
   const cfgConnu = (k) => typeof k === "string" && (Object.prototype.hasOwnProperty.call(CFG, k) || CFG_SPECIAUX.some((s) => s.id === k));
+  let cfgOuvert = false;
   rendus.config = async function (force, params) {
     const el = $("sec-config"), navHaut = (el.querySelector(".cfg3-nav") || {}).scrollTop || 0;   // position de la colonne des réglages, gardée d'un affichage à l'autre
     if (force || !cache.config) { el.innerHTML = '<p class="mut">Chargement…</p>'; cache.config = await admin("config.get"); }
     { let k = params && params[0]; if (k) { try { k = decodeURIComponent(k); } catch (e) { k = ""; } if (cfgConnu(k) && !(CFG_SPECIAUX.find((s) => s.id === k) || {}).lien) cfgCle = k; } }   // adresse directe d'un réglage
     if (!cfgConnu(cfgCle)) cfgCle = "vue";
+    cfgOuvert = !!(params && params[0]) || cfgVersEditeur;
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
@@ -2273,7 +2273,7 @@
         return L.length ? '<section class="cfg3-r"><h3>' + esc(rnom) + "</h3>" + L.map((e) => '<button type="button" data-k="' + esc(e.id) + '" data-mots="' + esc(sansAcc_(e.titre + " " + e.mots + " " + rnom)) + '" class="cfg2-t' + (e.id === cfgCle ? " on" : "") + '"' + (e.id === cfgCle ? ' aria-current="true"' : "") + ' style="--c:' + esc(e.coul) + '"><span class="cfg2-ic">' + esc(e.ic) + '</span><span class="cfg2-tx"><b>' + esc(e.titre) + (e.lien ? ' <span aria-hidden="true">›</span>' : "") + "</b><small>" + esc(e.desc) + "</small>" + (e.pied ? '<small class="cfg2-maj' + (e.defaut ? " warn" : "") + '">' + esc(e.pied) + "</small>" : "") + "</span></button>").join("") + "</section>" : ""; }).join("") +
       '<p class="vide cfg3-0" hidden>Aucun réglage ne correspond à cette recherche.</p></div>';
     const brancherNav = () => {
-      const haut = el.querySelector(".cfg3-haut"); if (haut) haut.addEventListener("click", () => { el.querySelector(".cfg3-nav").scrollIntoView({ block: "start" }); });
+      const haut = el.querySelector(".cfg3-haut"); if (haut) haut.addEventListener("click", () => { cfgOuvert = false; el.querySelector(".cfg3").classList.remove("ouvert"); window.scrollTo(0, 0); });
       el.querySelectorAll(".cfg3-nav button[data-k]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.k, s = CFG_SPECIAUX.find((x) => x.id === k);
         if (s && s.lien) { location.hash = "#" + s.lien; return; }
         cfgVersEditeur = true; const h = "#config/" + encodeURIComponent(k);
@@ -2290,13 +2290,13 @@
     };
     const special = CFG_SPECIAUX.find((s) => s.id === cfgCle && !s.lien);
     if (special) {
-      el.innerHTML = '<div class="cfg3">' + nav + '<div class="cfg2-ed">' + CFG_HAUT + (special.nu ? '<div id="cfgSpecial"></div>' : '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + esc(special.coul || "#64748B") + '">' + esc(special.ic || "⚙") + '</span><div><h2>' + esc(special.titre) + '</h2><p class="mut">' + esc(special.desc || "") + '</p></div></div><div id="cfgSpecial"><p class="mut">Lecture…</p></div></div>') + "</div></div>";
+      el.innerHTML = '<div class="cfg3' + (cfgOuvert ? " ouvert" : "") + '">' + nav + '<div class="cfg2-ed">' + CFG_HAUT + (special.nu ? '<div id="cfgSpecial"></div>' : '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + esc(special.coul || "#64748B") + '">' + esc(special.ic || "⚙") + '</span><div><h2>' + esc(special.titre) + '</h2><p class="mut">' + esc(special.desc || "") + '</p></div></div><div id="cfgSpecial"><p class="mut">Lecture…</p></div></div>') + "</div></div>";
       brancherNav();
       const box = $("cfgSpecial");
       try { await special.rendre(box, OUTILS); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; if (box.isConnected) box.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
       return;
     }
-    el.innerHTML = '<div class="cfg3">' + nav +
+    el.innerHTML = '<div class="cfg3' + (cfgOuvert ? " ouvert" : "") + '">' + nav +
       '<div class="cfg2-ed">' + CFG_HAUT + '<div class="card"><div class="card-head cfg2-head"><span class="cfg2-ic big" style="--c:' + ((CFG_IC[cfgCle] || [])[1] || "#64748B") + '">' + ((CFG_IC[cfgCle] || [])[0] || "⚙") + '</span><div><h2>' + esc(CFG[cfgCle].titre) + '</h2><p class="mut">' + esc(CFG[cfgCle].desc) + '</p></div><span class="sub">' + (ligne.maj_le ? "modifié " + fmt(ligne.maj_le) : "") + '</span></div><div id="cfgForm"></div>' +
       '<details class="cfg-avance"><summary class="mut tiny">Mode avancé (JSON brut)</summary><textarea id="cfgJson" rows="10"></textarea><button class="btn sm" id="cfgFormToJson">Recopier le formulaire ici</button></details><p id="cfgErr" class="err tiny"></p><div class="row cfg2-save"><button class="btn pri" id="cfgSave">Enregistrer les modifications</button><span class="mut tiny">' + (/^admin\./.test(cfgCle) ? "Appliqué dans l\'admin tout de suite." : "Appliqué dans l\'app immédiatement, dans les moteurs sous 10 minutes.") + ' Chaque modification est journalisée.</span></div></div>' +
       '<div class="card"><div class="card-head"><h3>Historique (10 dernières valeurs)</h3></div>' + ((hist[cfgCle] || []).length ? '<div class="tbl"><table><thead><tr><th>Remplacée le</th><th>Ce qui a changé (avant → après)</th><th></th></tr></thead><tbody>' + hist[cfgCle].map((h, i) => "<tr><td>" + fmt(h.maj_le) + '</td><td class="cfg-hist-v" title="' + esc(JSON.stringify(h.valeur)) + '">' + changements(cfgCle, h.valeur, i ? hist[cfgCle][i - 1].valeur : ligne.valeur) + '</td><td><button class="btn sm" data-h="' + i + '">Restaurer dans l\'éditeur</button></td></tr>').join("") + "</tbody></table></div>" : '<p class="vide">Aucune modification enregistrée</p>') + "</div></div></div>";
@@ -2587,48 +2587,32 @@
         '<div class="vz-v">' + x.v + "</div>" + (x.tr != null && x.tr !== "" ? '<span class="vz-tr ' + (String(x.tr).startsWith("-") ? "down" : "up") + '">' + (String(x.tr).startsWith("-") ? "▼ " : "▲ ") + esc(String(x.tr).replace(/^[-+]/, "")) + "</span>" : "") +
         (x.s ? '<div class="vz-s">' + x.s + "</div>" : "") + "</div>").join("") + "</div>";
     },
-    aire(series, labels, opts) {   // series [{nom, v:[...], c}] → courbes lissées avec aire dégradée
-      // b157 — échelle « ronde » avec de la marge (avant : max = valeur max, courbe collée en haut ou écrasée), 5 lignes de fond,
-      // courbes lissées, et dessin sans déformation (avant : preserveAspectRatio="none" écrasait textes et points).
-      opts = opts || {}; const W = 400, H = opts.h || 200, P = 30, n = labels.length;   // b157 — format moins allongé : plus haut et lisible dans une demi-carte
-      if (!n) return '<p class="vide">Pas encore de données</p>';   // b200 : cette garde était restée dans le commentaire ci-dessus
-      const brut = Math.max(1, ...series.flatMap((s) => s.v)), ordre = Math.pow(10, Math.floor(Math.log10(brut))), pasY = [1, 2, 2.5, 5, 10].map((k) => k * ordre / 4).find((p) => p * 4 >= brut * 1.1) || ordre * 2.5;
-      const max = pasY * 4, x = (i) => P + 8 + (n > 1 ? i * (W - 2 * P - 8) / (n - 1) : (W - 2 * P) / 2), y = (v) => H - P - (v / max) * (H - 2 * P);
-      const lisse = (pts) => pts.reduce((acc, p, i) => { if (!i) return "M" + p[0].toFixed(1) + " " + p[1].toFixed(1); const q = pts[i - 1], mx = ((q[0] + p[0]) / 2).toFixed(1); return acc + " C" + mx + " " + q[1].toFixed(1) + " " + mx + " " + p[1].toFixed(1) + " " + p[0].toFixed(1) + " " + p[1].toFixed(1); }, "");
-      let g = "", d = "";
-      series.forEach((s, k) => { const c = VZ.pal[k % VZ.pal.length]; const id = "g" + Math.random().toString(36).slice(2, 8);
-        const pts = s.v.map((v, i) => [x(i), y(v)]), ligne = lisse(pts);
-        d += '<linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".14"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
-        g += '<path d="' + ligne + " L" + x(n - 1).toFixed(1) + " " + (H - P) + " L" + x(0).toFixed(1) + " " + (H - P) + ' Z" fill="url(#' + id + ')"/>' +
-          '<path d="' + ligne + '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
-          '<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s.v[n - 1]).toFixed(1) + '" r="3.5" fill="' + c + '" stroke="var(--surface, #fff)" stroke-width="2"/>'; });
-      const grille = [0, 1, 2, 3, 4].map((k) => { const yy = (H - P - k / 4 * (H - 2 * P)).toFixed(1); return '<line x1="' + (P + 4) + '" x2="' + (W - P) + '" y1="' + yy + '" y2="' + yy + '" class="vz-grid"/><text x="' + P + '" y="' + (Number(yy) + 4) + '" class="vz-ax" text-anchor="end">' + VZ.n(Math.round(pasY * k * 10) / 10) + "</text>"; }).join("");
-      const pas = Math.max(1, Math.ceil(n / 8)), lab = labels.map((l, i) => i === n - 1 || (i % pas === 0 && n - 1 - i >= pas * 0.9) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" class="vz-ax" text-anchor="middle">' + esc(l) + "</text>" : "").join("");
-      const leg = series.length > 1 ? '<div class="vz-leg">' + series.map((s, k) => '<span><i style="background:' + VZ.pal[k % VZ.pal.length] + '"></i>' + esc(s.nom) + "</span>").join("") + "</div>" : "";
-      return '<svg class="vz-svg" viewBox="0 0 ' + W + " " + H + '" role="img"><defs>' + d + "</defs>" + grille + g + lab + "</svg>" + leg;
+    aire(series, labels, opts) {   // series [{nom, v:[...]}] → barres ou lignes, dessinées à la largeur de la carte (admin-communs.js)
+      return COMMUNS.graphe(series, labels, opts);
     },
     anneau(parts, centre, sous) {   // [{l, v, c}] → anneau + légende
       const etats = parts.some((p) => VZ.teinte(p.c) === "var(--g-rouge)"), coul = (p, k) => (etats ? (/^#(16a34a|15803d)$/i.test(p.c || "") ? "var(--g3)" : VZ.teinte(p.c, k)) : VZ.pal[k % VZ.pal.length]);   // un état (bon, à surveiller, à corriger) garde ses couleurs
       const tot = parts.reduce((t, p) => t + (p.v || 0), 0), R = 54, C = 2 * Math.PI * R; let off = 0;
       const arcs = tot ? parts.map((p, k) => { const L = (p.v || 0) / tot * C; const s = '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke="' + coul(p, k) + '" stroke-width="18" stroke-dasharray="' + L.toFixed(2) + " " + (C - L).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"/>'; off += L; return s; }).join("") : '<circle r="' + R + '" cx="70" cy="70" fill="none" class="vz-vide" stroke-width="18"/>';
+      if (parts.length < 3) return '<p class="vz-duo-t"><b>' + esc(centre) + "</b> " + esc(sous || "") + '</p><div class="vz-duo" aria-hidden="true">' + parts.map((p, k) => (p.v ? '<i style="flex:' + p.v + ";background:" + coul(p, k) + '"></i>' : "")).join("") + '</div><ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + coul(p, k) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul>";   // deux parts : une barre se lit mieux qu'un anneau
       return '<div class="vz-anneau"><svg viewBox="0 0 140 140" width="150" height="150">' + arcs + '<text x="70" y="68" text-anchor="middle" class="vz-ac" style="font-size:' + Math.max(9, Math.min(20, Math.floor(80 / (String(centre == null ? "" : centre).length * 0.66 || 1)))) + 'px">' + esc(centre) + '</text><text x="70" y="86" text-anchor="middle" class="vz-as">' + esc(sous || "") + "</text></svg>" +
         '<ul class="vz-leg2">' + parts.map((p, k) => '<li><i style="background:' + coul(p, k) + '"></i><span>' + esc(p.l) + "</span><b>" + (tot ? Math.round((p.v || 0) * 100 / tot) : 0) + " %</b></li>").join("") + "</ul></div>";
     },
     barresH(items, fmtV) {   // [{l, v, c, s}] → barres horizontales colorées, triées
       if (!items.length) return '<p class="vide">Pas encore de données</p>';
       const max = Math.max(1, ...items.map((i) => i.v || 0)), varie = new Set(items.map((i) => i.c)).size > 1;   // toutes les barres de la même couleur : ce n'est pas une alerte
-      return '<div class="vz-bh">' + items.map((i, k) => '<div class="vz-bh-r"><span class="vz-bh-l" title="' + esc(i.l) + '">' + esc(i.l) + '</span><span class="vz-bh-t"><i style="width:' + Math.max(2, (i.v || 0) / max * 100) + "%;background:" + (varie ? VZ.teinte(i.c) : VZ.pal[0]) + '"></i></span><b>' + (fmtV ? fmtV(i.v) : VZ.n(i.v)) + "</b></div>").join("") + "</div>";
+      return '<div class="vz-bh">' + items.map((i, k) => '<div class="vz-bh-r"><span class="vz-bh-l" title="' + esc(i.l) + '">' + esc(i.l) + '</span><span class="vz-bh-t"><i style="width:' + (i.v ? Math.max(2, i.v / max * 100) : 0) + "%;background:" + (varie ? VZ.teinte(i.c) : VZ.pal[0]) + '"></i></span><b>' + (fmtV ? fmtV(i.v) : VZ.n(i.v)) + "</b></div>").join("") + "</div>";
     },
-    chaleur(valeurs, lib) {   // 24 valeurs → carte de chaleur horaire
-      const max = Math.max(1, ...valeurs);
-      return '<div class="vz-heat">' + valeurs.map((v, h) => '<div title="' + h + "h : " + esc(lib ? lib(v) : v) + '" style="--a:' + (v ? .15 + .85 * v / max : 0).toFixed(2) + '"><span>' + h + "</span></div>").join("") + '</div><div class="vz-heat-leg"><span>moins</span><i></i><span>plus</span></div>';
+    chaleur(valeurs, lib) {   // 24 valeurs → une barre par heure
+      return COMMUNS.graphe([{ nom: "Par heure", v: valeurs }], valeurs.map((_, h) => h + " h"), { type: "barres", h: 150, txt: lib ? valeurs.map(lib) : undefined });
     },
     jauge(v, max, c) { const p = max ? Math.min(100, Math.round(v / max * 100)) : 0; return '<span class="vz-j"><i style="width:' + p + "%;background:" + (c || "#16A34A") + '"></i></span>'; },
     kpis(items) {   // [{l, v, c, pied, tr, lien}] → cases blanches : le chiffre, son évolution et « Détail › ». b269 : plus de courbe dans une bulle de chiffres (retour du 24/12).
       return '<div class="vz-kpis">' + items.map((x) => { const tr = x.tr == null || x.tr === "" ? "" : '<span class="vz-evo ' + (Number(x.tr) >= 0 ? "up" : "down") + '">' + (Number(x.tr) >= 0 ? "↑ " : "↓ ") + Math.abs(Number(x.tr)) + " %</span>";
         return '<a class="vz-kpi" href="' + esc(x.lien || "#") + '"><span class="vz-kpi-l">' + esc(x.l) + '</span><span class="vz-kpi-row"><b class="vz-v">' + x.v + '</b></span><span class="vz-kpi-pied"><span>' + tr + (x.pied ? (tr ? " " : "") + esc(x.pied) : "") + "</span>" + (x.lien ? "<span>Détail ›</span>" : "") + "</span></a>"; }).join("") + "</div>";
     },
-    carte(titre, sous, corps, cl) { return '<div class="card vz-card ' + (cl || "") + '"><div class="card-head"><h2>' + esc(titre) + "</h2>" + (sous ? '<span class="sub">' + esc(sous) + "</span>" : "") + "</div>" + corps + "</div>"; },
+    carte(titre, sous, corps, cl) { const rien = /^<p class="vide[^>]*>([^<]*)<\/p>/.exec(corps); if (rien) return '<div class="card vz-card vide-c"><h2>' + esc(titre) + '</h2><span class="mut">' + rien[1] + "</span></div>";   // rien à montrer : une ligne, pas un grand cadre vide
+      return '<div class="card vz-card ' + (cl || "") + '"><div class="card-head"><h2>' + esc(titre) + "</h2>" + (sous ? '<span class="sub">' + esc(sous) + "</span>" : "") + "</div>" + corps + "</div>"; },
   };
   const _appstatsAncien = rendus.appstats;
   const _userstatsAncien = rendus.userstats;
@@ -3163,7 +3147,7 @@
   }
   function rcEntete(id, S) {   // période + export Excel, identiques sur les 6 pages
     return '<div class="row tech-actions rc-ent"><div class="rc-per">' + [[7, "7 jours"], [30, "30 jours"], [90, "90 jours"], [365, "12 mois"]].map(([n, l]) =>
-      '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">REF CLIPS · données du ' + fmt((S && S.genere) || new Date()) + '</span><button class="btn pri" data-rcx="' + id + '">⬇ Exporter en Excel</button></div>';
+      '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">REF CLIPS · données du ' + fmt((S && S.genere) || new Date()) + '</span><button class="btn pri" data-rcx="' + id + '">Exporter en Excel</button></div>';
   }
   function rcBrancher(el, sec, S) {
     el.querySelectorAll("[data-rcj]").forEach((b) => b.onclick = () => { rcJours = Number(b.dataset.rcj); rendus[sec](false).catch(erreur); });   // b200 : erreur affichée (avant : bloqué sur « Chargement… »)
@@ -3225,7 +3209,7 @@
         { v: VZ.n((S.erreurs || []).reduce((t, e) => t + (e.n || 0), 0)), l: "Erreurs techniques", s: (S.erreurs || []).length + " type(s) différent(s)", c: (S.erreurs || []).length ? "red" : "green", ic: "⚠" }]) +
         '<div class="vz-g2">' +
         VZ.carte("À faire maintenant", todo.length ? todo.length + " point(s)" : "rien d'urgent", todo.length ? '<ul class="ac-todo">' + todo.map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + SEVC[a.s] + '"></i><div><b>' + esc(a.t) + '</b><span class="mut tiny">' + esc(a.d) + "</span></div><span>›</span></li>").join("") + "</ul>" : '<p class="vide">Aucun signalement, aucun échec d\'export, aucune erreur : tout roule.</p>') +
-        VZ.carte("Arbitres actifs et clips", "par jour", (S.jours || []).length ? VZ.aire([{ nom: "Arbitres actifs", v: rcSerie(S, "arbitres") }, { nom: "Clips (÷10)", v: rcSerie(S, "clips").map((v) => Math.round(v / 10)), c: "#F2B705" }], rcLabels(S)) : rcVide) +
+        VZ.carte("Clips marqués", "par jour", (S.jours || []).length ? VZ.aire([{ nom: "Clips", v: rcSerie(S, "clips") }], rcLabels(S)) : rcVide) +
         "</div><div class=\"vz-g2\">" +
         VZ.carte("Clips par thème", "", cats.some((c) => c.v) ? VZ.anneau(cats, VZ.n(T.clips), "clips") : rcVide) +
         VZ.carte("Comment les arbitres marquent", "part des clips", tot ? VZ.barresH(mth.map((x) => ({ l: rcLib("methode", x.k), v: x.v })), (v) => VZ.n(v) + " (" + pct(v, tot) + ")") : rcVide) +
@@ -3246,7 +3230,7 @@
         { v: VZ.n(T.ouvertures), l: "Ouvertures de l'app", s: T.jours_actifs ? (T.ouvertures / T.jours_actifs).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " par jour actif" : "", c: "navy", ic: "↻" },
         { v: minutesTxt(deux), l: "Mode 2 écrans", s: VZ.n(rcFam(S, "deux_ecrans").reduce((t, x) => t + x.v, 0)) + " ouverture(s)", c: "gold", ic: "⧉" }]) +
         '<div class="vz-g2">' +
-        VZ.carte("Temps d'utilisation", "minutes par jour", (S.jours || []).length ? VZ.aire([{ nom: "Minutes", v: rcSerie(S, "minutes") }], rcLabels(S)) : rcVide) +
+        VZ.carte("Temps d'utilisation", "minutes par jour", (S.jours || []).length ? VZ.aire([{ nom: "Minutes", v: rcSerie(S, "minutes") }], rcLabels(S), { type: "barres", u: " min" }) : rcVide) +
         VZ.carte("Heures d'utilisation", "minutes cumulées", VZ.chaleur(Array.from({ length: 24 }, (_, h) => Number(c["heure:" + h]) || 0), minutesTxt)) +
         "</div><div class=\"vz-g2\">" +
         VZ.carte("Façons de marquer un clip", "", rcBarres(S, "methode")) +

@@ -33,10 +33,8 @@
   const placeEvo = (p, av, quoi) => { if (p == null || av == null) return "pas encore de comparaison"; const g = Math.round((av - p) * 10) / 10; return g === 0 ? "comme " + quoi : n1(Math.abs(g)) + " place" + (Math.abs(g) >= 2 ? "s" : "") + (g > 0 ? " de mieux que " : " de moins bien que ") + quoi; };
   const ptEvo = (c, av, quoi) => { if (c == null || av == null) return "pas encore de comparaison"; const g = Math.round((c - av) * 1000) / 10; return g === 0 ? "comme " + quoi : n1(Math.abs(g)) + " point" + (Math.abs(g) >= 2 ? "s" : "") + (g > 0 ? " de plus que " : " de moins que ") + quoi; };
   const tuile = (v, l, sous, cl) => '<div class="tile ' + (cl || "") + '"><b>' + v + "</b><span>" + esc(l) + "</span><small>" + esc(sous) + "</small></div>";
-  /** Bandes grises des mises à jour de Google sur la courbe de VZ.aire (mêmes repères : dessin de 400 × 200, marges de 30, première valeur à 38). */
-  const bandes = (svg, J) => { const x = (i) => 38 + (i * 332) / Math.max(1, J.length - 1); let g = "";
-    MAJ.forEach(([a, b, nom]) => { const i = J.findIndex((d) => d.d >= a && d.d <= b), k = J.findLastIndex((d) => d.d >= a && d.d <= b); if (i >= 0) g += '<rect x="' + x(i).toFixed(1) + '" y="30" width="' + Math.max(3, x(k) - x(i)).toFixed(1) + '" height="140" fill="var(--muted)" opacity=".18"><title>' + esc("Mise à jour de Google : " + nom) + "</title></rect>"; });
-    return { svg: svg.replace("</defs>", "</defs>" + g), n: g ? g.split("<rect").length - 1 : 0 }; };
+  /** Bandes grises des mises à jour de Google sur le graphique des clics. */
+  const bandes = (J) => MAJ.map(([a, b]) => ({ de: J.findIndex((d) => d.d >= a && d.d <= b), a: J.findLastIndex((d) => d.d >= a && d.d <= b), nom: "Mise à jour de Google" })).filter((b) => b.de >= 0);
 
   async function lire(force) {
     if (!force && A.cache.seo && A.cache.seo.f && A.cache.seo.bg) return;
@@ -74,8 +72,8 @@
     return encadre(d >= 0 ? "ok" : "info", d > 0 ? "Plus de visites depuis Google" : d < 0 ? "Moins de visites depuis Google" : "Autant de visites depuis Google", VZ.n(T.clics) + " clic" + s(T.clics) + " en " + periode + " jours : " + evolution(T.clics, P.clics, quoi, VZ.n) + ".");
   }
   function courbe(J, T, P, quoi) {
-    const b = bandes(VZ.aire([{ nom: "Clics", v: J.map((x) => x.clics), c: "#16A34A" }], J.map((x) => jj(x.d))), J), top = J.reduce((a, x) => (x.clics > a.clics ? x : a), J[0]);
-    return VZ.carte("Clics par jour", periode + " jours", b.svg + dit("En moyenne " + n1(T.clics / periode) + " clic" + s(T.clics / periode) + " par jour" + (P ? ", contre " + n1(P.clics / periode) + " sur " + quoi : "") + (top.clics ? ". Meilleur jour : le " + jj(top.d) + " (" + VZ.n(top.clics) + ")." : ".") + (b.n ? " Bande grise : mise à jour de Google." : ""), P && T.clics !== P.clics ? (T.clics > P.clics ? "bien" : "mal") : ""));
+    const g = VZ.aire([{ nom: "Clics", v: J.map((x) => x.clics) }], J.map((x) => jj(x.d)), { bandes: bandes(J) }), top = J.reduce((a, x) => (x.clics > a.clics ? x : a), J[0]);
+    return VZ.carte("Clics par jour", periode + " jours", g + dit("En moyenne " + n1(T.clics / periode) + " clic" + s(T.clics / periode) + " par jour" + (P ? ", contre " + n1(P.clics / periode) + " sur " + quoi : "") + (top.clics ? ". Meilleur jour : le " + jj(top.d) + " (" + VZ.n(top.clics) + ")." : "."), P && T.clics !== P.clics ? (T.clics > P.clics ? "bien" : "mal") : ""));
   }
   // Google compte déjà ces clics dans le total. Les affichages existent depuis le 18/05/2026 ; Google montre les clics depuis le 01/12/2026, sans dire s'il a rempli les jours d'avant : pas de comparaison sur les clics.
   function ia(D, fin, T) {

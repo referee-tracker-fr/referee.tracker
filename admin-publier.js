@@ -104,7 +104,7 @@
     const e = ETATS[p.etat] || [p.etat, "gray"], w = suite(p, E, Date.now()), main = (p.reseaux || []).filter((x) => ((p.a_la_main || {})[x] || {}).etat === "programmee");
     const b = { valider: '<button type="button" class="btn sm pri" data-g="valider">Valider</button>', refuser: '<button type="button" class="btn sm" data-g="refuser">Refuser</button>', commenter: '<button type="button" class="btn sm" data-g="commenter">Commenter</button>' };
     return '<article class="card pb-c" data-id="' + esc(p.id) + '"><div class="pb-h">' + badge(e[0], e[1]) + "<span>" + esc(OUTILS[p.outil] || p.outil) + '</span><span class="sp"></span><span class="mut">' + esc(quand(p.prevue_le)) + "</span></div>" +
-      '<div class="pb-m">' + (p.medias || []).map(visuel).join("") + '</div><p class="pb-w ' + w[1] + '">' + esc(w[0]) + "</p>" +
+      '<div class="pb-m">' + (p.medias || []).map(visuel).join("") + '</div><p class="pb-w' + (/ Attention : /.test(w[0]) ? "" : " " + w[1]) + '">' + esc(w[0].split(" Attention : ")[0]) + "</p>" + (/ Attention : /.test(w[0]) ? '<p class="pb-e">' + esc(w[0].split(" Attention : ")[1]) + "</p>" : "") +
       '<p class="pb-l">' + esc(p.legende) + "</p>" + (p.hashtags ? '<p class="pb-s">' + esc(p.hashtags) + "</p>" : "") +
       '<p class="pb-s">' + esc((p.reseaux || []).map((r) => RESEAUX[r] || r).join(", ")) + (p.contenu_ia ? " · contenu fait avec l'IA" : "") + "</p>" +
       ((p.controles || []).length ? '<p class="pb-s">Contrôles faits : ' + esc(p.controles.join(", ")) + "</p>" : "") +

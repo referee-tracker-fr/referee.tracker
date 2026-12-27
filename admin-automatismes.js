@@ -305,8 +305,8 @@
   }
   const COUL = { on: "green", off: "gray", panne: "red" };
   const PASTILLE = { creer: "à créer", attente: "pas en service", verifier: "à vérifier", inconnu: "inconnu", panne: "en panne" };
-  function ligne(a, s) {
-    const w = pourquoi(a, s, A.cache.auto), txt = w ? "" : s.k === "panne" || (s.pq && s.k !== "on") ? s.pq : s.d ? [s.d.at ? depuis(s.d.at) : "", s.d.t].filter(Boolean).join(" · ") : "";
+  function ligne(a, s, dejaDit) {
+    const w0 = pourquoi(a, s, A.cache.auto), w = w0 && w0.t === dejaDit ? null : w0, txt = w0 ? "" : s.k === "panne" || (s.pq && s.k !== "on") ? s.pq : s.d ? [s.d.at ? depuis(s.d.at) : "", s.d.t].filter(Boolean).join(" · ") : "";
     const cx = s.k === "panne" ? " am-red" : s.k === "on" && s.d && s.d.c === "orange" ? " am-orange" : "";
     const droite = reglable(a, s) ? '<button type="button" class="am-sw" role="switch" aria-checked="' + (s.on ? "true" : "false") + '" aria-label="' + esc(a.n) + '"></button>'
       : '<span class="am-p">' + (PASTILLE[s.k] || (s.k === "off" ? (a.vente ? "avec la vente" : a.boutique ? "avec la boutique" : "arrêté") : "toujours")) + "</span>";
@@ -325,6 +325,7 @@
         "<p><b>Elle te passe, avec un brouillon" + (b ? "" : " (éteint pour l'instant)") + " :</b> un bug, un ticket urgent, le compte, l'abonnement, une facture, un remboursement, la sécurité, et tout ce qu'elle ne juge pas simple. 20 brouillons par jour au plus.</p>" +
         "<p><b>Elle ne lit jamais</b> une demande sur les données personnelles : celle-là t'attend sans brouillon.</p>" + '<a class="btn sm" href="#tickets">Ouvrir les tickets ›</a>' }); };
   // b281 (retour de Clément du 26/12 : « pas de doublons entre Automatismes et Mails automatiques ») — une seule page ; « Mails » est un filtre.
+  const fermes = {};   // groupes repliés ou dépliés à la main, tant que l'admin reste ouvert
   const F = { auto: { p: "", k: "", c: "" } };   // filtres : produit, état, type (mail, notif, tache)
   const TYPES_C = [["", "Tout"], ["mail", "Mails"], ["notif", "Notifications"], ["tache", "Tâches"]];
   function dessiner(page) {
@@ -337,8 +338,9 @@
       if (!L.length) return "";
       const T = L.slice().sort((x, y) => rang(x) - rang(y)), devant = plie ? T.filter((a) => rang(a) < 3) : T, replis = plie ? T.filter((a) => rang(a) === 3) : [];
       const c = (x) => L.filter((a) => k(a) === x).length, resume = [c("panne") ? c("panne") + " en panne" : "", c("on") ? nb(c("on"), "allumé") : "", c("off") ? nb(c("off"), "éteint") : ""].filter(Boolean).join(" · ");
-      return '<section class="card am-g"><h3>' + esc(titre) + (resume ? " <small>" + esc(resume) + "</small>" : "") + "</h3>" + devant.map((a) => ligne(a, S.get(a.id))).join("") +
-        (replis.length ? '<details class="am-plus"><summary>' + nb(replis.length, "autre") + ", toujours actif" + (replis.length > 1 ? "s" : "") + "</summary>" + replis.map((a) => ligne(a, S.get(a.id))).join("") + "</details>" : "") + "</section>";
+      const W = devant.map((a) => pourquoi(a, S.get(a.id), E)).filter(Boolean), dit = W.find((w) => W.filter((x) => x.t === w.t).length > 2), dt = dit && dit.t;   // la même raison sur trois lignes ou plus : dite une fois, en tête du groupe
+      return '<details class="card am-g" data-g="' + esc(titre) + '"' + (fermes[titre] === undefined ? (c("panne") || c("on") > c("off") || f.p || f.k ? " open" : "") : fermes[titre] ? "" : " open") + "><summary><h3>" + esc(titre) + (resume ? " <small>" + esc(resume) + "</small>" : "") + '</h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>' + (dit ? '<p class="am-w am-tous">' + esc(dit.t) + (dit.l ? ' <a href="#' + dit.l + '">' + esc(dit.b) + " ›</a>" : "") + "</p>" : "") + devant.map((a) => ligne(a, S.get(a.id), dt)).join("") +
+        (replis.length ? '<details class="am-plus"><summary>' + nb(replis.length, "autre") + ", toujours actif" + (replis.length > 1 ? "s" : "") + "</summary>" + replis.map((a) => ligne(a, S.get(a.id))).join("") + "</details>" : "") + "</details>";
     };
     const faits = vus.filter((a) => k(a) !== "creer"), plie = !f.c && !f.k;
     const groupes = f.p ? carte(PRODUITS.find((x) => x[0] === f.p)[1], faits, plie)
@@ -353,6 +355,7 @@
       '<div class="filtres">' + TYPES_C.map(([id, nom]) => '<button type="button" data-c="' + id + '" class="' + (f.c === id ? "on" : "") + '">' + nom + (id ? " (" + CATALOGUE.filter((a) => a.c === id && (!f.p || a.p.includes(f.p))).length + ")" : "") + "</button>").join("") + "</div>" +
       (E.complet ? "" : '<div class="card au-note">L\'état des minuteurs n\'est pas lisible pour l\'instant. Les interrupteurs, eux, sont justes.</div>') +
       (groupes + carte("À créer", vus.filter((a) => k(a) === "creer"), false) || '<p class="mut">Rien ici pour l\'instant.</p>') + ia(S);
+    el.querySelectorAll(".am-g > summary").forEach((s) => (s.onclick = () => (fermes[s.parentElement.dataset.g] = s.parentElement.open)));
     el.onclick = (ev) => { const t = ev.target.closest("[data-p], [data-k], [data-c], .am-n, .am-sw, [data-act]"); if (!t || !el.contains(t)) return;
       const r = t.closest(".am-r"), a = r && CATALOGUE.find((x) => x.id === r.dataset.id);
       if (t.dataset.p !== undefined) { f.p = t.dataset.p; dessiner(page); }

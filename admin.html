@@ -68,13 +68,13 @@
     <div class="main">
       <header class="top">
         <div class="top-t"><small id="topModule"></small><h1 id="topTitre">Tableau de bord</h1></div>
+        <details class="aide"><summary aria-label="À quoi sert cette page ?">?</summary><p id="aidePage" class="aide-page" hidden></p></details>
         <div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2 21 21"/></svg><input id="recherche" type="search" placeholder="Rechercher partout" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="rechTout" aria-label="Rechercher dans tout l'admin" /><div id="rechTout" class="rt-tout" role="listbox" aria-label="Résultats" hidden></div></div>
         <button class="btn" id="btnRefresh" title="Relire les données de la page" aria-label="Actualiser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M4 19v-5h5M19 10A7.5 7.5 0 0 0 5.6 7.6M5 14a7.5 7.5 0 0 0 13.4 2.4"/></svg><span>Actualiser</span></button>
       </header>
       <div id="chargement" class="loader hidden"><span></span></div>
       <p id="msg" class="msg hidden"></p>
       <div id="sousNav" class="sous-nav hidden"></div>
-      <p id="aidePage" class="aide-page" hidden></p>
       <nav class="filtres" id="famNav" aria-label="Pages liées" hidden></nav>
 
       <section id="sec-accueil" class="sec"></section>

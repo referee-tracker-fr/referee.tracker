@@ -64,7 +64,7 @@ window.RT_COMMUNS = (function () {
   function tableau(cible, cols, rows, opts) {
     opts = opts || {}; rows = rows || [];
     let tri = opts.tri || null, sens = opts.sens || 1, page = 0, total = rows.length, L = [], tour = 0;
-    const parPage = opts.parPage || 25, choix = (opts.cases || []).map(() => new Set()), texte = opts.texte || ((r) => JSON.stringify(r));
+    const parPage = Math.min(opts.parPage || 25, typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches ? 10 : 1e3), choix = (opts.cases || []).map(() => new Set()), texte = opts.texte || ((r) => JSON.stringify(r));
     const cle = "t:" + (opts.titre || "") + ":" + (cible.id || ""), val = (r, c) => (typeof c.k === "function" ? c.k(r) : r[c.k]);
     cible.innerHTML = (opts.chercher ? '<label class="cherche"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><input type="search" placeholder="' + esc(opts.chercher) + '" aria-label="' + esc(opts.chercher) + '" autocomplete="off"></label>' : "") +
       (choix.length ? '<div class="cases">' + opts.cases.map((c, i) => '<details class="case" data-case="' + i + '"><summary>' + esc(c.t) + '</summary><div class="case-m"></div></details>').join("") + '<button type="button" class="btn sm" data-vider hidden>Tout effacer</button></div>' : "") +
@@ -115,20 +115,78 @@ window.RT_COMMUNS = (function () {
   }
   if (typeof document !== "undefined") document.addEventListener("click", (e) => document.querySelectorAll(".case[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
 
+  // ---------- graphiques ----------
+  /** Un graphique dans le temps, dessiné à la vraie largeur de sa carte (les chiffres des axes gardent leur taille du téléphone au grand écran).
+      series : [{ nom, v: [nombres] }] ; labels : un texte par point.
+      opts : type "barres" | "lignes" | "pile" | "groupes" (sans lui : des barres pour un comptage entier, une ligne pour une mesure), h, u (unité collée au chiffre), txt (texte de chaque valeur), bandes [{ de, a, nom }]. */
+  function graphe(series, labels, opts) {
+    const o = opts || {}, v = series.flatMap((s) => s.v), entier = v.every((x) => Number.isInteger(x));
+    if (!labels.length) return '<p class="vide">Pas encore de données</p>';
+    if (!v.some(Boolean)) return '<p class="vide">Rien sur cette période</p>';
+    const type = o.type || (series.length === 1 && entier && labels.length <= 62 ? "barres" : "lignes"), top = Math.max(...series[0].v);
+    return '<div class="gr" role="img" aria-label="' + esc(series.map((s) => s.nom).join(", ") + ", de " + labels[0] + " à " + labels[labels.length - 1] + ". Plus haut : " + (o.txt ? o.txt[series[0].v.indexOf(top)] : nb(top) + (o.u || "")) + ", " + labels[series[0].v.indexOf(top)]) + '" data-g="' + esc(JSON.stringify({ s: series.map((s) => [s.nom, s.v]), l: labels, t: type, h: o.h, u: o.u, x: o.txt, b: o.bandes })) + '"></div>' +
+      (series.length > 1 ? '<div class="vz-leg">' + series.map((s, k) => '<span><i style="background:var(--g' + (k + 1) + ')"></i>' + esc(s.nom) + "</span>").join("") + "</div>" : "");
+  }
+  const nb = (x) => (Math.round((Number(x) || 0) * 100) / 100).toLocaleString("fr-FR");
+  /** Graduations rondes : { pas, haut }, trois ou quatre lignes, jamais de demi-arbitre quand on compte des gens. */
+  function graduer(max, entier) {
+    if (!(max > 0)) return { pas: 1, haut: 1 };
+    const p = Math.pow(10, Math.floor(Math.log10(max / 4))), pas = [1, 2, 2.5, 5, 10].map((k) => k * p).find((x) => x * 4 >= max * 0.999 && (!entier || Number.isInteger(x))) || Math.ceil(max / 4);
+    return { pas, haut: Math.ceil(max / pas - 1e-9) * pas };
+  }
+  function tracer(el) {
+    const W = el.clientWidth; if (!W || el.dataset.w === String(W)) return; el.dataset.w = W;
+    const o = JSON.parse(el.dataset.g), n = o.l.length, S = o.s, pile = o.t === "pile", barres = o.t !== "lignes", H = o.h || (W < 460 ? 176 : 208);
+    const { pas, haut } = graduer(pile ? Math.max(...o.l.map((_, i) => S.reduce((t, s) => t + (s[1][i] || 0), 0))) : Math.max(...S.flatMap((s) => s[1])), S.every((s) => s[1].every(Number.isInteger)));
+    const T = []; for (let t = 0; t <= haut + pas / 1e3; t += pas) T.push(t);
+    const g = Math.max(...T.map((t) => nb(t).length)) * 7 + 12, d = 8, h0 = o.b && o.b.length ? 22 : 10, base = H - 24, larg = W - g - d, slot = larg / n, y = (v) => base - (v / haut) * (base - h0), x = (i) => (barres ? g + slot * (i + 0.5) : g + (n > 1 ? (i * larg) / (n - 1) : larg / 2));
+    let m = (o.b || []).map((b) => '<rect class="gr-b" x="' + (x(b.de) - (barres ? slot / 2 : 0)).toFixed(1) + '" y="' + h0 + '" width="' + Math.max(3, x(b.a) - x(b.de) + (barres ? slot : 0)).toFixed(1) + '" height="' + (base - h0) + '"/><text class="gr-t" x="' + ((x(b.de) + x(b.a)) / 2).toFixed(1) + '" y="14" text-anchor="middle">' + esc(b.nom || "") + "</text>").join("");
+    m += T.map((t) => '<line class="gr-l' + (t ? "" : " gr-0") + '" x1="' + g + '" x2="' + (W - d) + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/><text class="gr-t" x="' + (g - 8) + '" y="' + (y(t) + 4).toFixed(1) + '" text-anchor="end">' + nb(t) + "</text>").join("");
+    const barre = (px, w, v, bas, k, rond) => { const ht = (v / haut) * (base - h0), y1 = bas - ht, r = rond ? Math.min(3, w / 2, ht) : 0; return v > 0 ? '<path fill="var(--g' + k + ')" d="M' + px.toFixed(1) + " " + bas.toFixed(1) + "V" + (y1 + r).toFixed(1) + "q0 " + -r + " " + r + " " + -r + "h" + (w - 2 * r).toFixed(1) + "q" + r + " 0 " + r + " " + r + "V" + bas.toFixed(1) + 'z"/>' : ""; };
+    if (barres) { const nS = pile ? 1 : S.length, w = Math.max(2, Math.min(28, (slot * 0.72 - 2 * (nS - 1)) / nS));
+      for (let i = 0; i < n; i++) { let bas = base; const der = S.reduce((a, s, k) => (s[1][i] > 0 ? k : a), 0); S.forEach((s, k) => { const v = s[1][i] || 0; m += barre(x(i) - (w * nS + 2 * (nS - 1)) / 2 + (pile ? 0 : k * (w + 2)), w, v, bas, k + 1, !pile || k === der); if (pile && v > 0) bas -= (v / haut) * (base - h0) + (k === der ? 0 : 1); }); } }
+    else S.forEach((s, k) => { const pts = s[1].map((v, i) => x(i).toFixed(1) + " " + y(v || 0).toFixed(1)); if (S.length === 1) m += '<path fill="var(--g1)" opacity=".1" d="M' + x(0).toFixed(1) + " " + base + "L" + pts.join("L") + "L" + x(n - 1).toFixed(1) + " " + base + 'z"/>'; m += '<path fill="none" stroke="var(--g' + (k + 1) + ')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="M' + pts.join("L") + '"/><circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(s[1][n - 1] || 0).toFixed(1) + '" r="4" fill="var(--g' + (k + 1) + ')" stroke="var(--surface)" stroke-width="2"/>'; });
+    const lt = Math.max(...o.l.map((t) => String(t).length)) * 6.6 + 14, saut = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(larg / lt))));
+    m += o.l.map((t, i) => ((n - 1 - i) % saut ? "" : '<text class="gr-t" x="' + Math.min(W - 2 - (String(t).length * 6.4) / 2, x(i)).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(t) + "</text>")).join("");
+    el.innerHTML = '<svg width="' + W + '" height="' + H + '" aria-hidden="true"><g class="gr-v"></g>' + m + '</svg><div class="gr-i" hidden></div>';
+    const bulle = el.lastChild, vise = el.querySelector(".gr-v");
+    el.onpointermove = (e) => { const px = e.clientX - el.getBoundingClientRect().left, i = Math.max(0, Math.min(n - 1, barres ? Math.floor((px - g) / slot) : Math.round(((px - g) / larg) * (n - 1))));
+      vise.innerHTML = barres ? '<rect class="gr-s" x="' + (x(i) - slot / 2).toFixed(1) + '" y="' + h0 + '" width="' + slot.toFixed(1) + '" height="' + (base - h0) + '"/>' : '<line class="gr-c" x1="' + x(i) + '" x2="' + x(i) + '" y1="' + h0 + '" y2="' + base + '"/>';
+      bulle.innerHTML = "<small>" + esc(o.l[i]) + "</small>" + S.map((s, k) => "<span><i style=\"background:var(--g" + (k + 1) + ')"></i>' + (S.length > 1 ? esc(s[0]) + " " : "") + "<b>" + esc(o.x ? o.x[i] : nb(s[1][i]) + (o.u || "")) + "</b></span>").join("");
+      bulle.hidden = false; bulle.style.left = Math.max(0, Math.min(W - bulle.offsetWidth, x(i) - bulle.offsetWidth / 2)) + "px"; };
+    el.onpointerleave = () => { bulle.hidden = true; vise.innerHTML = ""; };
+  }
+
   // ---------- tableaux étroits ----------
   /** Prépare un tableau à devenir une liste de fiches quand la place manque (admin-dessin.css) : chaque case porte son titre, la première qui a un nom devient la tête.
       Fait pour tous les tableaux de l'admin, y compris ceux que les pages écrivent elles-mêmes. */
+  /** Plusieurs boutons dans une case : le premier reste, les autres passent dans le menu « ⋯ » (une ligne de tableau tient sur une ligne). */
+  let nMenu = 0;
+  function ranger(c) {
+    if (c.querySelector("[popover]") || c.querySelector("select, input, details") || typeof c.showPopover !== "function") return;
+    const B = [...c.querySelectorAll(".btn")].filter((b) => !b.hidden && !b.classList.contains("hidden")); if (B.length < 2 || (B.length === 2 && (B[0].textContent + B[1].textContent).trim().length < 12)) return;
+    const un = B.find((b) => b.classList.contains("pri")) || B[0], id = "plus" + ++nMenu, m = document.createElement("div"), o = document.createElement("button");
+    m.id = id; m.className = "plus-m"; m.setAttribute("popover", ""); o.type = "button"; o.className = "btn sm plus-b"; o.textContent = "⋯"; o.setAttribute("popovertarget", id); o.setAttribute("aria-label", "Autres actions");
+    B.filter((b) => b !== un).forEach((b) => m.append(b)); un.after(o, m); m.addEventListener("click", () => m.hidePopover());
+    m.addEventListener("toggle", (e) => { if (e.newState !== "open") return; const r = o.getBoundingClientRect(), bas = r.bottom + 4 + m.offsetHeight < window.innerHeight; m.style.left = Math.max(8, r.right - m.offsetWidth) + "px"; m.style.top = (bas ? r.bottom + 4 : Math.max(8, r.top - 4 - m.offsetHeight)) + "px"; });
+  }
+  /** Sous un chiffre, « 21 de plus que les 28 jours d'avant (+12 %) » devient « ↑ 12 % » ; la phrase entière reste au survol. */
+  function raccourcir(z) {
+    if (z.title || z.children.length) return; const t = z.textContent.trim(), m = t.match(/^(?:(.*), )?(.+?) de (plus|moins) que [^()]*(?:\([+−](\d+ %)\))?$/); if (!m) return;
+    z.title = t; z.innerHTML = '<span class="evo">' + (m[3] === "plus" ? "↑ " : "↓ ") + esc(m[4] || m[2]) + "</span>" + (m[1] ? " " + esc(m[1]) : "");
+  }
   function mettreEnFiches(t) {
-    const th = (t.tHead && t.tHead.rows[0]) || t.rows[0]; if (!th) return;
-    const noms = t.tHead ? [...th.cells].map((x) => x.textContent.trim()) : [], tete = Math.max(0, noms.findIndex((n) => n && !/^(date|reçu le|n°|✓)$/i.test(n)));
-    for (const b of t.tBodies) for (const l of b.rows) [...l.cells].forEach((c, i) => { if (c.colSpan > 1) return; if (c.dataset.l == null) c.dataset.l = noms[i] || ""; c.classList.toggle("tete", i === tete); if (c.querySelector(".btn, button, select, input:not([type=checkbox])")) c.classList.add("large"); });
+    const th = (t.tHead && t.tHead.rows[0]) || t.rows[0]; if (!th || t.classList.contains("reste")) return;   // « reste » : trois ou quatre colonnes de chiffres, lisibles même au téléphone
+    const noms = t.tHead ? [...th.cells].map((x) => x.textContent.trim()) : [], tete = Math.max(0, noms.findIndex((n) => n && !/^(date|quand|reçu|reçue le|reçu le|n°|✓)$/i.test(n)));
+    for (const z of t.querySelectorAll("td .mut")) if (/^pas (encore )?mesurée?$/.test(z.textContent.trim())) { z.title = "pas encore mesuré"; z.textContent = "—"; }   // dans un tableau, un tiret suffit ; le mot entier est au survol
+    for (const b of t.tBodies) for (const l of b.rows) [...l.cells].forEach((c, i) => { if (c.colSpan > 1) return; if (c.dataset.l == null) c.dataset.l = noms[i] || ""; c.classList.toggle("tete", i === tete); if (/^\d\d\/\d\d\/\d{2,4}( \d\d:\d\d)?$/.test(c.textContent.trim())) c.classList.add("nw"); const act = c.querySelector(".btn, button, select, input:not([type=checkbox])"); if (act) { c.classList.add(act.matches(".btn, button") ? "actes" : "large"); ranger(c); } c.classList.toggle("long", !act && c.textContent.trim().length > 26); c.classList.toggle("rien", !act && /^(—|-|)$/.test(c.textContent.trim())); });
     // Trop de colonnes pour la place, ou un tableau qui déborde quand même : fiches.
     const boite = t.closest(".tbl, .card") || t.parentElement, place = boite.clientWidth; if (!place) return;
-    t.classList.remove("fiches"); t.classList.toggle("fiches", place < Math.min(660, th.cells.length * 104) || t.scrollWidth > place + 1);
+    t.classList.remove("fiches"); t.classList.toggle("fiches", (!t.tHead && th.cells.length > 2 && place < 520) || place < Math.max(Math.min(660, th.cells.length * 104), Math.min(800, th.cells.length * 88)) || t.scrollWidth > place + 1);
   }
   if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") { let prevu = 0;
-    const revoir = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; document.querySelectorAll(".sec.active table, .drawer table, dialog table").forEach(mettreEnFiches); vigie.takeRecords(); }); };   // takeRecords : nos propres changements ne relancent rien
+    const revoir = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; document.querySelectorAll(".sec.active .gr, .drawer .gr").forEach(tracer); document.querySelectorAll(".sec.active :is(.tile small, .vz-s)").forEach(raccourcir); document.querySelectorAll(".sec.active table, .drawer table, dialog table").forEach(mettreEnFiches); vigie.takeRecords(); }); };   // takeRecords : nos propres changements ne relancent rien
     const vigie = new MutationObserver(revoir); vigie.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "open"] }); window.addEventListener("resize", revoir); }
 
-  return { net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
+  return { graphe, graduer, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
 })();

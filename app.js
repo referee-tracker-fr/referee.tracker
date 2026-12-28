@@ -6789,11 +6789,8 @@ function qcmOk_(q, choisi) {
 function qcmLettres_(q, idxs) {
   return (idxs || []).slice().sort().map(i => QCM_LETTRES[i] + ". " + q.answers[i]).join("  |  ") || "— aucune réponse —";
 }
-function qcmExtrait_(q, max) {
-  const t = String(q.explanation || "").trim();
-  if (!t) return "";
-  return max && t.length > max ? t.slice(0, max).replace(/\s+\S*$/, "") + "…" : t;
-}
+// b298 : toujours l'explication entière, jamais d'extrait coupé (demande de Clément).
+function qcmExplication_(q) { return String(q.explanation || "").trim(); }
 
 /* b69 (F) — suivi local par thème (feuille du règlement) : { theme: { n, ko } }, pour le plan d'entraînement. */
 const QCM_THEMES_KEY_ = "rt_qcm_themes";
@@ -7091,7 +7088,7 @@ function renderQcmSession_(root) {
       ${valide ? `<div class="qz-fb ${ok ? "ok" : "ko"}">
         <strong>${ok ? "Correct" : "Faux"}</strong>
         ${ok ? "" : `<div class="qz-fb-line">Bonne réponse : ${escapeHtml(qcmLettres_(q, q.correct))}</div>`}
-        ${q.explanation ? `<div class="qz-fb-reg"><span>Règlement</span> ${escapeHtml(qcmExtrait_(q, ok ? 160 : 420))}</div>` : ""}
+        ${q.explanation ? `<div class="qz-fb-reg"><span>Règlement</span> ${escapeHtml(qcmExplication_(q))}</div>` : ""}
       </div>` : ""}
     </div>
     <div class="actions qz-actions"><button class="small-btn" id="qzNext"${(!valide && !aRepondu) ? " disabled" : ""}>${btnPrincipal}</button>
@@ -7143,7 +7140,7 @@ function renderQcmCorrection_(root, s) {
         <p class="qz-qtext">${escapeHtml(d.q.question)}</p>
         <p class="qz-cl"><span>Ma réponse</span>${escapeHtml(qcmLettres_(d.q, d.choisi))}</p>
         <p class="qz-cl"><span>Bonne réponse</span>${escapeHtml(qcmLettres_(d.q, d.q.correct))}</p>
-        ${d.q.explanation ? `<p class="qz-cl"><span>Règlement</span>${escapeHtml(qcmExtrait_(d.q, 0))}</p>` : ""}
+        ${d.q.explanation ? `<p class="qz-cl"><span>Règlement</span>${escapeHtml(qcmExplication_(d.q))}</p>` : ""}
       </div>`).join("")}</div>`;
   root.querySelector("#qzAgain").addEventListener("click", quitterSerieQcm);
   root.querySelector("#qzPdf").addEventListener("click", () => exporterCorrectionQcmPdf_(r));
@@ -7169,7 +7166,7 @@ function exporterCorrectionQcmPdf_(r) {
     para(d.q.question, 10, true, [12, 23, 48]); y += 1;
     para("Ma réponse : " + qcmLettres_(d.q, d.choisi), 9, false, [40, 40, 40], 3);
     para("Bonne réponse : " + qcmLettres_(d.q, d.q.correct), 9, false, [20, 120, 70], 3);
-    if (d.q.explanation) para("Règlement : " + qcmExtrait_(d.q, 0), 8.5, false, [90, 100, 120], 3);
+    if (d.q.explanation) para("Règlement : " + qcmExplication_(d.q), 8.5, false, [90, 100, 120], 3);
     y += 4;
   });
   doc.save("correction-qcm-" + new Date().toISOString().slice(0, 10) + ".pdf");

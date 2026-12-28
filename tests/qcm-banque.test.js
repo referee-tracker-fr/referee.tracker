@@ -16,4 +16,5 @@ B.forEach(q => {
 });
 Object.entries({ 110: [0], 269: [2, 3], 394: [1], 400: [1] }).forEach(([id, bon]) => assert.deepStrictEqual(B.find(q => q.id === +id).correct, bon, "question " + id + " : réponse corrigée perdue"));
 assert.ok(!B.some(q => /signal du marqueur|moins d.un mètre/.test(q.explanation)), "explications corrigées perdues");
+assert.ok(!/q\.explanation[^\n]*slice\(/.test(lire("app.js")) && /qz-fb-reg"><span>Règlement<\/span> \$\{escapeHtml\(qcmExplication_\(q\)\)\}/.test(lire("app.js")), "explication toujours affichée en entier");
 console.log("qcm-banque : OK (" + B.length + " questions)");

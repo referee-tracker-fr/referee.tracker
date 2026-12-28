@@ -1,5 +1,8 @@
 // Sert les fichiers de l'app et ajoute les en-têtes de sécurité (impossibles sur GitHub Pages).
+const VERSION = "2026-12-28-b300";   // même valeur que <meta name="rt-version"> (remplacée à chaque publication)
 const ENTETES = {
+  // b300 — pendant une mise en ligne, un serveur pas encore à jour répond avec l'ancien fichier : l'app compare et ne le garde pas (sw.js).
+  "X-RT-Version": VERSION,
   // SAMEORIGIN (pas DENY) : l'app imprime ses propres PDF (docs/rapports/) dans un cadre caché.
   "X-Frame-Options": "SAMEORIGIN",
   "Content-Security-Policy": "frame-ancestors 'self'",
@@ -24,6 +27,7 @@ export default {
     }
     const h = new Headers(r.headers);
     for (const [k, v] of Object.entries(ENTETES)) h.set(k, v);
+    const voulue = u.searchParams.get("v"); if (/-b\d+$/.test(voulue || "") && voulue !== VERSION) h.set("Cache-Control", "no-store");
     if (r.status === 404) return new Response("Page introuvable", { status: 404, headers: h });
     return new Response(r.body, { status: r.status, headers: h });
   },

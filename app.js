@@ -37,6 +37,7 @@ const estTel_ = () => window.innerWidth <= 767;
 let state = {
   cartesOuvertes: new Set(),   // b67 : UID des cartes de match dépliées (survit aux re-rendus)
   allRows: [],
+  _attente: true,   // b299 — aucun match reçu ni relu depuis l'ouverture
   filteredRows: [],
   serverStats: null,
   couts: null,             // périodes carburant/entretien (réglages)
@@ -133,6 +134,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initTheme();
   bindUi();
   buildSeasonSelect();
+  renderTab_("accueil");   // b299 — « Chargement… » au lieu d'une page vide
   rtStartKeepWarm_();
   console.log("%c" + MARQUE.nom + " " + APP_VERSION, "font-weight:bold");
   // loadData() est déclenché par rt-auth.js une fois l'utilisateur authentifié.
@@ -384,7 +386,7 @@ document.addEventListener("click", e => {
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".tabs .tab").forEach(t => { const l = t.querySelector(".tab-label"); if (l && !t.title) t.title = l.textContent.trim(); });
 });
-/* ---------------- b36 — Recherche par page (loupe flottante) ----------------
+/* ---------------- b36 — Recherche par page (loupe de l'en-tête) ----------------
    Les filtres (saison, texte, niveau, paiement, format) sont propres à chaque
    page de la liste RECH.PAGES ; les autres pages (Accueil, Alertes, QCM…)
    restent toujours sur la saison en cours, sans filtre. Les champs globaux
@@ -413,19 +415,8 @@ const RECH = {
   },
   actifs() { const f = this.lire(); return (f.season !== getCurrentSeason() ? 1 : 0) + (f.search ? 1 : 0) + (f.niveau ? 1 : 0) + (f.statut ? 1 : 0) + (f.format ? 1 : 0) + (f.role ? 1 : 0); },
   majBouton() {
-    let b = document.getElementById("rtSearchFab");
-    if (!b) {
-      b = document.createElement("button"); b.id = "rtSearchFab"; b.type = "button"; b.className = "rt-fab"; b.setAttribute("aria-label", "Recherche & Filtre");
-      b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="rt-fab-badge" hidden></span>`;
-      b.addEventListener("click", () => this.ouvert ? this.fermer() : this.ouvrir());
-      document.body.appendChild(b);
-    }
-    const visible = this.PAGES.includes(state.activeTab);
-    b.hidden = !visible;
-    const n = this.actifs(), badge = b.querySelector(".rt-fab-badge");
-    badge.hidden = !n; badge.textContent = String(n);
-    b.classList.toggle("is-filtered", n > 0);
-    // b49 — sur téléphone la loupe vit dans l'en-tête (le bouton flottant masquait le contenu).
+    // b299 — loupe dans l'en-tête sur tous les écrans : le bouton flottant couvrait des montants.
+    const visible = this.PAGES.includes(state.activeTab), n = this.actifs();
     const h = document.getElementById("searchToggleBtn");
     if (h) {
       if (!h.dataset.rech) { h.dataset.rech = "1"; h.addEventListener("click", ev => { ev.stopPropagation(); this.ouvert ? this.fermer() : this.ouvrir(); }); }
@@ -438,7 +429,7 @@ const RECH = {
   },
   ouvrir() {
     this.fermer();
-    const src = [document.getElementById("searchToggleBtn"), document.getElementById("rtSearchFab")].find(x => x && !x.hidden && x.getClientRects().length);   // offsetParent est nul pour un bouton « fixed »   // b154 — le panneau s'ouvre depuis le bouton
+    const src = document.getElementById("searchToggleBtn");   // b154 — le panneau s'ouvre depuis le bouton
     const f = this.lire(), page = state.activeTab;
     const saisons = ["Toutes les saisons", ...getSeasonsFrom2022ToCurrent().slice().reverse()];
     const rowsSaison = state.allRows.filter(r => f.season === "Toutes les saisons" || r._season === f.season);
@@ -482,7 +473,6 @@ const RECH = {
     }
     requestAnimationFrame(() => el.classList.add("is-open"));
     this.ouvert = true;
-    const fab = document.getElementById("rtSearchFab"); if (fab) fab.classList.add("is-cache");   // b157 — la loupe s'efface, le panneau prend sa place
     const maj = () => {
       const nf = { season: el.querySelector(".rt-chip.is-on[data-saison]").dataset.saison, search: normaliserRecherche(el.querySelector("#rtSearchInput").value), niveau: (el.querySelector("#rtSearchNiveau") || {}).value || "", statut: (el.querySelector("#rtSearchStatut") || {}).value || "", format: (el.querySelector("#rtSearchFormat") || {}).value || "", role: (el.querySelector("#rtSearchRole") || {}).value || "" };
       const saisonChange = this.appliquer(nf);
@@ -516,7 +506,6 @@ const RECH = {
     if (el) { el.classList.remove("is-open"); setTimeout(() => el.remove(), 200); }
     if (this._esc) { document.removeEventListener("keydown", this._esc); this._esc = null; }
     this.ouvert = false;
-    const fab = document.getElementById("rtSearchFab"); if (fab) fab.classList.remove("is-cache");
     const h = document.getElementById("searchToggleBtn"); if (h) h.setAttribute("aria-expanded", "false");
   }
 };
@@ -594,7 +583,7 @@ function defilerChiffre_(el) {
   const dec = (m[2].split(",")[1] || "").length, t0 = performance.now(), duree = 700, etat = { brut, id: 0 };
   const pas = now => {
     if (!noeud.isConnected) { _defile_.delete(noeud); return; }
-    const k = Math.min(1, (now - t0) / duree), e = 1 - Math.pow(1 - k, 3);
+    const k = Math.max(0, Math.min(1, (now - t0) / duree)), e = 1 - Math.pow(1 - k, 3);
     if (k < 1) { noeud.nodeValue = m[1] + (cible * e).toLocaleString("fr-FR", { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3]; etat.id = requestAnimationFrame(pas); }
     else { noeud.nodeValue = brut; _defile_.delete(noeud); }
   };
@@ -674,6 +663,20 @@ function loadData() {
   state._loadEnCours = true;
   setStatus(state.allRows.length ? "Actualisation des données…" : "Chargement des données…", "");
   try { if (!state._dejaAnime) window.rtAbonnement.reprendre(); } catch (e) {}   // b239 — dernière formule connue, avant le premier affichage
+  const afficher = lignes => {
+    state.allRows = lignes; state._chargementRate = false; state._attente = false; AN.statsCache = {};
+    buildQuickFilterSelects_();
+    // L'affichage d'abord, et rien entre les deux. Les statistiques serveur
+    // sont un supplément : si leur appel échoue, la liste doit rester à
+    // l'écran. C'est l'inverse qui se produisait — une erreur dans
+    // loadStats() sautait le rendu et laissait la page à zéro match.
+    const premier = !state._dejaAnime; state._dejaAnime = true;   // b157 — animation au lancement de l'app, une seule fois
+    if (premier) { fenetreAnimGraphes_(); renderAll(); } else renderAllSoon_();   // b283 — jamais de redessin pendant une saisie (le montant tapé disparaissait)
+    if (premier) animerEntree_(document.getElementById(state.activeTab || "accueil"));
+  };
+  // b299 — les matchs gardés sur l'appareil d'abord ; la réponse du serveur ne redessine que si elle change quelque chose.
+  let garde = "";
+  if (!state.allRows.length) try { const g = rtMatchsGardes_(); if (g) { afficher(normalizeRows(g.data)); garde = JSON.stringify(g.data); } } catch (e) { console.warn("Copie locale illisible :", e); }
   jsonp("matchs")
     .then(res => {
       if (!res.success) throw new Error(res.error || "Erreur API");
@@ -686,7 +689,6 @@ function loadData() {
         setStatus("Réponse serveur vide ignorée — données conservées.", "");
         return;
       }
-      state.allRows = lignes; state._chargementRate = false; AN.statsCache = {};
       state._lastLoadTs = Date.now();
       const cacheInfo = window.RT_CACHE_INFO && window.RT_CACHE_INFO.matchs;
       if (cacheInfo && cacheInfo.stale) {
@@ -694,15 +696,7 @@ function loadData() {
       } else {
         setStatus("Tes données sont à jour", "ok");
       }
-      buildQuickFilterSelects_();
-
-      // L'affichage d'abord, et rien entre les deux. Les statistiques serveur
-      // sont un supplément : si leur appel échoue, la liste doit rester à
-      // l'écran. C'est l'inverse qui se produisait — une erreur dans
-      // loadStats() sautait le rendu et laissait la page à zéro match.
-      const premier = !state._dejaAnime; state._dejaAnime = true;   // b157 — animation au lancement de l'app, une seule fois
-      if (premier) { fenetreAnimGraphes_(); renderAll(); } else renderAllSoon_();   // b283 — jamais de redessin pendant une saisie (le montant tapé disparaissait)
-      if (premier) animerEntree_(document.getElementById(state.activeTab || "accueil"));
+      if (!garde || garde !== JSON.stringify(res.data)) afficher(lignes);
 
       // Chargements secondaires étalés : on évite 4 appels Apps Script
       // simultanés qui se ralentissent entre eux et retardent l'affichage.
@@ -745,15 +739,16 @@ function showApiError(err) {
     renderAll();
     return;
   }
-  state._chargementRate = true;
+  state._chargementRate = true; state._attente = false;
   renderTab_(state.activeTab || "accueil");
 }
 /* b283 — rien n'a pu être chargé : on le dit, au lieu d'afficher « 0 € » et « aucun match à venir ». */
 const PAGES_MATCHS_ = { accueil: 1, matchs: 1, troisx3: 1, paiements: 1, stats: 1, alertes: 1, export: 1 };
 function renderChargementRate_(tab) {
-  if (!state._chargementRate || state.allRows.length || !PAGES_MATCHS_[tab]) return false;
+  if (!(state._chargementRate || state._attente) || state.allRows.length || !PAGES_MATCHS_[tab]) return false;
   const panel = document.getElementById(tab === "stats" ? "statsFinancier" : tab);
   if (!panel) return false;
+  if (state._attente) { panel.innerHTML = `<div class="empty" role="status">Chargement de tes matchs…</div>`; return true; }   // b299 — jamais de « 0 € » tant que le serveur n'a pas répondu
   panel.innerHTML = `
     <div class="empty" style="text-align:left">
       <div style="font-size:16px;color:var(--danger);margin-bottom:8px">Tes matchs n'ont pas pu être chargés</div>
@@ -3891,7 +3886,7 @@ function renderArgentTel_(root, rows) {
     const ouvert = PASSES_OUVERTS[id] !== undefined ? PASSES_OUVERTS[id] : ouvertDef;
     return `<details class="past-block pay-bloc ${cls || ""}" data-panel="${id}"${ouvert ? " open" : ""}>
       <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">${titre}</span><span class="count">${liste.length}</span></span></summary>
-      <div class="past-body"><div class="cards">${liste.map(renderMatchCard).join("")}</div></div></details>`;
+      <div class="past-body">${lotArgent_(id, liste)}</div></details>`;
   };
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
@@ -3907,7 +3902,26 @@ function renderArgentTel_(root, rows) {
     ${bloc("tel-avenir", "À percevoir", aVenir, true)}
     ${bloc("tel-recus", "Reçus", recus, false)}
     ${bloc("tel-benev", "Bénévole", benev, false)}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
-  attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root);
+  attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root); attachLotsArgent_(root);
+}
+/* b299 — listes de la page Argent par paquets : 240 matchs faisaient 42 écrans et 1,3 s de dessin. */
+const LOT_ARGENT_ = 10, _lotsArgent = {};
+function lotArgent_(id, liste) {
+  const n = Math.max(LOT_ARGENT_, (state.argentVus || {})[id] || 0), reste = liste.length - n;
+  _lotsArgent[id] = liste;
+  return `<div class="cards">${liste.slice(0, n).map(renderMatchCard).join("")}</div>${reste > 0 ? `<button type="button" class="rt-btn-ghost passes-tous" data-lot-argent="${id}">Voir plus (${reste} autre${reste > 1 ? "s" : ""})</button>` : ""}`;
+}
+function attachLotsArgent_(root) {
+  root.querySelectorAll("[data-lot-argent]").forEach(b => b.addEventListener("click", () => {
+    const id = b.dataset.lotArgent, liste = _lotsArgent[id], c = b.previousElementSibling, vus = c.children.length;
+    const suite = document.createElement("div"); suite.innerHTML = liste.slice(vus, vus + 20).map(renderMatchCard).join("");
+    attachCardListeners(suite); attachPaymentListeners(suite); attachContactListeners(suite);
+    const premiere = suite.firstElementChild; c.append(...suite.children);
+    state.argentVus = Object.assign({}, state.argentVus, { [id]: vus + 20 });
+    const reste = liste.length - vus - 20;
+    if (reste > 0) b.textContent = `Voir plus (${reste} autre${reste > 1 ? "s" : ""})`; else b.remove();
+    const tete = premiere && premiere.querySelector(".card-head"); if (tete) tete.focus({ preventScroll: true });
+  }));
 }
 function renderPaiements() {
   const root = document.getElementById("paiements");
@@ -3936,7 +3950,7 @@ function renderPaiements() {
       <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span>
         <span class="past-title">${escapeHtml(status)}</span><span class="count">${liste.length}</span>
         ${status !== BENEVOLE ? `<span class="pay-bloc-tot">${formatMoney(tot)}</span>` : ""}</span></summary>
-      <div class="past-body"><div class="cards">${liste.slice().sort(status === "Reçu" ? sortByDateDesc : sortByDateAsc).map(renderMatchCard).join("")}</div></div>
+      <div class="past-body">${lotArgent_(panelId, liste.slice().sort(status === "Reçu" ? sortByDateDesc : sortByDateAsc))}</div>
     </details>`;
   };
   const retards = rows.filter(paiementEnRetard);
@@ -3959,7 +3973,7 @@ function renderPaiements() {
   attachCardListeners(root);
   attachPaymentListeners(root);
   attachContactListeners(root);
-  attachPastToggle(root);
+  attachPastToggle(root); attachLotsArgent_(root);
   root.querySelectorAll("[data-goto-analyse]").forEach(b => b.addEventListener("click", () => setActiveTab(b.dataset.gotoAnalyse)));
   attachAnalysePaiements_(root, rows);
   virementZone_(root); baremeZone_(root);   // b78f
@@ -5390,7 +5404,7 @@ function renderEvalTel_(evals) {
     ${fort || prio ? `<div class="table-card evt-card"><h3>Mon profil</h3>${fort ? `<p class="evt-tag evt-tag--ok">Point fort</p>${barre(fort)}` : ""}${prio && prio !== fort ? `<p class="evt-tag evt-tag--prio">À travailler en priorité</p>${barre(prio)}` : ""}</div>` : ""}
     <div class="table-card evt-card"><h3>Mes dernières fiches</h3>
       ${dern.map(ev => { const axes = [ev.axe1, ev.axe2].filter(Boolean).map(a => String(a).replace(/^\[[^\]]*\]\s*/, ""));
-        return `<div class="evt-row" role="button" tabindex="0"><div class="evt-row-h"><span class="evt-date">${escapeHtml(evalDateCourte_(ev))}</span><span class="evt-champ">${escapeHtml(ev.championnat || ev.type || "Observation")}</span><span class="evt-note" style="background:${coul(ev.note20)}">${n100_(ev.note20)}</span></div>
+        return `<div class="evt-row" role="button" tabindex="0"><div class="evt-row-h"><span class="evt-date">${escapeHtml(evalDateCourte_(ev))}</span><span class="evt-champ">${escapeHtml(ev.championnat || ev.type || "Observation")}</span><span class="evt-note" style="background:${coul(ev.note20)}${ev.note20 >= 12 && ev.note20 < 15 ? ";color:#0A1F44" : ""}">${n100_(ev.note20)}</span></div>
           <div class="evt-row-d">${axes.length ? `<p><b>À travailler</b></p><ul>${axes.map(a => `<li>${escapeHtml(a)}</li>`).join("")}</ul>` : `<p class="card-sub">Pas d'axe de travail noté sur cette fiche.</p>`}</div></div>`; }).join("")}
     </div>`;
 }

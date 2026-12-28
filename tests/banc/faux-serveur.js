@@ -12,7 +12,7 @@
   const PREMIERE = (location.search.match(/[?&]premiere=(arbitre|otm)\b/) || [])[1];
   const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
   const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
-  const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", exp }) + ".banc";
+  const JETON = b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub: UID, email: EMAIL, role: "authenticated", aal: "aal1", session_id: "banc", exp }) + ".banc";
   try {
     localStorage.setItem("rt_sb_session", JSON.stringify({ access_token: JETON, refresh_token: "banc", expires_at: exp }));
     localStorage.setItem("rt_session_email", EMAIL);

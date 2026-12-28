@@ -1,7 +1,7 @@
 /* Referee Tracker — service worker : notifications push (PWA iPhone / Android / desktop)
    + b66 : cache de l'application (ouverture instantanée, lecture hors-ligne de la coquille).
    Les données (matchs, paiements) restent gérées par le site (localStorage) : rien d'autre n'est intercepté. */
-const VERSION = "2026-12-28-b299";                  // même valeur que <meta name="rt-version"> (rt-deploy.sh la remplace)
+const VERSION = "2026-12-28-b300";                  // même valeur que <meta name="rt-version"> (rt-deploy.sh la remplace)
 const CACHE = "rt-" + VERSION;
 const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./rt-marque.js?v=" + VERSION, "./app.js?v=" + VERSION, "./nouveautes.js?v=" + VERSION, "./rt-format.js?v=" + VERSION, "./rt-auth.js?v=" + VERSION, "./rt-decouverte.js?v=" + VERSION, "./rt-abonnement.js?v=" + VERSION, "./rt-fiches-zone.js?v=" + VERSION, "./rt-stats.js?v=" + VERSION, "./rt-xlsx.js?v=" + VERSION, "./rt-equipement.js?v=" + VERSION,
   "./style.css?v=" + VERSION, "./manifest.json?v=" + VERSION, "./favicon-32.png?v=" + VERSION, "./apple-touch-icon.png?v=" + VERSION,
@@ -9,13 +9,16 @@ const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./rt-marq
   // b211 — habillage OTM Tracker, lisible hors ligne aussi
   "./img/otm/logo-icon.png?v=" + VERSION, "./img/otm/favicon-32.png?v=" + VERSION, "./manifest-otm.json?v=" + VERSION,
   // b70 — polices et bibliothèques auto-hébergées (plus aucune requête tierce)
-  "./fonts/fonts.css?v=2026-12-28-b299", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
+  "./fonts/fonts.css?v=2026-12-28-b300", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
   "./fonts/jetbrains-mono-latin-500-normal.woff2", "./fonts/jetbrains-mono-latin-700-normal.woff2", "./vendor/leaflet.css", "./vendor/leaflet.js", "./vendor/chart.umd.min.js"];
 
+/* b300 — un fichier servi par un serveur d'une autre version (mise en ligne en cours) n'est jamais gardé : l'app restait sur un mélange de deux versions. */
+const bonneVersion = (r, v) => { const s = r.headers.get("X-RT-Version"); return !s || !/-b\d+$/.test(v || "") || s === v; };
 self.addEventListener("install", e => {
   // b283 — sans les fichiers vitaux, la nouvelle version ne remplace pas l'ancienne (réseau instable pendant une mise à jour).
+  const prendre = (c, u) => fetch(new Request(u, { cache: "reload" })).then(r => { if (!r.ok || !bonneVersion(r, VERSION)) throw new Error("pas prêt : " + u); return c.put(u, r); });
   const vital = u => /index\.html|\.js\?|style\.css/.test(u);
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all(COQUILLE.map(u => vital(u) ? c.add(u) : c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(COQUILLE.map(u => vital(u) ? prendre(c, u) : prendre(c, u).catch(() => {})))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("rt-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -31,7 +34,7 @@ self.addEventListener("fetch", e => {
   // 1) Fichiers versionnés (?v=) et polices : cache d'abord (contenu immuable pour une version donnée).
   if (req.mode !== "navigate" && ((memeOrigine && url.searchParams.has("v")) || police)) {
     e.respondWith(caches.match(req, { ignoreVary: true }).then(hit => hit || fetch(req).then(r => {
-      if (r && (r.ok || r.type === "opaque")) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(req, copie)); }   // b283 — copie faite avant de rendre la réponse, sinon rien n'était gardé
+      if (r && (r.ok || r.type === "opaque") && bonneVersion(r, url.searchParams.get("v"))) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(req, copie)); }   // b283 — copie faite avant de rendre la réponse, sinon rien n'était gardé
       return r;
     })));
     return;

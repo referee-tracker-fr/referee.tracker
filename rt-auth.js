@@ -654,6 +654,9 @@ function _cacheLire(cle) {
   } catch (e) { return null; }
 }
 
+/* b299 — matchs gardés sur l'appareil : affichés tout de suite à l'ouverture, pendant que le serveur répond. */
+function rtMatchsGardes_() { const o = SB.actif ? _cacheLire(_cacheKey("matchs", {})) : null; return o && o.d && Array.isArray(o.d.data) && o.d.data.length ? o.d : null; }
+
 function _cacheEcrire(cle, data, deja) {
   try {
     localStorage.setItem(cle, deja ? '{"t":' + Date.now() + ',"d":' + deja + "}" : JSON.stringify({ t: Date.now(), d: data }));
@@ -2767,6 +2770,15 @@ const MFA_U = {
   },
   /* Porte d'entrée : true = on peut démarrer. Session aal1 + facteur vérifié → on demande le code. */
   /* tous : le code « Admin » compte aussi (Supabase l'exige pour changer le mot de passe). */
+  /* b299 — réouverture : cette connexion a déjà été contrôlée « sans code » sur cet appareil, on démarre tout de suite et on
+     revérifie derrière (l'aller-retour laissait l'écran vide). Une nouvelle connexion change de session_id : elle attend toujours la réponse. */
+  _seance() { try { const b = SB.session.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(b + "===".slice((b.length + 3) % 4))).session_id || ""; } catch (e) { return ""; } },
+  async porteOuverture() {
+    let vu = ""; try { vu = localStorage.getItem("rt_sans_code") || ""; } catch (e) {}
+    if (!vu || vu !== this._seance()) return this.porte();
+    this.porte().then(() => { if (this.aal() === "aal2") loadData(); });
+    return true;
+  },
   async porte(tous) {
     if (this.aal() === "aal2") return true;
     let ok = [];
@@ -2777,6 +2789,7 @@ const MFA_U = {
       return true;
     }
     this.incertain = false;
+    if (!tous) try { if (ok.length) localStorage.removeItem("rt_sans_code"); else localStorage.setItem("rt_sans_code", this._seance()); } catch (e) {}
     if (!ok.length) return true;
     return new Promise(res => this.demander(ok[0].id, res));
   },
@@ -2874,7 +2887,7 @@ function rtReglagesDuCompte_(sub) {
 async function startApp() {
   marquerActivite_(true);   // b77
   rtReglagesDuCompte_(rtSubDuJeton_());
-  if (!(await MFA_U.porte())) return;   // b77 : code 2FA si activée
+  if (!(await MFA_U.porteOuverture())) return;   // b77 : code 2FA si activée
   setTimeout(() => { try { avisBeta_(); } catch (e) {} }, 5000);   // b140 — questionnaire bêta à partir du 01/12/2026
   setTimeout(() => { let o = ""; try { o = localStorage.getItem("rt-ouverture") || ""; } catch (e) {} const b = o && document.querySelector('[data-tab="' + o + '"]'); if (b && typeof state !== "undefined" && state.activeTab === "accueil") b.click(); }, 400);   // b152 — page d'ouverture choisie dans les réglages
   try { CONSENT.verifier(); } catch (e) {}

@@ -123,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        quoi: [app, admin]
+        quoi: ["app", "admin 360,375,375s,430", "admin 600,768,820,1024,1280", "admin 1440,1512,1512s,1920"]   # admin en trois : 4 minutes d'un seul bloc
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

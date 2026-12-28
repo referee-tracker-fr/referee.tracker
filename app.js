@@ -364,8 +364,8 @@ function appliquerFonctions_() {
 }
 function chargerFonctions_() {
   if (!SB.actif) return;
-  Promise.all([SB.get("profils?select=fonctions,ia_accord&limit=1").catch(() => SB.get("profils?select=fonctions&limit=1")).catch(() => []), SB.get("config_globale?select=valeur&cle=eq.pub.fonctions_defaut&limit=1").catch(() => [])]).then(([p, d]) => {
-    const def = (d && d[0] && d[0].valeur) || {}, perso = (p && p[0] && p[0].fonctions) || {}, out = {};
+  Promise.all([SB.profil().catch(() => []), SB.reglage("pub.fonctions_defaut").catch(() => ({}))]).then(([p, def]) => {
+    const perso = (p && p[0] && p[0].fonctions) || {}, out = {};
     if (p && p[0] && "ia_accord" in p[0]) window.RT_IA_ACCORD = p[0].ia_accord;   // b199 — accord IA de l'arbitre
     ["evaluations", "elicence", "classements", "ia"].forEach(k => { out[k] = typeof perso[k] === "boolean" ? perso[k] : (typeof def[k] === "boolean" ? def[k] : true); });
     window.RT_FONCTIONS = out; appliquerFonctions_();
@@ -2540,7 +2540,7 @@ function notifCompter_() {
    « OK » la masque définitivement (masque_le). Action : un onglet de l'app, ou « profil » (ouvre Mon profil). */
 function accAnnonces_(z) {
   if (!z || typeof SB === "undefined" || !SB.actif) return;
-  SB.get("annonces?select=id,texte,action,lib_action,style,expire_le&masque_le=is.null&order=cree_le.asc" + (window.rtSub_ && window.rtSub_() ? "&user_id=eq." + encodeURIComponent(window.rtSub_()) : "")).then(l => {
+  SB.lu("annonces?select=id,texte,action,lib_action,style,expire_le&masque_le=is.null&order=cree_le.asc" + (window.rtSub_ && window.rtSub_() ? "&user_id=eq." + encodeURIComponent(window.rtSub_()) : "")).then(l => {
     const now = Date.now(), a = (l || []).filter(x => !x.expire_le || Date.parse(x.expire_le) > now);
     rtBandeauMaj_(a.filter(x => x.style === "maj")[0] || rtMajAuto_());   // b104 — bandeau de mise à jour ; b121 : sinon celui de la nouvelle version
     if (!a.length) { z.innerHTML = ""; return; }
@@ -2570,7 +2570,7 @@ function accImport_(z, actifs) {
   if (!z || (actifs && actifs.length)) return;
   try { if (localStorage.getItem(IMPORT_CLE_)) return; } catch (e) {}
   if (!_importEtat_) _importEtat_ = SB.write("POST", "rpc/rt_import_etat", {});
-  Promise.all([_importEtat_, SB.get("profils?select=adresse_reception&limit=1").catch(() => [])]).then(([j, pr]) => {
+  Promise.all([_importEtat_, SB.profil().catch(() => [])]).then(([j, pr]) => {
     const n = Number(j && j.declares) || 0; if (!n) return;
     const adr = (pr && pr[0] && pr[0].adresse_reception) || "ton adresse " + MARQUE.nom;
     z.innerHTML = `<div class="acc-alerte-silence" role="status"><strong>${n > 1 ? "Tes " + n + " convocations jointes à l'inscription ne sont pas arrivées" : "Ta convocation jointe à l'inscription n'est pas arrivée"}</strong>

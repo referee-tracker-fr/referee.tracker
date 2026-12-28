@@ -66,7 +66,7 @@ function apiUrlUtilisateur_(pourEcriture) {
   _apiUrlSub = sub; _apiUrlT = Date.now();
   let cache = null; try { cache = JSON.parse(localStorage.getItem(cle) || "null"); } catch (e) {}
   if (cache && cache.prenom) window.RT_AUTH.prenom = cache.prenom;
-  const frais = SB.get("profils?select=api_url,prenom&limit=1").then(l => {
+  const frais = SB.profil().then(l => {
     if (Array.isArray(l) && !l.length && MFA_U.incertain) throw rtErreurProfil_("Connexion trop lente : réessaie dans un instant.");   // b283 — code de sécurité pas encore demandé, la base cache la fiche
     if (Array.isArray(l) && !l.length) {   // b171 — aucune fiche d'arbitre (compte d'administration, par exemple) : pas d'accès à l'espace arbitre
       try { localStorage.removeItem(cle); } catch (e) {}
@@ -459,7 +459,9 @@ const SB = {
   },
   async write(method, path, body, tentative = 0) {
     const t = await this.token();
-    const r = await this._fetch(SB_URL + "/rest/v1/" + path, { method, headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json", Accept: "application/json", Prefer: "return=representation" }, body: body === undefined ? undefined : JSON.stringify(body) }, 20000);
+    let r;
+    try { r = await this._fetch(SB_URL + "/rest/v1/" + path, { method, headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json", Accept: "application/json", Prefer: "return=representation" }, body: body === undefined ? undefined : JSON.stringify(body) }, 20000); }
+    finally { if (!/^rpc\/(rt_telemetrie|rt_usage|connexion_ping|rt_mon_acces|rt_mes_\w+)$/.test(path)) this._lus.clear(); }
     // Écriture : jamais retentée automatiquement (pas de garantie d'idempotence), sauf après renouvellement du jeton.
     if (r.status === 401 && tentative === 0) { await this._rafraichir(); return this.write(method, path, body, 1); }
     const formule = SB_FORMULE[path.split("?")[0]];
@@ -472,6 +474,20 @@ const SB = {
     }
     return lignes;
   },
+  /* b301 — à l'ouverture, la même fiche était relue 7 fois et les annonces 5 fois : une lecture commune, gardée 20 s, oubliée dès
+     qu'une écriture part. Rangée par jeton : un autre compte, ou le même après le code de sécurité, relit. Un échec n'est jamais gardé. */
+  _lus: new Map(),
+  lu(path) {
+    const cle = (this.session || {}).access_token + " " + path, deja = this._lus.get(cle);
+    let l = deja && Date.now() - deja.t < 20000 ? deja.l : null;
+    if (!l) {
+      l = this.get(path); this._lus.set(cle, { l, t: Date.now() });
+      l.catch(() => { if ((this._lus.get(cle) || {}).l === l) this._lus.delete(cle); });
+    }
+    return l.then(r => JSON.parse(JSON.stringify(r)));   // chacun sa copie
+  },
+  profil() { return this.lu("profils?select=api_url,prenom,fonctions,ia_accord,adresse_reception,officiel,niveau_otm,repartiteur_tel,repartiteur_email,niveau,parcours,telephone,zones,nom_ffbb,email_ffbb,fiche_maj_le&limit=1"); },
+  reglage(cle) { return this.lu("config_globale?select=cle,valeur&cle=in.(pub.app,pub.fonctions_defaut,pub.textes)").then(l => ((l || []).find(x => x.cle === cle) || {}).valeur || {}); },
   async get(path, tentative = 0) {
     const t = await this.token();
     let r;
@@ -1400,7 +1416,7 @@ function renderProfile() {
   // b71 — export / suppression de compte (Edge « compte », jeton de session de l'arbitre).
   const compteApi = async (corps) => {
     const t = await SB.token();
-    const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+    const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) }); SB._lus.clear();
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error === "CONFIRMATION" ? "Écris exactement SUPPRIMER" : (j.error || "HTTP " + r.status));
     return j;
@@ -1612,7 +1628,7 @@ function envoyer(action, corps, succes) {
    écrits par rpc/rt_profil_otm) et plus seulement sur l'appareil. Colonnes absentes (base pas encore à jour) : l'appareil
    garde la main, comme avant. Le profil gagne sur l'appareil (un 2e téléphone retrouve le même choix). */
 function rtFonctionsOtmLire_() {
-  SB.get("profils?select=officiel,niveau_otm&limit=1").then(l => {
+  SB.profil().then(l => {
     const p = (l && l[0]) || {}; if (!p.officiel) return;
     let avant = ""; try { avant = localStorage.getItem("rt_officiel") || ""; localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
     if (avant !== p.officiel) { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} }
@@ -1621,7 +1637,7 @@ function rtFonctionsOtmLire_() {
 /* b235 (audit 20/12) — répartiteur lu dans le profil (profils.repartiteur_tel / repartiteur_email) : un 2e appareil le retrouve.
    Colonnes absentes (base pas à jour) : l'appareil garde la main, comme avant. */
 function rtRepartiteurLire_() {
-  SB.get("profils?select=repartiteur_tel,repartiteur_email&limit=1").then(l => {
+  SB.profil().then(l => {
     const p = (l && l[0]) || {}; if (!p.repartiteur_tel && !p.repartiteur_email) return;
     try { if (p.repartiteur_tel) localStorage.setItem("rt_rep_tel", p.repartiteur_tel); if (p.repartiteur_email) localStorage.setItem("rt_rep_mail", p.repartiteur_email); } catch (e) {}
   }).catch(() => {});
@@ -2049,7 +2065,7 @@ const RT_CGU_VERSION = "2026-11-20";   // b128 : + case « outil indépendant, n
 /* b78d — appel à l'Edge « compte » utilisable hors de Mon profil (écran d'acceptation). */
 async function rtCompteApi_(corps) {
   const t = await SB.token();
-  const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+  const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) }); SB._lus.clear();
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
   return j;
@@ -2459,7 +2475,7 @@ const ONBOARD = {
    Écriture : rpc/rt_fiche_maj (contrôles côté base), puis copie niveau + zones vers le moteur (settings.profil). */
 /* b97 — réglages « Application des arbitres » (admin → Réglages → pub.app), lus une fois par session. */
 let _pubApp_ = null;
-window.rtPubApp = function () { if (!_pubApp_) _pubApp_ = SB.get("config_globale?select=valeur&cle=eq.pub.app&limit=1").then(l => (l && l[0] && l[0].valeur) || {}).catch(() => ({})); return _pubApp_; };
+window.rtPubApp = function () { if (!_pubApp_) _pubApp_ = SB.reglage("pub.app").catch(() => ({})); return _pubApp_; };
 const FICHE = {
   NIV: [["club", "Arbitre club"], ["dep3", "Départemental groupe 3"], ["dep2", "Départemental groupe 2"], ["dep1", "Départemental groupe 1"], ["ear", "EAR"],
     ["reg_j", "Région jeunes (REG-J)"], ["reg3", "Région 3 (hors Grand Est)"], ["reg2", "Région 2 (REG-2)"], ["reg1", "Région 1 (REG-1)"],
@@ -2482,7 +2498,7 @@ const FICHE = {
   verifier() {
     if (typeof SB === "undefined" || !SB.actif || document.getElementById("rtFiche")) return;
     if (document.querySelector("#rtOnb, #rtTour, #rtMaintenance, .rt-consent:not(#rtFiche)")) { if (++FICHE._essais < 200) setTimeout(FICHE.verifier, 3000); return; }
-    Promise.all([SB.get("profils?select=niveau,parcours,telephone,zones,nom_ffbb,email_ffbb,fiche_maj_le,officiel&limit=1"), window.rtPubApp()]).then(([l, cfg]) => {
+    Promise.all([SB.profil(), window.rtPubApp()]).then(([l, cfg]) => {
       const p = l && l[0]; if (!p || p.officiel === "otm" || cfg.fiche_obligatoire === false) return;   // b279 : la fiche demande un niveau d'arbitre, un OTM seul n'en a pas
       if (p.fiche_maj_le && cfg.fiche_revalider_avant && Date.parse(p.fiche_maj_le) < Date.parse(cfg.fiche_revalider_avant + "T00:00:00")) p.fiche_maj_le = null;   // revalidation demandée par l'admin
       // b105 — nouvelle saison : chaque 1er août, la fiche validée pendant la saison précédente est redemandée (niveau, comité, téléphone)
@@ -2570,7 +2586,7 @@ const IA_ACCORD = {
   verifier() {
     if (typeof SB === "undefined" || !SB.actif || document.getElementById("rtIaAccord")) return;
     if (document.querySelector("#rtOnb, #rtTour, #rtFiche, #rtMaintenance, #rtMfa, .rt-consent:not(#rtIaAccord)")) { if (++IA_ACCORD._essais < 200) setTimeout(() => IA_ACCORD.verifier(), 3000); return; }
-    SB.get("profils?select=ia_accord&limit=1").then(l => {
+    SB.profil().then(l => {
       const p = l && l[0]; if (!p || !("ia_accord" in p)) return;
       window.RT_IA_ACCORD = p.ia_accord;
       let vu = ""; try { vu = localStorage.getItem("rt_ia_accord_app") || ""; } catch (e) {}
@@ -2917,8 +2933,7 @@ async function startApp() {
   }, 4000);
   if (!SB.actif) return;
   // b74 — bandeau global et mode maintenance réglés par l'admin (config_globale pub.textes, lisible par tout connecté).
-  SB.get("config_globale?select=valeur&cle=eq.pub.textes&limit=1").then(l => {
-    const v = (l && l[0] && l[0].valeur) || {};
+  SB.reglage("pub.textes").then(v => {
     // b157 — l'admin peut couper le bandeau automatique « Nouvelle version » pour tous (valable pour la version coupée)
     if (v.nouv_off && window.RT_NOUV && v.nouv_off === window.RT_NOUV.version) { window._rtNouvOff = true; const mb = document.getElementById("rtMajBan"); if (mb) mb.remove(); }
     // b81 — bandeau programmé (début / fin, heure de Paris saisie dans l'admin) et style.

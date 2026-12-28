@@ -5,7 +5,7 @@ import { createRequire } from "node:module"; import { spawn } from "node:child_p
 const ici = dirname(fileURLToPath(import.meta.url)), { chromium } = createRequire(process.env.PLAYWRIGHT || import.meta.url)("playwright-core");
 const quoi = process.argv[2] === "admin" ? "admin" : "app", admin = quoi === "admin", images = (process.argv.find(a => a.startsWith("--images=")) || "").slice(9);
 // 1512 = MacBook Pro 14 pouces ; les autres couvrent petit téléphone, téléphone, tablette dans les deux sens et grands écrans.
-const LARGEURS = /^\d/.test(process.argv[3] || "") ? process.argv[3].split(",") : ["360", "375", "375s", "430", "600", "768", "820", "1024", "1280", "1440", "1512", "1512s", "1920"];
+const LARGEURS = /^\d/.test(process.argv[3] || "") ? process.argv[3].split(",") : [...(admin ? [] : ["320"]), "360", "375", "375s", "430", "600", "768", "820", "1024", "1280", "1440", "1512", "1512s", "1920"];
 const SIGNALES = new Set(["texte raccourci par …", "bouton trop petit au doigt"]);   // voulus par endroits (zone de toucher invisible, liste serrée) : affichés, jamais bloquants
 // Faux défauts connus, vérifiés à l'œil : [page, morceau du chemin de l'élément, raison].
 const CONNUS = [["*", "span.eu > i", "le € est posé dans la marge du champ, le montant s'arrête avant"]];

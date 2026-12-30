@@ -261,6 +261,10 @@
     if (P.get("offres") === "oui") { const x = offresFausses(b); if (x) return x; }   // sans ce paramètre : serveur pas encore à jour, « Action inconnue »
     switch (a) {
       case "arbitres.liste": case "overview": return ok({ data: ARB });
+      // b304 — question du trimestre : ?satisfaction=ancien = serveur sans le module (« Action inconnue »)
+      case "satisfaction.lire": if (P.get("satisfaction") === "ancien") return { ok: false, error: "Action inconnue", _status: 400 };
+        return ok(VIDE ? { installe: true, trimestres: [], commentaires: [] } : { installe: true, trimestres: [{ t: "2026-T2", n: 6, moyenne: 7.2, notes: [0, 0, 0, 0, 0, 1, 1, 1, 2, 1, 0] }, { t: "2026-T3", n: 9, moyenne: 7.9, notes: [0, 0, 0, 0, 0, 1, 1, 1, 2, 3, 1] }, { t: "2026-T4", n: 12, moyenne: 8.3, notes: [0, 0, 0, 1, 0, 0, 1, 1, 3, 3, 3] }],
+          commentaires: [{ t: "2026-T4", note: 10, texte: "Les indemnités en retard se voient tout de suite.", le: "2026-12-01" }, { t: "2026-T4", note: 3, texte: "Le <b>calendrier</b> met trop de temps à s'ouvrir sur mon vieux téléphone, surtout le samedi matin quand je pars.", le: "2026-11-22" }] });
       case "arbitre.fiche": { const x = ARB.find((y) => y.id === uid); if (!x) return { ok: false, error: "Utilisateur introuvable", _status: 404 };
         const m = mDe(uid).filter((y) => !b.saison || y.saison === b.saison);
         return ok({ user: { id: x.id, email: x.email, cree: x.cree, derniere_connexion: x.derniere_connexion, banni: false, invite: x.invite, mfa: x.mfa }, profil: x.profil, matchs: m,

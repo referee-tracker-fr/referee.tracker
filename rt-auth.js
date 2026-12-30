@@ -2926,7 +2926,8 @@ async function avisBeta_() {
   if (plusTard > Date.now()) return;
   let j = {};
   try { const r = await fetch(SB_URL + "/functions/v1/retours", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await SB.token()) }, body: JSON.stringify({ action: "statut" }) }); j = await r.json(); } catch (e) { return; }
-  if (!j.ok || j.repondu) return;
+  if (!j.ok || j.repondu || !questionLibre_("beta")) return;
+  questionVue_("beta");
   const el = document.createElement("div");
   el.id = "rtAvis"; el.className = "rt-modal is-visible";
   el.innerHTML = '<div class="rt-modal-card" role="dialog" aria-modal="true" aria-labelledby="rtAvisT"><div class="rt-modal-head"><h2 id="rtAvisT">Ton avis sur la bêta</h2>' +
@@ -2938,6 +2939,45 @@ async function avisBeta_() {
   el.querySelector("#rtAvisX").addEventListener("click", fermer);
   el.querySelector("#rtAvisPlusTard").addEventListener("click", fermer);
   el.addEventListener("click", (ev) => { if (ev.target === el) fermer(); });
+}
+
+/* b304 — une seule question à la fois : pas de carte de satisfaction dans la semaine du questionnaire bêta, ni l'inverse. */
+function questionLibre_(nom, maintenant) {
+  let v = []; try { v = String(localStorage.getItem("rt_question_vue") || "").split("|"); } catch (e) {}
+  return !v[1] || v[0] === nom || (maintenant || Date.now()) - Number(v[1]) > 7 * 864e5;
+}
+function questionVue_(nom) { try { localStorage.setItem("rt_question_vue", nom + "|" + Date.now()); } catch (e) {} }
+
+/* b304 — UNE QUESTION PAR TRIMESTRE : une carte en bas de l'Accueil, jamais une fenêtre. C'est la base qui décide (rpc/rt_satisfaction :
+   14 jours d'ancienneté, une réponse par trimestre, « Plus tard » 7 jours, « Ne plus me demander »). Fonction absente ou réseau coupé : pas de carte.
+   Une réponse « non » est gardée la journée sur l'appareil. renderAccueil redessine tout : la même carte est reposée, le texte tapé reste. */
+let _satis = null;
+function satisfactionPoser_(root) { if (_satis && root) root.appendChild(_satis); }
+async function satisfaction_() {
+  if (!SB.actif || _satis || !questionLibre_("satisfaction")) return;
+  const demander = (action, plus) => SB.write("POST", "rpc/rt_satisfaction", Object.assign({ p_action: action }, plus)), jour = new Date().toLocaleDateString("sv-SE") + "|" + rtSubDuJeton_(), finie = () => { try { localStorage.setItem("rt_satis_non", jour); } catch (e) {} };
+  try { if (localStorage.getItem("rt_satis_non") === jour) return; } catch (e) {}
+  const r = await demander("etat").catch(() => null);
+  if (!r || r.afficher !== true) return finie();
+  questionVue_("satisfaction");
+  const el = _satis = document.createElement("section"); el.className = "acc-bloc satis";
+  el.innerHTML = '<form><fieldset><legend>Recommanderais-tu ' + rtMarque_().nom + ' à un collègue ?</legend><div class="satis-n">' + Array.from({ length: 11 }, (_, i) => '<label><input type="radio" name="satisNote" value="' + i + '"><span>' + i + "</span></label>").join("") + '</div><p class="satis-b"><span>0 : jamais</span><span>10 : sans hésiter</span></p></fieldset>' +
+    '<div class="satis-s" hidden><label for="satisCom">Pourquoi cette note ? (facultatif)</label><textarea id="satisCom" rows="3" maxlength="500"></textarea><button class="small-btn">Envoyer</button></div>' +
+    '<p class="satis-p"><button type="button" class="cl-masquer" data-satis="plus_tard">Plus tard</button><button type="button" class="cl-masquer" data-satis="jamais">Ne plus me demander</button></p><p class="satis-e" role="status"></p></form>';
+  const f = el.querySelector("form"), dire = t => { el.querySelector(".satis-e").textContent = t; };
+  f.addEventListener("change", ev => { if (ev.target.name === "satisNote") el.querySelector(".satis-s").hidden = false; });
+  f.addEventListener("submit", async ev => {
+    ev.preventDefault(); const note = f.querySelector("[name=satisNote]:checked"), b = f.querySelector(".small-btn"); if (!note) return;
+    b.disabled = true; dire("Envoi…");
+    try { await demander("repondre", { p_note: Number(note.value), p_commentaire: el.querySelector("textarea").value.trim() || null }); finie(); _satis = null; el.innerHTML = '<p role="status">Merci, c\'est noté.</p>'; }
+    catch (e) { b.disabled = false; dire("Ta réponse n'est pas partie. Réessaie dans un instant."); }
+  });
+  el.querySelectorAll("[data-satis]").forEach(b => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { await demander(b.dataset.satis); finie(); _satis = null; el.remove(); }
+    catch (e) { b.disabled = false; dire("Ton choix n'a pas été enregistré. Réessaie dans un instant."); }
+  }));
+  satisfactionPoser_(document.getElementById("accueil"));
 }
 
 /* b283 — réglages d'appareil qui survivent à la déconnexion (notes de salle, fonction, visite faite, notifications coupées) :
@@ -2957,7 +2997,7 @@ async function startApp() {
   marquerActivite_(true);   // b77
   rtReglagesDuCompte_(rtSubDuJeton_());
   if (!(await MFA_U.porteOuverture())) return;   // b77 : code 2FA si activée
-  setTimeout(() => { try { avisBeta_(); } catch (e) {} }, 5000);   // b140 — questionnaire bêta à partir du 01/12/2026
+  setTimeout(() => { avisBeta_().then(satisfaction_).catch(() => {}); }, 5000);   // b140 — questionnaire bêta à partir du 01/12/2026 ; b304 — sinon, la question du trimestre
   setTimeout(() => { let o = ""; try { o = localStorage.getItem("rt-ouverture") || ""; } catch (e) {} const b = o && document.querySelector('[data-tab="' + o + '"]'); if (b && typeof state !== "undefined" && state.activeTab === "accueil") b.click(); }, 400);   // b152 — page d'ouverture choisie dans les réglages
   try { CONSENT.verifier(); } catch (e) {}
   const parLien = () => { if (location.hash !== "#transfert") return; try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} setTimeout(() => TRANSFERT.ouvrir(), 1200); };

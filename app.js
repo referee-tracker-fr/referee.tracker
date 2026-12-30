@@ -2423,6 +2423,7 @@ function renderAccueil() {
     </section>
     ${dec && estTel_() ? saisonHtml : ""}
   `;
+  if (typeof satisfactionPoser_ === "function") satisfactionPoser_(root);   // b304 — la question du trimestre, en bas de l'accueil
   // b97 — l'accueil ne montre plus ni annonces, ni « à faire », ni observations (rubrique Progression) :
   // les annonces et les choses à faire vont dans le centre de notifications (cloche de l'en-tête).
   notifRendre_(actifs);

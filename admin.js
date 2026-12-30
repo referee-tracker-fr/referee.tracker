@@ -236,7 +236,7 @@
 
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
-  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons", caventes: "Analyses des ventes", offres: "Offres et réductions", parrainage: "Parrainage", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envoyer un message", envois: "Historique et résultats", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
+  const SECTIONS = { accueil: "Accueil", satisfaction: "Satisfaction des arbitres", carte: "Carte de France", couts: "Coût réel de chaque pièce", services: "Abonnements et services", dons: "Dons", caventes: "Analyses des ventes", offres: "Offres et réductions", parrainage: "Parrainage", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envoyer un message", envois: "Historique et résultats", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
     arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Nouveaux comptes et blocages", agenda: "Matchs à venir", paiements: "Paiements", qualite: "Qualité des données", tech: "Performances & erreurs", cockpit: "Indicateurs", analyses: "Analyses", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Documents", bord: "Tableau de bord comparé", finance: "Banque et trésorerie", apps: "Applications", rapports: "Rapports de la semaine et du mois",
     boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Demandes et retours des clients", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", budget: "Budget", compta: "Déclarations", cloture: "Clôture du mois", connexions: "Réglages compta" };
   // b203 — MENU PAR MODULES : une entrée du menu = un module ; ses pages se déplient dessous. Les adresses ne changent pas : le module se déduit de la page.
@@ -249,11 +249,11 @@
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Boutique" },
     { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique", "colis"], caches: ["atelier", "of", "bons", "station", "materiel", "bqexped"] },
-    { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "articles", "bqpromos"], caches: ["bqstock", "mouvements"] },
+    { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "articles", "bqpromos"], caches: ["bqstock", "mouvements", "couts"] },
     { id: "clients", ic: "clients", nom: "Clients", pages: ["bqsav", "clients"], caches: ["retours"] },
     { id: "achats", ic: "expedition", nom: "Fournisseurs", pages: ["bqfourn"] },
     { g: "Logiciels" },
-    { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "offres", "parrainage", "suivi", "agenda", "paiements", "fiches"], caches: ["usage"] },
+    { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "offres", "parrainage", "suivi", "agenda", "paiements", "fiches"], caches: ["usage", "carte", "satisfaction"] },
     { id: "otm", ic: "table", nom: "OTM Tracker", pages: ["otm", "otmoff"] },
     { id: "clips", ic: "video", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcnomen", "rctech"] },
     { g: "Argent" },
@@ -269,7 +269,7 @@
   ];
   // Pages d'une même famille : une seule ligne dans le menu, des onglets en haut de la page.
   const FAMILLES = [[["articles", "Stock réel"], ["bqstock", "En vente sur le site"], ["mouvements", "Mouvements"]], [["charges", "Toutes les charges"], ["services", "Abonnements"], ["budget", "Budget"]], [["docs", "Documents"], ["cloture", "Clôture du mois"]],
-    [["bord", "Chiffres clés"], ["cockpit", "Alertes"], ["analyses", "Analyses"]], [["apps", "Vue d'ensemble"], ["usage", "Temps d'écran"]], [["comm", "Planning"], ["compub", "À valider"]]];
+    [["catalogue", "Produits"], ["couts", "Coût réel"]], [["bord", "Chiffres clés"], ["cockpit", "Alertes"], ["analyses", "Analyses"]], [["apps", "Vue d'ensemble"], ["usage", "Temps d'écran"], ["carte", "Carte"], ["satisfaction", "Satisfaction"]], [["comm", "Planning"], ["compub", "À valider"]]];
   // Anciennes adresses (favoris, notifications, liens dans les mails) : elles ouvrent la page qui les remplace.
   const ANCIENNES = { parcours: "boutique", bqretours: "bqsav", userstats: "arbitres", alertes: "accueil", sante: "moteurs", otmniv: "otm", otmact: "otm", otmabo: "otmoff", appstats: "apps", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips", communication: "messages/app" };
   // b289 — icônes pleines d'une même famille (Material Symbols, licence Apache 2.0), toujours suivies d'un mot.
@@ -315,6 +315,9 @@
     suivi: "Ceux qui décrochent, par raison.",
     paiements: "Les indemnités que les arbitres attendent de leurs comités (leurs données, pas tes recettes).",
     ca: "Tout ce qui rentre et tout ce qui sort, comparé à la même durée d'avant. Referee Tracker et LUMIVEL sont deux activités de la même entreprise.",
+    satisfaction: "La note que les arbitres donnent à l'app, une fois par trimestre, et ce qu'ils écrivent.",
+    carte: "Où sont tes arbitres, d'après le comité de leur fiche, et quels comités et ligues tu as déjà contactés.",
+    couts: "Ce que chaque article te coûte vraiment, et ce qu'il te reste quand il est vendu.",
     caventes: "Ce qui se vend, ce qui ne se vend pas, et où les clients s'arrêtent avant de payer.",
     recettes: "Mouvements : tout ce qui entre et sort, jour par jour, avec le justificatif. Les autres onglets sont les journaux du comptable : chaque écriture y a un débit et un crédit du même montant.",
     grandlivre: "Balance : un total par compte. Grand livre : le détail d'un compte. Compte de résultat : ce que tu gagnes moins ce que ça coûte.",
@@ -335,7 +338,7 @@
     comclubs: "Tes contacts, avec la source de chaque adresse. Choisis une liste, prépare le mail, envoie-le depuis ta boîte.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "Automatiques", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Étiquettes retour", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal des actions", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture et exports", finance: "Banque et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes et retours", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", usage: "Temps d'écran",
+  const ONGLETS = { satisfaction: "Satisfaction", carte: "Carte de France", couts: "Coût réel", factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "Automatiques", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Étiquettes retour", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal des actions", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture et exports", finance: "Banque et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes et retours", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", messages: "Envoyer", envois: "Historique", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons", caventes: "Analyses", offres: "Offres et réductions", parrainage: "Parrainage",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcnomen: "Nomenclature", rctech: "Versions et erreurs", otm: "Vue d'ensemble", otmoff: "Officiels de table", budget: "Budget", connexions: "Réglages compta" };
   const liensPages = (mod, sec) => mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + "><span>" + esc(ONGLETS[p] || SECTIONS[p]) + '</span><b class="nav-count"></b></a>').join("");
@@ -1907,8 +1910,6 @@
   // Collection d'un vêtement (06/12) : « tc » = Table Crew (page /boutique/table-crew/), sinon Third Team. Les sifflets n'en ont pas.
   const nomCollection = (f) => (f.cat === "equip" ? "" : f.collection === "tc" ? "Table Crew" : "Third Team");
   let CAT = null;   // fiche en cours de modification : { f, nouveau, pour }
-  // Marge calculée par le serveur (atelier.marge, centimes) : rouge = vente à perte, orange = moins de 15 % du prix.
-  const bqMarge = (f) => { const m = (f.atelier || {}).marge; return m == null || (f.atelier || {}).cout == null ? '<span class="mut tiny">pas encore mesuré</span>' : badge(eurC(m) + (f.prix ? " · " + Math.round(m / f.prix * 100) + "\u00a0%" : ""), m < 0 ? "red" : m < f.prix * 0.15 ? "gold" : "green"); };
   rendus.catalogue = async function (force, sub) {
     const el = $("sec-catalogue");
     if (force || !cache.catalogue) el.innerHTML = '<p class="mut">Chargement…</p>';
@@ -1923,6 +1924,7 @@
       } else if (FICHES[quoi]) CAT = { f: JSON.parse(JSON.stringify(FICHES[quoi])), nouveau: false, pour: quoi, prix0: FICHES[quoi].prix };
       else { toast("Produit introuvable", "err"); location.hash = "#catalogue"; return; }
     }
+    if ((sub || [])[1]) CAT.etape = sub[1];   // #catalogue/<id>/fab ouvre l'étape « Fabrication et achat » (liens de la page Coût réel)
     editeurFiche(el);
   };
   function listeCatalogue(el, d) {
@@ -1966,7 +1968,6 @@
       { t: "Rayon", k: (p) => p.fiche.cat, r: (p) => esc(RAYONS_CAT[p.fiche.cat] || p.fiche.cat) },
       { t: "Collection", k: (p) => nomCollection(p.fiche), r: (p) => esc(nomCollection(p.fiche)) },
       { t: "Prix", k: (p) => p.fiche.prix, cl: "num right", r: (p) => { const v = OUTILS.prixD20(Object.assign({ id: p.id }, p.fiche)); return esc(eurC(p.fiche.prix)) + (v.etat === "perte" || v.etat === "pack" ? "<br>" + badge(v.etat === "perte" ? "à perte" : "marge < " + regle("admin.atelier").marge_pack + "\u00a0%", "red") : ""); } },
-      { t: "Marge", k: (p) => (p.fiche.atelier || {}).marge ?? null, cl: "num right", r: (p) => bqMarge(p.fiche) },
       { t: "Vente", k: (p) => p.fiche.drop, r: (p) => badge(VENTES[p.fiche.drop][0], VENTES[p.fiche.drop][1]) + (p.fiche.visible === false ? " " + badge("masqué", "red") : "") },
       { t: "Ordre", k: (p) => p.ordre, cl: "num right", r: (p) => esc(p.ordre) },
       { t: "Modifié", k: "maj_le", r: (p) => '<span title="' + esc(fmt(p.maj_le)) + '">' + esc(fmtD(p.maj_le)) + "</span>" },
@@ -2066,7 +2067,6 @@
         '<p class="mut tiny">JPEG, PNG ou WebP ; réduites automatiquement à 1 400 px avant l\'envoi. Utilise seulement des photos dont tu as les droits.</p></div>' +
       '<div class="card"><div class="card-head"><h3>Fournisseur</h3><span class="sub">pour le bon de commande, jamais affiché aux clients</span></div><div class="cat-duo">' + choixFournisseur(f.fournisseur.nom) + champ("fournisseur.ref", "Référence", f.fournisseur.ref, { max: 40 }) + "</div></div>" +
       (() => { const at = f.atelier || {}, eu = (c) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
-        const k = at.cout == null ? null : f.prix - at.cout - (at.cout_marquage || 0) - Math.round(regle("admin.atelier").emballage_cout * 100) - fraisStripe(f.prix) - Math.round(f.prix * OUTILS.compta.taux("m") / 100);   // audit 13/12 : même calcul que la règle D20
         return '<div class="card"><div class="card-head"><h3>Atelier et coûts</h3><span class="sub">pour ta marge, l\'étiquette et la fiche de flocage · jamais affiché aux clients</span></div><div class="cat-g">' +
           champ("atelier.cout", "Prix d'achat du vierge TTC (€)", eu(at.cout), { attr: ' inputmode="decimal"', max: 10 }) +
           champ("atelier.cout_marquage", "Coût du marquage (transferts, €)", eu(at.cout_marquage), { attr: ' inputmode="decimal"', max: 10 }) +
@@ -2074,9 +2074,7 @@
           champ("atelier.poids", "Poids emballé (g)", at.poids == null ? "" : at.poids, { type: "number", attr: ' step="10" min="1" max="10000"', max: 6, aide: "Pour choisir la bonne étiquette (tranche de poids)." }) + "</div>" +
           champ("atelier.presse", "Réglages de presse (fiche atelier)", at.presse, { max: 200, aide: "ex. DTF coton : 160 °C · 12 s · pression moyenne · pelage à froid" }) +
           champ("atelier.note", "Consignes de pose", at.note, { zone: true, rows: 2, max: 400, aide: "ex. logo cœur à 8 cm sous l'épaule gauche ; dos centré à 7 cm sous le col." }) +
-          (at.marge != null ? '<p class="tiny">Marge calculée au dernier enregistrement : ' + bqMarge(f) + " par pièce vendue seule, tout compté (Stripe, cotisations, emballage, casse, port).</p>" : "") +
-          (k == null ? '<p class="mut tiny">Renseigne le prix d\'achat pour voir la marge par pièce.</p>' : '<p class="tiny">Il te reste environ <b>' + esc(eurC(k)) + "</b> par pièce vendue " + esc(eurC(f.prix)) + " (après vierge, marquage, emballage, Stripe et URSSAF ; hors port).</p>") +
-          (() => { const v = OUTILS.prixD20(f); return '<p class="tiny">Règle de prix (D20) : ' + badge(v.etat === "ok" ? "respectée" : v.etat === "inconnu" ? "à vérifier" : "NON respectée", v.etat === "ok" ? "green" : v.etat === "inconnu" ? "gray" : "red") + " " + esc(v.texte) + "</p>"; })() + "</div>"; })() +
+          (() => { const v = OUTILS.prixD20(f); return '<p class="tiny">Règle de prix (D20) : ' + badge(v.etat === "ok" ? "respectée" : v.etat === "inconnu" ? "à vérifier" : "NON respectée", v.etat === "ok" ? "green" : v.etat === "inconnu" ? "gray" : "red") + " " + esc(v.texte) + (v.net == null ? "" : ", hors port et ratés") + "." + (nouveau ? "" : ' <a href="#couts/' + esc(f.id) + '">Voir où va l\'argent</a>') + "</p>"; })() + "</div>"; })() +
       (eq ? '<div class="card"><div class="card-head"><h3>Sifflets et équipement</h3></div>' + champ("equip.marques", "Marques, séparées par des virgules", ((f.equip || {}).marques || []).join(", "), { max: 120 }) +
         duo("equip.delai", "Délai d'expédition (obligatoire pour vendre)", (f.equip || {}).delai, { max: 200 }) + duo("equip.note", "Note sous la fiche", (f.equip || {}).note || ["", ""], { max: 200 }) +
         '<div class="tbl"><table class="cat-t"><thead><tr><th>Caractéristique (fr)</th><th>Valeur (fr)</th><th>Caractéristique (en)</th><th>Valeur (en)</th><th></th></tr></thead><tbody>' +
@@ -2088,7 +2086,7 @@
     (() => { const ETAPES = [["essentiel", "L'essentiel", /Produit et vente/], ["textes", "Textes", /Textes de la fiche/], ["tailles", "Tailles et coloris", /Tailles|Modèle femme|Coloris|Designs/], ["photos", "Photos", /Photos/], ["fab", "Fabrication et achat", /Fournisseur|Atelier|Sifflets/]];
       const cartes = [...el.querySelectorAll(":scope > .card")]; if (cartes.length < 4) return;
       cartes.forEach((c) => { const h = (c.querySelector("h3") || {}).textContent || ""; const e = ETAPES.find((x) => x[2].test(h)); c.dataset.etape = e ? e[0] : "fab"; });
-      CAT.etape = CAT.etape || "essentiel";
+      if (!ETAPES.some((x) => x[0] === CAT.etape)) CAT.etape = "essentiel";
       const nav = document.createElement("div"); nav.className = "filtres cat-etapes";
       nav.innerHTML = ETAPES.map((x, i) => '<button type="button" data-et="' + x[0] + '"' + (x[0] === CAT.etape ? ' class="on"' : "") + ">" + (i + 1) + ". " + x[1] + "</button>").join("");
       cartes[0].before(nav);

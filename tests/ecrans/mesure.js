@@ -6,7 +6,7 @@ window.__mesure = function (racine) {
   const chemin = e => (e.parentElement ? nom(e.parentElement) + " > " : "") + nom(e);
   const txt = e => (e.innerText || e.value || e.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 50);
   const aj = (t, e, d) => { const k = t + "|" + chemin(e); if (vus[k]) { vus[k].n++; return; } P.push(vus[k] = { t, el: chemin(e), txt: txt(e), d, n: 1 }); };
-  const visible = e => { for (let a = e; a && a !== document.documentElement; a = a.parentElement) { const s = S(a); if (s.display === "none" || s.visibility === "hidden" || +s.opacity === 0) return false; } const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
+  const visible = e => { if (!e.checkVisibility()) return false; for (let a = e; a && a !== document.documentElement; a = a.parentElement) { const s = S(a); if (s.display === "none" || s.visibility === "hidden" || +s.opacity === 0) return false; } const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
   const lecteur = e => { const s = S(e); return s.clip === "rect(0px, 0px, 0px, 0px)" || s.clipPath === "inset(50%)" || (e.offsetWidth <= 1); };
   if (document.documentElement.scrollWidth > W + 1) P.push({ t: "page plus large que l'écran", el: "page", txt: "", d: document.documentElement.scrollWidth - W + " px de trop", n: 1 });
   // texte illisible : presque de la couleur de son fond (dégradé = moyenne de ses couleurs ; sur une image, on ne sait pas dire)

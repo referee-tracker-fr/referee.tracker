@@ -25,6 +25,14 @@ onglets.forEach((t) => assert.ok(pages.includes(t), "onglet sans règle de formu
 const suite = (periode) => A._resume({ pack: "elite", formule: "elite", periode, formule_suivante: "pro", payee_jusqu_au: "2027-01-31" });
 assert.ok(/Au prochain prélèvement : Pro\./.test(suite("mois")) && !/saison prochaine/.test(suite("mois")), suite("mois"));
 assert.ok(/À la saison prochaine : Pro\./.test(suite("saison")) && !/prochain prélèvement/.test(suite("saison")), suite("saison"));
+// b307 — fin d'essai : jour du calendrier de Paris et heure exacte (« demain » s'affichait pour une fin le jour même).
+const finE = (fin, le = "2026-12-30T09:00:00+01:00") => A._finEssai(fin, Date.parse(le)).dit;
+assert.strictEqual(finE("2026-12-30T17:00:00+01:00"), "aujourd'hui, mercredi 30 décembre à 17 h 00");
+assert.strictEqual(finE("2026-12-31T20:00:00+01:00"), "demain, jeudi 31 décembre à 20 h 00");
+assert.strictEqual(finE("2027-01-03T19:00:00+01:00"), "dans 4 jours, dimanche 3 janvier à 19 h 00");
+assert.strictEqual(finE("2026-12-31T00:00:00+01:00"), "aujourd'hui, mercredi 30 décembre à minuit", "minuit appartient au jour qui s'achève");
+assert.strictEqual(finE("2026-12-31T23:59:59+01:00"), "demain, jeudi 31 décembre à minuit");
+assert.strictEqual(finE("2027-03-29T10:00:00+02:00", "2027-03-27T23:30:00+01:00"), "dans 2 jours, lundi 29 mars à 10 h 00", "changement d'heure");
 // b230 (D25, D26) — badges et bouton « Choisir ma formule ».
 assert.strictEqual(A._badges({ formule: "pro" }), "", "pas de badge sans Fondateur ni Soutien");
 assert.ok(/Fondateur/.test(A._badges({ formule: "fondateur" })) && !/Soutien/.test(A._badges({ formule: "fondateur" })));

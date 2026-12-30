@@ -1518,7 +1518,7 @@ tr:last-child td { border-bottom: 0; }
 
 .match-card.niv-france      { --niveau: #F5B400; --niveau-wash: rgba(245, 180, 0, 0.13); }
 .match-card.niv-pn          { --niveau: #12386F; --niveau-wash: rgba(18, 56, 111, 0.10); }
-.match-card.niv-region      { --niveau: #3B76CE; --niveau-wash: rgba(59, 118, 206, 0.10); }
+.match-card.niv-region      { --niveau: #3872CA; --niveau-wash: rgba(59, 118, 206, 0.10); }
 .match-card.niv-departement { --niveau: #64748B; --niveau-wash: rgba(100, 116, 139, 0.09); }
 .match-card.niv-3x3         { --niveau: var(--red); --niveau-wash: rgba(228, 0, 43, 0.09); }
 .match-card.niv-autre       { --niveau: #C8D2E4; --niveau-wash: transparent; }
@@ -1527,7 +1527,7 @@ tr:last-child td { border-bottom: 0; }
    pastilles et mini-cartes de l'onglet Agenda (19/09/2026). */
 .niv-france      { --niveau: #F5B400; }
 .niv-pn          { --niveau: #12386F; }
-.niv-region      { --niveau: #3B76CE; }
+.niv-region      { --niveau: #3872CA; }
 .niv-departement { --niveau: #64748B; }
 .niv-3x3         { --niveau: var(--red); }
 .niv-autre       { --niveau: #C8D2E4; }
@@ -4271,6 +4271,7 @@ select, .rt-search-sec select, .chart-filter select, .payment-row select { text-
 @media (min-width: 768px) { #statusBar.status-bar { right: 96px; bottom: 26px; max-width: min(460px, calc(100vw - 140px)); } }
 #statusBar.status-bar { padding-right: 38px !important; }
 #statusBar .status-close { position: absolute; top: 4px; right: 6px; width: 26px; height: 26px; border: 0; background: transparent; color: inherit; opacity: .55; font-size: 18px; line-height: 26px; border-radius: 8px; cursor: pointer; }
+#statusBar .status-close::after { content: ""; position: absolute; inset: -4px -6px -9px -9px; }   /* zone de toucher de 40 px, dessin inchangé */
 #statusBar .status-close:hover { opacity: 1; background: rgba(0,0,0,.08); }
 
 /* ---------- b70 — QCM : lecture confortable ---------- */

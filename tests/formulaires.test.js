@@ -12,6 +12,10 @@ const cartes = JSON.parse(fs.readFileSync(path.join(racine, "data/formulaires-ra
 const app = fs.readFileSync(path.join(racine, "app.js"), "utf8");
 // b238 — « Générer » et « Aperçu » muets sur iPhone : rt-geste posé avant le clic relançait l'animation du formulaire, et WebKit annulait le clic.
 assert.ok(!/"pointerdown"[^\n]*addEventListener\(ev, geste/.test(app), "rt-geste doit être posé au clic, pas au pointerdown");
+// b307 — protocole commotion : santé d'un joueur, donc aucune copie en ligne ni passage par l'IA (politique de confidentialité, section 3).
+{ const g = app.slice(app.indexOf("async function rfGenererSuite_("), app.indexOf("function attachRapportsOfficiels_(")), arret = g.search(/if \(c\.acroform\) \{ pret\(""\);[^\n]*return; \}/);
+  assert.ok(arret > 0 && arret < g.indexOf("/storage/v1/object/rapports/") && arret < g.indexOf('jsonp("rapport.add"'), "commotion : on s'arrête avant toute copie");
+  assert.ok(/\$\{c\.acroform \? "" : `<div class="rf-actions"><button type="button" class="small-btn" id="rfIa">/.test(app), "commotion : pas de bouton « Rédiger avec l'assistant »"); }
 const PNG_1PX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const LONG = "Texte volontairement long pour vérifier le retour à la ligne, avec des accents éèàç, une apostrophe ’ et un tiret — ".repeat(3);
 const uniques = (liste, quoi) => { const vus = new Set(); liste.forEach(x => { assert.ok(!vus.has(x), quoi + " en double : " + x); vus.add(x); }); };

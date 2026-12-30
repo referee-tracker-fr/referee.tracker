@@ -4150,7 +4150,7 @@ function renderAnalysePaiements_(rows) {
       </div>
       <div class="pa-card">
         <div class="pa-card-head"><h3>Analyse par catégorie</h3>
-          <div class="pa-axes" role="tablist">${Object.keys(PA_AXES_).map(a => `<button type="button" class="pa-axe${a === axe ? " active" : ""}" data-pa-axe="${a}">${escapeHtml(PA_AXES_[a])}</button>`).join("")}</div></div>
+          <div class="pa-axes" role="group" aria-label="Classer par">${Object.keys(PA_AXES_).map(a => `<button type="button" class="pa-axe${a === axe ? " active" : ""}" aria-pressed="${a === axe}" data-pa-axe="${a}">${escapeHtml(PA_AXES_[a])}</button>`).join("")}</div></div>
         <div class="table-wrap"><table class="pa-table">
           <thead><tr><th>${escapeHtml(PA_AXES_[axe])}</th><th class="num">Missions</th><th class="num">Dû</th><th class="num">Reçu</th><th class="num">Reste</th><th>Encaissé</th><th class="num">Délai</th></tr></thead>
           <tbody>${lignes}</tbody></table></div>
@@ -11040,9 +11040,9 @@ function renderRapportsPanel_() {
   const anciens = L.filter(r => RAPP_MES_TYPES_.indexOf(r.role) < 0);
   const actions = r => `${r.fichier ? `<a class="action-link" href="${escapeHtml(safeUrl_(r.fichier))}" target="_blank" rel="noopener">Voir / imprimer</a> <button type="button" class="action-link" data-rapp-send="${escapeHtml(r.id)}">Envoyer par mail</button>` : `<label class="action-link" style="cursor:pointer">Ajouter le fichier<input type="file" hidden accept="application/pdf,image/*" data-rapp-file="${escapeHtml(r.id)}"></label>`} <button type="button" class="action-link" data-rapp-del="${escapeHtml(r.id)}">Supprimer</button>`;
   const vue = state.rappVue === "sauvegarde" ? "sauvegarde" : "officiels";   // b73 : formulaires officiels FFBB remplis dans l'app
-  const sous = `<div class="tabs-mini rapp-seg" role="tablist">
-    <button type="button" class="tabs-mini-btn${vue === "officiels" ? " active" : ""}" data-rapp-vue="officiels">Formulaires officiels</button>
-    <button type="button" class="tabs-mini-btn${vue === "sauvegarde" ? " active" : ""}" data-rapp-vue="sauvegarde">Sauvegarde${mes.length ? ` (${mes.length})` : ""}</button>
+  const sous = `<div class="tabs-mini rapp-seg" role="group" aria-label="Rapports">
+    <button type="button" class="tabs-mini-btn${vue === "officiels" ? " active" : ""}" aria-pressed="${vue === "officiels"}" data-rapp-vue="officiels">Formulaires officiels</button>
+    <button type="button" class="tabs-mini-btn${vue === "sauvegarde" ? " active" : ""}" aria-pressed="${vue === "sauvegarde"}" data-rapp-vue="sauvegarde">Sauvegarde${mes.length ? ` (${mes.length})` : ""}</button>
   </div>`;
   if (vue === "officiels") return sous + renderRapportsOfficiels_(ms);
   return sous + `
@@ -11300,9 +11300,9 @@ function renderRapportsOfficiels_(ms) {
       <div class="rf-grille">${groupe("moment", "Moment")}${groupe("periode", "Période")}${groupe("prolongation", "Prolongation")}
         ${rfChamp_("quart_temps", "Quart-temps", ch.quart_temps, { ph: "ex. 3e" })}${rfChamp_("temps_jeu", "Chrono affiché", ch.temps_jeu, { ph: "ex. 6:12" })}</div>`, false);
   const stFaits = etape("faits", ++n, "Ce qui s'est passé", e.description ? "rédigé" : "", `
-      <p class="card-sub">Avec tes mots, dans l'ordre : qui, quand, quoi (propos exacts entre guillemets), ta décision, la suite. L'assistant met en forme sans rien ajouter.</p>
+      <p class="card-sub">Avec tes mots, dans l'ordre : ${c.acroform ? "quand, comment, ce que tu as vu, ta décision, la suite. Ce texte parle de la santé d'un joueur : il reste sur ton appareil et l'assistant ne le lit pas." : "qui, quand, quoi (propos exacts entre guillemets), ta décision, la suite. L'assistant met en forme sans rien ajouter."}</p>
       <textarea id="rfNotes" class="rf-notes" rows="5" placeholder="Ex. : 3e QT, 6:12, 45-47. Le n°7 de l'équipe A (M. X) conteste une faute et me dit « … ». Faute technique, puis…">${escapeHtml(e.notes || "")}</textarea>
-      <div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>
+      ${c.acroform ? "" : `<div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>`}
       ${e.manques && e.manques.length ? `<div class="rf-manques"><strong>À compléter ou vérifier :</strong><ul>${e.manques.map(m => `<li>${escapeHtml(m)}</li>`).join("")}</ul></div>` : ""}
       <label class="rf-lab" for="rfDesc">${c.acroform ? "Remarques complémentaires (texte du formulaire)" : "Texte qui sera écrit sur le formulaire"}</label>
       <textarea id="rfDesc" class="rf-notes" rows="7">${escapeHtml(e.description || "")}</textarea>`, true);
@@ -11320,7 +11320,7 @@ function renderRapportsOfficiels_(ms) {
       <div class="rf-actions"><button type="button" class="small-btn secondary" id="rfApercu">Aperçu</button><button type="button" class="small-btn" id="rfGenerer">Générer le PDF officiel</button></div>
       <span class="card-sub" id="rfMsg"></span>
       <div id="rfApres">${rfApresHtml_(e)}</div>
-      <p class="card-sub">Le PDF est téléchargé, rangé dans ton Drive et dans ton espace sécurisé. Ensuite : imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
+      <p class="card-sub">${c.acroform ? "Le PDF est téléchargé sur ton appareil et nulle part ailleurs : garde-le, l'application n'en a pas de copie. Ensuite :" : "Le PDF est téléchargé, rangé dans ton Drive et dans ton espace sécurisé. Ensuite :"} imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
     </div>
   </div>`;
 }
@@ -11336,7 +11336,7 @@ function rfApresHtml_(e) {
       <button type="button" class="small-btn secondary" data-rf-ap="imprimer">Imprimer</button>
       ${navigator.canShare ? `<button type="button" class="small-btn secondary" data-rf-ap="partager">Partager…</button>` : ""}
     </div>
-    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">Envoi par mail indisponible (copie Drive non créée) : utilise « Partager » ou joins le PDF téléchargé.</p>`}
+    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">${d.local ? "Pour l'envoyer à la commission : « Partager », ou joins le PDF téléchargé à ton mail." : "Envoi par mail indisponible (copie Drive non créée) : utilise « Partager » ou joins le PDF téléchargé."}</p>`}
   </div>`;
 }
 function attachRfApres_(root) {
@@ -11414,6 +11414,9 @@ async function rfGenererSuite_(root, enregistrer, fen) {
   if (!enregistrer) { if (fen) fen.location.href = URL.createObjectURL(blob); dire(fen ? "Aperçu ouvert dans un nouvel onglet." : "Aperçu bloqué par le navigateur : génère le PDF pour le voir."); return; }
   // 1. téléchargement immédiat
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  const pret = (id) => { e.dernier = { id, nom, blob, url: URL.createObjectURL(blob), local: !!c.acroform }; const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); } };
+  // b307 — protocole commotion : la santé d'un joueur, donc aucune copie en ligne (politique de confidentialité, section 3)
+  if (c.acroform) { pret(""); dire("PDF téléchargé sur ton appareil."); setStatus("Protocole commotion prêt", "ok"); return; }
   // 2. copie Supabase (bucket privé « rapports », dossier = ton identifiant)
   let okSb = false;
   try {
@@ -11431,8 +11434,7 @@ async function rfGenererSuite_(root, enregistrer, fen) {
   if (!out || out.success === false) throw new Error("ton PDF est téléchargé, mais pas rangé dans ton Drive. " + ((out && out.error) || "Réessaie plus tard."));
   state.rapports = undefined;
   const o = out.result || out.data || {};
-  e.dernier = { id: o.id || "", nom, blob, url: URL.createObjectURL(blob) };
-  const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); }
+  pret(o.id || "");
   dire("PDF téléchargé, rangé dans ton Drive" + (okSb ? " et dans ton espace sécurisé." : ". (Copie sécurisée indisponible, réessaie plus tard.)"));
   setStatus("Rapport officiel enregistré", "ok");
 }

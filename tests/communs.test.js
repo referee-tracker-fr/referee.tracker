@@ -15,3 +15,6 @@ assert.ok(!/<details[^>]* open/.test(replier({ titre: "Arbitres", resume: "17", 
 assert.ok(replier({ titre: "<x>", corps: "" }).includes("&lt;x&gt;"));
 console.log("OK communs.test.js");
 { const h = window.RT_COMMUNS.etapes("essai", ["Un", "Deux", "Trois"]), m = h.match(/<div class="et-1"[^>]*>/g); assert.equal(m.length, 3); assert.equal(m.filter((x) => /hidden/.test(x)).length, 2, "un guide montre une seule étape à la fois"); assert.match(h, /Étape 1 sur 3/); }
+// b307 — une seule date de fin de saison pour toute la console : dès juillet, c'est la saison qui vient.
+{ const f = window.RT_COMMUNS.finSaison; assert.deepEqual([f(new Date(2027, 5, 30)), f(new Date(2027, 6, 1)), f(new Date(2027, 7, 31)), f(new Date(2027, 11, 31))], ["2027-08-31", "2028-08-31", "2028-08-31", "2028-08-31"]);
+  const fs = require("fs"), path = require("path"); for (const n of ["admin.js", "admin-offres.js", "admin-abonnes.js"]) assert.ok(!/"-08-31"/.test(fs.readFileSync(path.join(__dirname, "..", n), "utf8")), n + " : la fin de saison se calcule dans admin-communs.js"); }

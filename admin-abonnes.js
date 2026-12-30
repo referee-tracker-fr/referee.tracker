@@ -86,7 +86,7 @@
     if (!(await confirmer(titre, phrase + " <strong>" + esc(email) + "</strong>.", libelle))) return;
     try { await admin(action, { email }); toast(fait, "ok"); A.invalider(false); await A.naviguer(true); } catch (e) { toast(e.message, "err"); }
   }
-  const finSaison = (d = new Date()) => (d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31";
+  const finSaison = () => window.RT_COMMUNS.finSaison();
   async function grouper(quoi) {
     const L = [...choisis]; let faire = (id) => admin({ code: "code.regenerer", suspendre: "user.suspendre", reactiver: "user.reactiver" }[quoi], { user_id: id }), titre = { code: "Envoyer le code de première connexion", suspendre: "Suspendre", reactiver: "Réactiver" }[quoi];
     if (quoi === "offrir") {

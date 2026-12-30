@@ -1,5 +1,5 @@
 // Sert les fichiers de l'app et ajoute les en-têtes de sécurité (impossibles sur GitHub Pages).
-const VERSION = "2026-12-30-b306";   // même valeur que <meta name="rt-version"> (remplacée à chaque publication)
+const VERSION = "2026-12-31-b307";   // même valeur que <meta name="rt-version"> (remplacée à chaque publication)
 const ENTETES = {
   // b300 — pendant une mise en ligne, un serveur pas encore à jour répond avec l'ancien fichier : l'app compare et ne le garde pas (sw.js).
   "X-RT-Version": VERSION,
@@ -8,7 +8,7 @@ const ENTETES = {
   "Content-Security-Policy": "frame-ancestors 'self'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
   "Strict-Transport-Security": "max-age=31536000",
 };
 

@@ -10,7 +10,7 @@
   const reglage = async (cle) => { const c = cache.config || (cache.config = await A.admin("config.get")); return ((c.data || []).find((r) => r.cle === cle) || {}).valeur || null; };
   const grille = async () => { const t = await reglage("pub.tarifs").catch(relancer); return Object.fromEntries(Object.keys(PRIX).map((k) => [k, Object.assign({}, PRIX[k], (t || {})[k] || {})])); };
   const gens = async () => cache.arbitres || (cache.arbitres = (await A.admin("arbitres.liste")).data || []);
-  const nom = (a) => A.nomDe(a.profil, a.email), finSaison = () => { const d = new Date(); return (d.getMonth() >= 6 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31"; };
+  const nom = (a) => A.nomDe(a.profil, a.email), finSaison = () => window.RT_COMMUNS.finSaison();
 
   /** Ce que coûte une offre pour UNE personne, en centimes, au plus cher (formule la plus chère si l'offre ne la fixe pas). */
   function cout(o, G) {

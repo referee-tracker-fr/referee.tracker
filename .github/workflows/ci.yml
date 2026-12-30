@@ -73,7 +73,7 @@ jobs:
         run: node tests/production.test.js && node tests/expedition.test.js && node tests/clients.test.js
 
       - name: Comptabilité et codes-barres de l'admin
-        run: node tests/gestion.test.js && node tests/assistant.test.js && node tests/compte.test.js && node tests/documents.test.js && node tests/finance.test.js && node tests/ca.test.js && node tests/argent.test.js && node tests/validations.test.js && node tests/bord.test.js && node tests/officiel.test.js && node tests/couts.test.js
+        run: node tests/gestion.test.js && node tests/assistant.test.js && node tests/compte.test.js && node tests/documents.test.js && node tests/finance.test.js && node tests/ca.test.js && node tests/argent.test.js && node tests/validations.test.js && node tests/bord.test.js && node tests/officiel.test.js && node tests/couts.test.js && node tests/prevision.test.js
 
       - name: Tests des classements (doublons, départage FFBB, phases)
         run: node tests/classement.test.js

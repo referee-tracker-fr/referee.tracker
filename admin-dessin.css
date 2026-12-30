@@ -497,4 +497,4 @@ table.sans-l .col-large, table.sans-m .col-moyen { display: none; }
 .mv-t { flex: 1 1 0; min-width: 0; } .mv-t b, .mv-t small { display: block; overflow-wrap: anywhere; } .mv-t b { font-weight: 600; } .mv-t small { color: var(--muted); }
 .mv-m { flex: none; font: 650 15px/1.3 var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; } .mv-m.in, .mv-g.in { color: var(--green); } .mv-g { margin: 0 0 12px; font: 700 26px/1.2 var(--titre); }
 .mv .filtres { flex-wrap: wrap; margin: 0; overflow: visible; } .ca-col { display: grid; gap: 16px; align-content: start; min-width: 0; } .ca-col > .card { margin: 0; } #enZ .card-head { flex-wrap: wrap; } #enZ .chk { flex: none; white-space: nowrap; } .vb h3 { margin-bottom: 12px; }
-@media (max-width: 700px) { .mv-l { flex-wrap: wrap; gap: 4px 10px; } .mv-l > .badge { order: 3; margin-left: 46px; } }
+@media (max-width: 700px) { .mv-l { flex-wrap: wrap; gap: 4px 10px; } .mv-t { flex-basis: 120px; } .mv-l > .badge { order: 3; margin-left: 46px; } }

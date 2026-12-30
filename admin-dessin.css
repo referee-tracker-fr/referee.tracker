@@ -488,3 +488,13 @@ table.sans-l .col-large, table.sans-m .col-moyen { display: none; }
   .nm-pi { grid-template-columns: minmax(0, 1fr) auto; } .nm-pi > span:first-child { grid-column: 1 / -1; }
   .pa-det > summary > .sub { display: block; margin-top: 4px; }
 }
+
+/* ---------- argent : mouvements (une ligne par entrée ou sortie) et tableau de bord ---------- */
+.mv-j { margin: 16px 0 4px; font: 600 13px/1.4 var(--body); color: var(--muted); } .mv-j::first-letter { text-transform: uppercase; } #mvL > .mv-j:first-child { margin-top: 12px; }
+.mv-l { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: 400 14px/1.4 var(--body); text-align: left; text-decoration: none; cursor: pointer; }
+.mv-l:hover { background: var(--surface-2); } .mv-l.on { border-radius: 10px; border-bottom-color: transparent; background: var(--accent-doux); } .mv-l:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; } .mv-c .mv-l:last-child { border-bottom: 0; }
+.mv-i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--muted); } .mv-i.in { background: var(--green-soft); color: var(--green); } .mv-i svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mv-t { flex: 1 1 0; min-width: 0; } .mv-t b, .mv-t small { display: block; overflow-wrap: anywhere; } .mv-t b { font-weight: 600; } .mv-t small { color: var(--muted); }
+.mv-m { flex: none; font: 650 15px/1.3 var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; } .mv-m.in, .mv-g.in { color: var(--green); } .mv-g { margin: 0 0 12px; font: 700 26px/1.2 var(--titre); }
+.mv .filtres { flex-wrap: wrap; margin: 0; overflow: visible; } .ca-col { display: grid; gap: 16px; align-content: start; min-width: 0; } .ca-col > .card { margin: 0; } #enZ .card-head { flex-wrap: wrap; } #enZ .chk { flex: none; white-space: nowrap; } .vb h3 { margin-bottom: 12px; }
+@media (max-width: 700px) { .mv-l { flex-wrap: wrap; gap: 4px 10px; } .mv-l > .badge { order: 3; margin-left: 46px; } }

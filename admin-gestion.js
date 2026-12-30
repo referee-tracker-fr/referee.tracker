@@ -423,7 +423,7 @@
   // Connexions : Pennylane et le robot des factures.
   A.compta.pennylaneDans = (z, an) => pennylaneCarte(z, an).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) return A.erreur(e); z.innerHTML = '<div class="card-head"><h3>Pennylane</h3>' + badge("illisible", "orange") + '</div><p class="mut tiny">' + esc(e.message) + "</p>"; });
   A.compta.robotDans = async (z) => { z.innerHTML = robotHtml(await robotEtat()); };
-  A.compta.urssafFaites = urssafFaites; A.compta.lireClotures = lireClotures; A.compta.aPiece = aPiece; A.compta.PRIX = PRIX_CODE; A.compta.nomF = nomF; A.compta.pasAJour = pasAJour; A.compta.euros = euros;
+  A.compta.urssafFaites = urssafFaites; A.compta.lireClotures = lireClotures; A.compta.aPiece = aPiece; A.compta.apercuDep = apercuDep; A.compta.PRIX = PRIX_CODE; A.compta.nomF = nomF; A.compta.pasAJour = pasAJour; A.compta.euros = euros;
 
   // ---------- b284 (liste de Clément du 24/12 : « clôture du mois ») — Comptabilité › Clôture du mois ----------
   // Comme la clôture mensuelle des logiciels de comptabilité : pour chaque mois fini, une courte liste de contrôle, puis « Clôturer ».

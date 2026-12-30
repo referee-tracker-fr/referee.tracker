@@ -9,7 +9,8 @@
   /** La barre bleue du haut : un onglet = une adresse, le bouton retour du navigateur marche. */
   const barre = (page, L, actif) => '<nav class="cx-on" aria-label="Vues">' + L.map(([k, t, n]) => '<a href="#' + page + "/" + k + '"' + (k === actif ? ' aria-current="page"' : "") + ">" + esc(t) + (n == null ? "" : ' <b data-n="' + k + '">' + n + "</b>") + "</a>").join("") + "</nav>";
   const lireLignes = async (P, force) => { const R = await F.entre(P.du, P.au, force), V = await F.versements(P.du, P.au, force); return { R, V, L: F.partieDouble(R.E, V.L) }; };
-  const manque = (D) => (D.R.stripe ? "" : '<p class="ct-dit ct-att"><b>Chiffres incomplets.</b> Stripe ne répond pas ou la vente n\'est pas ouverte : seule la boutique est comptée.</p>') + (D.V.erreur && D.R.stripe ? '<p class="ct-dit ct-att"><b>Virements Stripe non lus</b> (' + esc(D.V.erreur) + ") : le compte 512 ne montre que les paiements.</p>" : "");
+  A.compta.barre = barre;
+  const manque = (D) => A.argent.essai() + (D.R.stripe ? "" : '<p class="ct-dit ct-att"><b>Chiffres incomplets.</b> Stripe ne répond pas ou la vente n\'est pas ouverte : seule la boutique est comptée.</p>') + (D.V.erreur && D.R.stripe ? '<p class="ct-dit ct-att"><b>Virements Stripe non lus</b> (' + esc(D.V.erreur) + ") : le compte 512 ne montre que les paiements.</p>" : "");
   const attendre = (el, force) => { if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture des écritures…</p>'; };
 
   // ---------- Tableau d'écritures : une ligne par compte, un total par groupe ----------
@@ -33,10 +34,10 @@
 
   // ---------- Journaux ----------
   A.SECTIONS.recettes = "Journaux";
-  const JX = [["tous", "Tous"], ["VE", "VE Ventes"], ["AC", "AC Achats"], ["BQ", "BQ Banque"], ["clair", "Liste simple"]]; let jx = "tous";
+  const JX = [["mouvements", "Mouvements"], ["tous", "Tous les journaux"], ["VE", "VE Ventes"], ["AC", "AC Achats"], ["BQ", "BQ Banque"]]; let jx = "mouvements";
   A.rendus.recettes = async function (force, sous) {
-    const el = $("sec-recettes"), P = A.ca.P(), voulu = P.cle; if (sous) jx = JX.some((x) => x[0] === sous[0]) ? sous[0] : "tous"; const vue = jx, ici = () => A.courant() === "recettes" && voulu === A.ca.P().cle && vue === jx; attendre(el, force);
-    if (vue === "clair") { const O = await F.operations(P.du, P.au, force); if (!ici()) return; A.ca.seule("recettes"); return simple(el, P, O); }
+    const el = $("sec-recettes"), P = A.ca.P(), voulu = P.cle; if (sous) jx = JX.some((x) => x[0] === sous[0]) ? sous[0] : "mouvements"; const vue = jx, ici = () => A.courant() === "recettes" && voulu === A.ca.P().cle && vue === jx; attendre(el, force);
+    if (vue === "mouvements") { const O = await F.operations(P.du, P.au, force); if (!ici()) return; A.ca.seule("recettes"); return A.argent.mouvements(el, P, O, barre("recettes", JX, vue)); }
     const D = await lireLignes(P, force); if (!ici()) return; A.ca.seule("recettes");
     const J = vue === "tous" ? D.L : D.L.filter((x) => x.j === vue), comptes = F.balance(J), ecart = som(J, "d") - som(J, "c");
     el.innerHTML = A.ca.tete('<button class="btn" id="jxCsv" type="button">Exporter</button><button class="btn pri" id="dpAjouter" type="button">Ajouter une dépense</button>') + barre("recettes", JX, vue) + manque(D) +
@@ -49,14 +50,6 @@
     q.oninput = c.onchange = m.onchange = () => { max = CAP; peindre(); }; peindre();
     $("jxCsv").onclick = () => csvEcritures(choix(), fichier("journal" + (vue === "tous" ? "" : "-" + vue), P)); A.ca.brancherTete("recettes");
   };
-  // La même période en mots simples : ce qui rentre, ce qui sort, et si la facture est là.
-  const factureDe = (x) => (x.compte === 627 && !x.d ? "relevé Stripe" : x.compte > 700 ? "automatique" : x.facture === null ? "boutique" : x.facture ? "jointe" : "manquante");
-  function simple(el, P, O) {
-    el.innerHTML = A.ca.tete('<button class="btn" id="caLCsv" type="button">Exporter</button><button class="btn pri" id="dpAjouter" type="button">Ajouter une dépense</button>') + barre("recettes", JX, "clair") + A.ca.incomplet(O) + A.compta.chiffres([{ l: "Rentré", v: eur(O.entre), c: "green" }, { l: "Sorti", v: eur(O.sorti) }, { l: "Différence", v: eur(O.reste), d: "avant cotisations" }]) + '<div class="card"><div id="caL"></div></div>';
-    A.tableau($("caL"), [{ t: "Date", k: "le", r: (x) => esc(jj(x.le)) }, { t: "Opération", k: "lib", r: (x) => "<b>" + esc(x.lib) + "</b>" + (x.piece ? '<br><small class="mut">' + esc(x.piece) + "</small>" : "") }, { t: "Nature", k: "genre", r: (x) => esc(x.genre) }, { t: "Compte", k: "compte", r: (x) => '<a href="#grandlivre/' + x.compte + '">' + x.compte + "</a>" }, { t: "Facture", k: factureDe, r: (x) => (x.compte < 700 && (x.compte !== 627 || x.d) ? '<a href="#charges">' + (x.facture === false ? badge("manquante", "red") : factureDe(x)) + "</a>" : '<span class="mut">' + factureDe(x) + "</span>") },
-      { t: "Montant", k: "v", cl: "num right", r: (x) => "<b" + (x.v > 0 ? ' style="color:var(--green)"' : "") + ">" + (x.v > 0 ? "+" : x.v < 0 ? "−" : "") + esc(eur(Math.abs(x.v))) + "</b>" }], O.L, { chercher: "Trouver une opération", texte: (x) => x.lib + " " + x.genre + " " + (x.piece || ""), vide: "Aucune opération pour ce choix.", cases: [{ t: "Sens", v: (x) => (x.compte > 700 ? "Recettes" : "Dépenses") }, { t: "Nature", v: (x) => x.genre }, { t: "Facture", v: factureDe }] });
-    $("caLCsv").onclick = () => A.csv([["Date", "Opération", "Nature", "Compte", "Pièce", "Facture", "Montant (€)"]].concat(O.L.map((x) => [jj(x.le), x.lib, x.genre, x.compte, x.piece || "", factureDe(x), (x.v / 100).toFixed(2).replace(".", ",")])), fichier("operations", P)); A.ca.brancherTete("recettes");
-  }
 
   // ---------- Grand livre, balance, compte de résultat ----------
   A.SECTIONS.grandlivre = "Grand livre";

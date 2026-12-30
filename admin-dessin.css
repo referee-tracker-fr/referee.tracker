@@ -507,7 +507,7 @@ table.sans-l .col-large, table.sans-m .col-moyen { display: none; }
 @media (max-width: 480px) { .nm-l { grid-template-columns: minmax(0, 1fr) 96px 40px 40px; } }
 /* ===== Chantier « comm » du 30/12 : contacts, envoi, réseaux, site, journal ===== */
 /* Clubs, comités, ligues : la sélection, son compte, puis le mail */
-.ct-f select { max-width: 100%; } .ct-l { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; } .ct-l p, .ct-l .row { margin: 0; } .ct-ls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; } .ct-ls .filtres { margin: 0; }
+.ct-f select { max-width: 100%; } .ct-b { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; } .ct-b p, .ct-b .row { margin: 0; } .ct-ls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; } .ct-ls .filtres { margin: 0; }
 .ct-lot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); } .ct-lot > span { min-width: 0; overflow-wrap: anywhere; } .ct-lot > small { flex: 1 1 160px; } .ct-m .row { gap: 6px; margin: 0; } .ct-m h3 { margin: 6px 0 0; } .ct-m summary { cursor: pointer; color: var(--accent); } .ct-ap .rz-leg { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); } .ct-large { width: 100%; }
 /* À valider : les boutons se voient sans faire défiler la carte */
 #sec-compub .rz-med > :is(img, video) { aspect-ratio: auto; height: min(34vh, 300px); }

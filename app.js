@@ -2919,7 +2919,7 @@ function renderMatchCard(row) {
         ${renderMapContainer(row, uid)}
         ${estTel_() ? "" : renderActions(row)}
         ${estTel_() && !row._isPast
-          ? `<details class="pay-fold"><summary><span>Paiement</span><span>${formatMoney(row._amount)} · ${escapeHtml(get(row, "Date attendue") ? (["cd67", "region", "federation"].includes(paiementRegime_(row)) ? "virement le " : "échéance ") + get(row, "Date attendue") : "après le match")}</span></summary>${renderPaymentControl(row)}</details>`
+          ? `<details class="pay-fold"><summary><span>Paiement</span><span>${formatMoney(row._amount)} · ${escapeHtml(get(row, "Date attendue") ? (["cd67", "region", "federation"].includes(paiementRegime_(row)) ? "virement " + (echMot_(payeurAffiche_(row)) || "le ") : "échéance ") + rbFmtDate_(echPrevue_(row)) : "après le match")}</span></summary>${renderPaymentControl(row)}</details>`
           : renderPaymentControl(row)}
       </div>
     </article>
@@ -3639,7 +3639,7 @@ function renderPaymentControl(row) {
   const regime = paiementRegime_(row);
   const total = row._amount || toNumber(get(row, "Indemnité totale"));
   const recuTotal = round2(toNumber(get(row, "Reçu recevant")) + toNumber(get(row, "Reçu visiteur"))) || toNumber(get(row, "Montant reçu"));
-  const due = get(row, "Date attendue") || get(row, "Date paiement");
+  const due = echPrevue_(row) ? (regime === "federation" ? "à partir du " : "") + rbFmtDate_(echPrevue_(row)) : "";
   const aTrancher = get(row, "À trancher") === "Oui" || Boolean(get(row, "Raison à trancher"));
   const raison = get(row, "Raison à trancher");
   const note = get(row, "Note paiement");
@@ -3798,7 +3798,7 @@ function moisPaiementsData_() {
     if (r._season !== saison) { if (r._reste > 0) { ancien += r._reste; det.ancien.push({ r, cl }); } return; }   // saisons passées : à part
     if (r._encaisse > 0) { c.recu += r._encaisse; tot.recu += r._encaisse; }
     if (!(r._reste > 0)) return;
-    const att = parseFrDate(get(r, "Date attendue") || get(r, "Date paiement"));
+    const att = echPrevue_(r);
     if (att) { const j = new Date(att.getFullYear(), att.getMonth(), att.getDate()).getTime(); c.ech[j] = (c.ech[j] || 0) + r._reste; (c.echM[j] = c.echM[j] || []).push(r); }
     const tard = paiementEnRetard(r);   // b211 — une seule règle « en retard » pour tout l'app (Accueil, Argent, Analyse)
     [c, tot].forEach(o => {
@@ -3822,8 +3822,8 @@ function echJour_(t) { return new Date(Number(t)).toLocaleDateString("fr-FR", { 
 function echeancesChips_(c, m) {
   const dates = Object.keys(c.ech).map(Number).sort((a, b) => a - b), vus = dates.slice(0, 3), reste = dates.slice(3).reduce((t, k) => t + c.ech[k], 0);
   return vus.map(k => {
-    const mois = k >= m.d0 && k < m.d1, retard = k < m.auj, j = escapeHtml(echJour_(k));
-    const txt = (mois ? "Ce mois-ci : " : "") + formatMoney(c.ech[k]) + (echEstimee_(c.cle) ? " · d'ici le " : mois ? " · le " : " · prévu le ") + j + (retard ? ", pas encore noté" : "");
+    const mois = k >= m.d0 && k < m.d1, passe = k < m.auj, retard = passe && (c.cle !== "ffbb" || c.echM[k].some(paiementEnRetard)), j = escapeHtml(echJour_(k));
+    const txt = (mois ? "Ce mois-ci : " : "") + formatMoney(c.ech[k]) + (echMot_(c.cle) ? " · " + echMot_(c.cle) : mois ? " · le " : " · prévu le ") + j + (passe ? ", pas encore noté" : "");
     return `<span class="mp-chip${retard ? " mp-chip--ret" : mois ? " mp-chip--mois" : " mp-chip--plus"}">${txt}</span>`;
   }).join("")
     + (reste ? `<span class="mp-chip mp-chip--plus">${formatMoney(reste)} ensuite</span>` : "")
@@ -3834,8 +3834,14 @@ function moisEtSuivant_() {
   const m = moisPaiementsData_(), nom = t => new Date(t).toLocaleDateString("fr-FR", { month: "long" });
   return `<span class="pay-mois">En ${escapeHtml(nom(m.d0))} : <b>${formatMoney(m.tot.mois)}</b></span><span class="pay-mois">En ${escapeHtml(nom(m.d1))} : <b>${formatMoney(m.tot.suiv)}</b></span>`;
 }
-/* b304 — comité et ligue paient à des dates connues ; la fédération et les clubs n'en publient aucune : date limite, écrite « d'ici le ». */
-function echEstimee_(k) { return k === "ffbb" || k === "cfj" || k === "club"; }
+/* b306 — le jour où le virement peut arriver. Fédération : à partir du 15 du mois qui suit le match (écrit sur ses relevés, vérifié sur les virements reçus).
+   « Date attendue » garde la fin de ce mois : c'est la limite, après laquelle le virement est en retard. */
+function echPrevue_(row) {
+  const a = parseFrDate(get(row, "Date attendue") || get(row, "Date paiement"));
+  return a && paiementRegime_(row) === "federation" ? new Date(a.getFullYear(), a.getMonth(), 15) : a;
+}
+/* Comité et ligue : jour connu. Fédération : à partir du 15. Clubs : aucune date publiée, donc une limite. */
+function echMot_(k) { return k === "ffbb" ? "à partir du " : k === "cfj" || k === "club" ? "d'ici le " : ""; }
 /* « 7 matchs, du 3 oct. au 14 nov. » : les matchs que ce virement doit couvrir, pour comparer avec le relevé reçu. */
 function echPlage_(rows) {
   const d = rows.map(r => r._date).filter(Boolean).sort((a, b) => a - b), a = d.length ? echJour_(d[0]) : "", z = d.length ? echJour_(d[d.length - 1]) : "";
@@ -3849,7 +3855,7 @@ function echeancesTel_() {
   l.sort((a, b) => a.t - b.t);
   const nom = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération", cfj: "Clubs (CF Jeunes)", club: "Clubs" };
   return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3><ul class="ech-l">${l.slice(0, 8).map(x => { const ret = x.M.some(paiementEnRetard);
-    return `<li class="${ret ? "is-ret" : ""}"><details><summary><span class="ech-d">${echEstimee_(x.k) ? "<small>d'ici le</small> " : ""}${escapeHtml(echJour_(x.t))}</span><span class="ech-p">${escapeHtml(nom[x.k] || PAYEURS_LIB_[x.k])}${ret ? " · pas reçu" : ""}<small>${escapeHtml(echPlage_(x.M))}</small></span><strong>${formatMoney(x.v)}</strong></summary><ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul>${x.t <= m.auj ? `<button type="button" class="small-btn ech-recu" data-p="${x.k === "cfj" ? "club" : x.k}" data-m="${x.v.toFixed(2).replace(".", ",")}" data-d="${isoLocal_(new Date(x.t))}">Je l'ai reçu</button>` : ""}</details></li>`; }).join("")}</ul>${l.length > 8 ? `<p class="card-sub">+ ${l.length - 8} autre(s) plus tard</p>` : ""}</div>`;
+    return `<li class="${ret ? "is-ret" : ""}"><details><summary><span class="ech-d">${echMot_(x.k) ? "<small>" + echMot_(x.k) + "</small>" : ""}${escapeHtml(echJour_(x.t))}</span><span class="ech-p">${escapeHtml(nom[x.k] || PAYEURS_LIB_[x.k])}${ret ? " · pas reçu" : ""}<small>${escapeHtml(echPlage_(x.M))}</small></span><strong>${formatMoney(x.v)}</strong></summary><ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul>${x.t <= m.auj ? `<button type="button" class="small-btn ech-recu" data-p="${x.k === "cfj" ? "club" : x.k}" data-m="${x.v.toFixed(2).replace(".", ",")}" data-d="${isoLocal_(new Date(x.t))}">Je l'ai reçu</button>` : ""}</details></li>`; }).join("")}</ul>${l.length > 8 ? `<p class="card-sub">+ ${l.length - 8} autre(s) plus tard</p>` : ""}</div>`;
 }
 /* b19 — Haut de la page Paiements.
    « À recevoir ce mois-ci » = reste dû des missions dont l'ÉCHÉANCE (colonne
@@ -4394,7 +4400,7 @@ function virSelection_(cands, montant, jour) {
   // b181 — pas de total exact : les matchs que le payeur a annoncés pour CE virement (échéance à 3 jours près) sont cochés,
   // avec l'écart affiché, plutôt qu'une combinaison qui tombe juste par hasard avec des matchs pas encore dus
   // (cas réel 25/11 : 378,80 € → RM2 du 21/11, payable en janvier, coché à la place du RM2 du 03/10 et du RF2 du 10/10).
-  const t0 = (jour || new Date()).getTime(), prevus = cands.filter(r => { if (virDejaRecu_(r)) return false; const a = parseFrDate(get(r, "Date attendue")); return a && Math.abs(a.getTime() - t0) <= 3 * 86400000 + 86399999; });
+  const t0 = (jour || new Date()).getTime(), prevus = cands.filter(r => { if (virDejaRecu_(r)) return false; const a = get(r, "Date attendue") && echPrevue_(r); return a && Math.abs(a.getTime() - t0) <= 3 * 86400000 + 86399999; });
   const totP = prevus.reduce((t, r) => t + virDuC_(r), 0), cible = Math.round(montant * 100);
   if (prevus.length) return Math.abs(totP - cible) <= totP / 4 ? { sel: new Set(prevus.map(virCle_)), exp: null, prevus: true } : { sel: new Set(), exp: null };
   if (periode.length === cands.length) return res;
@@ -4762,7 +4768,7 @@ function renderCashFlow_(cf) {
       <div class="kpi"><label>D'ici 90 jours</label><strong>${formatMoney(h.j90)}</strong></div>
       <div class="kpi${ret.montant > 0 ? " kpi-alert" : ""}"><label>En retard</label><strong>${formatMoney(ret.montant)}</strong><span class="sub">${ret.nb} échéance(s) dépassée(s)</span></div>
     </div>
-    <p class="card-sub cf-intro">Ce qui doit encore t'être versé, par date prévue (échéancier du comité, calendrier de la Ligue, mois suivant pour la fédération, 30 jours pour les clubs).</p>
+    <p class="card-sub cf-intro">Ce qui doit encore t'être versé, par date prévue (échéancier du comité, calendrier de la Ligue, 15 du mois suivant pour la fédération, 30 jours pour les clubs).</p>
     ${spark}
     ${cfTableau_()}
         <div class="stat-note">${escapeHtml(cf.note || "")}</div>`;
@@ -4775,7 +4781,7 @@ function cfTableau_() {
   const groupes = {};
   (state.filteredRows || []).forEach(r => {
     if (!r._isActive || r._format === "Alerte" || r._benevole || !(r._reste > 0)) return;
-    const d = parseFrDate(get(r, "Date attendue") || get(r, "Date paiement"));
+    const lim = parseFrDate(get(r, "Date attendue") || get(r, "Date paiement")), tot = echPrevue_(r), d = tot < auj ? lim : tot;
     if (!d || d < auj) return;
     const k = d.getTime();
     const g = groupes[k] = groupes[k] || { d, nb: 0, montant: 0, payeurs: {} };

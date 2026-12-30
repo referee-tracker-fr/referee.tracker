@@ -271,7 +271,7 @@ ul.ouv { gap: 0 24px; } ul.ouv li, ul.ouv li.ok { padding: 10px 0; border-bottom
 /* ---------- reprise du 27/12 au matin : pages revues une par une ---------- */
 .top-t:has(+ .aide > [hidden]) { margin-right: auto; }
 .bq-etat { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--muted); }
-td.txt { min-width: 190px; } .fiches > tbody > tr > td.long { grid-column: 1 / -1; } .info-b { font-size: 13px; color: var(--accent); text-decoration: underline dotted; cursor: help; }
+td.txt { min-width: 190px; } @media (min-width: 768px) { td.pm-per { min-width: 108px; } } .fiches > tbody > tr > td.long { grid-column: 1 / -1; } .info-b { font-size: 13px; color: var(--accent); text-decoration: underline dotted; cursor: help; }
 td.actes, td.actes > * { flex-wrap: nowrap; white-space: nowrap; }
 td select[data-lier] { width: auto; max-width: 220px; min-height: 28px; margin-top: 2px; padding: 2px 26px 2px 0; border: 0; background-color: transparent; color: var(--muted); font-size: 13px; }
 /* blocs repliés écrits par les pages : même allure que A.replier */

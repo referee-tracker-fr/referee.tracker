@@ -6647,3 +6647,11 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .rt-tr-conf { margin-top: 6px; }
 .rt-tr-attente { color: var(--muted); font-size: 13.5px; }
 .rt-tr-code { font-size: 1.15rem; letter-spacing: .04em; user-select: all; }
+
+/* b304 — la question du trimestre, en bas de l'accueil (rt-auth.js, satisfaction_) */
+.satis { padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; } .satis fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .satis legend { padding: 0; font-weight: 700; font-size: 15px; } .satis p { margin: 0; }
+.satis-n { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; max-width: 620px; margin: 12px 0 6px; } .satis-n label { position: relative; cursor: pointer; } .satis-n input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.satis-n span { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; font-weight: 700; } .satis-n input:checked + span { background: var(--gold); border-color: var(--gold); color: var(--navy-900); } .satis-n input:focus-visible + span { outline: 3px solid var(--gold); outline-offset: 2px; }
+.satis-b, .satis-p { display: flex; justify-content: space-between; gap: 12px; max-width: 620px; color: var(--muted); font-size: 12.5px; } .satis-p { justify-content: flex-start; gap: 20px; margin-top: 10px !important; } .satis-p .cl-masquer { min-height: 44px; margin: 0; } .satis-e:empty { display: none; }
+.satis-s { display: grid; gap: 8px; max-width: 620px; margin-top: 14px; } .satis-s[hidden] { display: none; } .satis-s textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; } .satis-s .small-btn { justify-self: start; }
+@media (max-width: 600px) { .satis-n { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

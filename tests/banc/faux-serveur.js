@@ -114,6 +114,8 @@
       // Fiches par zone : données inventées (le vrai choix est dans la base, SUPABASE/fiches-zone)
       if (table === "rpc/rt_mes_fiches") return window.__banc.fiches ? rep(window.__banc.fiches) : rep({ message: "fonction absente" }, 404);
       // b200 — parrainage et points : données inventées (le vrai calcul est dans la base, SUPABASE/parrainage-points)
+      // b304 — question du trimestre : ?satisfaction=1 la montre ; sans lui, la fonction n'existe pas (comme avant sa pose en base)
+      if (table === "rpc/rt_satisfaction") return /[?&]satisfaction=1/.test(location.search) ? rep({ ok: true, afficher: true }) : rep({ message: "fonction absente" }, 404);
       if (table === "rpc/rt_mes_parrainages") return rep(window.__banc.parrainage);
       if (table === "rpc/rt_mes_points") return rep(window.__banc.points);
       if (table === "rpc/rt_points_depenser") {

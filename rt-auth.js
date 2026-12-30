@@ -66,7 +66,7 @@ function apiUrlUtilisateur_(pourEcriture) {
   _apiUrlSub = sub; _apiUrlT = Date.now();
   let cache = null; try { cache = JSON.parse(localStorage.getItem(cle) || "null"); } catch (e) {}
   if (cache && cache.prenom) window.RT_AUTH.prenom = cache.prenom;
-  const frais = SB.get("profils?select=api_url,prenom&limit=1").then(l => {
+  const frais = SB.profil().then(l => {
     if (Array.isArray(l) && !l.length && MFA_U.incertain) throw rtErreurProfil_("Connexion trop lente : réessaie dans un instant.");   // b283 — code de sécurité pas encore demandé, la base cache la fiche
     if (Array.isArray(l) && !l.length) {   // b171 — aucune fiche d'arbitre (compte d'administration, par exemple) : pas d'accès à l'espace arbitre
       try { localStorage.removeItem(cle); } catch (e) {}
@@ -459,7 +459,9 @@ const SB = {
   },
   async write(method, path, body, tentative = 0) {
     const t = await this.token();
-    const r = await this._fetch(SB_URL + "/rest/v1/" + path, { method, headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json", Accept: "application/json", Prefer: "return=representation" }, body: body === undefined ? undefined : JSON.stringify(body) }, 20000);
+    let r;
+    try { r = await this._fetch(SB_URL + "/rest/v1/" + path, { method, headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json", Accept: "application/json", Prefer: "return=representation" }, body: body === undefined ? undefined : JSON.stringify(body) }, 20000); }
+    finally { if (!/^rpc\/(rt_telemetrie|rt_usage|connexion_ping|rt_mon_acces|rt_mes_\w+)$/.test(path)) this._lus.clear(); }
     // Écriture : jamais retentée automatiquement (pas de garantie d'idempotence), sauf après renouvellement du jeton.
     if (r.status === 401 && tentative === 0) { await this._rafraichir(); return this.write(method, path, body, 1); }
     const formule = SB_FORMULE[path.split("?")[0]];
@@ -472,6 +474,20 @@ const SB = {
     }
     return lignes;
   },
+  /* b301 — à l'ouverture, la même fiche était relue 7 fois et les annonces 5 fois : une lecture commune, gardée 20 s, oubliée dès
+     qu'une écriture part. Rangée par jeton : un autre compte, ou le même après le code de sécurité, relit. Un échec n'est jamais gardé. */
+  _lus: new Map(),
+  lu(path) {
+    const cle = (this.session || {}).access_token + " " + path, deja = this._lus.get(cle);
+    let l = deja && Date.now() - deja.t < 20000 ? deja.l : null;
+    if (!l) {
+      l = this.get(path); this._lus.set(cle, { l, t: Date.now() });
+      l.catch(() => { if ((this._lus.get(cle) || {}).l === l) this._lus.delete(cle); });
+    }
+    return l.then(r => JSON.parse(JSON.stringify(r)));   // chacun sa copie
+  },
+  profil() { return this.lu("profils?select=api_url,prenom,fonctions,ia_accord,adresse_reception,officiel,niveau_otm,repartiteur_tel,repartiteur_email,niveau,parcours,telephone,zones,nom_ffbb,email_ffbb,fiche_maj_le&limit=1"); },
+  reglage(cle) { return this.lu("config_globale?select=cle,valeur&cle=in.(pub.app,pub.fonctions_defaut,pub.textes)").then(l => ((l || []).find(x => x.cle === cle) || {}).valeur || {}); },
   async get(path, tentative = 0) {
     const t = await this.token();
     let r;
@@ -1199,6 +1215,7 @@ function renderProfile() {
         <div class="rt-field"><label for="pfNiveau">Niveau d'arbitrage</label>
           <select id="pfNiveau">${rtOptionsNiveau_(p.niveau)}</select><p class="rt-muted" id="pfPlafond" style="margin:6px 0 0;font-size:13px">${esc(rtPlafondNiveau_(p.niveau))}</p></div>
       </div>
+      <p><button type="button" class="rt-btn-ghost" id="pfTransfert">Recevoir mes convocations automatiquement</button></p>
       ${rtChampsOfficiel_(p)}
       <div class="rt-field"><label for="pfMailFfbb">Email connu de ta fédération${p.email_ffbb ? "" : ' <span class="rt-tag">à renseigner</span>'}</label>
         <input id="pfMailFfbb" type="email" value="${esc(p.email_ffbb)}" placeholder="celui qui reçoit tes convocations"></div>
@@ -1400,7 +1417,7 @@ function renderProfile() {
   // b71 — export / suppression de compte (Edge « compte », jeton de session de l'arbitre).
   const compteApi = async (corps) => {
     const t = await SB.token();
-    const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+    const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) }); SB._lus.clear();
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error === "CONFIRMATION" ? "Écris exactement SUPPRIMER" : (j.error || "HTTP " + r.status));
     return j;
@@ -1612,7 +1629,7 @@ function envoyer(action, corps, succes) {
    écrits par rpc/rt_profil_otm) et plus seulement sur l'appareil. Colonnes absentes (base pas encore à jour) : l'appareil
    garde la main, comme avant. Le profil gagne sur l'appareil (un 2e téléphone retrouve le même choix). */
 function rtFonctionsOtmLire_() {
-  SB.get("profils?select=officiel,niveau_otm&limit=1").then(l => {
+  SB.profil().then(l => {
     const p = (l && l[0]) || {}; if (!p.officiel) return;
     let avant = ""; try { avant = localStorage.getItem("rt_officiel") || ""; localStorage.setItem("rt_officiel", p.officiel); if (p.niveau_otm) localStorage.setItem("rt_niveau_otm", p.niveau_otm); else localStorage.removeItem("rt_niveau_otm"); } catch (e) {}
     if (avant !== p.officiel) { try { if (typeof renderAll === "function") renderAll(); } catch (e) {} }
@@ -1621,7 +1638,7 @@ function rtFonctionsOtmLire_() {
 /* b235 (audit 20/12) — répartiteur lu dans le profil (profils.repartiteur_tel / repartiteur_email) : un 2e appareil le retrouve.
    Colonnes absentes (base pas à jour) : l'appareil garde la main, comme avant. */
 function rtRepartiteurLire_() {
-  SB.get("profils?select=repartiteur_tel,repartiteur_email&limit=1").then(l => {
+  SB.profil().then(l => {
     const p = (l && l[0]) || {}; if (!p.repartiteur_tel && !p.repartiteur_email) return;
     try { if (p.repartiteur_tel) localStorage.setItem("rt_rep_tel", p.repartiteur_tel); if (p.repartiteur_email) localStorage.setItem("rt_rep_mail", p.repartiteur_email); } catch (e) {}
   }).catch(() => {});
@@ -2049,7 +2066,7 @@ const RT_CGU_VERSION = "2026-11-20";   // b128 : + case « outil indépendant, n
 /* b78d — appel à l'Edge « compte » utilisable hors de Mon profil (écran d'acceptation). */
 async function rtCompteApi_(corps) {
   const t = await SB.token();
-  const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+  const r = await fetch(SB_URL + "/functions/v1/compte", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(corps) }); SB._lus.clear();
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
   return j;
@@ -2228,28 +2245,90 @@ function rtFournisseurMail_(fourn, email) {
   if (/^(icloud|me|mac)\.com$/.test(d)) return "icloud";
   return "autre";
 }
+const RT_EXPEDITEUR_ = "no-reply@ffbb.com";   // l'adresse qui envoie les convocations
+/* b302 — chaque étape : [texte, bouton, lien]. Les liens Gmail ouvrent le bon compte, sur le bon réglage ; celui du filtre arrive déjà rempli. */
 const RT_GUIDES_MAIL_ = {
-  gmail: { nom: "Gmail", lien: "https://mail.google.com/mail/u/0/#settings/fwdandpop", etapes: [
-    "Ouvre Gmail ci-dessous, puis « Ajouter une adresse de transfert » : colle ton adresse.",
-    "Gmail demande une confirmation : on te la renvoie (e-mail et Alertes), tu n'as qu'à cliquer.",
-    "Crée un filtre : <b>De</b> = l'expéditeur de tes convocations, puis « Transférer » à ton adresse."] },
-  outlook: { nom: "Outlook", lien: "https://outlook.live.com/mail/0/options/mail/rules", etapes: [
-    "Ouvre Outlook ci-dessous, puis « Ajouter une règle ».",
-    "Condition : <b>De</b> = l'expéditeur de tes convocations.",
-    "Action : « Transférer à » ton adresse, puis Enregistrer."] },
-  orange: { nom: "Orange", lien: "https://mail.orange.fr", etapes: [
-    "Ouvre Mail Orange ci-dessous, puis Paramètres → « Règles de tri ».",
-    "Nouvelle règle : <b>Expéditeur</b> = celui de tes convocations.",
-    "Action : « Transférer » à ton adresse, puis Enregistrer."] },
-  icloud: { nom: "iCloud", lien: "https://www.icloud.com/mail", etapes: [
-    "Ouvre iCloud Mail ci-dessous, puis Réglages → « Règles ».",
-    "Ajoute une règle : <b>De</b> = l'expéditeur de tes convocations.",
-    "Action : « Réexpédier à » ton adresse."] },
-  autre: { nom: "Autre", lien: "", etapes: [
-    "Dans ta messagerie, ouvre les réglages « Règles » ou « Filtres ».",
-    "Crée une règle : <b>De</b> = l'expéditeur de tes convocations → « Transférer » à ton adresse.",
-    "Bloqué ? Écris-nous depuis Mon profil (« Signaler un problème ») : on le fait avec toi."] }
+  gmail: { nom: "Gmail", ordi: true, etapes: (mail) => { const g = "https://mail.google.com/mail/" + (/@(gmail|googlemail)\./i.test(mail) ? "?authuser=" + encodeURIComponent(mail) : "u/0/"); return [
+    ["Clique sur « Ajouter une adresse de transfert », colle ton adresse, puis Suivant et Continuer.", "Ouvrir le réglage Gmail", g + "#settings/fwdandpop"],
+    ["Confirme : le bouton s'affiche ici dès que Gmail nous écrit, en général en moins de deux minutes.", "", "confirmation"],
+    ["Le filtre est déjà rempli. Clique sur « Créer un filtre », coche « Transférer à », choisis ton adresse, puis « Créer un filtre ».", "Ouvrir le filtre prêt", g + "#create-filter/from=" + encodeURIComponent(RT_EXPEDITEUR_)]]; } },
+  outlook: { nom: "Outlook", ordi: true, etapes: () => [
+    ["Clique sur « Ajouter une nouvelle règle » et donne-lui un nom, par exemple « Convocations ».", "Ouvrir les règles Outlook", "https://outlook.live.com/mail/0/options/mail/rules"],
+    ["Condition : « De », puis colle l'expéditeur <b>" + RT_EXPEDITEUR_ + "</b>."],
+    ["Action : « Transférer à », colle ton adresse, puis Enregistrer."]] },
+  icloud: { nom: "iCloud", ordi: true, etapes: () => [
+    ["Dans Réglages, ouvre « Règles », puis « Ajouter une règle ».", "Ouvrir iCloud Mail", "https://www.icloud.com/mail"],
+    ["Condition : l'expéditeur est <b>" + RT_EXPEDITEUR_ + "</b>."],
+    ["Action : « Réexpédier à », colle ton adresse, puis Terminé."]] },
+  orange: { nom: "Orange", etapes: () => [
+    ["Ouvre une convocation dans Mail Orange et touche « Transférer ».", "Ouvrir Mail Orange", "https://mail.orange.fr"],
+    ["Colle ton adresse et envoie. À refaire à chaque convocation."],
+    ["N'active pas le transfert de toute ta boîte : tes mails personnels partiraient avec."]] },
+  autre: { nom: "Autre", etapes: () => [
+    ["Dans les réglages de ta messagerie, ouvre « Règles » ou « Filtres »."],
+    ["Crée une règle : expéditeur <b>" + RT_EXPEDITEUR_ + "</b>, action « Transférer » à ton adresse."],
+    ["Bloqué ? Écris au support depuis Mon profil › Aide : on le fait avec toi."]] }
 };
+/* b302 — le transfert automatique, au même endroit pour la première connexion, Mon profil, les Alertes et l'adresse #transfert. */
+const TRANSFERT = {
+  minuterie: 0,
+  html(adr, f, mail) {
+    const G = RT_GUIDES_MAIL_[f] || RT_GUIDES_MAIL_.autre, tel = window.innerWidth < 768;
+    return '<div class="rt-onb-adr-card"><span>Ton adresse</span><strong id="trAdr">' + (adr ? esc(adr).replace("@", "@<wbr>") : "en cours de création…") + '</strong>' + (adr ? '<button type="button" class="rt-btn" id="trCopier">Copier</button>' : "") + '</div>' +
+      '<p class="rt-onb-mini">Ta messagerie</p><div class="rt-onb-chips rt-onb-fourn">' + Object.keys(RT_GUIDES_MAIL_).map(k => '<button type="button" class="rt-chip' + (k === f ? " is-on" : "") + '" data-fourn="' + k + '" aria-pressed="' + (k === f) + '">' + esc(RT_GUIDES_MAIL_[k].nom) + '</button>').join("") + '</div>' +
+      (tel && G.ordi ? '<div class="rt-tr-ordi"><strong>À faire sur un ordinateur, une seule fois</strong><span>L\'application ' + esc(G.nom) + ' du téléphone n\'a pas ce réglage.</span><button type="button" class="rt-btn" id="trPartager">M\'envoyer le lien</button></div>' : "") +
+      '<ol class="rt-onb-etapes">' + G.etapes(mail || "").map(([t, bouton, lien]) => '<li>' + t.replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»") + (lien === "confirmation" ? '<div class="rt-tr-conf" id="trConf" role="status"></div>' : lien ? '<a class="rt-btn rt-onb-ouvrir" href="' + esc(lien) + '" target="_blank" rel="noopener">' + esc(bouton) + '</a>' : "") + '</li>').join("") + '</ol>';
+  },
+  /* Ce que le moteur a reçu de Gmail : un lien (seule l'adresse officielle de Google est acceptée) ou un code. */
+  confirmation(l) {
+    const lien = String((l && l.warning_fbi) || "").trim(), code = /code de confirmation gmail\s*:\s*(\d{6,12})/i.exec(String((l && l.warning_general) || ""));
+    if (/^https:\/\/mail(-settings)?\.google\.com\/mail\/[^\s"'<>]+$/.test(lien)) return { lien };
+    return code ? { code: code[1] } : null;
+  },
+  async verifier() {
+    const z = document.getElementById("trConf"); if (!z) { clearInterval(this.minuterie); return; }
+    if (document.visibilityState !== "visible") return;
+    let c = null; const depuis = new Date(Date.now() - 7 * 86400000).toISOString();
+    try { c = this.confirmation(((await SB.get("matchs?select=warning_general,warning_fbi&uid=like.TRANSFERT_*&derniere_maj=gte." + depuis + "&order=derniere_maj.desc&limit=1")) || [])[0]); } catch (e) { return; }
+    if (z.dataset.etat === JSON.stringify(c)) return;
+    z.dataset.etat = JSON.stringify(c);
+    z.innerHTML = !c ? '<span class="rt-tr-attente">En attente du message de Gmail…</span>'
+      : c.lien ? '<a class="rt-btn rt-onb-ouvrir" href="' + esc(c.lien) + '" target="_blank" rel="noopener noreferrer">Confirmer le transfert</a>'
+      : '<span>Colle ce code dans Gmail : <strong class="rt-tr-code">' + esc(c.code) + '</strong></span>';
+  },
+  brancher(z, adr, choisir) {
+    const cp = z.querySelector("#trCopier"), pa = z.querySelector("#trPartager");
+    if (cp) cp.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(adr); } catch (err) { const r = document.createRange(); r.selectNodeContents(z.querySelector("#trAdr")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); } catch (e2) {} }
+      cp.textContent = "Copiée"; setTimeout(() => { cp.textContent = "Copier"; }, 2500);
+    });
+    if (pa) pa.addEventListener("click", async () => {
+      const url = location.origin + "/#transfert";
+      try { if (navigator.share) await navigator.share({ title: "Transfert de mes convocations", url }); else { await navigator.clipboard.writeText(url); pa.textContent = "Lien copié"; } } catch (e) { /* partage fermé */ }
+    });
+    z.querySelectorAll("[data-fourn]").forEach(x => x.addEventListener("click", () => choisir(x.dataset.fourn)));
+    clearInterval(this.minuterie);
+    if (z.querySelector("#trConf")) { this.verifier(); this.minuterie = setInterval(() => this.verifier(), 6000); }
+  },
+  async ouvrir() {
+    if (document.querySelector("#rtTransfert, #rtOnb")) return;
+    const d = document.createElement("div"); d.id = "rtTransfert"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "trTitre");
+    d.innerHTML = '<div class="rt-consent-box rt-onb"><h2 id="trTitre">Recevoir tes convocations automatiquement</h2><p>Un réglage à faire une seule fois. Ensuite, chaque convocation arrive seule dans l\'app et reste aussi dans ta boîte.</p><div id="trCorps"></div><div class="rt-consent-actions"><button type="button" class="rt-btn" id="trFermer">Fermer</button></div></div>';
+    document.body.appendChild(d);
+    const echap = e => { if (e.key === "Escape") fermer(); }, fermer = () => { clearInterval(this.minuterie); document.removeEventListener("keydown", echap); d.remove(); };
+    document.addEventListener("keydown", echap); d.addEventListener("click", e => { if (e.target === d) fermer(); });
+    d.querySelector("#trFermer").addEventListener("click", fermer); d.querySelector("#trFermer").focus();
+    let p = {}; try { p = ((await SB.get("profils?select=adresse_reception,email_ffbb,email_connexion,fournisseur_mail&limit=1")) || [])[0] || {}; } catch (e) {}
+    const z = d.querySelector("#trCorps"), mail = p.email_ffbb || p.email_connexion || "";
+    const rendre = f => { z.innerHTML = this.html(p.adresse_reception || "", f, mail); this.brancher(z, p.adresse_reception || "", rendre); };
+    rendre(rtFournisseurMail_(p.email_ffbb && p.email_ffbb !== p.email_connexion ? "" : p.fournisseur_mail, mail));
+  }
+};
+document.addEventListener("click", e => {
+  if (!e.target.closest || !e.target.closest("[data-transfert], #pfTransfert")) return;
+  const i = document.getElementById("rtInfoOv"); if (i) i.remove();
+  TRANSFERT.ouvrir();
+});
 /* Qui paie selon le niveau : 1 = comité ; 2 = + ligue ; 3 = + Championnat de France (fédéral, national, HN, FIBA, JPR). */
 function rtRangPaiement_(niveau) {
   const n = String(niveau || "");
@@ -2364,20 +2443,10 @@ const ONBOARD = {
       // toute seule, 3 étapes courtes et un bouton qui ouvre directement le bon réglage.
       const adr = this.reception || "";
       const f = this.fourn || (this.fourn = rtFournisseurMail_(this.mail && this.mail.fournisseur, this.mail && this.mail.email));
-      const G = RT_GUIDES_MAIL_[f] || RT_GUIDES_MAIL_.autre;
-      const choix = Object.keys(RT_GUIDES_MAIL_).map(k => '<button type="button" class="rt-chip' + (k === f ? " is-on" : "") + '" data-fourn="' + k + '" aria-pressed="' + (k === f) + '">' + esc(RT_GUIDES_MAIL_[k].nom) + '</button>').join("");
-      b.innerHTML = (court ? '<p class="rt-help">Bienvenue' + (D.prenom ? " " + esc(D.prenom) : "") + '. Tes informations sont déjà là, il reste deux réglages.</p>' : "") + '<h2>Recevoir tes convocations</h2><p>Fais suivre tes convocations à ton adresse ' + rtMarque_().nom + '. L\'app s\'occupe du reste.</p>' +
-        '<div class="rt-onb-adr-card"><span>Ton adresse</span><strong id="onbAdrRecep">' + (adr ? esc(adr).replace("@", "@<wbr>") : "en cours de création…") + '</strong>' + (adr ? '<button type="button" class="rt-btn" id="onbCopier">Copier</button>' : "") + '</div>' +
-        '<p class="rt-onb-mini">Ta messagerie</p><div class="rt-onb-chips rt-onb-fourn">' + choix + '</div>' +
-        '<ol class="rt-onb-etapes">' + G.etapes.map(t => '<li>' + t + '</li>').join("") + '</ol>' +
-        (G.lien ? '<a class="rt-btn rt-onb-ouvrir" href="' + G.lien + '" target="_blank" rel="noopener">Ouvrir ' + esc(G.nom) + '</a>' : "") +
-        '<p class="rt-help">Tes convocations restent aussi dans ta boîte : la règle envoie une copie. Pas maintenant ? Passe à la suite, tu pourras le faire plus tard.</p>';
-      const cp = document.getElementById("onbCopier");
-      if (cp) cp.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(adr); } catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById("onbAdrRecep")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); } catch (e2) {} }
-        cp.textContent = "Copiée ✓"; setTimeout(() => { cp.textContent = "Copier"; }, 2500);
-      });
-      b.querySelectorAll("[data-fourn]").forEach(x => x.addEventListener("click", () => { this.fourn = x.dataset.fourn; this.rendre(); }));
+      b.innerHTML = (court ? '<p class="rt-help">Bienvenue' + (D.prenom ? " " + esc(D.prenom) : "") + '. Tes informations sont déjà là, il reste deux réglages.</p>' : "") + '<h2>Recevoir tes convocations</h2><p>Un réglage à faire une seule fois. Ensuite, chaque convocation arrive seule dans l\'app.</p>' +
+        TRANSFERT.html(adr, f, this.mail && this.mail.email) +
+        '<p class="rt-help">Tes convocations restent aussi dans ta boîte : la règle envoie une copie. Pas maintenant ? Passe à la suite, tu retrouveras ce guide dans Mon profil.</p>';
+      TRANSFERT.brancher(b, adr, k => { this.fourn = k; this.rendre(); });
     } else if (e === 5) {   // b77 — l'historique ; b199 : textes courts, titres revus
       const it = (t, d) => '<div class="rt-onb-zone is-on"><div class="rt-onb-zone-head"><strong>' + t + '</strong><span class="rt-tag">quand tu veux</span></div><p class="rt-help">' + d + '</p></div>';
       b.innerHTML = '<h2>Ton historique</h2><p>Rien d\'obligatoire : ajoute ce que tu as, quand tu veux.</p>' +
@@ -2459,7 +2528,7 @@ const ONBOARD = {
    Écriture : rpc/rt_fiche_maj (contrôles côté base), puis copie niveau + zones vers le moteur (settings.profil). */
 /* b97 — réglages « Application des arbitres » (admin → Réglages → pub.app), lus une fois par session. */
 let _pubApp_ = null;
-window.rtPubApp = function () { if (!_pubApp_) _pubApp_ = SB.get("config_globale?select=valeur&cle=eq.pub.app&limit=1").then(l => (l && l[0] && l[0].valeur) || {}).catch(() => ({})); return _pubApp_; };
+window.rtPubApp = function () { if (!_pubApp_) _pubApp_ = SB.reglage("pub.app").catch(() => ({})); return _pubApp_; };
 const FICHE = {
   NIV: [["club", "Arbitre club"], ["dep3", "Départemental groupe 3"], ["dep2", "Départemental groupe 2"], ["dep1", "Départemental groupe 1"], ["ear", "EAR"],
     ["reg_j", "Région jeunes (REG-J)"], ["reg3", "Région 3 (hors Grand Est)"], ["reg2", "Région 2 (REG-2)"], ["reg1", "Région 1 (REG-1)"],
@@ -2482,7 +2551,7 @@ const FICHE = {
   verifier() {
     if (typeof SB === "undefined" || !SB.actif || document.getElementById("rtFiche")) return;
     if (document.querySelector("#rtOnb, #rtTour, #rtMaintenance, .rt-consent:not(#rtFiche)")) { if (++FICHE._essais < 200) setTimeout(FICHE.verifier, 3000); return; }
-    Promise.all([SB.get("profils?select=niveau,parcours,telephone,zones,nom_ffbb,email_ffbb,fiche_maj_le,officiel&limit=1"), window.rtPubApp()]).then(([l, cfg]) => {
+    Promise.all([SB.profil(), window.rtPubApp()]).then(([l, cfg]) => {
       const p = l && l[0]; if (!p || p.officiel === "otm" || cfg.fiche_obligatoire === false) return;   // b279 : la fiche demande un niveau d'arbitre, un OTM seul n'en a pas
       if (p.fiche_maj_le && cfg.fiche_revalider_avant && Date.parse(p.fiche_maj_le) < Date.parse(cfg.fiche_revalider_avant + "T00:00:00")) p.fiche_maj_le = null;   // revalidation demandée par l'admin
       // b105 — nouvelle saison : chaque 1er août, la fiche validée pendant la saison précédente est redemandée (niveau, comité, téléphone)
@@ -2570,7 +2639,7 @@ const IA_ACCORD = {
   verifier() {
     if (typeof SB === "undefined" || !SB.actif || document.getElementById("rtIaAccord")) return;
     if (document.querySelector("#rtOnb, #rtTour, #rtFiche, #rtMaintenance, #rtMfa, .rt-consent:not(#rtIaAccord)")) { if (++IA_ACCORD._essais < 200) setTimeout(() => IA_ACCORD.verifier(), 3000); return; }
-    SB.get("profils?select=ia_accord&limit=1").then(l => {
+    SB.profil().then(l => {
       const p = l && l[0]; if (!p || !("ia_accord" in p)) return;
       window.RT_IA_ACCORD = p.ia_accord;
       let vu = ""; try { vu = localStorage.getItem("rt_ia_accord_app") || ""; } catch (e) {}
@@ -2694,7 +2763,7 @@ const TOUR = {
       { cible: tel ? "#tabMoreBtn" : '.tab[data-tab="alertes"]', titre: tel ? "Plus" : "Alertes", texte: (tel ? "Analyse, QCM, règlement, progression, rapports, mon espace : tout le reste est ici (et l'hôtel quand l'app t'en conseille un). " : "") + "Les alertes te disent ce qui demande une action de ta part, rien d'autre." },
       { cible: "#searchToggleBtn", titre: "Recherche", texte: "Un club, une salle, un collègue, une date : la loupe filtre la page en cours." },
       { cible: "#rtProfileBtn", titre: "Mon profil", texte: tel ? "Ton adresse, ton véhicule, les notifications, le thème et l'aide. Frais kilométriques et agenda : sur ordinateur." : "Ton adresse, tes véhicules, tes frais kilométriques, l'agenda, les notifications et l'aide (manuel, support)." },
-      { cible: null, titre: "Dernière chose", texte: "Transfère tes convocations vers ton adresse " + rtMarque_().nom + " (voir le mail « Ton compte est prêt »). Dès la première reçue, tout s'affiche ici dans les 10 minutes." }
+      { cible: null, titre: "Dernière chose", texte: "Règle le transfert automatique de tes convocations : le guide est dans Mon profil. Dès la première reçue, tout s'affiche ici dans les 10 minutes." }
     ];
   },
   /* b199 — visite lisible sur téléphone et ordinateur : la zone montrée reste nette (le reste est assombri, sans flou),
@@ -2891,6 +2960,8 @@ async function startApp() {
   setTimeout(() => { try { avisBeta_(); } catch (e) {} }, 5000);   // b140 — questionnaire bêta à partir du 01/12/2026
   setTimeout(() => { let o = ""; try { o = localStorage.getItem("rt-ouverture") || ""; } catch (e) {} const b = o && document.querySelector('[data-tab="' + o + '"]'); if (b && typeof state !== "undefined" && state.activeTab === "accueil") b.click(); }, 400);   // b152 — page d'ouverture choisie dans les réglages
   try { CONSENT.verifier(); } catch (e) {}
+  const parLien = () => { if (location.hash !== "#transfert") return; try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} setTimeout(() => TRANSFERT.ouvrir(), 1200); };
+  parLien(); window.addEventListener("hashchange", parLien);   // b302 — aussi depuis une notification, app déjà ouverte
   pushResyncInstaller_();
   usageInstaller_();   // b71
   rtSeanceInstaller_();   // b205 — témoin de fermeture anormale
@@ -2917,8 +2988,7 @@ async function startApp() {
   }, 4000);
   if (!SB.actif) return;
   // b74 — bandeau global et mode maintenance réglés par l'admin (config_globale pub.textes, lisible par tout connecté).
-  SB.get("config_globale?select=valeur&cle=eq.pub.textes&limit=1").then(l => {
-    const v = (l && l[0] && l[0].valeur) || {};
+  SB.reglage("pub.textes").then(v => {
     // b157 — l'admin peut couper le bandeau automatique « Nouvelle version » pour tous (valable pour la version coupée)
     if (v.nouv_off && window.RT_NOUV && v.nouv_off === window.RT_NOUV.version) { window._rtNouvOff = true; const mb = document.getElementById("rtMajBan"); if (mb) mb.remove(); }
     // b81 — bandeau programmé (début / fin, heure de Paris saisie dans l'admin) et style.

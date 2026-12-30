@@ -133,7 +133,7 @@
       if (DEC && table === "matchs") { const o = ouverts(); l = l.filter(r => o.has(r.uid)); }
       if (table === "config_globale") return rep(rows);   // b204 : vide par défaut, remplie par un test (window.__banc.tables.config_globale)
       if (table === "consentements") { const v = (q.get("version") || "").replace(/^eq\./, ""); return rep(v ? [{ version: v }] : [{ version: "banc" }]); }
-      for (const [k, v] of q.entries()) { if (/^(select|order|limit|offset)$/.test(k)) continue; if (/^eq\./.test(v)) l = l.filter(r => String(r[k]) === v.slice(3)); if (v === "is.null") l = l.filter(r => r[k] == null); }
+      for (const [k, v] of q.entries()) { if (/^(select|order|limit|offset)$/.test(k)) continue; if (/^eq\./.test(v)) l = l.filter(r => String(r[k]) === v.slice(3)); if (v === "is.null") l = l.filter(r => r[k] == null); if (/^like\..*\*$/.test(v)) l = l.filter(r => String(r[k]).startsWith(v.slice(5, -1))); }
       const lim = Number(q.get("limit") || 0); if (lim) l = l.slice(0, lim);
       return rep(l);
     }

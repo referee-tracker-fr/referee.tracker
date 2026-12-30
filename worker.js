@@ -1,5 +1,5 @@
 // Sert les fichiers de l'app et ajoute les en-têtes de sécurité (impossibles sur GitHub Pages).
-const VERSION = "2026-12-30-b303";   // même valeur que <meta name="rt-version"> (remplacée à chaque publication)
+const VERSION = "2026-12-30-b304";   // même valeur que <meta name="rt-version"> (remplacée à chaque publication)
 const ENTETES = {
   // b300 — pendant une mise en ligne, un serveur pas encore à jour répond avec l'ancien fichier : l'app compare et ne le garde pas (sw.js).
   "X-RT-Version": VERSION,

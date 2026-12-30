@@ -4,7 +4,7 @@ const assert = require("node:assert"); global.window = {}; require("../admin-tec
 const A = { rendus: {}, cache: {}, SEUILS: { moteur_marche_min: 90, moteur_critique_min: 360, moteur_retard_min: 75, moteur_arrete_min: 180, sans_convoc_jours: 21 }, VZ: { n: (v) => String(Number(v) || 0), pal: [] }, moteurCentral: { est: () => false },
   bq: { refCmd: (s) => "TT-" + s, statutTxt: (s) => s }, fmtD: (d) => String(d).slice(0, 10), jourIso: (d) => new Date(d || Date.now()).toISOString().slice(0, 10), reglages: { liste: () => [{ id: "pub.app", titre: "Application des arbitres" }] } };
 window.RT_ADMIN_PAGES[0](A); const T = A.technique;
-["moteurs", "qualite", "tech", "journal", "cockpit", "analyses", "appstats", "usage", "rctech"].forEach((p) => assert.equal(typeof A.rendus[p], "function", p));
+["moteurs", "qualite", "tech", "journal", "cockpit", "analyses", "apps", "usage", "rctech"].forEach((p) => assert.equal(typeof A.rendus[p], "function", p));
 
 // Alertes : l'Accueil et la liste « À faire » s'en servent.
 assert.deepEqual(T.alertes({}), [], "aucune donnée = aucune alerte, pas de plantage");
@@ -34,6 +34,8 @@ assert.equal(ph("compte.supprimer_soi", { email: "a@b.fr" }, null, "z").texte, "
 assert.equal(ph("truc.nouveau_machin", {}, "z").texte, "Clément a fait « truc nouveau machin » (Zoé)"); assert.equal(ph("truc.nouveau_machin", {}).type, "autre"); assert.equal(ph("truc.liste", {}).type, "voir");
 for (const a of Object.keys(T.JOURNAL)) for (const d of [undefined, {}, { session: "s", montant: 1, email: "e", formule: "pro", jusqu_au: "2027-01-01", envoyes: 1, echecs: 0, objet: "o", texte: "<b>t</b>", quand: "2026-12-26T18:00:00" }]) for (const c of [null, "z"]) { const p = ph(a, d, c);
   assert.ok(!/undefined|null|NaN|\[object|<b>/.test(p.texte), a + " : " + p.texte); assert.ok(p.texte.length > 12 && !/ $/.test(p.texte), a); assert.ok(["voir", "tech", "envoi", "modif"].includes(p.type), a); }
+assert.equal(ph("site.page.publier", { site_page: "tarifs.html", changements: 2 }).quoi, "a mis en ligne la page tarifs.html (2 changements)", "« qui » a sa colonne ; le serveur note « changements »");
+assert.equal(ph("contacts.enregistrer", { fiches: 12, refus: 1 }).quoi, "a enregistré 12 fiches de club, comité ou ligue, 1 sur la liste d'opposition");
 assert.equal(T.quand("2026-12-26T18:00:00"), "26/12 à 18 h"); assert.equal(T.quand("2026-12-26T18:05:00"), "26/12 à 18 h 05");
 
 // REF CLIPS.
@@ -41,4 +43,13 @@ assert.ok(T.versionCmp("2.0.10", "2.0.9") > 0 && T.versionCmp("2.0", "2.0.0") ==
 const R = [{ nom: "a", version: "2.0.1", os: "mac" }, { nom: "b", version: "2.0.0", os: "windows" }, { nom: "c", version: null, os: "mac" }];
 let V = T.versionsClips(R, "2.0.2"); assert.deepEqual([V.ref, V.aJour, V.connus], ["2.0.2", 0, 2]); V = T.versionsClips(R, null); assert.deepEqual([V.ref, V.aJour, V.etat(R[1]), V.etat(R[2])], ["2.0.1", 1, "À mettre à jour", "Inconnue"]); assert.equal(T.versionsClips([], null).ref, "");
 assert.deepEqual(T.touches({ version: "2.0.0", os: "windows" }, R).map((x) => x.nom), ["b"]);
+
+// Fréquentation : parcours, plus gros arrêt, régularité, qui décroche, ce qui ne sert jamais.
+{ const il = (j) => new Date(Date.now() - j * 864e5 - 36e5).toISOString(), u = (o) => Object.assign({ statut: "actif", matchs_saison: 1, jours_actifs_30j: 9, derniere_activite: il(1) }, o);
+  const S = { kpi: { comptes: 10, jamais_connectes: 1, accueil_termine: 8, actifs_30j: 5 }, onglets: [{ onglet: "matchs", visites: 3 }, { onglet: "qcm", visites: 0 }], actions: [{ action: "virement", nombre: 2 }] };
+  const F = T.frequentation(S, [u({}), u({ prenom: "Lou", nom: "TEST", derniere_activite: il(12), jours_actifs_30j: 2 }), u({ derniere_activite: il(80), jours_actifs_30j: 0, matchs_saison: 0 }), u({ statut: "bloque", derniere_activite: il(15), jours_actifs_30j: 1 })]);
+  assert.deepEqual(F.chemin.map((x) => x.v), [10, 9, 8, 3, 5, 1]); assert.deepEqual([F.perte.a, F.perte.d], ["Ont reçu une convocation", 5]);
+  assert.deepEqual(F.glissent.map((x) => [x.nom, x.j]), [["Lou TEST", 12]], "ni les comptes bloqués, ni ceux partis depuis plus de 60 jours");
+  assert.deepEqual(F.regularite.map((x) => x.v), [0, 1, 0, 2, 1]); assert.ok(F.ecrans.includes("qcm") && !F.ecrans.includes("matchs")); assert.ok(!F.actions.includes("virement") && F.actions.includes("import_historique"));
+  const V = T.frequentation(null, null); assert.deepEqual([V.chemin, V.perte, V.regularite, V.ecrans, V.actions, V.glissent], [[], null, null, null, null, []], "rien de lu : rien d'inventé"); }
 console.log("OK technique.test.js");

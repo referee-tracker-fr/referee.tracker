@@ -39,8 +39,8 @@
   addEventListener("beforeunload", (e) => { if (M.size) e.preventDefault(); });
   const perdre = async () => !M.size || A.confirmer("Laisser tes changements ?", "Ils ne sont pas en ligne : ils seront perdus.", "Laisser", true);
 
-  A.rendus.sitetxt = async function (force) {
-    const el = $("sec-sitetxt"), veut = A.cache.sitePageEd; A.cache.sitePageEd = null;
+  A.rendus.sitetxt = async function (force, params) {   // #sitetxt/%2Ftarifs.html ouvre cette page directement
+    const el = $("sec-sitetxt"); let veut = ""; try { veut = decodeURIComponent((params && params[0]) || ""); } catch (e) { /* adresse abîmée : page en cours */ } if (!/^\/[\w./-]*$/.test(veut)) veut = "";
     if (veut && veut !== page && (await perdre())) ouvrir(veut);
     if (!page) page = "/";
     if (force || !P) {
@@ -68,9 +68,9 @@
       '<div id="spMot"></div>' + (P.configure === false ? guide() : "") +
       (P.html ? '<div class="sp-ecran' + (modifiable ? "" : " seul") + '"><div class="sp-vue' + (tel ? " tel" : "") + '"><iframe id="spCadre" sandbox="allow-same-origin" tabindex="-1" title="Aperçu de la page"></iframe><div class="sp-calque" id="spCalque" tabindex="0" aria-label="Aperçu de la page : clique ce que tu veux changer"><div></div></div></div>' + (modifiable ? '<aside class="card sp-pan" id="spPan" aria-live="polite"></aside>' : "") + "</div>" : "") +
       (modifiable ? '<div class="st-bar"><span id="spN"></span><span class="sp"></span><button type="button" class="btn" id="spAnn">Tout annuler</button><button type="button" class="btn pri" id="spPub">Publier</button></div><br><div id="spTout"></div>' + replier({ titre: "Versions", resume: "les 10 dernières publications de cette page, pour revenir en arrière", corps: '<div id="spVer"></div>' }) : "");
-    $("spMot").innerHTML = P.erreur ? encadre("urg", absent ? "Pas encore en service" : "La page n'a pas pu être lue", absent ? "Le serveur doit être mis à jour pour lire et publier les pages." : esc(P.erreur), '<button type="button" class="btn" id="spRe">Réessayer</button>') : P.configure === false ? encadre("info", "Lecture seule pour l'instant", "Il manque l'accès au site pour publier : la marche à suivre est juste dessous.") : "";
+    $("spMot").innerHTML = P.erreur ? encadre("urg", absent ? "Pas encore en service" : "La page n'a pas pu être lue", absent ? "Le serveur doit être mis à jour pour lire et publier les pages." : esc(P.erreur), '<button type="button" class="btn" id="spRe">Réessayer</button>') : P.configure === false ? encadre("info", "Tu peux regarder, pas encore modifier", "Le serveur n'a pas le droit d'écrire sur le site. Il lui manque une seule clé, à créer une fois.") : "";
     if ($("spRe")) $("spRe").onclick = () => A.rendus.sitetxt(true).catch(A.erreur);
-    $("spPage").onchange = async (e) => { const p = e.target.value; if (!(await perdre())) { e.target.value = page; return; } ouvrir(p); A.rendus.sitetxt(false).catch(A.erreur); };
+    $("spPage").onchange = async (e) => { const p = e.target.value; if (!(await perdre())) { e.target.value = page; return; } ouvrir(p); history.replaceState(null, "", "#sitetxt/" + encodeURIComponent(p)); A.rendus.sitetxt(false).catch(A.erreur); };
     el.querySelectorAll("[data-larg]").forEach((b) => (b.onclick = () => { tel = b.dataset.larg === "1"; dessiner(el); }));
     vue = null; if (P.html) afficher(modifiable);
     if (!modifiable) return;
@@ -188,8 +188,8 @@
       catch (e) { if (AUTH.test(e.message)) return A.erreur(e); conflit = /a changé/.test(e.message); toast(e.message, "err"); etat(); b.disabled = false; }
     }));
   }
-  const guide = () => replier({ titre: "Relier l'admin au site, une seule fois", resume: "trois étapes, à faire toi-même", ouvert: true, corps: '<div class="seo-guide"><ol>' +
-    "<li>Sur GitHub, avec ton compte : Settings › Developer settings › Fine-grained tokens › Generate new token. Accès : <b>le dépôt du site seulement</b>. Permission « Contents » : <b>Read and write</b>. Rien d'autre.</li>" +
-    '<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class="mono">GITHUB_SITE_JETON</span> et colle le jeton. Jamais dans le chat ni sur GitHub.</li>' +
-    "<li>Reviens ici : tu peux cliquer dans la page et publier.</li></ol></div>" });
+  const guide = () => replier({ titre: "Relier l'admin au site, une seule fois", resume: "3 étapes, à faire toi-même", ouvert: true, corps: A.etapes("site", [
+    'Ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub, nouveau jeton</a>. « Repository access » : <b>Only select repositories</b>, et choisis le dépôt du site seulement.',
+    "Même page, « Permissions » : ajoute <b>Contents</b>, en <b>Read and write</b>. Rien d'autre. Crée le jeton et copie-le. Il a une date de fin : note-la, il faudra le refaire ce jour-là.",
+    'Dans Supabase › Edge Functions › Secrets : ajoute <span class="mono">GITHUB_SITE_JETON</span> et colle le jeton. Jamais dans le chat ni sur GitHub. Puis recharge cette page : tu cliques sur un texte ou une image, tu changes, tu publies.']) });
 });

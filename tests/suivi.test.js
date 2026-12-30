@@ -22,6 +22,11 @@ assert.strictEqual(A.suivi.liste(L, Date.parse("2027-07-10T10:00:00Z")).pause, t
 A.cache.relances = {}; r = A.suivi.liste(L, t); const g = (texte, o) => Object.assign({ on: true, texte, sans: new Set() }, o);
 const E = A.suivi.envois(r.L, { jamais: g("Salut {prenom}, ton compte est prêt, {prenom}."), absent: g("On ne te voit plus.", { sans: new Set(["absent"]) }), convoc: g("Rien reçu ?", { on: false }), sansapp: g("Salut {prenom}, ") });
 assert.deepStrictEqual(E.map((e) => e.x.a.id + ":" + e.texte), ["jamais:ton compte est prêt, jamais.", "absent_sans_app:On ne te voit plus."], "retirés, groupe éteint et message vide : aucun envoi");
+// Message personnel : le fait vrai après la première phrase, rien d'inventé sans donnée. WhatsApp : un numéro ET son accord.
+const perso = (k, o, msg) => { R["msg_" + k] = msg || "Salut {prenom}, première phrase. Une question ?"; return A.suivi.personnel({ a: Object.assign({ cree: il(100), profil: { prenom: "Lou" } }, o), r: { k } }); };
+assert.strictEqual(perso("absent", { convocations: { j30: 3 } }), "Salut Lou, première phrase. Depuis un mois, 3 convocations sont arrivées pour toi. Une question ?");
+assert.strictEqual(perso("absent", {}), "Salut Lou, première phrase. Une question ?"); assert.ok(/La dernière date du 5 janvier/.test(perso("convoc", { dernier_match: "2027-01-05T10:00:00Z" }))); assert.ok(/12 matchs t'attendent/.test(perso("jamais", { matchs: 12 })));
+A.waNum = (t) => t || ""; const wa = (whatsapp, telephone) => A.suivi.parWa({ profil: { telephone, communications: { whatsapp } } }); assert.deepStrictEqual([wa(true, "336"), wa(false, "336"), wa(undefined, "336"), wa(true, "")], ["336", "", "", ""]);
 // Matchs : les jours vides comptent zéro. Paiements : le mois en cours n'est pas comparé.
 assert.deepStrictEqual(A.suivi.chaqueJour([{ jour: "2027-01-02", n: 3 }], "2027-01-01", 2).map((x) => x.n), [0, 3, 0]);
 const phrase = A.suivi.direMois([{ mois: "2026-11", recu: 100, delai: 20 }, { mois: "2026-12", recu: 150, delai: 12 }, { mois: "2027-01", recu: 5, delai: 1 }], "2027-01");

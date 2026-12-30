@@ -51,8 +51,6 @@
   const sansAcc_ = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const nomFamille = (p) => { const pre = new Set(sansAcc_(p && p.prenom).split(/[\s-]+/).filter(Boolean));
     return String((p && p.nom_ffbb) || "").trim().split(/\s+/).filter((w) => !sansAcc_(w).split("-").filter(Boolean).every((x) => pre.has(x))).join(" "); };
-  const nomSansDoublon = (t) => { const vus = new Set(); return String(t || "").trim().split(/\s+/).filter((w) => {
-    const parts = sansAcc_(w).split("-").filter(Boolean), neuf = parts.some((x) => !vus.has(x)); parts.forEach((x) => vus.add(x)); return neuf; }).join(" "); };
   const nomDe = (p, email) => (p && (p.prenom || p.nom_ffbb)) ? [nomFamille(p).toUpperCase(), p && p.prenom].filter(Boolean).join(" ") : (email || "—");
   // b163 (audit sécurité) — une cellule qui commence par = + - @ (sauf un vrai nombre) est lue comme une formule par Excel :
   // on la neutralise avec une apostrophe. Un arbitre choisit son prénom, ses contacts, ses messages : ils finissent dans ces exports.
@@ -238,41 +236,42 @@
 
   // ---------- navigation ----------
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
-  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envoyer un message", envois: "Historique et résultats", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
-    arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Nouveaux comptes et blocages", agenda: "Matchs à venir", paiements: "Paiements", qualite: "Qualité des données", tech: "Performances & erreurs", appstats: "Utilisation", cockpit: "Indicateurs", analyses: "Analyses", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Documents", bord: "Tableau de bord comparé", finance: "Banque et trésorerie", apps: "Applications", rapports: "Rapports de la semaine et du mois",
-    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Demandes et retours des clients", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Journaux", grandlivre: "Grand livre", charges: "Pièces", budget: "Budget et abonnements", compta: "Déclarations", cloture: "Clôture et exports", connexions: "Connexions" };
+  const SECTIONS = { accueil: "Accueil", services: "Abonnements et services", dons: "Dons", caventes: "Analyses des ventes", offres: "Offres et réductions", parrainage: "Parrainage", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envoyer un message", envois: "Historique et résultats", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
+    arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Nouveaux comptes et blocages", agenda: "Matchs à venir", paiements: "Paiements", qualite: "Qualité des données", tech: "Performances & erreurs", cockpit: "Indicateurs", analyses: "Analyses", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Documents", bord: "Tableau de bord comparé", finance: "Banque et trésorerie", apps: "Applications", rapports: "Rapports de la semaine et du mois",
+    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Demandes et retours des clients", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", budget: "Budget", compta: "Déclarations", cloture: "Clôture du mois", connexions: "Réglages compta" };
   // b203 — MENU PAR MODULES : une entrée du menu = un module ; ses pages se déplient dessous. Les adresses ne changent pas : le module se déduit de la page.
   const MODULES = [
     // b289 (revue de Clément du 26/12, INBOX/RETOURS-ADMIN-2026-12-26) — moins d'entrées, plus d'air : { g } = titre discret d'un groupe, « caches » = pages
     // qu'on ouvre depuis un bouton (réglage d'un appareil, secours) et qui n'ont pas leur ligne dans le menu.
     { id: "accueil", ic: "accueil", nom: "Accueil", pages: ["accueil"] },
-    { id: "kpi", ic: "analyses", nom: "KPI et analyses", pages: ["bord", "cockpit", "analyses", "appstats", "usage", "rapports"] },
+    { id: "kpi", ic: "analyses", nom: "KPI et analyses", pages: ["bord", "rapports"], caches: ["cockpit", "analyses"] },
     { id: "ia", ic: "ia", nom: "Assistant IA", pages: ["synthese", "assistant"] },
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Boutique" },
     { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique", "colis"], caches: ["atelier", "of", "bons", "station", "materiel", "bqexped"] },
     { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "articles", "bqpromos"], caches: ["bqstock", "mouvements"] },
-    { id: "clients", ic: "clients", nom: "Clients", pages: ["bqsav", "clients", "factures"], caches: ["retours"] },
+    { id: "clients", ic: "clients", nom: "Clients", pages: ["bqsav", "clients"], caches: ["retours"] },
     { id: "achats", ic: "expedition", nom: "Fournisseurs", pages: ["bqfourn"] },
     { g: "Logiciels" },
-    { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "suivi", "agenda", "paiements", "fiches"] },
-    { id: "otm", ic: "table", nom: "OTM Tracker", pages: ["otm", "otmoff", "otmact", "otmabo"] },
-    { id: "clips", ic: "video", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rctech"] },
+    { id: "rt", ic: "sifflet", nom: "Referee Tracker", pages: ["apps", "arbitres", "inscriptions", "abos", "offres", "parrainage", "suivi", "agenda", "paiements", "fiches"], caches: ["usage"] },
+    { id: "otm", ic: "table", nom: "OTM Tracker", pages: ["otm", "otmoff"] },
+    { id: "clips", ic: "video", nom: "REF CLIPS", pages: ["rcaccueil", "rcusage", "rcarbitres", "rccodes", "rcnomen", "rctech"] },
     { g: "Argent" },
-    { id: "compta", ic: "finance", nom: "Comptabilité", pages: ["ca", "recettes", "grandlivre", "charges", "finance", "compta", "budget", "cloture"], caches: ["services", "docs", "dons", "connexions"] },
+    { id: "compta", ic: "finance", nom: "Comptabilité", pages: ["ca", "caventes", "recettes", "charges", "factures", "finance", "compta", "dons", "docs"], caches: ["services", "budget", "cloture", "grandlivre"] },
     { g: "Communication" },
     { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo"] },
-    { id: "comm", ic: "planning", nom: "Réseaux et pubs", pages: ["comm", "compub", "compubs"] },
+    { id: "comm", ic: "planning", nom: "Réseaux et pubs", pages: ["comm", "compubs"], caches: ["compub"] },
     { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["messages", "commails", "envois"] },
-    { id: "clubs", ic: "clubs", nom: "Clubs", pages: ["comclubs"] },
+    { id: "clubs", ic: "clubs", nom: "Clubs, comités, ligues", pages: ["comclubs"] },
     { g: "Réglages" },
-    { id: "config", ic: "reglages", nom: "Centre de contrôle", pages: ["config", "pret", "auto", "bqreglages"] },
-    { id: "tech", ic: "tech", nom: "Santé technique", pages: ["moteurs", "qualite", "tech", "journal"] }
+    { id: "config", ic: "reglages", nom: "Centre de contrôle", pages: ["config", "connexions", "pret", "auto", "bqreglages", "journal"] },
+    { id: "tech", ic: "tech", nom: "Santé technique", pages: ["moteurs", "qualite", "tech"] }
   ];
   // Pages d'une même famille : une seule ligne dans le menu, des onglets en haut de la page.
-  const FAMILLES = [[["articles", "Stock réel"], ["bqstock", "En vente sur le site"], ["mouvements", "Mouvements"]], [["budget", "Budget"], ["services", "Abonnements"]], [["cloture", "Clôture du mois"], ["docs", "Documents"], ["dons", "Dons"], ["connexions", "Connexions"]]];
+  const FAMILLES = [[["articles", "Stock réel"], ["bqstock", "En vente sur le site"], ["mouvements", "Mouvements"]], [["charges", "Toutes les charges"], ["services", "Abonnements"], ["budget", "Budget"]], [["docs", "Documents"], ["cloture", "Clôture du mois"]],
+    [["bord", "Chiffres clés"], ["cockpit", "Alertes"], ["analyses", "Analyses"]], [["apps", "Vue d'ensemble"], ["usage", "Temps d'écran"]], [["comm", "Planning"], ["compub", "À valider"]]];
   // Anciennes adresses (favoris, notifications, liens dans les mails) : elles ouvrent la page qui les remplace.
-  const ANCIENNES = { parcours: "boutique", bqretours: "bqsav", userstats: "arbitres", alertes: "accueil", sante: "moteurs", otmniv: "otm", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips", communication: "messages/app" };
+  const ANCIENNES = { parcours: "boutique", bqretours: "bqsav", userstats: "arbitres", alertes: "accueil", sante: "moteurs", otmniv: "otm", otmact: "otm", otmabo: "otmoff", appstats: "apps", otmsav: "tickets/otm", rcvideos: "rcusage", rcsignal: "tickets/clips", communication: "messages/app" };
   // b289 — icônes pleines d'une même famille (Material Symbols, licence Apache 2.0), toujours suivies d'un mot.
   const ICONES = {
     accueil: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
@@ -298,11 +297,13 @@
 
   // b261 — une ligne sous le titre pour les pages dont Clément a demandé « c'est quoi ? » (jamais plus d'une phrase ou deux).
   const AIDE = {
-    factures: "Les factures de tes clients de la boutique (numérotées par Stripe) et les avoirs. Tes factures d'achat se déposent dans Comptabilité › Dépenses.",
-    bqpromos: "Codes de réduction de la boutique (vêtements, sifflets). Ils ne s'appliquent pas encore aux abonnements.",
+    factures: "Les factures de tes clients (numérotées par Stripe) et les avoirs. Tes factures d'achat se déposent dans Comptabilité › Charges.",
+    bqpromos: "Codes de réduction de la boutique (vêtements, sifflets). Pour un abonnement, va dans Offres et réductions.",
+    offres: "Tes réductions sur les abonnements, pour une personne, un groupe ou tous. Les codes de la boutique restent dans Boutique.",
+    parrainage: "Un arbitre invite un collègue, et gagne un mois offert quand son filleul paie.",
     colis: "Une commande arrive ici quand toutes ses pièces sont floquées. Avec Boxtal branché, « Expédier » crée et imprime l'étiquette.",
     bqexped: "La marche à suivre tant que Boxtal n'est pas branché : l'étiquette s'achète sur le site du transporteur.",
-    bqstock: "Ce que le site peut encore vendre pour les sifflets et cordons. Le textile est fabriqué à la commande.",
+    bqstock: "La copie du stock réel que le site reçoit, pour les sifflets et cordons. Elle ne se change pas ici.",
     articles: "Ce que tu as physiquement en stock : quantités, seuils, valeur.",
     mouvements: "Le journal de chaque entrée et sortie de stock (réception, fabrication, expédition, rebut). Il sert à retrouver une erreur et à justifier le stock.",
     materiel: "Les planches d'étiquettes à imprimer et le réglage de la douchette.",
@@ -313,29 +314,30 @@
     inscriptions: "Les nouveaux comptes qui coincent, et le bouton qui débloque.",
     suivi: "Ceux qui décrochent, par raison.",
     paiements: "Les indemnités que les arbitres attendent de leurs comités (leurs données, pas tes recettes).",
-    ca: "Ensemble : tout ce qui rentre et tout ce qui sort. Boutique : les ventes, les commandes et les produits. Chaque chiffre est comparé à la même durée d'avant.",
+    ca: "Tout ce qui rentre et tout ce qui sort, comparé à la même durée d'avant. Referee Tracker et LUMIVEL sont deux activités de la même entreprise.",
+    caventes: "Ce qui se vend, ce qui ne se vend pas, et où les clients s'arrêtent avant de payer.",
     recettes: "Mouvements : tout ce qui entre et sort, jour par jour, avec le justificatif. Les autres onglets sont les journaux du comptable : chaque écriture y a un débit et un crédit du même montant.",
     grandlivre: "Balance : un total par compte. Grand livre : le détail d'un compte. Compte de résultat : ce que tu gagnes moins ce que ça coûte.",
-    charges: "Les factures que tu paies et celles de tes clients. Clique sur une ligne : la facture s'affiche à côté.",
-    docs: "Un clic, un PDF à la date du jour.",
+    charges: "Tout ce que tu paies, au même endroit. Une commande passée à un fournisseur s'ajoute toute seule. Clique sur une ligne : la facture s'affiche à côté.",
+    docs: "Ce que la loi demande, à voir, imprimer ou télécharger.",
     moteurs: "Le moteur lit les convocations de chaque arbitre. Vert : à l'heure. Orange : en retard. Rouge : arrêté.",
     bord: "Les chiffres de la marque, période contre période : chiffre d'affaires, abonnements, boutique, charges, résultat.",
     tickets: "Tout ce que les gens t'écrivent, au même endroit : l'app, OTM Tracker, REF CLIPS, la boutique et les abonnements.",
     sante: "Un moteur par arbitre lit ses convocations : ici, lesquels tournent et lesquels sont en retard.",
     tech: "Chiffres techniques de toute la plateforme (Referee Tracker et OTM Tracker) : moteurs, base, erreurs, coût de l'IA.",
     journal: "Chaque action faite dans l'admin, par qui et quand. Rien ne s'efface.",
-    rapports: "Les chiffres du jour, de la semaine ou du mois, comparés à la période d'avant. À télécharger en Excel ou en PowerPoint.",
+    rapports: "L'essentiel en une page : cinq chiffres, ce qui monte, ce qui baisse, où tu en es de tes objectifs, et trois choses à faire.",
     messages: "Tout ce que tu écris toi-même : un message envoyé, ou un texte affiché dans l'app ou sur le site.",
     commails: "Les mails qui partent sans toi, rangés par moment de la vie d'un arbitre ou d'un client.",
     envois: "Ce qui est parti, ce qui est affiché, et ce que ça donne.",
     compub: "Tu valides chaque publication une par une. Le serveur l'envoie à l'heure prévue.",
     seo: "Ce que Google et Bing montrent du site, relu une fois par jour à l'ouverture de la page.",
-    comclubs: "Les clubs à qui tu demandes de parler de tes outils à leurs arbitres.",
+    comclubs: "Tes contacts, avec la source de chaque adresse. Choisis une liste, prépare le mail, envoie-le depuis ta boîte.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "Automatiques", recettes: "Journaux", grandlivre: "Grand livre", charges: "Pièces", comm: "Planning", mails: "Mails automatiques", retours: "Étiquettes retour", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal d'audit", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture et exports", finance: "Banque et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes et retours", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", appstats: "Utilisation de l'app", usage: "Temps d'écran",
-    agenda: "Matchs à venir", paiements: "Paiements", messages: "Envoyer", envois: "Historique", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons",
-    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rctech: "Versions et erreurs", otm: "Vue d'ensemble", otmoff: "Officiels de table", otmact: "Activité", otmniv: "Niveaux et rôles", otmabo: "Abonnements", otmsav: "Tickets", budget: "Budget et abonnements", connexions: "Connexions" };
+  const ONGLETS = { factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "Automatiques", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Étiquettes retour", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal des actions", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture et exports", finance: "Banque et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes et retours", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", usage: "Temps d'écran",
+    agenda: "Matchs à venir", paiements: "Paiements", messages: "Envoyer", envois: "Historique", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons", caventes: "Analyses", offres: "Offres et réductions", parrainage: "Parrainage",
+    rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcnomen: "Nomenclature", rctech: "Versions et erreurs", otm: "Vue d'ensemble", otmoff: "Officiels de table", budget: "Budget", connexions: "Réglages compta" };
   const liensPages = (mod, sec) => mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + "><span>" + esc(ONGLETS[p] || SECTIONS[p]) + '</span><b class="nav-count"></b></a>').join("");
   const estPage = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(SECTIONS, k);
   const moduleDe = (sec) => MODULES.find((m) => m.pages && (m.pages.includes(sec) || (m.caches || []).includes(sec))) || MODULES.find((m) => m.pages);
@@ -459,39 +461,44 @@
       const passes = M.filter((m) => m.date_match < auj), du = passes.filter((m) => m.statut_paiement !== "Reçu").reduce((t, m) => t + Math.max(0, (Number(m.indemnite_totale) || 0) - (Number(m.montant_recu) || 0)), 0);
       const retard = passes.filter((m) => m.statut_paiement !== "Reçu" && m.date_attendue && m.date_attendue < auj).length, eur2 = (x) => x.toFixed(2).replace(".", ",") + "\u00a0€";
       const carte = (titre, corps) => '<div class="card vue-a"><h3>' + esc(titre) + "</h3>" + corps + "</div>", m1 = avenir[0], FN = { ia: "Assistant IA", evaluations: "Progression", elicence: "e-Licence", classements: "Classements" };
-      return '<p class="mut tiny">Reconstitué depuis ses données (50 derniers matchs), en lecture seule : la mise en page de l\'app peut différer.</p><div id="fVueAcces"><p class="mut tiny">Accès : lecture…</p></div><div class="grid-2">' +
+      return '<p class="mut tiny">Ce qu\'il voit, d\'après ses 50 derniers matchs. Rien n\'est modifiable ici.</p><div id="fVueAcces"><p class="mut tiny">Accès : lecture…</p></div><div class="grid-2">' +
         carte("Prochain match", m1 ? "<p><b>" + esc(fmtD(m1.date_match)) + "</b> " + esc(m1.heure_rdv || "") + "<br>" + esc([m1.recevant, m1.visiteur_evenement].filter(Boolean).join(" – ") || m1.libelle_competition || "Match") + '<br><span class="mut">' + esc([m1.salle, m1.ville].filter(Boolean).join(", ")) + (m1.mon_role ? " · " + esc(m1.mon_role) : "") + (m1.collegue_nom ? " · avec " + esc(m1.collegue_nom) : "") + "</span></p>" + (avenir.length > 1 ? '<ul class="an-l">' + avenir.slice(1, 5).map((m) => "<li>" + esc(fmtD(m.date_match)) + " · " + esc(m.recevant || m.libelle_competition || "") + "</li>").join("") + "</ul>" : "") : '<p class="mut">Aucun match à venir dans l\'app.</p>') +
         carte("Son argent", "<p>À recevoir : <b>" + esc(eur2(du)) + "</b>" + (retard ? " " + badge(retard + " en retard", "red") : "") + '</p><p class="mut tiny">' + passes.length + " match(s) passé(s) dans la liste · " + passes.filter((m) => m.statut_paiement === "Reçu").length + " payé(s)</p>") +
-        carte("Ses alertes", f.alertes && f.alertes.total ? "<p>" + badge(f.alertes.total + " alerte(s)", "orange") + ' <span class="mut tiny">(onglet Alertes)</span></p>' : '<p class="mut">Aucune alerte.</p>') +
+        carte("Ses alertes", f.alertes && f.alertes.total ? "<p>" + badge(f.alertes.total + " alerte(s)", "orange") + ' <span class="mut tiny">(onglet Matchs)</span></p>' : '<p class="mut">Aucune alerte.</p>') +
         carte("Son téléphone", '<dl class="kv"><dt>Dernière activité</dt><dd>' + esc(u.derniere_connexion ? depuis(u.derniere_connexion) : "—") + "</dd><dt>Moteur (convocations)</dt><dd>" + esc((p.moteur_etat || {}).version || (p.api_url ? "branché" : "aucun")) + "</dd><dt>Notifications</dt><dd>" + ((f.push || []).length ? badge((f.push || []).length + " appareil(s)", "green") : badge("aucune", "gray")) + "</dd></dl>") +
         carte("Ses fonctions", '<p class="tiny">' + Object.keys(FN).map((k) => (fn[k] === false ? badge(FN[k] + " : non", "gray") : badge(FN[k], "green"))).join(" ") + "</p>") + "</div>";
     }
     const matchsHtml = (f.matchs || []).length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Rencontre</th><th>Rôle</th><th class="right">Indemnité</th><th>Paiement</th><th>Alertes</th></tr></thead><tbody>' +
-      f.matchs.map((m) => "<tr><td>" + esc(m.date_match) + ' <span class="mut tiny">' + esc(m.heure_rdv || "") + "</span></td><td>" + esc(m.libelle_competition || "") + '<br><span class="mut">' + esc(m.recevant || "") + " – " + esc(m.visiteur_evenement || "") + "</span></td><td>" + esc(m.mon_role || "") + '</td><td class="num right">' + esc(m.indemnite_totale != null ? m.indemnite_totale + "\u00a0€" : "—") + "</td><td>" + badge(m.statut_paiement || "—", { "Reçu": "green", "Bénévole": "gray", "En attente": "orange", "En retard": "red" }[m.statut_paiement] || "") + '</td><td class="warn tiny">' + esc([m.warning_general, m.warning_finance, m.warning_fbi].filter((w) => w && !/^\s*INFO\s*:/i.test(w)).join(" · ")) + (m.alerte_traitee_sig ? " " + badge("traitée", "green") : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun match</p>';
+      f.matchs.map((m) => "<tr><td>" + esc(fmtD(m.date_match)) + ' <span class="mut tiny">' + esc(m.heure_rdv || "") + "</span></td><td>" + esc(m.libelle_competition || "") + '<br><span class="mut">' + esc(m.recevant || "") + " – " + esc(m.visiteur_evenement || "") + "</span></td><td>" + esc(m.mon_role || "") + '</td><td class="num right">' + esc(m.indemnite_totale != null ? m.indemnite_totale + "\u00a0€" : "—") + "</td><td>" + badge(m.statut_paiement || "—", { "Reçu": "green", "Bénévole": "gray", "En attente": "orange", "En retard": "red" }[m.statut_paiement] || "") + '</td><td class="warn tiny">' + esc([m.warning_general, m.warning_finance, m.warning_fbi].filter((w) => w && !/^\s*INFO\s*:/i.test(w)).join(" · ")) + (m.alerte_traitee_sig ? " " + badge("traitée", "green") : "") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun match</p>';
     // b86 — complétude de la fiche (ce qui manque et pourquoi)
     const ME = p.moteur_etat || {}, MA = ME.adresse || {};
     const crit = [["Nom officiel", !!p.nom_ffbb], ["Niveau", !!p.niveau], ["Zones de paiement", !!(z.cd || z.ligue)], ["Adresse de réception", !!p.adresse_reception], ["Moteur relié", !!p.api_url],
       ["E-mail fédération", !!(p.email_ffbb || ME.email_ffbb)], ["Téléphone (WhatsApp)", !!p.telephone], ["Fournisseur de mail", !!p.fournisseur_mail], ["Adresse de départ", !!MA.renseignee], ["Adresse localisée", !!MA.localisee],
       ["Carburant du véhicule", !!((ME.vehicules || []).slice(-1)[0] || {}).carburant], ["Onboarding terminé", !!p.onboarding_fait], ["CGU acceptées", !!(f.consentements && f.consentements.length)], ["Notifications", !!(f.push && f.push.length)], ["Double authentification", !!u.mfa]];
     const nOk = crit.filter((c) => c[1]).length;
-    const completHtml = '<div class="card"><div class="card-head"><h3>Complétude de la fiche</h3><span class="sub">' + nOk + " / " + crit.length + " (" + Math.round(nOk / crit.length * 100) + ' %)</span></div><div class="complet">' + crit.map((c) => '<span class="' + (c[1] ? "" : "non") + '">' + (c[1] ? "✓ " : "✗ ") + esc(c[0]) + "</span>").join("") + '</div><p class="mut tiny" style="margin-top:8px">Téléphone : facultatif à l\'inscription. Fournisseur de mail : vide pour un compte créé à la main (Clément). E-mail fédération et adresse de départ : lus dans le moteur (onglet Moteur).</p></div>';
+    const completHtml = '<div class="card"><div class="card-head"><h3>Fiche remplie</h3><span class="sub">' + nOk + " sur " + crit.length + "</span></div>" + (nOk < crit.length ? '<p>Il manque :</p><div class="complet">' + crit.filter((c) => !c[1]).map((c) => '<span class="non">' + esc(c[0]) + "</span>").join("") + "</div>" : '<p class="fa-ok">Tout est rempli.</p>') + "</div>";
     const alertesHtml = f.alertes && f.alertes.total ? hbarres(Object.entries(f.alertes.par_type).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: k, v })), null, "red") + '<p class="mut tiny" style="margin-top:8px">' + f.alertes.total + " alerte(s) au total · <b>" + nonTraitees + "</b> à traiter (" + (f.alertes.regler || 0) + " à régler, " + (f.alertes.avant || 0) + " avant le match) · " + (f.alertes.infos || 0) + " info(s), visibles dans l'onglet Alertes de l'arbitre</p>" : '<p class="vide">Aucune alerte</p>';
     const ticketsHtml = (f.tickets || []).length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Type</th><th>Gravité</th><th>Description</th><th>Statut</th></tr></thead><tbody>' + f.tickets.map((t) => "<tr><td>" + fmt(t.created_at) + "</td><td>" + esc(t.categorie) + "</td><td>" + esc(t.gravite) + "</td><td>" + esc((t.description || "").slice(0, 160)) + (t.reponse ? '<br><i class="mut">↳ ' + esc(t.reponse.slice(0, 160)) + "</i>" : "") + "</td><td>" + badgeStatut(t.statut || "Ouvert") + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun ticket</p>';
     const sel = (id, lab, opts, val) => '<label class="f">' + lab + '<select id="' + id + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === val ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select></label>";
     const inp = (id, lab, val, ph, type) => '<label class="f">' + lab + '<input id="' + id + '" type="' + (type || "text") + '" value="' + esc(val || "") + '" placeholder="' + esc(ph || "") + '"></label>';
     const chk = (id, lab, val) => '<label class="chk"><input type="checkbox" id="' + id + '"' + (val ? " checked" : "") + ">" + lab + "</label>";
+    // L'essentiel d'abord : état, dernière visite, prochain match, abonnement, ce qui bloque, trois gestes.
+    const vu = vuLe(u), m1 = (f.matchs || []).filter((m) => m.date_match >= jourIso() && !/annul/i.test(m.statut || "")).sort((a, b) => (a.date_match + (a.heure_rdv || "")).localeCompare(b.date_match + (b.heure_rdv || "")))[0];
+    const bloc = [
+      u.banni && ["Son compte est suspendu.", "technique"], !vu && !u.banni && ["Il n'est jamais entré dans l'app.", ""], f.inscription && f.inscription.erreur && f.inscription.statut !== "prete" && ["Son inscription s'est arrêtée : " + f.inscription.erreur, "profil"], !p.api_url && ["Ses convocations ne sont pas lues : aucun moteur relié.", "technique"],
+      nonTraitees && [nonTraitees + (nonTraitees > 1 ? " alertes à traiter" : " alerte à traiter") + " sur ses matchs.", "matchs"], vu && !(f.push || []).length && ["Il ne reçoit aucune notification.", ""]].filter(Boolean).slice(0, 3);
+    const fait = (l, v, s) => "<div><span>" + l + "</span><b>" + v + "</b>" + (s ? "<small>" + esc(s) + "</small>" : "") + "</div>";
+    const ficheTete = '<div class="fa-tete"><div class="fa-faits">' + fait("État", badgeStatut(u.banni ? "suspendu" : p.statut || "actif"), p.niveau || "niveau inconnu") + fait("Dernière visite", vu ? esc(depuis(vu)) : "jamais", vu ? fmtD(vu) : "compte créé le " + fmtD(u.cree)) +
+      fait("Prochain match", m1 ? esc(fmtD(m1.date_match)) : "aucun", m1 ? [m1.heure_rdv, m1.recevant || m1.libelle_competition].filter(Boolean).join(", ") : "rien à venir") + fait("Abonnement", '<span id="fAboT">lecture…</span>') + "</div>" +
+      (bloc.length ? '<ul class="fa-bloc">' + bloc.map(([t, o]) => "<li><span>" + esc(t) + "</span>" + (o ? '<button type="button" class="btn sm" data-vers="' + o + '">Voir</button>' : "") + "</li>").join("") + "</ul>" : '<p class="fa-ok">Rien ne bloque.</p>') +
+      '<div class="row fa-act"><button type="button" class="btn pri" id="fEcrire">Écrire</button><button type="button" class="btn" id="fOffre">Faire une offre</button>' + (vu ? '<button type="button" class="btn" data-vers="vue">Voir son app</button>' : '<button type="button" class="btn" id="fCodeVite">Renvoyer son code</button>') + "</div></div>";
     $("drawerBody").innerHTML =
-      '<div class="row" style="margin-bottom:10px">' + badgeStatut(u.banni ? "suspendu" : p.statut || "actif") + (u.mfa ? badge("2FA", "green") : badge("sans 2FA", "gray")) + (u.invite ? badge("invitation non confirmée", "orange") : "") +
-        badge("créé " + fmtD(u.cree)) + badge("vu le " + vuTxt(vuLe(u))) + badge((f.evaluations || 0) + " évaluation(s)") + (f.consentements && f.consentements.length ? badge("CGU " + f.consentements[0].version, "green") : badge("CGU non acceptées", "red")) +
-        (f.push || []).map((x) => badge("notifications · " + appareilCourt(x.appareil) + (x.echecs ? " · " + x.echecs + " éch." : ""), x.echecs >= 3 ? "orange" : "green")).join("") +
-        (nonTraitees ? badge(nonTraitees + " alerte(s) non traitée(s)", "orange") : "") + "</div>" +
-      '<div class="row" style="margin-bottom:12px"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fMail">Changer l\'adresse de connexion</button><button class="btn sm" id="fExport">Exporter ses données (RGPD)</button><button class="btn sm" id="fFusion">Fusionner un doublon dans ce compte…</button><button class="btn sm" id="fCode">Régénérer le code 1re connexion</button>' +
-        '<button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + "</button>" + '<button class="btn sm" id="fPing">Tester le moteur</button><span id="fPingRes" class="mut tiny"></span></div>' +
-      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="vue">Son app</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="alertes">Alertes (' + (f.alertes ? f.alertes.total : 0) + ')</button><button data-tab="tickets">Tickets (' + (f.tickets || []).length + ")</button><button data-tab=\"abo\">Abonnement</button><button data-tab=\"bout\">Boutique</button><button data-tab=\"histo\">Historique</button><button data-tab=\"notes\">Notes & message</button><button data-tab=\"moteur\">Moteur</button><button data-tab=\"danger\">Compte</button></div>" +
-      '<div class="tabpane on" data-pane="profil"><div id="fCompte"><p class="mut">Compte : chargement…</p></div>' +   // b200 — conteneur de l'onglet Profil (il manquait : le profil restait affiché sous les autres onglets)
+      ficheTete +
+      '<div class="tabs"><button class="on" data-tab="profil">Profil</button><button data-tab="vue">Son app</button><button data-tab="matchs">Matchs (' + (f.matchs || []).length + ')</button><button data-tab="abo">Abonnement</button><button data-tab="notes">Échanges' + ((f.tickets || []).length ? " (" + f.tickets.length + ")" : "") + '</button><button data-tab="histo">Historique</button><button data-tab="technique">Réglages</button></div>' +
+      '<div class="tabpane on" data-pane="profil">' +   // b200 — conteneur de l'onglet Profil (il manquait : le profil restait affiché sous les autres onglets)
       // b88l — carte « Identité » lisible en 5 secondes (avant le formulaire d'édition)
       (function () {
-        const v = (ME.vehicules || []).slice(-1)[0] || {}, tel = p.telephone || "", wa = waNum(tel);
+        const v = (ME.vehicules || []).slice(-1)[0] || {}, tel = p.telephone || "", wa = (p.communications || {}).whatsapp === true ? waNum(tel) : "";
         const lig = [["Nom", nomDe(p, "—")], ["E-mail de connexion", u.email], ["E-mail fédération", p.email_ffbb || ME.email_ffbb || "—"],
           ["Téléphone", tel ? esc(tel) + (wa ? ' · <a href="https://wa.me/' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' : "") + ' · <a href="tel:' + esc(tel) + '">Appeler</a>' : "—"],
           ["Domicile (départ des trajets)", MA.renseignee ? esc([MA.code_postal, MA.ville].filter(Boolean).join(" ")) + (MA.localisee ? "" : " · non localisé") : "—"],
@@ -509,23 +516,29 @@
         inp("pRecep", "Adresse de réception", p.adresse_reception, "prenom@referee-tracker.fr") + '</div><label class="f" style="margin-top:10px">URL du moteur (Apps Script /exec)<input id="pApi" value="' + esc(p.api_url || "") + '" placeholder="https://script.google.com/macros/s/…/exec" class="mono"></label>' +
         '<div class="subtab">Fonctions activées</div><div class="row">' + ["ia", "evaluations", "elicence", "classements"].map((k) => chk("fn_" + k, LIB_FN[k] || k, fn[k] !== false)).join("") + "</div>" +
         '<div class="row" style="margin-top:12px"><button class="btn pri" id="pSave">Enregistrer le profil</button><span id="pMsg" class="mut"></span></div></details>' +
-        completHtml + (f.inscription ? '<div class="card"><div class="card-head"><h3>Inscription</h3>' + badgeStatut(f.inscription.statut) + "</div><dl class=\"kv\"><dt>Date</dt><dd>" + fmt(f.inscription.created_at) + "</dd><dt>Fichiers</dt><dd>" + (Array.isArray(f.inscription.fichiers) ? f.inscription.fichiers.length : 0) + (f.inscription.fichiers_ok ? " ✓" : "") + "</dd><dt>Erreur</dt><dd class=\"" + (f.inscription.statut === "prete" ? "mut" : "err") + "\">" + (f.inscription.erreur && f.inscription.statut === "prete" ? "ancienne erreur, corrigée (" + esc(f.inscription.erreur.slice(0, 60)) + "…)" : esc(f.inscription.erreur || "—")) + "</dd><dt>Traitée le</dt><dd>" + fmt(f.inscription.traite_le) + "</dd></dl></div>" : "") +
+        completHtml + '<div id="fCompte"><p class="mut">Compte : chargement…</p></div>' + (f.inscription ? '<div class="card"><div class="card-head"><h3>Inscription</h3>' + badgeStatut(f.inscription.statut) + "</div><dl class=\"kv\"><dt>Date</dt><dd>" + fmt(f.inscription.created_at) + "</dd><dt>Fichiers</dt><dd>" + (Array.isArray(f.inscription.fichiers) ? f.inscription.fichiers.length : 0) + (f.inscription.fichiers_ok ? " ✓" : "") + "</dd><dt>Erreur</dt><dd class=\"" + (f.inscription.statut === "prete" ? "mut" : "err") + "\">" + (f.inscription.erreur && f.inscription.statut === "prete" ? "ancienne erreur, corrigée (" + esc(f.inscription.erreur.slice(0, 60)) + "…)" : esc(f.inscription.erreur || "—")) + "</dd><dt>Traitée le</dt><dd>" + fmt(f.inscription.traite_le) + "</dd></dl></div>" : "") +
         '<dl class="kv card"><dt>Identifiant</dt><dd class="mono">' + esc(u.id) + "</dd><dt>Code 1re connexion</dt><dd>" + (p.code_premiere_utilise ? badge("utilisé", "green") : p.code_premiere_expire ? badge("expire " + fmt(p.code_premiere_expire), new Date(p.code_premiere_expire) < new Date() ? "red" : "gold") : badge("aucun", "gray")) + "</dd><dt>Onboarding</dt><dd>" + ouiNon(p.onboarding_fait) + "</dd><dt>E-mail connexion</dt><dd>" + esc(p.email_connexion || u.email) + "</dd><dt>Fournisseur mail</dt><dd>" + esc(p.fournisseur_mail || "—") + "</dd></dl></div>" +
       '<div class="tabpane" data-pane="vue" id="fVue">' + vueArbitre(f, p, u, fn) + "</div>" +
-      '<div class="tabpane" data-pane="matchs"><div class="toolbar"><span class="mut">50 derniers · consultation journalisée</span><span class="sp"></span><button class="btn sm" id="fSolder" title="Historique importé jamais pointé (saisons passées)">Solder l\'historique…</button><select id="fSaison"><option value="">Toutes saisons</option>' + (f.saisons || []).map((s) => '<option value="' + esc(s) + '"' + (s === saison ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select></div>" + matchsHtml + "</div>" +
-      '<div class="tabpane" data-pane="alertes"><div class="card">' + alertesHtml + '</div><div class="card" id="alZ"><p class="mut">Chargement des alertes…</p></div></div>' +
-      '<div class="tabpane" data-pane="tickets">' + ticketsHtml + '<p style="margin-top:8px"><a href="#tickets/' + esc(u.id) + '" id="fTickets">Ouvrir dans Tickets →</a></p></div>' +
-      '<div class="tabpane" data-pane="abo"><div id="fAbo"><p class="mut">Chargement…</p></div></div><div class="tabpane" data-pane="bout"><div id="fBout"><p class="mut">Chargement…</p></div></div><div class="tabpane" data-pane="histo"><div id="fHisto"><p class="mut">Chargement…</p></div></div>' +
+      '<div class="tabpane" data-pane="matchs"><div class="toolbar"><span class="mut">50 derniers · consultation journalisée</span><span class="sp"></span><button class="btn sm" id="fSolder" title="Historique importé jamais pointé (saisons passées)">Solder l\'historique…</button><select id="fSaison"><option value="">Toutes saisons</option>' + (f.saisons || []).map((s) => '<option value="' + esc(s) + '"' + (s === saison ? " selected" : "") + ">" + esc(s) + "</option>").join("") + "</select></div>" + matchsHtml + '<div class="card fa-suite" id="alZ"><p class="mut">Chargement des alertes…</p></div><div class="card"><div class="card-head"><h3>Ses alertes par type</h3></div>' + alertesHtml + "</div></div>" +
+      '<div class="tabpane" data-pane="abo"><div id="fAbo"><p class="mut">Chargement…</p></div><div id="fBout"><p class="mut">Chargement…</p></div></div><div class="tabpane" data-pane="histo"><div id="fHisto"><p class="mut">Chargement…</p></div></div>' +
       '<div class="tabpane" data-pane="notes"><div class="grid-2"><div class="card"><div class="card-head"><h3>Notes internes</h3><span class="sub">visibles par toi seul · jamais par l\'arbitre</span></div>' +
         '<div class="row"><select id="nCat"><option value="retour">Retour client</option><option value="demande">Demande</option><option value="bug">Bug</option><option value="suivi" selected>Suivi</option><option value="autre">Autre</option></select></div><textarea id="nTxt" rows="3" placeholder="Ex. : souhaite un export par mois ; a signalé un écart sur un match du 12/10…" style="width:100%;margin-top:8px;font-family:inherit"></textarea><div class="row" style="margin-top:8px"><button class="btn pri sm" id="nAdd">Ajouter la note</button></div><div id="nListe" style="margin-top:12px"><p class="mut">Chargement…</p></div></div>' +
         '<div class="card"><div class="card-head"><h3>Écrire à cet arbitre</h3><span class="sub">e-mail au design Referee Tracker et/ou notification</span></div>' +
         '<label class="f">Sujet<input id="mSujet" maxlength="120" placeholder="Ex. : Ton écart du 12/10 est corrigé"></label><label class="f" style="margin-top:8px">Message<textarea id="mTxt" rows="6" style="font-family:inherit" placeholder="Le message commence automatiquement par « Bonjour Prénom, »."></textarea></label>' +
-        '<div class="row" style="margin-top:8px"><select id="mCanal" aria-label="Canal d\'envoi"><option value="les2">E-mail + notification</option><option value="mail">E-mail seulement</option><option value="push">Notification seulement</option></select><button class="btn pri sm" id="mEnv">Envoyer</button>' + (waNum(p.telephone) ? '<button class="btn sm wa-btn" id="mWa" title="' + esc(p.telephone) + '">WhatsApp</button>' : '<span class="mut tiny">WhatsApp : aucun numéro</span>') + '<button class="btn sm" id="mStop" title="L\'arbitre a répondu STOP ou ne veut plus de nouveautés">Retirer des offres (STOP)</button><span class="mut tiny" id="mStopEtat">' + (((p.communications || {}).offres === true) ? "offres : oui" : "offres : non") + " · WhatsApp : " + (((p.communications || {}).whatsapp === true) ? "oui" : "non") + '</span></div></div></div></div>' +
-      '<div class="tabpane" data-pane="moteur"><div class="card" id="mtZ"><p class="mut">Ouvre cet onglet pour piloter le moteur.</p></div></div>' +
-      '<div class="tabpane" data-pane="danger"><div class="card danger-zone"><h3>Supprimer le compte</h3><p>Supprime définitivement : matchs, évaluations, tickets, appareils push, consentements, profil, inscription, fichiers Storage import/, puis le compte de connexion. Irréversible.</p><button class="btn danger" id="fSuppr">Supprimer le compte…</button></div></div>';
+        '<div class="row" style="margin-top:8px"><select id="mCanal" aria-label="Canal d\'envoi"><option value="les2">E-mail + notification</option><option value="mail">E-mail seulement</option><option value="push">Notification seulement</option></select><button class="btn pri sm" id="mEnv">Envoyer</button>' + (waNum(p.telephone) && (p.communications || {}).whatsapp === true ? '<button class="btn sm wa-btn" id="mWa" title="' + esc(p.telephone) + '">WhatsApp</button>' : '<span class="mut tiny">' + (waNum(p.telephone) ? "" : "Pas de numéro WhatsApp") + "</span>") + '<button class="btn sm" id="mStop" title="L\'arbitre a répondu STOP ou ne veut plus de nouveautés">Retirer des offres (STOP)</button><span class="mut tiny" id="mStopEtat">' + (((p.communications || {}).offres === true) ? "offres : oui" : "offres : non") + " · WhatsApp : " + (((p.communications || {}).whatsapp === true) ? "oui" : "non") + '</span></div></div></div><div class="card"><div class="card-head"><h3>Ses tickets</h3><a href="#tickets/' + esc(u.id) + '" id="fTickets">Ouvrir dans Tickets</a></div>' + ticketsHtml + "</div></div>" +
+      '<div class="tabpane" data-pane="technique"><div class="card"><div class="card-head"><h3>Son compte</h3></div><div class="row"><button class="btn sm" id="fLien">Lien mot de passe</button><button class="btn sm" id="fMail">Changer l\'adresse de connexion</button><button class="btn sm" id="fCode">Renvoyer le code de connexion</button><button class="btn sm" id="fSusp">' + (u.banni ? "Réactiver" : "Suspendre") + '</button><button class="btn sm" id="fExport">Exporter ses données (RGPD)</button><button class="btn sm" id="fFusion">Fusionner un doublon</button></div></div>' +
+        '<div class="card"><div class="card-head"><h3>Son moteur</h3><button class="btn sm" id="fPing">Tester le moteur</button></div><p id="fPingRes" class="mut" role="status"></p><div id="mtZ"><p class="mut">Chargement…</p></div></div>' +
+        '<div class="card danger-zone"><h3>Supprimer le compte</h3><p>Efface tout : matchs, évaluations, tickets, profil, fichiers et compte de connexion. Impossible à annuler.</p><button class="btn danger" id="fSuppr">Supprimer le compte…</button></div></div>';
     const body = $("drawerBody");
     if (OUTILS.compte) OUTILS.compte.remplir(body.querySelector("#fCompte"), { userId }).catch(erreur);   // b215 — compte unique (D10)
-    body.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { body.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); body.querySelectorAll(".tabpane").forEach((x) => x.classList.toggle("on", x.dataset.pane === b.dataset.tab)); if (b.dataset.tab === "moteur") rendMoteur(); if (b.dataset.tab === "alertes") rendAlertes(); const suite = { abo: rendAbo, bout: rendBoutique, histo: rendHisto }[b.dataset.tab]; if (suite) suite().catch((e) => { const z = body.querySelector({ abo: "#fAbo", bout: "#fBout", histo: "#fHisto" }[b.dataset.tab]); if (z) z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }); }));
+    body.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { body.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); body.querySelectorAll(".tabpane").forEach((x) => x.classList.toggle("on", x.dataset.pane === b.dataset.tab)); if (b.dataset.tab === "technique") rendMoteur(); if (b.dataset.tab === "matchs") rendAlertes(); ({ abo: [[rendAbo, "#fAbo"], [rendBoutique, "#fBout"]], histo: [[rendHisto, "#fHisto"]] }[b.dataset.tab] || []).forEach(([lire, ou]) => lire().catch((e) => { const z = body.querySelector(ou); if (z) z.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; })); }));
+    (cache.abos ? Promise.resolve(cache.abos) : OUTILS.lireAbos().then((D) => (cache.abos = D))).then((D) => { const z = body.querySelector("#fAboT"), a = ((D || {}).liste || []).find((x) => x.user_id === userId); if (!z) return;
+      z.textContent = !a ? "pas encore mesuré" : a.formule ? PACKS[a.formule] || a.formule : a.etat === "essai" ? "Essai" : "Pas choisi"; if (D && !(D.paiement || {}).actif) z.closest("div").insertAdjacentHTML("beforeend", "<small>vente fermée, accès complet</small>"); }).catch(erreur);
+    const aller = (t) => body.querySelector('[data-tab="' + t + '"]').click();
+    body.querySelectorAll("[data-vers]").forEach((b) => (b.onclick = () => aller(b.dataset.vers)));
+    body.querySelector("#fEcrire").onclick = () => { aller("notes"); body.querySelector("#mSujet").focus(); };
+    body.querySelector("#fOffre").onclick = () => OUTILS.offres.proposer({ user_id: userId, nom: nomDe(p, u.email), prenom: p.prenom || "" });
+    if (body.querySelector("#fCodeVite")) body.querySelector("#fCodeVite").onclick = () => body.querySelector("#fCode").click();
     // ---------- b212 : tout ce qui concerne l'arbitre au même endroit (abonnement, commandes de la boutique, historique) ----------
     // Une commande est la sienne par son compte, sinon par une de ses adresses e-mail.
     const sesMails = new Set([u.email, p.email_connexion, p.email_ffbb].filter(Boolean).map((x) => String(x).toLowerCase()));
@@ -601,8 +614,8 @@
         if (central) return "sans objet : le moteur central n'a pas la limite de 90 min de Google";
         if (!T || mn(T) == null) return "pas encore mesuré (moteur antérieur à b169)";
         return "aujourd'hui " + mn(T) + " min en " + esc(T.n) + " passage(s)" + (T.hier && mn(T.hier) != null ? " · le " + esc(jr(T.hier.d)) + " : " + mn(T.hier) + " min" : "") + " · limite Google : 90 min par jour" + (Math.max(mn(T), mn(T.hier) || 0) >= 60 ? " " + badge("à surveiller", "red") : ""); };
-      const etatHtml = '<div class="card-head"><h3>Qu\'est-ce que le moteur ?</h3></div><p class="mut tiny" style="margin-top:0">' + (central ? badge("moteur central", "blue") + " Cet arbitre est servi par le moteur central, le programme commun du serveur : chaque convocation reçue sur <b>" + esc(p.adresse_reception || "son adresse Referee Tracker") + "</b> est lue dès son arrivée, puis le match, les km, les indemnités, l'agenda et les alertes sont écrits dans la base. Les rappels et les recalculs passent chaque heure. Son état s'affiche ici une fois par heure, ou tout de suite avec « Diagnostic complet »."
-          : 'Le moteur est le programme (Google Apps Script) propre à cet arbitre : toutes les 10 minutes il lit les convocations reçues sur <b>' + esc(p.adresse_reception || "son adresse Referee Tracker") + '</b>, crée les matchs, calcule les km, les indemnités, le carburant, l\'agenda et les alertes, puis envoie tout à l\'app. Ses réglages (adresse de départ, véhicules, tarifs) vivent dans le moteur : ils s\'affichent ici dès qu\'il publie son état (1 fois par heure, ou tout de suite avec « Diagnostic complet »).') + "</p>" +
+      const etatHtml = '<details class="plus"><summary>À quoi sert le moteur ?</summary><p class="mut tiny">' + (central ? badge("moteur central", "blue") + " Cet arbitre est servi par le moteur central, le programme commun du serveur : chaque convocation reçue sur <b>" + esc(p.adresse_reception || "son adresse Referee Tracker") + "</b> est lue dès son arrivée, puis le match, les km, les indemnités, l'agenda et les alertes sont écrits dans la base. Les rappels et les recalculs passent chaque heure. Son état s'affiche ici une fois par heure, ou tout de suite avec « Diagnostic complet »."
+          : 'Le moteur est le programme (Google Apps Script) propre à cet arbitre : toutes les 10 minutes il lit les convocations reçues sur <b>' + esc(p.adresse_reception || "son adresse Referee Tracker") + '</b>, crée les matchs, calcule les km, les indemnités, le carburant, l\'agenda et les alertes, puis envoie tout à l\'app. Ses réglages (adresse de départ, véhicules, tarifs) vivent dans le moteur : ils s\'affichent ici dès qu\'il publie son état (1 fois par heure, ou tout de suite avec « Diagnostic complet »).') + "</p></details>" +
         (E ? '<div class="subtab">État publié par le moteur</div><dl class="kv-mini"><dt>Version</dt><dd>' + esc(E.version || "?") + ' · publié ' + depuis(E.publie) + '</dd><dt>Dernier passage</dt><dd>' + esc(bat) + '</dd><dt>Temps de calcul</dt><dd>' + tempsMoteurHtml(E.temps) + '</dd><dt>Adresse de départ</dt><dd>' + (A.renseignee ? esc([A.code_postal, A.ville].filter(Boolean).join(" ")) + (A.localisee ? " " + badge("localisée", "green") : " " + badge("non localisée", "red")) : badge("non renseignée", "red")) + "</dd>" +
           '<dt>Tarifs</dt><dd>indemnité ' + esc(T.indemnite_km ?? "?") + ' €/km · usure ' + esc(T.usure_km ?? "?") + ' €/km</dd><dt>Carburant</dt><dd>' + (E.carburant ? esc(String(E.carburant.carburant || "").toUpperCase()) + " " + esc(E.carburant.prix) + " €/L (médiane de " + esc(E.carburant.n) + " station(s), " + esc(E.carburant.rayon_km) + " km)" : "aucun relevé") + "</dd>" +
           '<dt>Déclencheurs</dt><dd>' + (central ? "sans objet : les tâches sont faites par le serveur, chaque heure" : esc((Array.isArray(E.declencheurs) ? E.declencheurs : []).join(", ") || "aucun")) + "</dd><dt>" + (central ? "Données" : "Classeur") + "</dt><dd>" + esc((E.compteurs || {}).matchs ?? "?") + " match(s) · " + esc((E.compteurs || {}).mails_traites ?? "?") + " mail(s) traité(s)</dd>" +
@@ -657,7 +670,7 @@
     body.querySelector("#nAdd").addEventListener("click", async (ev) => { const bt = ev.currentTarget, t = body.querySelector("#nTxt").value.trim(); if (t.length < 2) return toast("Note vide", "err"); if (bt.disabled) return; bt.disabled = true;   // b200 : pas de note en double
       try { await admin("note.ajouter", { user_id: userId, texte: t, categorie: body.querySelector("#nCat").value }); body.querySelector("#nTxt").value = ""; toast("Note ajoutée", "ok"); chargerNotes(); } catch (e) { toast(e.message, "err"); } finally { bt.disabled = false; } });
     { const st = body.querySelector("#mStop"); if (st) st.addEventListener("click", async () => { if (!(await confirmer("Retirer des nouveautés et offres", "Plus aucun message promotionnel (e-mail et WhatsApp) ne sera envoyé à " + esc(p.prenom || "cet arbitre") + ". Les informations de service continuent. Il pourra se réinscrire depuis Mon profil.", "Retirer"))) return;
-      try { await admin("communications.retirer", { user_id: userId, canal: "tout" }); body.querySelector("#mStopEtat").textContent = "offres : non · WhatsApp : non"; p.communications = { ...(p.communications || {}), offres: false, whatsapp: false }; cache.arbitres = null; toast("Retiré : plus de nouveautés ni d'offres", "ok"); } catch (e) { toast(e.message, "err"); } }); }
+      try { await admin("communications.retirer", { user_id: userId, canal: "tout" }); body.querySelector("#mStopEtat").textContent = "offres : non · WhatsApp : non"; { const w = body.querySelector("#mWa"); if (w) w.remove(); } p.communications = { ...(p.communications || {}), offres: false, whatsapp: false }; cache.arbitres = null; toast("Retiré : plus de nouveautés ni d'offres", "ok"); } catch (e) { toast(e.message, "err"); } }); }
     { const w = body.querySelector("#mWa"); if (w) w.addEventListener("click", () => { const sujet = body.querySelector("#mSujet").value.trim(), texte = body.querySelector("#mTxt").value.trim(); window.open(waLien(p.telephone, "Bonjour " + (p.prenom || "") + ",\n\n" + (sujet ? "*" + sujet + "*\n\n" : "") + texte + "\n\n— Referee Tracker"), "_blank", "noopener"); }); }
     body.querySelector("#mEnv").addEventListener("click", async () => {
       const sujet = body.querySelector("#mSujet").value.trim(), texte = body.querySelector("#mTxt").value.trim(), canal = body.querySelector("#mCanal").value;
@@ -773,11 +786,10 @@
     if (!r.ok) throw new Error(/acces_refuse/.test(JSON.stringify(j)) ? "AUTH_REQUIRED" : (j.message || "Erreur " + r.status));
     return j;
   }
-  const ONGLETS_LIB = { accueil: "Accueil", matchs: "Matchs", paiements: "Paiements", stats: "Analyse", estimation: "Estimation", alertes: "Alertes", reglement: "Règlement (chat)", rapports: "Rapports", export: "Export", progression: "Progression", qcm: "QCM", contacts: "Contacts", procedures: "Procédures", elicence: "e-Licence", equipement: "Équipement", hotel: "Hôtels", indispos: "Indisponibilités", monespace: "Mon espace" };
-  const ACTIONS_LIB = { virement: "Virement saisi", virement_km: "Virement + km corrigés", virement_ouvert: "Panneau virement ouvert", export_csv: "Export CSV", rapport_envoye: "Rapport envoyé", sms_collegue: "SMS au collègue", relance_sms: "Relance club (SMS)", relance_mail: "Relance club (mail)", banniere_profil: "Bannière → profil", banniere_guide: "Bannière → guide" };
+  const ONGLETS_LIB = { accueil: "Accueil", matchs: "Matchs", paiements: "Paiements", stats: "Analyse", estimation: "Estimation", alertes: "Alertes", reglement: "Règlement (chat)", rapports: "Rapports", export: "Export", progression: "Progression", qcm: "QCM", contacts: "Contacts", procedures: "Procédures", elicence: "e-Licence", equipement: "Équipement", hotel: "Hôtels", indispos: "Indisponibilités", monespace: "Mon espace", troisx3: "3x3" };
+  const ACTIONS_LIB = { virement: "Virement saisi", virement_km: "Virement + km corrigés", virement_ouvert: "Panneau virement ouvert", export_csv: "Export CSV", rapport_envoye: "Rapport envoyé", sms_collegue: "SMS au collègue", relance_sms: "Relance club (SMS)", relance_mail: "Relance club (mail)", relance_tel: "Relance club (appel)", relance_copier: "Relance club (message copié)", relance_saisir: "Contact du club saisi", banniere_profil: "Bannière → profil", banniere_guide: "Bannière → guide", banniere_import: "Bannière → import", import_historique: "Import de l'historique" };
   const NIV_LIB = { club: "Arbitre club", dep3: "Départemental groupe 3", dep2: "Départemental groupe 2", dep1: "Départemental groupe 1", ear: "EAR", reg_j: "Région jeunes", reg3: "Région 3", reg2: "Région 2", reg1: "Région 1", fed_bleu: "Fédéral Bleu", fed_rouge: "Fédéral Rouge", nat_bleu: "National Bleu", nat_rouge: "National Rouge", hn: "Haut niveau", fiba: "International FIBA", ecole: "École d'arbitrage", stagiaire_dep: "Stagiaire départemental", departemental: "Départemental", stagiaire_reg: "Stagiaire régional", regional3: "Régional 3", regional2: "Régional 2", jpr: "JPR", regional1: "Régional 1", cf_jeunes: "CF Jeunes", cf: "Championnat de France", haut_niveau: "Haut niveau" };
   const libN = (k) => NIV_LIB[k] || k;
-  const colN = (t, k) => ({ t, k, cl: "num right", r: (x) => esc(x[k] ?? 0) });
   const libO = (k) => ONGLETS_LIB[k] || k, libA = (k) => ACTIONS_LIB[k] || k.replace(/_/g, " ");
   const jj = (d) => { const x = new Date(d); return String(x.getDate()).padStart(2, "0") + "/" + String(x.getMonth() + 1).padStart(2, "0"); };
 
@@ -1182,7 +1194,8 @@
   // 27/12 : une commande payée avec une carte de test n'est ni une vente ni un achat à faire (même règle que la fonction « boutique »). Affichée seulement à la demande, sur Commandes.
   const estEssai = (c) => /^cs_test_/.test(c.session || "") || /^ESSAI\b/.test(c.note || "") || (/^cs_ech_/.test(c.session || "") && /^TEST /.test(c.note || ""));
   const essaisVus = (v) => { try { if (v != null) sessionStorage.setItem("rt_essais", v ? "1" : ""); return sessionStorage.getItem("rt_essais") === "1"; } catch (e) { return false; } };
-  function trierEssais(d) { const T = d.commandes || []; d.essais = T.filter(estEssai).length; if (!essaisVus()) d.commandes = T.filter((c) => !estEssai(c)); return d; }
+  // 30/12 : jamais dans les chiffres, même quand on les affiche (Commandes les reçoit à part, dans lesEssais).
+  function trierEssais(d) { const T = d.commandes || []; d.lesEssais = T.filter(estEssai); d.essais = d.lesEssais.length; d.commandes = T.filter((c) => !estEssai(c)); if (d.sav) d.sav = d.sav.filter((x) => !d.lesEssais.some((c) => c.session === x.session)); return d; }
   async function chargerBoutique(force) {
     if (cache.boutique && !force) return cache.boutique;
     if (!bqLecture) bqLecture = admin("boutique.liste").then((d) => (cache.boutique = trierEssais(d))).finally(() => { bqLecture = null; });
@@ -1246,19 +1259,17 @@
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
     const SAV = d.sav || [];
     compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut !== "resolu").length + C.filter(retractationATraiter).length);
-    el.innerHTML = (d.essais ? '<div class="row" data-bq="boutique"><span class="mut">Commandes d\'essai : ' + d.essais + (essaisVus() ? ", affichées et comptées dans les chiffres" : ", hors des chiffres") + '</span><button class="btn sm" id="bqEssais">' + (essaisVus() ? "Mettre de côté" : "Voir") + "</button></div>" : "") +
+    el.innerHTML = (d.essais ? '<div class="row" data-bq="boutique"><span class="mut">Commandes d\'essai : ' + d.essais + (essaisVus() ? ". Tu ne vois qu\'elles ici ; elles ne comptent dans aucun autre chiffre" : ", hors des chiffres") + '</span><button class="btn sm" id="bqEssais">' + (essaisVus() ? "Revenir aux vraies commandes" : "Voir") + "</button></div>" : "") +
       '<div id="bqCmd" data-bq="boutique"></div><div id="bqDem" data-bq="bqsav"></div>' +   // 27/12 : Commandes et Demandes sont dessinées par admin-parcours.js et admin-retours.js
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">le site les applique dès que la boutique est ouverte</span></div><div id="bqCfg"></div></div>' +
-      '<div class="card" data-bq="bqstock"><div class="card-head"><h3>Stock sifflets &amp; cordons</h3><span class="sub">compteur tenu à la main (le textile est fabriqué à la commande)</span></div><div id="bqS"></div></div>' +
-      '<div class="card" data-bq="bqpromos"><div class="card-head"><h3>Codes promo de la boutique</h3><span class="sub">un code, une remise : le reste est en option</span></div><div id="bqP"></div>' +
-      '<div class="row bq-promo-form"><input id="bqPCode" placeholder="CODE (3-24 lettres/chiffres/-)" maxlength="24" style="text-transform:uppercase"><select id="bqPType" aria-label="Type de code promo"><option value="pourcent">% du panier</option><option value="montant">€ fixes</option></select><input id="bqPVal" type="number" min="1" placeholder="valeur" style="width:90px"><button class="btn pri" id="bqPAdd">Créer le code</button><details class="promo-opt"><summary>Options : dates, plafond, achat minimum, note</summary><div class="row"><label class="mut tiny">du <input id="bqPDeb" type="date"></label><label class="mut tiny">au <input id="bqPFin" type="date"></label><input id="bqPMax" type="number" min="1" placeholder="plafond d\'usage" style="width:130px"><input id="bqPMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><input id="bqPNote" placeholder="note (pour toi)" maxlength="200"></div></details></div>' +
-      '<details class="promo-aide"><summary>Comment marchent les codes</summary><p class="mut tiny">« % du panier » : remise sur les articles (jamais sur le port). « € fixes » : montant en euros, plafonné au panier. « achat mini » : montant d\'articles à partir duquel le code marche (vide = aucun). Période incluse, vide = sans limite. Enregistrer un code existant le modifie (ses usages ne sont pas remis à zéro).</p>' +
-      '<p class="mut tiny">L\'essai applique les mêmes règles que le paiement (dates, plafond d\'usages, achat minimum) sans rien consommer. Tant que la boutique est fermée, le site refuse tout code.</p>' +
-      '<p class="mut tiny">Code annoncé publiquement (réseaux, site) : la loi veut que la réduction se calcule sur le prix le plus bas des 30 derniers jours, et que ses conditions (durée, minimum) soient écrites avec l\'annonce. Pas de « soldes » en dehors des dates nationales.</p></details>' +
-      '<div class="row bq-promo-essai"><b>Essayer un code</b><input id="bqTCode" placeholder="CODE" maxlength="24" style="text-transform:uppercase" aria-label="Code à essayer"><input id="bqTPanier" type="number" min="0" step="0.01" value="60" style="width:110px" aria-label="Montant des articles en euros"><span class="mut tiny">€ d\'articles</span><button class="btn sm" id="bqTOk">Essayer</button><span id="bqTRes" class="tiny" role="status"></span></div>' +
-      '<details class="promo-aide"><summary>Codes uniques : un client, un code, valable une fois</summary>' +
-      '<div class="row bq-promo-form"><input id="bqLPre" placeholder="PRÉFIXE (ex. FONDATEUR)" maxlength="14" style="text-transform:uppercase"><input id="bqLNb" type="number" min="1" max="200" placeholder="combien" style="width:90px"><select id="bqLType" aria-label="Type de remise"><option value="montant">€ fixes</option><option value="pourcent">% du panier</option></select><input id="bqLVal" type="number" min="1" placeholder="valeur" style="width:90px"><input id="bqLMin" type="number" min="1" step="0.01" placeholder="achat mini (€)" style="width:130px"><label class="mut tiny">jusqu\'au <input id="bqLFin" type="date"></label><input id="bqLNote" placeholder="note (pour toi)" maxlength="200"><button class="btn pri" id="bqLGo">Générer</button></div>' +
-      '<p class="mut tiny">Ex. 30 codes « FONDATEUR-7K2Q9P » à donner un par un (mail, carte dans le colis) : un code partagé sur internet ne sert qu\'une fois. Le fichier des codes se télécharge tout de suite et reste disponible dans la liste.</p></details></div>';
+      '<div id="bqS" data-bq="bqstock"></div>' +
+      '<div data-bq="bqpromos"><form class="card cp-f" id="cpF"><div class="card-head"><h3>Nouveau code</h3></div><div class="cp-l"><label>Pour qui <select name="qui"><option value="un">Un code à partager</option><option value="lot">Un code différent par client</option></select></label>' +
+      '<label><span id="cpNom">Code</span> <input name="code" required maxlength="24" placeholder="BIENVENUE10" autocomplete="off"></label><label id="cpNb" hidden>Combien de codes <input name="nb" type="number" min="1" max="200" value="30"></label>' +
+      '<label>Remise <span class="cp-r"><input name="valeur" required inputmode="decimal" maxlength="7" placeholder="10"><select name="type" aria-label="Unité de la remise"><option value="pourcent">%</option><option value="montant">€</option></select></span></label><button class="btn pri">Créer</button></div>' +
+      '<details><summary>Dates, achat minimum, plafond, note</summary><div class="cp-l"><label>Du <input name="debut" type="date"></label><label>Au (inclus) <input name="fin" type="date"></label><label>Achat minimum (€) <input name="min" inputmode="decimal" maxlength="7" placeholder="aucun"></label><label id="cpMax">Nombre d\'usages au plus <input name="max" type="number" min="1" max="100000" placeholder="sans limite"></label><label>Note pour toi <input name="note" maxlength="200"></label></div></details></form>' +
+      '<div class="card"><div class="card-head"><h3>Tes codes</h3></div><div id="bqP"></div></div>' +
+      replier({ titre: "Essayer un code", resume: "sans l'utiliser", cle: "cp-essai", corps: '<div class="cp-l"><label>Code <input id="bqTCode" maxlength="24"></label><label>Montant des articles (€) <input id="bqTPanier" type="number" min="0" step="0.01" value="60"></label><button class="btn" id="bqTOk">Essayer</button></div><p id="bqTRes" class="tiny" role="status"></p>' }) +
+      replier({ titre: "Les règles", resume: "remise, prix de référence, soldes", cle: "cp-regles", corps: '<ul class="cp-u"><li>La remise porte sur les articles, jamais sur le port.</li><li>Un code pris par un paiement abandonné redevient libre au bout de 31 minutes environ.</li><li>Réduction annoncée publiquement : elle se calcule sur ton prix le plus bas des 30 derniers jours, et ses conditions sont écrites avec l\'annonce.</li><li>Le mot « soldes » est réservé aux dates nationales.</li></ul>' }) + "</div>";
     el.querySelectorAll("[data-bq]").forEach((x) => { x.hidden = x.dataset.bq !== page; });
     // --- commandes
     const avancer = async (x) => {
@@ -1276,7 +1287,7 @@
     const bqExpedier = bqExpedierDlg;   // dialogue commun avec l'Atelier
     const allerCommande = (c) => { bqAOuvrir = c.session; if (courant === "boutique") bqDetail(c); else location.hash = "#boutique"; };
     const bEssais = el.querySelector("#bqEssais"); if (bEssais) bEssais.onclick = () => { essaisVus(!essaisVus()); relire(true); };
-    if (page === "boutique") await OUTILS.commandes.monter(el.querySelector("#bqCmd"), d, { detail: (c, k) => bqDetail(c, k), avancer, rembourser: (c) => bqRembourser(c), relire: () => relire(true) });
+    if (page === "boutique") await OUTILS.commandes.monter(el.querySelector("#bqCmd"), d.essais && essaisVus() ? Object.assign({}, d, { commandes: d.lesEssais }) : d, { detail: (c, k) => bqDetail(c, k), avancer, rembourser: (c) => bqRembourser(c), relire: () => relire(true) });
     if (page === "bqsav") OUTILS.demandes.monter(el.querySelector("#bqDem"), d, { ouvrir: (s) => savDetail(s), rembourser: (c) => bqRembourser(c), commande: allerCommande, relire: () => relire(true), motif: (m) => SAV_MOTIFS[m] || m, etat: (s) => savBadge(s.statut), age: savAge });
     if (courant !== page) return;
     if (page === "boutique" && bqAOuvrir) { const x = C.find((c) => c.session === bqAOuvrir); bqAOuvrir = null; if (x) bqDetail(x); }   // demandée par la recherche ou une fiche d'arbitre
@@ -1469,19 +1480,24 @@
       };
     }
     // --- automatisations (interrupteurs pub.boutique.auto, aperçu des textes, tâche du matin)
-    // --- stock
-    const stockDe = new Map((d.stock || []).map((s) => [s.article + "|" + (s.couleur || ""), s]));
-    const lignesStock = BQ_STOCK.map(([a, c, lib]) => ({ article: a, couleur: c, lib, qte: (stockDe.get(a + "|" + c) || {}).qte ?? "", maj: (stockDe.get(a + "|" + c) || {}).maj_le }));
-    (d.stock || []).forEach((s) => { if (!BQ_STOCK.some(([a, c]) => a === s.article && c === (s.couleur || ""))) lignesStock.push({ article: s.article, couleur: s.couleur || "", lib: s.article + (s.couleur ? " · " + s.couleur : ""), qte: s.qte, maj: s.maj_le }); });
-    el.querySelector("#bqS").innerHTML = '<div class="tbl"><table><thead><tr><th>Article</th><th class="num right">En stock</th><th>Mis à jour</th><th></th></tr></thead><tbody>' +
-      lignesStock.map((s, i) => "<tr><td>" + esc(s.lib) + '</td><td class="num right"><input type="number" min="0" max="10000" style="width:80px" aria-label="Quantité en stock" id="bqSt' + i + '" value="' + esc(s.qte) + '"></td><td class="mut tiny">' + (s.maj ? esc(fmt(s.maj)) : "—") + '</td><td><button class="btn sm" data-st="' + i + '">Enregistrer</button></td></tr>').join("") + "</tbody></table></div>";
-    el.querySelectorAll("#bqS button[data-st]").forEach((b) => b.addEventListener("click", async () => {
-      const s = lignesStock[Number(b.dataset.st)], v = Number($("bqSt" + b.dataset.st).value);
-      if (!Number.isInteger(v) || v < 0) return toast("Quantité invalide", "err");
-      try { await admin("boutique.stock.set", { article: s.article, couleur: s.couleur, qte: v }); toast("Stock enregistré ✓", "ok"); relire(true); } catch (e) { toast(e.message, "err"); }
-    }));
+    // --- « En vente sur le site » : lecture seule. Une quantité ne se change qu'à un endroit, l'inventaire (Stock réel, #articles) ; la base recopie ici.
+    if (page === "bqstock") {
+      const V = await OUTILS.stock.charger(force).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return null; }), M = new Map();
+      if (courant !== page) return;
+      (V || []).filter((v) => !(v.erp_articles || {}).a_la_commande).forEach((v) => { const k = v.article_id + "|" + (v.couleur || ""), x = M.get(k) || { article: v.article_id, couleur: v.couleur || "", nom: (v.erp_articles || {}).nom, code: v.code, reel: 0 }; x.reel += Number(v.qte) || 0; M.set(k, x); });
+      (d.stock || []).forEach((s) => { const k = s.article + "|" + (s.couleur || ""); M.set(k, Object.assign(M.get(k) || { article: s.article, couleur: s.couleur || "", reel: null }, { site: s.qte })); });
+      const LS = [...M.values()], faux = LS.filter((x) => x.site != null && x.reel != null && x.site !== Math.max(0, x.reel)).length;
+      el.querySelector("#bqS").innerHTML = (V ? "" : encadre("urg", "Le stock réel n'a pas pu être lu", "Actualise la page.")) + (faux ? encadre("urg", faux + " quantité(s) différente(s) du stock réel", "Corrige le stock réel : le site suivra.") : encadre("info", "Ces quantités suivent le stock réel", "Elles ne se changent pas ici. Pour l'instant le site n'arrête pas une vente quand le stock est à zéro.", '<a class="btn" href="#articles">Ouvrir le stock réel</a>')) + '<div class="card" id="bqSt"></div>';
+      tableau(el.querySelector("#bqSt"), [
+        { t: "Article", k: "nom", r: (x) => "<strong>" + esc(x.nom || x.article) + "</strong>" + (x.couleur ? '<br><span class="mut tiny">' + esc(x.couleur) + "</span>" : "") },
+        { t: "Stock réel", k: "reel", cl: "num right", r: (x) => (x.reel == null ? '<span class="mut">pas dans l\'inventaire</span>' : esc(x.reel)) },
+        { t: "Sur le site", k: "site", cl: "num right", r: (x) => (x.site == null ? '<span class="mut">pas encore envoyé</span>' : esc(x.site)) },
+        { t: "", cl: "actions", r: (x) => (x.code ? '<a class="btn sm" href="#articles/' + esc(x.code) + '">Corriger</a>' : "") },
+      ], LS, { vide: "Aucun article tenu en stock" });
+    }
     // --- codes promos (les codes uniques d'un même lot tiennent sur une ligne, avec leur fichier)
-    const euros = (v) => (v === "" || v == null ? null : Math.round(Number(String(v).replace(",", ".")) * 100));
+    const euros = (v) => (v === "" || v == null ? null : Math.round(Number(String(v).replace(",", ".")) * 100)), auj = OUTILS.jourIso();
+    const etatP = (x) => (!x.actif ? ["désactivé", "gray"] : x.fin && auj > x.fin ? ["terminé", "gray"] : x.max_usages != null && x.usages >= x.max_usages ? ["épuisé", "orange"] : x.debut && auj < x.debut ? ["pas commencé", "blue"] : ["actif", "green"]);
     const lotsP = new Map(); promos.filter((x) => x.lot).forEach((x) => { if (!lotsP.has(x.lot)) lotsP.set(x.lot, []); lotsP.get(x.lot).push(x); });
     const lignesP = promos.filter((x) => !x.lot).concat([...lotsP].map(([lot, L]) => ({ lot, L, code: lot, type: L[0].type, valeur: L[0].valeur, debut: L[0].debut, fin: L[0].fin, min_panier: L[0].min_panier, note: L[0].note,
       usages: L.reduce((t, x) => t + (x.usages || 0), 0), max_usages: L.length, actif: L.some((x) => x.actif) })));
@@ -1490,8 +1506,8 @@
       { t: "Remise", k: "valeur", r: (x) => esc(x.type === "pourcent" ? "−" + x.valeur + "\u00a0%" : "−" + eurC(x.valeur)) + (x.min_panier ? '<br><span class="mut tiny">dès ' + esc(eurC(x.min_panier)) + "</span>" : "") },
       { t: "Période", k: "debut", r: (x) => esc((x.debut ? "du " + fmtD(x.debut) : "") + (x.fin ? " au " + fmtD(x.fin) : x.debut ? "" : "sans limite")) },
       { t: "Usages", k: "usages", cl: "num right", r: (x) => esc(x.usages + (x.max_usages ? " / " + x.max_usages : "")) },
-      { t: "État", k: "actif", r: (x) => (x.actif ? badge("actif", "green") : badge("désactivé", "gray")) },
-      { t: "", cl: "actions", r: (x) => (x.lot ? '<button class="btn sm" data-act="csv">Fichier des codes</button> ' : "") + '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + "</button>" + (x.lot ? "" : ' <button class="btn sm danger" data-act="suppr">Supprimer</button>') },
+      { t: "État", k: "actif", r: (x) => badge(...etatP(x)) },
+      { t: "", cl: "actions", r: (x) => (x.lot ? '<button class="btn sm" data-act="csv">Fichier des codes</button> ' : "") + '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + "</button>" + (x.lot || x.usages ? "" : ' <button class="btn sm danger" data-act="suppr">Supprimer</button>') },   // un code déjà servi se désactive : le recréer remettrait ses usages à zéro
     ], lignesP, { vide: "Aucun code promo", action: async (act, x) => {
       try {
         if (act === "csv") return csv([["code", "remise", "des", "jusqu_au", "deja_utilise"]].concat(x.L.map((p) => [p.code, p.type === "pourcent" ? p.valeur + " %" : (p.valeur / 100).toFixed(2) + " €", p.min_panier ? (p.min_panier / 100).toFixed(2) + " €" : "", p.fin || "", p.usages ? "oui" : "non"])), "codes-" + x.lot.toLowerCase() + ".csv");
@@ -1511,24 +1527,22 @@
         : badge(!p ? "code inconnu" : !p.actif ? "code désactivé" : p.debut && OUTILS.jourIso() < p.debut ? "pas encore commencé (dès le " + fmtD(p.debut) + ")" : p.fin && OUTILS.jourIso() > p.fin ? "terminé depuis le " + fmtD(p.fin) : p.max_usages != null && p.usages >= p.max_usages ? "plafond d'usages atteint" : "refusé", "red");
       if (cfg.actif !== true) out.insertAdjacentHTML("beforeend", " " + badge("boutique fermée : refusé sur le site pour l'instant", "gray"));
     };
-    el.querySelector("#bqPAdd").onclick = async () => {
-      const t = el.querySelector("#bqPType").value, brut = el.querySelector("#bqPVal").value;
-      const valeur = t === "montant" ? euros(brut) : Number(brut);   // saisie en euros pour un montant fixe
+    const cp = el.querySelector("#cpF"), enLot = () => cp.qui.value === "lot";
+    cp.qui.onchange = () => { el.querySelector("#cpNb").hidden = !enLot(); el.querySelector("#cpMax").hidden = enLot(); el.querySelector("#cpNom").textContent = enLot() ? "Début des codes" : "Code"; cp.code.placeholder = enLot() ? "FONDATEUR" : "BIENVENUE10"; };
+    cp.onsubmit = async (ev) => { ev.preventDefault();
+      const t = cp.type.value, code = cp.code.value.trim().toUpperCase(), valeur = t === "montant" ? euros(cp.valeur.value) : Number(cp.valeur.value.replace(",", ".")), min = euros(cp.min.value.trim()), nb = Number(cp.nb.value), txt = t === "montant" ? "−" + eurC(valeur) : "−" + valeur + "\u00a0%";
+      const commun = { type: t, valeur, debut: cp.debut.value || null, fin: cp.fin.value || null, min_panier: min, note: cp.note.value.trim() }, deja = promos.find((x) => x.code === code);
+      if (!Number.isInteger(valeur) || valeur < 1 || (t === "pourcent" && valeur > 100)) return toast("Remise : 1 à 100 %, ou un montant en euros", "err");
+      if (Number.isNaN(min)) return toast("Achat minimum mal écrit : ex. 40", "err");
+      if (commun.debut && commun.fin && commun.fin < commun.debut) return toast("La fin est avant le début", "err");
+      if (!(enLot() ? /^[A-Z0-9]{2,14}$/ : /^[A-Z0-9-]{3,24}$/).test(code)) return toast(enLot() ? "Début des codes : 2 à 14 lettres ou chiffres" : "Code : 3 à 24 lettres, chiffres ou tirets", "err");
+      if (enLot() && !(nb >= 1 && nb <= 200)) return toast("Nombre de codes : 1 à 200", "err");
+      if (deja && !enLot() && !(await confirmer("Le code " + esc(code) + " existe déjà", "Tu vas remplacer ses réglages (" + esc(deja.type === "montant" ? "−" + eurC(deja.valeur) : "−" + deja.valeur + "\u00a0%") + ") par " + esc(txt) + ". Ses " + deja.usages + " usage(s) restent comptés.", "Remplacer"))) return;
+      if (enLot() && !(await confirmer("Créer " + nb + " codes", esc(code) + "-XXXXXX · " + esc(txt) + (min ? " dès " + esc(eurC(min)) + " d'articles" : "") + ". Chaque code ne sert qu'une fois.", "Créer"))) return;
       try {
-        await admin("boutique.promo.set", { code: el.querySelector("#bqPCode").value.trim().toUpperCase(), type: t, valeur, debut: el.querySelector("#bqPDeb").value || null, fin: el.querySelector("#bqPFin").value || null, max_usages: el.querySelector("#bqPMax").value || null, min_panier: euros(el.querySelector("#bqPMin").value), note: el.querySelector("#bqPNote").value.trim() });
-        toast("Code promo enregistré ✓", "ok"); relire(true);
-      } catch (e) { toast(e.message, "err"); }
-    };
-    el.querySelector("#bqLGo").onclick = async () => {
-      const t = el.querySelector("#bqLType").value, brut = el.querySelector("#bqLVal").value, pre = el.querySelector("#bqLPre").value.trim().toUpperCase(), nb = Number(el.querySelector("#bqLNb").value);
-      const valeur = t === "montant" ? euros(brut) : Number(brut), min = euros(el.querySelector("#bqLMin").value);
-      if (!/^[A-Z0-9]{2,14}$/.test(pre)) return toast("Préfixe : 2 à 14 lettres ou chiffres, sans tiret", "err");
-      if (!(nb >= 1 && nb <= 200)) return toast("Nombre de codes : 1 à 200", "err");
-      if (!(await confirmer("Générer " + nb + " code(s) unique(s)", esc(pre) + "-XXXXXX · " + esc(t === "montant" ? "−" + eurC(valeur) : "−" + valeur + "\u00a0%") + (min ? " dès " + esc(eurC(min)) + " d'articles" : "") + ". Chaque code ne sert qu'une fois.", "Générer"))) return;
-      try {
-        const r = await admin("boutique.promo.lot", { prefixe: pre, nombre: nb, type: t, valeur, min_panier: min, fin: el.querySelector("#bqLFin").value || null, note: el.querySelector("#bqLNote").value.trim() });
-        csv([["code"]].concat((r.codes || []).map((c) => [c])), "codes-" + String(r.lot || pre).toLowerCase() + ".csv");
-        toast((r.codes || []).length + " codes créés ✓ · fichier téléchargé", "ok"); relire(true);
+        if (enLot()) { const r = await admin("boutique.promo.lot", Object.assign({ prefixe: code, nombre: nb }, commun)); csv([["code"]].concat((r.codes || []).map((c) => [c])), "codes-" + String(r.lot || code).toLowerCase() + ".csv"); toast((r.codes || []).length + " codes créés ✓ · fichier téléchargé", "ok"); }
+        else { await admin("boutique.promo.set", Object.assign({ code, max_usages: cp.max.value || null }, commun)); toast("Code promo enregistré ✓", "ok"); }
+        relire(true);
       } catch (e) { toast(e.message, "err"); }
     };
   };
@@ -2198,7 +2212,6 @@
     "pub.periodes_paiement": { titre: "Échéanciers de paiement", desc: "Par comité et par ligue, par saison · appliqué sous 10 min" },
     "pub.institutions": { titre: "Expéditeurs officiels", desc: "Domaines des ligues et comités dont les mails sont reconnus (annulation d'un match sans confirmation) · appliqué sous 10 min" },
     "pub.ia": { titre: "IA", desc: "Plafond mensuel et répartition par fonction · appliqué sous 10 min" },
-    "pub.textes": { titre: "Maintenance", desc: "Écran d'attente pour tous les arbitres · immédiat" },
     "pub.beta": { titre: "Bêta", desc: "Inscriptions ouvertes, nombre maximal" },
     "pub.carburant": { titre: "Carburant", desc: "Prix relevé autour du domicile de chaque arbitre (rayon, fraîcheur, carburant) · prix imposé par mois · appliqué sous 10 min" },
     "pub.mails": { titre: "Textes des e-mails", desc: "Sujet, titre et message des 4 e-mails envoyés aux arbitres (liste d'attente, demande reçue, guides, compte prêt) · immédiat" },
@@ -2214,9 +2227,9 @@
   // les siens avec OUTILS.reglages.ajouter({ id, rub, ic, coul, titre, desc, mots, rendre(box) ou lien }).
   CFG["admin.seuils"] = { titre: "Seuils d'alerte", desc: "À partir de quand l'admin signale un moteur en retard ou arrêté, et un arbitre sans convocation · appliqué dans l'admin tout de suite" };
   const CFG_RUBRIQUES = [["vue", "Résumé"], ["general", "Général"], ["arbitres", "Arbitres"], ["argent", "Matchs & argent"], ["echanges", "Échanges"], ["boutique", "Boutique"], ["compta", "Comptabilité"], ["ia", "Assistant IA"], ["technique", "Technique"], ["secrets", "Clés secrètes"], ["autres", "Autres"]];
-  const CFG_RUB = { "pub.textes": "general", "pub.beta": "arbitres", "pub.app": "arbitres", "pub.fonctions_defaut": "arbitres", "pub.baremes": "argent", "pub.periodes_paiement": "argent", "pub.carburant": "argent", "pub.institutions": "argent", "pub.mails": "echanges", "pub.ia": "ia", "admin.seuils": "technique" };
+  const CFG_RUB = { "pub.beta": "arbitres", "pub.app": "arbitres", "pub.fonctions_defaut": "arbitres", "pub.baremes": "argent", "pub.periodes_paiement": "argent", "pub.carburant": "argent", "pub.institutions": "argent", "pub.mails": "echanges", "pub.ia": "ia", "admin.seuils": "technique" };
   const CFG_MOTS = { "pub.baremes": "indemnité km kilomètre tarif montant comité part fixe proposition", "pub.periodes_paiement": "paiement date virement délai saison ligue", "pub.carburant": "essence gazole prix litre station électrique kwh trajet",
-    "pub.ia": "plafond budget dollar coût anthropic claude", "pub.textes": "maintenance pause fermer écran attente", "pub.beta": "inscription testeur ouvrir fermer places", "pub.mails": "mail e-mail texte sujet message bienvenue code",
+    "pub.ia": "plafond budget dollar coût anthropic claude", "pub.beta": "inscription testeur ouvrir fermer places", "pub.mails": "mail e-mail texte sujet message bienvenue code",
     "pub.app": "fiche obligatoire revalider saison import historique pdf stock moteurs réserve observations support brouillon réponse", "pub.fonctions_defaut": "modules progression évaluations e-licence classements",
     "pub.institutions": "domaine ligue comité expéditeur officiel annulation", "admin.seuils": "moteur retard arrêté minutes heures 21 jours convocation alerte délai" };
   const CFG_SPECIAUX = [
@@ -2237,7 +2250,7 @@
     const c = cache.config, rows = c.data || [], hist = c.historique || {};
     const ligne = rows.find((r) => r.cle === cfgCle) || { cle: cfgCle, valeur: {} };
     // b97d — Réglages : tuiles par thème (icône, couleur, phrase courte), éditeur pleine largeur, barre d'enregistrement collante.
-    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.textes": ["⚑", "#EA580C", "Communication"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⌁", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
+    const CFG_IC = { "pub.baremes": ["€", "#16A34A", "Paiements"], "pub.periodes_paiement": ["▦", "#16A34A", "Paiements"], "pub.institutions": ["✓", "#2563EB", "Convocations"], "pub.ia": ["✦", "#7C3AED", "IA"], "pub.beta": ["✚", "#2563EB", "Inscriptions"], "pub.carburant": ["⌁", "#0891B2", "Trajets"], "pub.mails": ["✉", "#EA580C", "Communication"], "pub.app": ["◉", "#0D9488", "Application"], "pub.fonctions_defaut": ["☷", "#0D9488", "Application"] };
     CFG_IC["admin.seuils"] = ["♥", "#DC2626", "Technique"];
     (OUTILS.reglages.schemas || []).forEach((x) => { CFG_IC[x.cle] = [x.ic, x.coul, ""]; });
     const court = (d) => String(d || "").split(" · ")[0];
@@ -2245,8 +2258,7 @@
     const entrees = Object.keys(CFG).map((k) => { const ic = CFG_IC[k] || ["⚙", "#64748B", ""], r = rows.find((x) => x.cle === k);
         return { id: k, rub: CFG_RUB[k] || "autres", ic: ic[0], coul: ic[1], titre: CFG[k].titre, desc: court(CFG[k].desc), mots: CFG[k].desc + " " + (CFG_MOTS[k] || ""), pied: r ? "modifié " + fmt(r.maj_le) : "valeurs par défaut", defaut: !r }; })
       .concat(CFG_SPECIAUX.map((s) => ({ id: s.id, rub: CFG_RUBRIQUES.some((r) => r[0] === s.rub) ? s.rub : "autres", ic: s.ic || "⚙", coul: s.coul || "#64748B", titre: s.titre, desc: s.desc || "", mots: (s.desc || "") + " " + (s.mots || ""), pied: s.lien ? "ouvre « " + (ONGLETS[s.lien] || SECTIONS[s.lien] || s.lien) + " »" : "", lien: s.lien })));
-    OUTILS.cfgEntrees = entrees; OUTILS.cfgRubriques = CFG_RUBRIQUES;   // b259 : la vue d'ensemble dessine les catégories et la check-list
-    const nav = '<div class="cfg3-nav"><input type="search" id="cfgQ" class="cfg3-q" placeholder="Chercher un réglage (km, maintenance, plafond…)" aria-label="Chercher un réglage" value="' + esc(cfgQ) + '">' +
+    const nav = '<div class="cfg3-nav"><input type="search" id="cfgQ" class="cfg3-q" placeholder="Chercher un réglage" aria-label="Chercher un réglage" value="' + esc(cfgQ) + '">' +
       CFG_RUBRIQUES.map(([rid, rnom]) => { const L = entrees.filter((e) => e.rub === rid);
         return L.length ? '<section class="cfg3-r"><h3>' + esc(rnom) + "</h3>" + L.map((e) => '<button type="button" data-k="' + esc(e.id) + '" data-mots="' + esc(sansAcc_(e.titre + " " + e.mots + " " + rnom)) + '" class="cfg2-t' + (e.id === cfgCle ? " on" : "") + '"' + (e.id === cfgCle ? ' aria-current="true"' : "") + ' style="--c:' + esc(e.coul) + '"><span class="cfg2-ic">' + esc(e.ic) + '</span><span class="cfg2-tx"><b>' + esc(e.titre) + (e.lien ? ' <span aria-hidden="true">›</span>' : "") + "</b><small>" + esc(e.desc) + "</small>" + (e.pied ? '<small class="cfg2-maj' + (e.defaut ? " warn" : "") + '">' + esc(e.pied) + "</small>" : "") + "</span></button>").join("") + "</section>" : ""; }).join("") +
       '<p class="vide cfg3-0" hidden>Aucun réglage ne correspond à cette recherche.</p></div>';
@@ -2416,14 +2428,6 @@
             '<div class="form-grid"><label class="f">Sujet<input data-c="sujet" maxlength="140" value="' + esc(o.sujet || "") + '" placeholder="' + esc(sj) + '"></label><label class="f">Titre dans le mail<input data-c="titre" maxlength="80" value="' + esc(o.titre || "") + '" placeholder="' + esc(ti) + '"></label></div>' +
             '<label class="f">Message ajouté sous « Bonjour {prenom}, »<textarea data-c="message" rows="3" maxlength="1500" style="font-family:inherit" placeholder="Ex. : Merci de faire partie des premiers testeurs !">' + esc(o.message || "") + "</textarea></label></div>"; }).join("");
         lireForm = () => { const o = {}; F.querySelectorAll("[data-mail]").forEach((c) => { const m = {}; c.querySelectorAll("[data-c]").forEach((x) => { const t = x.value.trim(); if (t) m[x.dataset.c] = t; }); if (Object.keys(m).length) o[c.dataset.mail] = m; }); return o; };
-      } else if (cfgCle === "pub.textes") {
-        // b81 — bandeau programmable (début / fin, style) + écran de maintenance personnalisable.
-        const dt = (x) => (x ? String(x).slice(0, 16) : "");
-        // b157 — le bandeau se règle dans Communication › Dans l'app ; ici, seulement la maintenance.
-        F.innerHTML = '<p class="mut tiny">Le bandeau affiché aux arbitres se règle dans <b>Communication › Dans l\'app</b>.</p>' +
-          '<div class="row" style="margin-top:8px">' + chk("tMaint", "Mode maintenance (l'app affiche un écran d'attente à tous, l'admin reste accessible)", v.maintenance) + "</div>" +
-          '<label class="f">Texte de l\'écran de maintenance (vide = texte standard)<textarea id="tMaintTxt" rows="2" maxlength="300" style="font-family:inherit">' + esc(v.maintenance_texte || "") + "</textarea></label>";
-        lireForm = () => Object.assign({}, v, { maintenance: F.querySelector("#tMaint").checked, maintenance_texte: F.querySelector("#tMaintTxt").value.trim() });   // b157 — garde les réglages du bandeau
       } else if (cfgCle === "admin.seuils") {
         // b205 — délais d'alerte de l'admin (avant écrits en dur dans le code). Hors limites : refusé ici, et la valeur d'origine s'applique.
         const S = [["moteur_retard_min", "Moteur « en retard » après", "minutes sans nouvelles", "Page Moteurs : le moteur passe à l'orange. Un moteur se signale une fois par heure, donc pas moins de 60 à 75 minutes."],
@@ -2601,7 +2605,6 @@
     carte(titre, sous, corps, cl) { const rien = /^<p class="vide[^>]*>([^<]*)<\/p>/.exec(corps); if (rien) return '<div class="card vz-card vide-c"><h2>' + esc(titre) + '</h2><span class="mut">' + rien[1] + "</span></div>";   // rien à montrer : une ligne, pas un grand cadre vide
       return '<div class="card vz-card ' + (cl || "") + '"><div class="card-head"><h2>' + esc(titre) + "</h2>" + (sous ? '<span class="sub">' + esc(sous) + "</span>" : "") + "</div>" + corps + "</div>"; },
   };
-  const _appstatsAncien = rendus.appstats;
   const _userstatsAncien = rendus.userstats;
 
   // b97 — demandes d'import d'historique (dépôts de PDF depuis l'app) sous les inscriptions
@@ -2622,7 +2625,8 @@
       if (/^#{1,4}\s/.test(l)) h += "<h3>" + inl(l.replace(/^#+\s*/, "")) + "</h3>"; else if (l.trim()) h += "<p>" + inl(l) + "</p>"; });
     return h + (liste ? "</ul>" : "");
   }
-  async function iaDonnees() {
+  /** resume = true : la synthèse du jour, des nombres seulement. Sinon, pour une question : les arbitres en ARB-n. */
+  async function iaDonnees(resume) {
     const sur = async (f) => { try { return await f(); } catch (e) { return { erreur: e.message }; } };
     const [ck, ap, us, st] = await Promise.all([sur(() => rpcAdmin("rt_cockpit")), sur(() => rpcAdmin("rt_stats_app")), sur(() => rpcAdmin("rt_stats_users")), sur(() => rpcAdmin("rt_stock_etat"))]);   // b200 : ensemble
     const allege = (o, n) => JSON.stringify(o, (k, v) => (Array.isArray(v) && k !== "moteurs" && v.length > n ? v.slice(-n) : v));   // b200 : la liste des moteurs reste complète
@@ -2634,6 +2638,7 @@
     iaDonnees.chiffres = { arbitres_actifs_7j: K.actifs_7j ?? null, comptes: K.comptes ?? U.length, matchs_saison: som("matchs_saison"), a_venir: som("a_venir"), reste_a_recevoir: Math.round(som("reste_a_recevoir")),
       paiements_en_retard: som("en_retard"), moteurs_en_ligne: M.filter(enMarche).length, moteurs: M.length, demandes_inscription: F.inscriptions_attente || 0, tickets_ouverts: F.tickets_ouverts || 0, minutes_utilisation_30j: K.minutes_30j ?? null };
     try { const v = await synthLire(3); iaDonnees.veille = v.find((x) => x.jour < jourIso()) || null; } catch (e) { iaDonnees.veille = null; }
+    if (resume) return JSON.stringify(OUTILS.synthese.faits({ ck, ap, bq: await OUTILS.bq.charger(false).catch(() => null), chiffres: iaDonnees.chiffres, veille: iaDonnees.veille, quand: jourIso() }));
     if (iaDonnees.veille) txt = txt.replace(/\}$/, ',"VEILLE":' + JSON.stringify({ jour: iaDonnees.veille.jour, chiffres: iaDonnees.veille.chiffres }) + ',"AUJOURDHUI":' + JSON.stringify(iaDonnees.chiffres) + "}");
     Object.entries(iaDonnees.noms).forEach(([id, p]) => { if (p && p.length > 2) txt = txt.split('"' + p + '"').join('"' + id + '"'); });   // prénoms restants (cockpit, stock) → pseudonymes
     txt = txt.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[e-mail]");
@@ -2649,7 +2654,7 @@
   }
   async function iaAppel(question) {
     // b126 — fonction Supabase admin-ia (le moteur principal n'accepte que son propriétaire, pas le compte admin dédié)
-    const donnees = await iaDonnees(), t = await jeton();
+    const donnees = await iaDonnees(!question), t = await jeton();
     const r = await fetch(SB_URL + "/functions/v1/admin-ia", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ donnees, question: question || "" }) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || r.status === 403) throw new Error("AUTH_REQUIRED");
@@ -2662,7 +2667,7 @@
     if (mb) { try { actions = JSON.parse(mb[1]); } catch (e) { actions = []; } rep = rep.replace(mb[0], "").trim(); }
     const prenoms = (x) => { let t = String(x || ""); Object.entries(iaDonnees.noms || {}).sort((a, b) => b[0].length - a[0].length || b[0].localeCompare(a[0])).forEach(([id, p]) => { t = t.split(id).join(p); }); return t; };
     iaAppel.synth = null;
-    if (!question) { try { const o = JSON.parse(rep.slice(rep.indexOf("{"), rep.lastIndexOf("}") + 1)); if (o && o.meteo) { iaAppel.synth = o; actions = Array.isArray(o.actions) ? o.actions : []; rep = ""; } } catch (e) { /* texte libre : affichage Markdown */ } }
+    if (!question) { try { const o = JSON.parse(rep.slice(rep.indexOf("{"), rep.lastIndexOf("}") + 1)); if (o && o.meteo) { iaAppel.synth = OUTILS.synthese.sansRepeter(o, iaDonnees.veille && iaDonnees.veille.synthese); rep = ""; } } catch (e) { /* texte libre : affichage Markdown */ } }
     iaAppel.actions = (Array.isArray(actions) ? actions : []).slice(0, 4);
     iaAppel.prenoms = prenoms;
     return prenoms(rep);
@@ -2753,29 +2758,17 @@
       return { k, l: SY_LIB[k][0], v: a.toLocaleString("fr-FR"), d, sens };
     });
   }
-  // b200 — une synthèse mal formée (listes reçues en texte) ne fait plus planter l'Assistant ni l'Accueil
-  function synthNorm(o) {
-    o = o && typeof o === "object" ? Object.assign({}, o) : {}; const L = (x) => (Array.isArray(x) ? x : []);
-    o.a_faire = L(o.a_faire); o.idees = L(o.idees); o.blocs = L(o.blocs).map((b) => Object.assign({}, b, { points: L(b && b.points) }));
-    if (!o.meteo || typeof o.meteo !== "object") o.meteo = {};
-    return o;
-  }
+  const synthNorm = (o) => OUTILS.synthese.norm(o);   // une synthèse mal formée ou d'avant ne fait planter ni l'Assistant ni l'accueil
   function synthHtml(o, chiffres, veille, quand) {
     o = synthNorm(o);
-    const P = iaAppel.prenoms || ((t) => t), NIV = { ok: ["Tout va bien", "#1A7340", "✓"], attention: ["À surveiller", "#B34700", "!"], critique: ["Critique", "#B3261E", "✕"] }, n = NIV[o.meteo && o.meteo.niveau] || NIV.attention;
-    const D = synthDeltas(chiffres, veille && veille.chiffres);
-    const delta = (x) => x.d == null ? '<span class="sy-d">—</span>' : '<span class="sy-d sy-' + x.sens + '">' + (x.d > 0 ? "▲ +" : x.d < 0 ? "▼ " : "= ") + (x.d ? Math.abs(x.d).toLocaleString("fr-FR") : "") + "</span>";
-    const URG = { 1: ["Urgent", "#DC2626"], 2: ["Aujourd'hui", "#EA580C"], 3: ["Quand tu peux", "#2563EB"] };
+    const NIV = { ok: ["Tout va bien", "var(--green)", "✓"], attention: ["À surveiller", "var(--orange)", "!"], critique: ["Critique", "var(--red)", "✕"] }, n = NIV[o.meteo.niveau] || NIV.attention, nb = o.points.length;
+    const D = synthDeltas(chiffres, veille && veille.chiffres), B = D.filter((x) => x.d);
     return '<div class="sy">' +
-      '<div class="sy-meteo" style="--c:' + n[1] + '"><span class="sy-ic">' + n[2] + '</span><div><p class="sy-q">' + esc(quand || "") + " · " + n[0] + "</p><h3>" + esc(P(o.meteo && o.meteo.titre || "")) + "</h3><p>" + esc(P(o.meteo && o.meteo.resume || "")) + "</p></div></div>" +
-      (D.length ? '<div class="sy-sec"><h4>' + (veille ? "Par rapport à hier (" + esc(new Date(veille.jour).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" })) + ")" : "Chiffres du jour <span class=\"mut tiny\">· la comparaison avec la veille commence demain</span>") + '</h4><div class="sy-kpis">' +
-        D.map((x) => '<div class="sy-k"><span>' + esc(x.l) + "</span><b>" + esc(x.v) + "</b>" + (veille ? delta(x) : "") + "</div>").join("") + "</div></div>" : "") +
-      ((o.a_faire || []).length ? '<div class="sy-sec"><h4>À faire aujourd\'hui</h4><div class="sy-todo">' + o.a_faire.map((a) => { const u = URG[a.urgence] || URG[3];
-        return '<a class="sy-t" href="#' + esc(SECTIONS[a.page] ? a.page : "cockpit") + '" style="--c:' + u[1] + '"><span class="sy-u">' + u[0] + "</span><b>" + esc(P(a.titre)) + "</b><span>" + esc(P(a.pourquoi || "")) + "</span><em>" + esc(SECTIONS[a.page] || "") + " ›</em></a>"; }).join("") + "</div></div>" : "") +
-      ((o.arbitres || []).length ? '<div class="sy-sec"><h4>Arbitres à suivre</h4><div class="sy-arb">' + o.arbitres.map((a, k) => '<div class="sy-a"><span class="vz-av" style="background:' + VZ.pal[k % VZ.pal.length] + '">' + esc(P(a.id || "?").slice(0, 1)) + "</span><div><b>" + esc(P(a.id || "")) + "</b><p>" + esc(P(a.situation || "")) + '</p><p class="sy-cons">→ ' + esc(P(a.conseil || "")) + "</p></div></div>").join("") + "</div></div>" : "") +
-      ((o.blocs || []).length ? '<div class="sy-blocs">' + o.blocs.map((b) => '<div class="sy-b"><h4>' + esc(b.titre) + "</h4><ul>" + (b.points || []).map((x) => "<li>" + esc(P(x)) + "</li>").join("") + "</ul></div>").join("") + "</div>" : "") +
-      ((o.idees || []).length || o.bonne_nouvelle ? '<div class="sy-blocs">' + ((o.idees || []).length ? '<div class="sy-b"><h4>Idées d\'amélioration</h4><ul>' + o.idees.map((x) => "<li>" + esc(P(x)) + "</li>").join("") + "</ul></div>" : "") +
-        (o.bonne_nouvelle ? '<div class="sy-b sy-bn"><h4>Bonne nouvelle</h4><p>' + esc(P(o.bonne_nouvelle)) + "</p></div>" : "") + "</div>" : "") + "</div>";
+      '<div class="sy-meteo" style="--c:' + n[1] + '"><span class="sy-ic">' + n[2] + '</span><div><p class="sy-q">' + esc(quand || "") + " · " + n[0] + "</p><h3>" + esc(nb || o.deja ? o.meteo.titre || "Synthèse du jour" : "Rien à signaler") + "</h3><p>" + esc(o.meteo.resume || "") + "</p></div></div>" +
+      (nb ? '<div class="sy-pts">' + o.points.map((x) => '<div class="sy-pt"><h4>' + esc(x.titre) + "</h4>" + (x.chiffre ? "<p><b>" + esc(x.chiffre) + "</b></p>" : "") + (x.cause ? '<p class="mut">Cause probable, à vérifier : ' + esc(x.cause) + "</p>" : "") + (x.action ? "<p>À faire : " + esc(x.action) + "</p>" : "") + (SECTIONS[x.page] ? '<a class="btn sm" href="#' + esc(x.page) + '">Ouvrir ' + esc(SECTIONS[x.page]) + "</a>" : "") + "</div>").join("") + "</div>" : "") +
+      (o.deja ? OUTILS.dit(o.deja > 1 ? o.deja + " points d'hier n'ont pas bougé : ils restent dans la liste de l'accueil." : "Un point d'hier n'a pas bougé : il reste dans la liste de l'accueil.", "", '<a class="btn sm" href="#accueil">Voir la liste</a>') : "") +
+      (!veille ? '<p class="mut">La comparaison avec la veille commence demain.</p>' : B.length ? '<div class="sy-sec"><h4>Ce qui a bougé depuis ' + esc(new Date(veille.jour + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</h4><div class="sy-kpis">' +
+        B.map((x) => '<div class="sy-k"><span>' + esc(x.l) + "</span><b>" + esc(x.v) + '</b><span class="sy-d sy-' + x.sens + '">' + (x.d > 0 ? "+" : "−") + Math.abs(x.d).toLocaleString("fr-FR") + "</span></div>").join("") + "</div></div>" : D.length ? '<p class="mut">Aucun chiffre n\'a bougé depuis la veille.</p>' : "") + "</div>";
   }
   // b202 — RAPPORT AUTOMATIQUE : chaque soir, le serveur fait le rapport et l'envoie par e-mail, sans ouvrir l'admin
   // (fonction serveur « rapport-ia »). Ici : allumer / éteindre, heure, adresse, derniers passages, ce qui manque pour que ça marche.
@@ -2856,7 +2849,7 @@
     const el = $("sec-synthese");
     if (!el.dataset.pret) {
       el.dataset.pret = "1";
-      el.innerHTML = '<div class="ia-hero"><div><h2>Assistant d\'exploitation</h2><p>La synthèse lit tous les indicateurs, les compare avec la veille et te propose des actions. Elle se fait toute seule chaque soir et s\'affiche ici.</p></div><button class="btn sm" id="iaSynth">Refaire maintenant</button></div>' +
+      el.innerHTML = '<div class="ia-hero"><div><h2>Synthèse du jour</h2><p>Trois points au plus, seulement ce qui est nouveau depuis la veille.</p></div><button class="btn sm" id="iaSynth">Refaire maintenant</button></div>' +
         '<div class="sy-hist" id="iaHist"></div><div id="iaRep"></div>' +
         '<div id="iaAuto"></div>';
       const histo = async (choisi) => {
@@ -2961,14 +2954,14 @@
       '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(etatDit) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
       VZ.kpis([
         CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
-        { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#appstats" },
+        { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#apps" },
         { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
         { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]) +
       '<div class="ac-act">' + groupes.map(([t, h]) => "<section><h3>" + esc(t) + '</h3><div class="cues">' + h + "</div></section>").join("") + "</div>" +
       '<div class="ac-gr">' + VZ.carte("Arbitres actifs chaque jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { type: "lignes", h: 216 }), "l") +
       VZ.carte("État de marche", "touche une jauge pour ouvrir la page", VZ.jauges([
         { l: "Moteurs", s: enLigne + " sur " + M.length + " à l'heure", v: enLigne, max: M.length, lien: "#moteurs", urg: enLigne < M.length },
-        { l: "Arbitres actifs", s: VZ.n(K.actifs_7j) + " sur " + VZ.n(K.comptes) + " cette semaine", v: Number(K.actifs_7j) || 0, max: Number(K.comptes) || 0, lien: "#appstats" },
+        { l: "Arbitres actifs", s: VZ.n(K.actifs_7j) + " sur " + VZ.n(K.comptes) + " cette semaine", v: Number(K.actifs_7j) || 0, max: Number(K.comptes) || 0, lien: "#apps" },
         { l: "Argent reçu", s: eur(som("reste_a_recevoir")) + " à venir", v: som("recu_saison"), max: som("indemnites_saison"), lien: "#paiements" }])) +
       (CB ? VZ.carte("Ventes par jour", "30 jours, en euros", VZ.aire([{ nom: "Ventes", v: parJour.map((v) => Math.round(v)) }], jours30.map(jj), { type: "barres", u: "\u00a0€", h: 190 })) + VZ.carte("Où en sont les commandes", CB.length + " au total", CB.length ? VZ.anneau(etapes, String(CB.length), "commandes") : '<p class="vide">Aucune commande.</p>') : "") + "</div>" +
       '<div class="ac-duo">' +
@@ -2992,39 +2985,48 @@
     if (!D) return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3></div><p class="mut">La base des abonnements n\'est pas encore créée : tout le monde garde l\'accès complet.</p></div>';
     const L = D.liste || [], P = D.paiement || {}, cpt = {};
     L.forEach((a) => { const k = a.etat === "essai" && a.pack === "elite" ? "essai" : a.pack; cpt[k] = (cpt[k] || 0) + 1; });
-    const lib = (a) => a.etat === "essai" && a.pack === "elite" ? "Essai jusqu'au " + jr(a.essai_fin) : a.etat === "a_decider" ? "À décider" : (ETAT[a.pack] || [a.pack])[0];
+    const lib = (a) => a.etat === "essai" && a.pack === "elite" ? "Essai jusqu'au " + jr(a.essai_fin) : a.etat === "a_decider" ? "À décider" : (ETAT[a.pack] || [a.pack || "État inconnu"])[0];
     return '<div class="card an-c"><div class="an-h"><h3>Abonnements</h3><span class="mut tiny">' + (P.actif ? "vente ouverte" : "vente fermée : tout le monde garde l'accès complet") + (Array.isArray(D.testeurs) && D.testeurs.length ? " · " + D.testeurs.length + " compte(s) de test" : "") + "</span></div>" +
       (seul ? "" : '<div class="an-stock">' + [["complet", "accès complet"], ["essai", "en essai"], ["essentiel", "Essentiel"], ["pro", "Pro"], ["elite", PACKS.elite], ["decouverte", "Découverte (gratuit)"], ["lecture_seule", "lecture seule"]]
         .map(([k, l]) => "<div><b>" + (cpt[k] || 0) + "</b><span>" + esc(l) + "</span></div>").join("") +
       "<div><b>" + L.filter((a) => a.formule === "fondateur" && a.payee_jusqu_au).length + "</b><span>Fondateurs</span></div></div>") +
-      '<p class="mut tiny" id="aboMsg" role="status"></p>' +
+      '<p class="mut tiny" id="aboMsg" role="status"></p>' + (seul ? L.map((a) => '<div class="ab-un"><p><b>' + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? ", au mois" : a.periode === "saison" ? ", à la saison" : "") : "Pas de formule") + "</b><br><span class=\"mut\">" +
+          esc(lib(a) + (a.payee_jusqu_au ? ", jusqu'au " + jr(a.payee_jusqu_au) : "") + (a.formule_suivante ? ", puis " + NOMS[a.formule_suivante] : "") + (a.resilie_le ? ", résilié le " + jr(a.resilie_le) : "")) + '</span></p><button class="btn sm" type="button" data-abo-modif="' + esc(a.user_id) + '">Modifier</button></div><div class="abo-form" data-abo-form="' + esc(a.user_id) + '" hidden>' + aboFormHtml(a, P.actif) + "</div>").join("") || '<p class="vide">Pas encore de ligne d\'abonnement : elle se crée toute seule à 8 h.</p>' :
       '<div class="tbl"><table><thead><tr><th>Arbitre</th><th>Formule</th><th>État</th><th>Jusqu\'au</th><th></th></tr></thead><tbody>' +
       L.map((a) => "<tr><td>" + esc(a.prenom || "—") + "</td><td>" + esc(a.formule ? NOMS[a.formule] + (a.option_clips ? " + REF CLIPS" : "") + (a.periode === "mois" ? " · mois" : a.periode === "saison" ? " · saison" : "") : "—") +
         (a.formule_suivante ? '<br><span class="mut tiny">puis ' + esc(NOMS[a.formule_suivante]) + "</span>" : "") + "</td><td>" + esc(lib(a)) + (a.resilie_le ? '<br><span class="mut tiny">résilié le ' + esc(jr(a.resilie_le)) + "</span>" : "") +
         "</td><td>" + esc(jr(a.payee_jusqu_au)) + "</td><td>" +
         // 09/12 — offrir une formule, prolonger un essai ou remettre l'accès complet (fonction rt_admin_offrir, tracée dans le journal)
         (a.user_id ? '<button class="btn sm" type="button" data-abo-modif="' + esc(a.user_id) + '">Modifier</button>' : "") + "</td></tr>" +
-        (a.user_id ? '<tr class="abo-form" data-abo-form="' + esc(a.user_id) + '" hidden><td colspan="5">' + aboFormHtml(a, P.actif) + "</td></tr>" : "")).join("") + "</tbody></table></div></div>";
+        (a.user_id ? '<tr class="abo-form" data-abo-form="' + esc(a.user_id) + '" hidden><td colspan="5">' + aboFormHtml(a, P.actif) + "</td></tr>" : "")).join("") + "</tbody></table></div>") + "</div>";
   };
   // 09/12 — formulaire « Modifier » d'une ligne de la carte Abonnements. Fin de saison proposée par défaut (31 août qui suit).
   const aboFinSaison = (d = new Date()) => (d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31";
+  // Chaque action ne montre que ses champs et sa ligne d'explication (data-pour = les actions concernées).
+  const ABO_ACTIONS = { offrir: ["Offrir une formule", "Gratuit pour lui jusqu'à la date choisie. Aucun prélèvement."], essai: ["Prolonger l'essai", "Toutes les fonctions jusqu'à la date choisie, puis Découverte s'il ne choisit rien."], a_decider: ["Redonner l'accès complet", "Accès complet gratuit, sans date de fin."],
+    resilier: ["Arrêter son abonnement au mois", "Plus aucun prélèvement. Il garde l'accès jusqu'à la fin déjà payée et reçoit un mail."], rembourser: ["Rembourser", "L'argent retourne sur sa carte, avec un avoir Stripe. Son accès ne change pas."] };
   const aboFormHtml = (a, venteOuverte) => {
-    const u = esc(a.user_id), auj = new Date(), iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    return '<form class="abo-modif" data-abo-envoi="' + u + '" data-prenom="' + esc(a.prenom || "") + '">' +
-      '<label>Action <select name="quoi"><option value="offrir">Offrir une formule</option><option value="essai">Prolonger l\'essai</option><option value="a_decider">Remettre l\'accès complet (à décider)</option>' + (a.au_mois ? '<option value="resilier">Résilier son abonnement au mois</option>' : "") + '<option value="rembourser">Rembourser sur sa dernière facture</option></select></label> ' +
-      '<label>Montant € <input name="montant" inputmode="decimal" maxlength="8" style="width:80px" placeholder="ex. 3,99"></label> <label>Motif <input name="motif" maxlength="200" placeholder="demande par mail…"></label> ' +
-      '<label>Formule <select name="formule"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option><option value="clips">REF CLIPS seul</option></select></label> ' +
-      '<label><input type="checkbox" name="clips"> + REF CLIPS (Essentiel ou Pro)</label> ' +
-      '<label>Jusqu\'au <input type="date" name="jusqu_au" value="' + aboFinSaison(auj) + '" min="' + iso(auj) + '"></label> ' +
-      '<button class="btn sm" type="submit">Valider</button>' +
-      '<span class="mut tiny"> Offrir, essai, à décider : aucun prélèvement. Résilier : plus de prélèvement, accès jusqu\'à la fin payée, mail à l\'arbitre. Rembourser : avoir Stripe, carte recréditée, accès inchangé. Montant et motif servent seulement à « Rembourser » ; tout est tracé dans le journal.' + (venteOuverte ? "" : " Sans effet visible tant que la vente est fermée (tout le monde a l'accès complet).") + "</span></form>";
+    const auj = new Date(), iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), K = Object.keys(ABO_ACTIONS).filter((k) => k !== "resilier" || a.au_mois);
+    return '<form class="abo-modif" data-abo-envoi="' + esc(a.user_id) + '" data-prenom="' + esc(a.prenom || "") + '">' +
+      '<label class="f ab-large">Action<select name="quoi">' + K.map((k) => '<option value="' + k + '">' + esc(ABO_ACTIONS[k][0]) + "</option>").join("") + "</select></label>" +
+      '<p class="mut ab-large" data-abo-dit>' + esc(ABO_ACTIONS.offrir[1]) + "</p>" +
+      '<label class="f" data-pour="offrir">Formule<select name="formule"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option><option value="clips">REF CLIPS seul</option></select></label>' +
+      '<label class="f" data-pour="offrir essai">Jusqu\'au<input type="date" name="jusqu_au" value="' + aboFinSaison(auj) + '" min="' + iso(auj) + '"></label>' +
+      '<label class="chk ab-large" data-pour="clips" hidden><input type="checkbox" name="clips"><span>Ajouter REF CLIPS</span></label>' +
+      '<label class="f" data-pour="rembourser" hidden>Montant en euros<input name="montant" inputmode="decimal" maxlength="8" placeholder="3,99"></label>' +
+      '<label class="f" data-pour="rembourser" hidden>Motif<input name="motif" maxlength="200" placeholder="demande par mail"></label>' +
+      (venteOuverte ? "" : '<p class="mut ab-large" data-pour="offrir essai a_decider">La vente est fermée : tout le monde a déjà l\'accès complet. Ton choix comptera à l\'ouverture.</p>') +
+      '<div class="row ab-large"><button class="btn pri" type="submit">Valider</button></div></form>';
   };
+  document.addEventListener("change", (e) => { const f = e.target.closest && e.target.closest("[data-abo-envoi]"); if (!f) return;
+    const k = f.quoi.value, clips = k === "offrir" && ["essentiel", "pro"].includes(f.formule.value); f.querySelector("[data-abo-dit]").textContent = ABO_ACTIONS[k][1];
+    f.querySelectorAll("[data-pour]").forEach((z) => (z.hidden = z.dataset.pour === "clips" ? !clips : !z.dataset.pour.split(" ").includes(k))); });
   const ABO_ERREURS = { abonnement_stripe_en_cours: "cet arbitre paie au mois : résilie d'abord son abonnement (action « Résilier »), sinon il continuerait d'être prélevé.",
     AUCUN_ABONNEMENT: "pas d'abonnement au mois en cours.", AUCUNE_FACTURE: "aucune facture payée connue pour cet arbitre.", MONTANT_TROP_GRAND: "plus que le montant payé sur la dernière facture.", VALIDATION: "montant ou motif manquant (motif : 3 caractères au moins).", PAIEMENT_FERME: "le paiement n'est pas branché.", AUTH: "réservé à l'administrateur (double authentification).", ACTION: "la fonction « paiement » doit être mise à jour.",
     date_invalide: "date invalide (aujourd'hui au plus tôt, un peu plus de deux saisons au plus).", formule_inconnue: "formule inconnue.", arbitre_inconnu: "arbitre introuvable.", AUTH_REQUIRED: "réservé à l'administrateur." };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-abo-modif]"); if (!b) return;
-    const f = document.querySelector('[data-abo-form="' + CSS.escape(b.dataset.aboModif) + '"]'); if (f) f.hidden = !f.hidden;
+    const f = [...document.querySelectorAll('[data-abo-form="' + CSS.escape(b.dataset.aboModif) + '"]')].find((x) => x.closest(".drawer, dialog") === b.closest(".drawer, dialog")); if (f) f.hidden = !f.hidden;
   });
   document.addEventListener("submit", async (e) => {
     const f = e.target.closest && e.target.closest("[data-abo-envoi]"); if (!f) return;
@@ -3034,7 +3036,7 @@
       const montant = Math.round(Number(String(f.montant.value).trim().replace(/\s/g, "").replace(",", ".")) * 100), motif = f.motif.value.trim(), m = document.getElementById("aboMsg");
       if (action === "rembourser" && (!(montant > 0) || motif.length < 3)) return toast("Indique le montant et le motif du remboursement", "err");
       if (!(await confirmer(action === "resilier" ? "Résilier l'abonnement" : "Rembourser", action === "resilier" ? "Arrêter les prélèvements de <b>" + esc(f.dataset.prenom) + "</b> ? Il garde l'accès jusqu'à la fin de la période payée et reçoit le mail de résiliation." : "Rembourser <b>" + esc(eurC(montant)) + "</b> à <b>" + esc(f.dataset.prenom) + "</b> sur sa dernière facture (avoir Stripe, carte recréditée) ? Motif : " + esc(motif) + ". Un remboursement ne se reprend pas.", action === "resilier" ? "Résilier" : "Rembourser", true))) return;
-      const bt = f.querySelector("button"); bt.disabled = true;
+      const bt = f.querySelector("[type=submit]"); bt.disabled = true;
       try {
         const r = await fetch(SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + (await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "admin_" + action, user_id: f.dataset.aboEnvoi, montant, motif }) });
         const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || "Erreur " + r.status);
@@ -3049,7 +3051,7 @@
       : action === "essai" ? "Prolonger l'essai de " + f.dataset.prenom + " jusqu'au " + date + " (toutes les fonctions) ?"
       : "Remettre l'accès complet « à décider » à " + f.dataset.prenom + " (sans date de fin) ?";
     if (!confirm(phrase + "\nAucun prélèvement : c'est offert.")) return;
-    const m = document.getElementById("aboMsg"), bt = f.querySelector("button"); bt.disabled = true;
+    const m = document.getElementById("aboMsg"), bt = f.querySelector("[type=submit]"); bt.disabled = true;
     try {
       const r = await rpcAdmin("rt_admin_offrir", { p_user: f.dataset.aboEnvoi, p_action: action, p_formule: action === "offrir" ? formule : null, p_jusqu_au: action === "a_decider" ? null : jusqu, p_clips: clips });
       if (m) m.textContent = "Fait : " + f.dataset.prenom + " → " + ({ complet: "accès complet", elite: PACKS.elite, pro: "Pro", essentiel: "Essentiel", decouverte: "Découverte", lecture_seule: "lecture seule" }[r && r.pack] || (r && r.pack) || "?") + ".";
@@ -3106,192 +3108,8 @@
     } catch (e) { return { err: "injoignable" }; }
   }
 
-  // =====================================================================
-  // REF CLIPS — statistiques de l'app d'analyse vidéo (espace « REF CLIPS »).
-  // Données : fonction refclips_stats_admin (compte admin + double authentification), lecture seule.
-  // =====================================================================
-  const RC_CODES = {"V-MAR":"Marcher","V-DRI":"Reprise de dribble","V-PAL":"Porté de balle / Palming","FUM":"Fumble","V-3s":"3 secondes","V-5s":"5 s (LF, remise en jeu)","V-JEM5s":"Joueur étroitement marqué (5 s)","V-8s":"8 secondes","V-14s":"14 secondes","V-24s":"24 secondes","V-OUT":"Sortie de balle","V-REZ":"Retour en zone","V-PIED":"Pied","V-GOAL":"Goaltending / Intervention illégale","V-E2":"Entre-deux","V-LF":"Lancer-franc","V-REJ":"Remise en jeu","F-DEF-POU":"Pousser","F-DEF-HOLD":"Tenir","F-DEF-UIM":"Usage illégal des mains","F-DEF-HDC":"Antenne (handchecking)","F-DEF-OBS":"Obstruction","F-DEF-TIR":"Sur tireur","F-DEF-AOS":"Action de tir (AOS)","F-DEF-REB":"Sur rebond","F-DEF-INT":"Joueur intérieur","F-OFF-CHA":"Charge (passage en force)","F-OFF-ECR":"Écran illégal","F-OFF-DEM":"Démarquage","F-OFF-INT":"Joueur intérieur","F-OFF-TIR":"Du tireur","F-DEMI":"Demi-cercle de non-charge","F-HB":"Hors-ballon","F-BUZ":"Au buzzer","F-PP":"Post play","F-VER":"Verticalité","DF":"Double faute","FAS-C1":"Antisportive C1","FAS-C2":"Antisportive C2","FAS-C3":"Antisportive C3","FAS-C4":"Antisportive C4","FAS-C5":"Antisportive C5","FT-JOU":"Technique joueur (comportement)","FT-SIMU":"Technique joueur (simulation)","FT-ENT":"Technique entraîneur","FT-BAN":"Technique banc","FD-JOU":"Disqualifiante joueur","FD-ENT":"Disqualifiante entraîneur","FD-BAN":"Disqualifiante banc","BAG":"Bagarre","M-AT-BON":"AT bonne position","M-AT-BAD":"AT mauvaise position","M-AT-CRO":"AT croisé","M-AT-AID":"AT aide","M-AT-HZ":"AT hors zone","M-AK-BON":"AK bonne position","M-AK-BAD":"AK mauvaise position","M-AK-AID":"AK aide","M-AK-HZ":"AK hors zone","M-AC-BON":"AC bonne position","M-AC-BAD":"AC mauvaise position","M-AC-AID":"AC aide","M-AC-HZ":"AC hors zone","M-DOU":"Double coup de sifflet","M-TRI":"Triple coup de sifflet","GEST":"Gestuelle","G-JOU":"Gestion joueur","G-ENT":"Gestion entraîneur","G-BAN":"Gestion banc","G-SS":"Situations spéciales","TIR-BUZ":"Tir au buzzer","G-BAG":"Gestion bagarre","G-INC":"Gestion incident","CC":"Commotion cérébrale","G-ARB":"Entre arbitres (info, discussion)","G-ERR":"Erreur","G-ERR-RECT":"Erreur rectifiable","G-VID":"Vidéo","G-TM":"Temps-mort","G-REM":"Remplacement","G-14s24s":"OTM 14 s / 24 s","G-TPS":"OTM temps / chronométreur","G-MQR":"OTM marqueur (faute, score)"};
-  const RC_CAT = { VIOLATIONS: ["Violations", "#3B82F6"], FAUTES: ["Fautes", "#E0313C"], MECANIQUE: ["Mécanique", "#16A34A"], GESTION: ["Gestion", "#7C3AED"] };
-  const RC_LIB = {
-    methode: { tuile: "Clic sur un code (tuiles)", recherche: "Recherche au clavier", favori: "Favori (clic)", favori_clavier: "Favori (touches 1 à 9)", panneau: "Panneau 2 écrans (clic)", panneau_recherche: "Panneau 2 écrans (recherche)" },
-    modif: { duree: "Durée ±1 s", code: "Changement de code", prefixe: "Changement de préfixe", qt: "Changement de QT", concerne: "Arbitre concerné", note: "Note ajoutée", suppression: "Suppression", prolongation: "Prolongation (touche ])", debut_ici: "Début placé ici (touche [)" },
-    action: { annuler: "Annuler (⌘Z)", relire_clip: "Clip revu en grand", qt_repere: "Repère de QT posé", image_par_image: "Image par image", plein_ecran: "Plein écran" },
-    prefixe: { aucun: "Sans préfixe", OUB: "OUB · Oubli", INV: "INV · Invention", INVS: "INVS · Inversion", NOC: "NOC · No call", SIMU: "SIMU · Simulation" },
-    match: { referee_tracker: "Liste Referee Tracker", libre: "Hors Referee Tracker" },
-    niveau: { SENIOR: "Senior", JEUNE: "Jeune" },
-    qualite: { origine: "Qualité d'origine", leger: "Léger pour l'envoi" },
-    conversion: { rapide: "Rapide (sans réencodage)", complete: "Complète", echec: "Échec" },
-    export: { annule: "Annulé", echec: "Échec" },
-    deux_ecrans: { un: "1 écran (fenêtre)", deux: "2 écrans" },
-    rt: { connexion: "Connexions", double_auth: "Double authentification", liste_hors_ligne: "Liste hors ligne", match_hors_liste: "Match hors liste" },
-    reglage: { refs: "Nombre d'arbitres (2 ou 3)", crewOn: "Arbitre concerné", quality: "Qualité d'export", before: "Secondes avant", after: "Secondes après", favs: "Favoris" },
-    temps: { video: "Minutes à regarder la vidéo", "2ecrans": "Minutes en mode 2 écrans" },
-  };
-  const RC_PERF = { demarrage: "Démarrage de l'app", chargement_video: "Chargement d'une vidéo", conversion: "Conversion d'une vidéo", export: "Export complet", export_par_clip: "Export, par clip" };
-  const RC_ENV = { version: "Version de REF CLIPS", os: "Système", os_version: "Version du système", arch: "Processeur", ecrans: "Nombre d'écrans", ecran: "Résolution d'écran", ram_go: "Mémoire (Go)", coeurs: "Cœurs", langue: "Langue", electron: "Moteur Electron" };
-  let rcJours = 30;
-  const rcFam = (S, f) => Object.entries(S.compteurs || {}).filter(([k]) => k.startsWith(f + ":")).map(([k, v]) => ({ k: k.slice(f.length + 1), v: Number(v) || 0 })).sort((a, b) => b.v - a.v);
-  const rcLib = (f, k) => (RC_LIB[f] && RC_LIB[f][k]) || k.replace(/_/g, " ");
-  const rcOs = (o) => ({ mac: "Mac", windows: "PC Windows", linux: "Linux" }[o] || o || "—");
-  async function rcDonnees(force) {
-    cache.rc = cache.rc || {};
-    if (force || !cache.rc[rcJours]) {
-      const d = jourIso(Date.now() - rcJours * 864e5);   // b200 : date de Paris (avant : UTC, décalée après minuit)
-      cache.rc[rcJours] = Object.assign(await rpcP("refclips_stats_admin", { p_depuis: d }), { genere: new Date().toISOString() });
-    }
-    return cache.rc[rcJours];
-  }
-  function rcEntete(id, S) {   // période + export Excel, identiques sur les 6 pages
-    return '<div class="row tech-actions rc-ent"><div class="rc-per">' + [[7, "7 jours"], [30, "30 jours"], [90, "90 jours"], [365, "12 mois"]].map(([n, l]) =>
-      '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + '</div><span class="mut tiny">REF CLIPS · données du ' + fmt((S && S.genere) || new Date()) + '</span><button class="btn pri" data-rcx="' + id + '">Exporter en Excel</button></div>';
-  }
-  function rcBrancher(el, sec, S) {
-    el.querySelectorAll("[data-rcj]").forEach((b) => b.onclick = () => { rcJours = Number(b.dataset.rcj); rendus[sec](false).catch(erreur); });   // b200 : erreur affichée (avant : bloqué sur « Chargement… »)
-    el.querySelectorAll("[data-rcx]").forEach((b) => b.onclick = () => { rcExcel(S); toast("Export Excel téléchargé", "ok"); });
-  }
-  function rcExcel(S) {
-    const T = S.totaux || {};
-    window.rtXlsx("REF-CLIPS-statistiques-" + rcJours + "j-" + new Date().toISOString().slice(0, 10), [
-      { nom: "Indicateurs", lignes: [["Indicateur", "Valeur"]].concat(Object.entries(T).map(([k, v]) => [k.replace(/_/g, " "), v])) },
-      { nom: "Par jour", lignes: [["Jour", "Arbitres", "Minutes", "Matchs", "Clips", "Exports"]].concat((S.jours || []).map((d) => [d.jour, d.arbitres, d.minutes, d.matchs, d.clips, d.exports])) },
-      { nom: "Arbitres", lignes: [["Arbitre", "Niveau", "1re utilisation", "Dernière", "Jours actifs", "Minutes", "Ouvertures", "Matchs", "Clips", "BEST", "Exports", "Échecs export", "Version", "Système"]]
-        .concat((S.arbitres || []).map((a) => [nomSansDoublon(a.nom), a.niveau, a.premier, a.dernier, a.jours, a.minutes, a.ouvertures, a.matchs, a.clips, a.best, a.exports, a.echecs_export, a.version, rcOs(a.os)])) },
-      { nom: "Détail", lignes: [["Famille", "Valeur", "Nombre"]].concat(Object.entries(S.compteurs || {}).sort().map(([k, v]) => { const i = k.indexOf(":"); return [k.slice(0, i), rcLib(k.slice(0, i), k.slice(i + 1)), v]; })) },
-      { nom: "Performances", lignes: [["Mesure", "Nombre", "Moyenne (ms)", "Max (ms)"]].concat(Object.entries(S.perf || {}).map(([k, p]) => [RC_PERF[k] || k, p.n, p.moyenne_ms, p.max_ms])) },
-      { nom: "Environnements", lignes: [["Élément", "Valeur", "Arbitres"]].concat(Object.entries(S.environnements || {}).flatMap(([k, o]) => Object.entries(o).map(([v, n]) => [RC_ENV[k] || k, v, n]))) },
-      { nom: "Erreurs", lignes: [["Message", "Où", "Fois", "Arbitres", "Dernière", "Version", "Système"]].concat((S.erreurs || []).map((e) => [e.message, e.lieu, e.n, e.arbitres, e.dernier, e.version, rcOs(e.os)])) }]);
-  }
-  const rcVide = '<p class="vide">Pas encore de données sur cette période</p>';
-  const rcSerie = (S, k) => (S.jours || []).map((d) => Number(d[k]) || 0);
-  const rcLabels = (S) => (S.jours || []).map((d) => jj(d.jour));
-  const rcBarres = (S, f, n, fmtV) => { const L = rcFam(S, f).slice(0, n || 12); return L.length ? VZ.barresH(L.map((x) => ({ l: rcLib(f, x.k), v: x.v })), fmtV) : rcVide; };
-  async function rcPage(sec, corps, sansEntete) {
-    const el = $("sec-" + sec);
-    if (!cache.rc || !cache.rc[rcJours]) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const j = rcJours, S = await rcDonnees(false);
-    if (j !== rcJours || courant !== sec) return { el, S };   // b200 — période ou page changée pendant le chargement : on n'affiche pas une réponse périmée
-    el.innerHTML = (sansEntete ? "" : rcEntete(sec, S)) + corps(S, S.totaux || {});
-    rcBrancher(el, sec, S);
-    return { el, S };
-  }
-
-  // 1. Vue d'ensemble — b120 : même logique que l'accueil « Application » (en-tête d'état, « À faire », puis chiffres et courbes)
-  rendus.rcaccueil = async function (force) {
-    if (force) cache.rc = {};
-    // b200 — signalements et statistiques chargés ensemble
-    await Promise.all([force || !cache.rcsignal ? rpcP("refclips_signalements_admin", {}).then((L) => { cache.rcsignal = L; }, () => { cache.rcsignal = cache.rcsignal || []; }) : null, rcDonnees(false).catch(() => null)]);
-    await rcPage("rcaccueil", (S, T) => {
-      const cats = Object.keys(RC_CAT).map((k) => ({ l: RC_CAT[k][0], v: Number((S.compteurs || {})["cat:" + k]) || 0, c: RC_CAT[k][1] }));
-      const mth = rcFam(S, "methode"), tot = mth.reduce((t, x) => t + x.v, 0);
-      const sigNew = (cache.rcsignal || []).filter((x) => x.statut === "nouveau").length, err = S.erreurs || [], nbErr = err.reduce((t, e) => t + (e.n || 0), 0);
-      const vers = Object.entries((S.environnements || {}).version || {}).sort((a, b) => b[1] - a[1]), totV = vers.reduce((t, x) => t + x[1], 0);
-      const etat = sigNew || T.echecs_export > 2 ? ["À regarder", "#EA580C"] : err.length ? ["Quelques erreurs", "#F2B705"] : ["Tout va bien", "#16A34A"];
-      const todo = [];
-      if (sigNew) todo.push({ s: 1, t: sigNew + " signalement(s) à lire", d: "envoyés depuis REF CLIPS › Signaler un problème", l: "#tickets/clips" });
-      if (T.echecs_export) todo.push({ s: 2, t: T.echecs_export + " export(s) en échec", d: "sur " + VZ.n(T.exports + T.echecs_export) + " tentatives", l: "#rcusage" });
-      err.slice(0, 3).forEach((e) => todo.push({ s: 3, t: "Erreur : " + String(e.message || "inconnue").slice(0, 70), d: (e.n || 0) + " fois · " + (e.arbitres || 0) + " arbitre(s) · v" + (e.version || "?"), l: "#rctech" }));
-      if (vers.length > 1) todo.push({ s: 4, t: (totV - vers[0][1]) + " arbitre(s) pas sur la version " + vers[0][0], d: "versions en circulation : " + vers.map((v) => v[0] + " (" + v[1] + ")").join(", "), l: "#rctech" });
-      const SEVC = { 1: "#E0313C", 2: "#EA580C", 3: "#F2B705", 4: "#64748B" };
-      const per = '<div class="rc-per-seg">' + [[7, "7 j"], [30, "30 j"], [90, "90 j"], [365, "12 mois"]].map(([n, l]) => '<button class="btn sm' + (n === rcJours ? " pri" : "") + '" data-rcj="' + n + '">' + l + "</button>").join("") + "</div>";
-      return '<div class="ac-hero rc-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + ' <span class="ac-per">· ' + (rcJours === 365 ? "12 derniers mois" : rcJours + " derniers jours") + '</span></p><h2>REF CLIPS</h2>' +
-        '<p class="ac-etat"><i style="background:' + etat[1] + '"></i><b>' + etat[0] + "</b> · " + VZ.n(T.arbitres) + " arbitre(s) actif(s) · " + VZ.n(T.clips) + " clips" + (vers.length ? " · version la plus utilisée : " + esc(vers[0][0]) : "") + "</p></div>" +
-        '<div class="ac-hero-b">' + per + '<a class="btn" href="#tickets/clips">✉ Signalements' + (sigNew ? " (" + sigNew + ")" : "") + '</a><button class="btn pri" data-rcx="1">Exporter Excel</button></div></div>' +
-        VZ.hero([
-        { v: VZ.n(T.arbitres), l: "Arbitres actifs", s: VZ.n(T.nouveaux) + " nouveau(x) · " + VZ.n(T.arbitres_total) + " au total", c: "navy", ic: "◉" },
-        { v: minutesTxt(T.minutes || 0), l: "Temps d'utilisation", s: T.arbitres ? minutesTxt(Math.round(T.minutes / T.arbitres)) + " par arbitre" : "", c: "blue", ic: "◷" },
-        { v: VZ.n(T.matchs), l: "Matchs analysés", s: VZ.n((S.compteurs || {})["match:referee_tracker"] || 0) + " depuis la liste Referee Tracker", c: "violet", ic: "⚑" },
-        { v: VZ.n(T.clips), l: "Clips marqués", s: T.matchs ? Math.round(T.clips / T.matchs) + " par match · " + VZ.n(T.best) + " BEST" : VZ.n(T.best) + " BEST", c: "gold", ic: "✂" },
-        { v: VZ.n(T.exports), l: "Exports", s: VZ.n(T.clips_exportes) + " clips exportés" + (T.echecs_export ? " · " + T.echecs_export + " échec(s)" : ""), c: T.echecs_export ? "red" : "green", ic: "⬇" },
-        { v: VZ.n((S.erreurs || []).reduce((t, e) => t + (e.n || 0), 0)), l: "Erreurs techniques", s: (S.erreurs || []).length + " type(s) différent(s)", c: (S.erreurs || []).length ? "red" : "green", ic: "⚠" }]) +
-        '<div class="vz-g2">' +
-        VZ.carte("À faire maintenant", todo.length ? todo.length + " point(s)" : "rien d'urgent", todo.length ? '<ul class="ac-todo">' + todo.map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + SEVC[a.s] + '"></i><div><b>' + esc(a.t) + '</b><span class="mut tiny">' + esc(a.d) + "</span></div><span>›</span></li>").join("") + "</ul>" : '<p class="vide">Aucun signalement, aucun échec d\'export, aucune erreur : tout roule.</p>') +
-        VZ.carte("Clips marqués", "par jour", (S.jours || []).length ? VZ.aire([{ nom: "Clips", v: rcSerie(S, "clips") }], rcLabels(S)) : rcVide) +
-        "</div><div class=\"vz-g2\">" +
-        VZ.carte("Clips par thème", "", cats.some((c) => c.v) ? VZ.anneau(cats, VZ.n(T.clips), "clips") : rcVide) +
-        VZ.carte("Comment les arbitres marquent", "part des clips", tot ? VZ.barresH(mth.map((x) => ({ l: rcLib("methode", x.k), v: x.v })), (v) => VZ.n(v) + " (" + pct(v, tot) + ")") : rcVide) +
-        "</div>" +
-        VZ.carte("Heures d'utilisation", "minutes cumulées", VZ.chaleur(Array.from({ length: 24 }, (_, h) => Number((S.compteurs || {})["heure:" + h]) || 0), minutesTxt));
-    }, true);
-    $("sec-rcaccueil").querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
-  };
-
-  // 2. Utilisation
-  rendus.rcusage = async function (force) {
-    if (force) cache.rc = {};
-    await rcPage("rcusage", (S, T) => {
-      const c = S.compteurs || {}, video = Number(c["temps:video"]) || 0, deux = Number(c["temps:2ecrans"]) || 0;
-      return VZ.hero([
-        { v: minutesTxt(T.minutes || 0), l: "Temps d'utilisation", s: VZ.n(T.jours_actifs) + " journée(s) d'utilisation", c: "blue", ic: "◷" },
-        { v: pct(video, T.minutes), l: "À regarder la vidéo", s: minutesTxt(video), c: "violet", ic: "▶" },
-        { v: VZ.n(T.ouvertures), l: "Ouvertures de l'app", s: T.jours_actifs ? (T.ouvertures / T.jours_actifs).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " par jour actif" : "", c: "navy", ic: "↻" },
-        { v: minutesTxt(deux), l: "Mode 2 écrans", s: VZ.n(rcFam(S, "deux_ecrans").reduce((t, x) => t + x.v, 0)) + " ouverture(s)", c: "gold", ic: "⧉" }]) +
-        '<div class="vz-g2">' +
-        VZ.carte("Temps d'utilisation", "minutes par jour", (S.jours || []).length ? VZ.aire([{ nom: "Minutes", v: rcSerie(S, "minutes") }], rcLabels(S), { type: "barres", u: " min" }) : rcVide) +
-        VZ.carte("Heures d'utilisation", "minutes cumulées", VZ.chaleur(Array.from({ length: 24 }, (_, h) => Number(c["heure:" + h]) || 0), minutesTxt)) +
-        "</div><div class=\"vz-g2\">" +
-        VZ.carte("Façons de marquer un clip", "", rcBarres(S, "methode")) +
-        VZ.carte("Actions", "", rcBarres(S, "action")) +
-        "</div><div class=\"vz-g2\">" +
-        VZ.carte("Corrections des clips", "", rcBarres(S, "modif")) +
-        VZ.carte("Mode 2 écrans", "", rcBarres(S, "deux_ecrans")) +
-        "</div><div class=\"vz-g2\">" +
-        VZ.carte("Connexion Referee Tracker", "", rcBarres(S, "rt")) +
-        VZ.carte("Réglages choisis", "changements faits par les arbitres", rcBarres(S, "reglage", 15)) +
-        "</div>";
-    });
-  };
-
-  // 3. Arbitres
-  rendus.rcarbitres = async function (force) {
-    if (force) cache.rc = {};
-    const { el, S } = await rcPage("rcarbitres", (S) => {
-      const A = S.arbitres || [];
-      return '<div class="vz-g2">' +
-        VZ.carte("Clips par arbitre", "", A.length ? VZ.barresH(A.filter((a) => a.clips).map((a) => ({ l: nomSansDoublon(a.nom) || "—", v: a.clips }))) : rcVide) +
-        VZ.carte("Temps d'utilisation par arbitre", "", A.length ? VZ.barresH(A.slice().sort((a, b) => b.minutes - a.minutes).map((a) => ({ l: nomSansDoublon(a.nom) || "—", v: a.minutes })), minutesTxt) : rcVide) +
-        '</div><div class="card"><div class="card-head"><h2>Tous les arbitres</h2><span class="sub">' + A.length + ' sur la période · clique sur une colonne pour trier</span></div><div id="rcTab"></div></div>';
-    });
-    if (!$("rcTab") || courant !== "rcarbitres") return;   // b200 : page quittée pendant le chargement
-    tableau($("rcTab"), [
-      { t: "Arbitre", k: "nom", r: (a) => "<b>" + esc(nomSansDoublon(a.nom) || "—") + "</b>" },
-      { t: "Niveau", k: "niveau", r: (a) => esc(libN(a.niveau || "") || "—") },
-      { t: "1re fois", k: "premier", cl: "col-moyen", r: (a) => fmtD(a.premier) },
-      { t: "Dernière", k: "dernier", r: (a) => fmtD(a.dernier) },
-      colN("Jours", "jours"), { t: "Temps", k: "minutes", cl: "num right", r: (a) => minutesTxt(a.minutes) },
-      colN("Matchs", "matchs"), colN("Clips", "clips"), colN("BEST", "best"), colN("Exports", "exports"),
-      { t: "Clips / match", k: (a) => (a.matchs ? a.clips / a.matchs : 0), cl: "num right", r: (a) => (a.matchs ? Math.round(a.clips / a.matchs) : "—") },
-      { t: "Version", k: "version", r: (a) => esc(a.version || "—") }, { t: "Système", k: "os", r: (a) => esc(rcOs(a.os)) + (a.env && a.env.os_version ? ' <span class="mut tiny">' + esc(a.env.os_version) + "</span>" : "") }],
-      S.arbitres || [], { recherche: rechercheCourante });
-    void el;
-  };
-
-  // 4. Codes et thèmes
-  rendus.rccodes = async function (force) {
-    if (force) cache.rc = {};
-    await rcPage("rccodes", (S, T) => {
-      const c = S.compteurs || {}, codes = rcFam(S, "code");
-      const cats = Object.keys(RC_CAT).map((k) => ({ l: RC_CAT[k][0], v: Number(c["cat:" + k]) || 0, c: RC_CAT[k][1] }));
-      const qts = ["QT1", "QT2", "QT3", "QT4", "PROL"].map((q) => ({ l: q, v: Number(c["qt:" + q]) || 0 }));
-      const catDe = (code) => (/^V-|^FUM/.test(code) ? "VIOLATIONS" : /^M-|^GEST/.test(code) ? "MECANIQUE" : /^G-|^TIR-BUZ|^CC$/.test(code) ? "GESTION" : "FAUTES");
-      return VZ.hero([
-        { v: VZ.n(T.clips), l: "Clips", s: VZ.n(codes.length) + " codes différents utilisés", c: "navy", ic: "✂" },
-        { v: VZ.n(T.best), l: "BEST", s: pct(T.best, T.clips) + " des clips", c: "gold", ic: "★" },
-        { v: VZ.n(rcFam(S, "prefixe").filter((x) => x.k !== "aucun").reduce((t, x) => t + x.v, 0)), l: "Avec préfixe", s: "OUB, INV, INVS, NOC, SIMU", c: "blue", ic: "⚑" },
-        { v: VZ.n(Number(c["concerne:collegue"]) || 0), l: "Concernant un collègue", s: "option « arbitre concerné »", c: "violet", ic: "👥" }]) +
-        '<div class="vz-g2">' +
-        VZ.carte("Clips par thème", "", cats.some((x) => x.v) ? VZ.anneau(cats, VZ.n(T.clips), "clips") : rcVide) +
-        VZ.carte("Clips par quart-temps", "", qts.some((x) => x.v) ? VZ.barresH(qts) : rcVide) +
-        "</div>" +
-        VZ.carte("Codes les plus utilisés", "top 20", codes.length ? VZ.barresH(codes.slice(0, 20).map((x) => ({ l: x.k + (RC_CODES[x.k] ? " · " + RC_CODES[x.k] : ""), v: x.v, c: (RC_CAT[catDe(x.k)] || [])[1] }))) : rcVide) +
-        '<div class="vz-g2">' +
-        VZ.carte("Préfixes", "", rcBarres(S, "prefixe")) +
-        VZ.carte("Matchs créés", "", rcBarres(S, "match")) +
-        "</div>" + VZ.carte("Codes jamais utilisés", "sur la période", '<p class="rc-jamais">' + (Object.keys(RC_CODES).filter((k) => !c["code:" + k]).map((k) => '<span title="' + esc(RC_CODES[k]) + '">' + esc(k) + "</span>").join("") || "Tous les codes ont servi") + "</p>");
-    });
-  };
-
-
-  Object.assign(SECTIONS, { rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rctech: "REF CLIPS · Technique" });
+  // REF CLIPS : ses pages sont dans admin-refclips.js (et admin-technique.js pour les versions et erreurs).
+  Object.assign(SECTIONS, { rcaccueil: "REF CLIPS · Vue d'ensemble", rcusage: "REF CLIPS · Utilisation", rcarbitres: "REF CLIPS · Arbitres", rccodes: "REF CLIPS · Codes et thèmes", rcnomen: "REF CLIPS · Nomenclature", rctech: "REF CLIPS · Technique" });
 
   // b203 — PAGES ÉCRITES DANS LEUR PROPRE FICHIER (admin-*.js, chargé avant admin.js) : chaque fichier ajoute une fonction à
   // window.RT_ADMIN_PAGES ; elle reçoit ici les outils de l'admin et déclare sa page (rendus.x, SECTIONS.x). Une page qui plante
@@ -3316,7 +3134,7 @@
     let j; try { j = await admin("liste", { quoi, q: r.q, tri: (o.tris || {})[r.tri], sens: r.sens, page: r.page, par: r.parPage, jours: o.jours ? o.jours() : undefined, filtres: F }); }
     catch (e) { throw /Action inconnue/.test(e.message) ? new Error("le serveur de l'admin doit d'abord recevoir sa mise à jour") : e; }
     if (o.recu) o.recu(j); return { lignes: j.lignes || [], total: j.total || 0 }; };
-  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, rond: RT_COMMUNS.rond, source, voirPdf, lirePdf, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, stripeEssai, etatStripe, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
+  const OUTILS = { nouveautesCarte, bilanCarte, campagneCarte, avisCarte, libO, libA, libN, serveur, agCarte, casseNom, minutesTxt, eur: euro, statutBadge: badgeStatut, seuilsLire, moteursNorm, icone, moteurCentral: { URL: MC_URL, est: estCentral, lignes: centralLignes }, nvMail, statsMailsCarte, rpcP, mailSur, appareilCourt, rond: RT_COMMUNS.rond, etapes: RT_COMMUNS.etapes, source, voirPdf, lirePdf, tableau, replier, etiquettes, encadre, dit, mesure, evolution, correspond, compteurs, imprimer, csvAchat, PACKS, ouvrirDrawer, fermerDrawer, REGLES, regle, iaRediger, jourIso, waNum, iaAppel, mdVersHtml, invalider, estPage, jeton, SB_URL, SB_KEY, bq: bqOutils, livreRecettes, livreJson, stripeEssai, etatStripe, periodesRecettes, aboCarteHtml, lireAbos: () => rpcAdmin("rt_admin_abonnements").catch((e) => { if (/AUTH_REQUIRED/.test(e.message)) throw e; return null; }), recherche: rechercheCourante, csv, dialogue, saisir, fermerDlg, dlgOuvert: () => $("dlg").open, ouvrirFiche, nomDe, naviguer, $, esc, badge, fmt, fmtD, depuis, toast, erreur, confirmer, VZ, cache, rendus, SECTIONS, MODULES, ONGLETS, admin, rpcAdmin, sbRest, bilanApi, rapportApi, compter, courant: () => courant,
     SEUILS, reglages: { ajouter: (s) => { if (s && s.id && s.titre && !cfgConnu(s.id)) CFG_SPECIAUX.push(s); }, rubriques: CFG_RUBRIQUES, maintenance: (v) => v.maintenance === true,
       liste: () => Object.keys(CFG).map((k) => ({ id: k, titre: CFG[k].titre, mots: CFG[k].desc + " " + (CFG_MOTS[k] || "") })).concat(CFG_SPECIAUX.filter((x) => !x.lien).map((x) => ({ id: x.id, titre: x.titre, mots: (x.desc || "") + " " + (x.mots || "") }))) } };
   (Array.isArray(window.RT_ADMIN_PAGES) ? window.RT_ADMIN_PAGES : []).forEach((f) => { try { f(OUTILS); } catch (e) { console.error("Page de l'admin non chargée :", e); } });

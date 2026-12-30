@@ -8,7 +8,8 @@ const B = { commandes: [cmd("b", "2027-02-01T10:00:00Z", { remboursements: [{ le
   achats: [{ id: 7, cree_le: "2027-01-03", fournisseur: "F", cout: 500, statut: "recu" }], sav: [{ id: 12, cree_le: "2027-02-02", session: "b", statut: "ouvert" }] };
 const A = { esc: String, badge: String, toast() {}, rendus: {}, cache: { arbitres: [] }, nomDe: () => "X", admin: async (a) => (a === "compta.depenses.liste" ? { data: [{ id: 3, le: "2027-01-09", quoi: "Q", cat: "Matériel", montant: 890 }] } : { data: [{ id: 11, user_id: "u", created_at: "2027-01-02" }] }),
   bq: { charger: async () => B, eurC: (c) => c / 100 + " €", refCmd: (s) => "TT-" + s, statutTxt: (s) => s } };
-window.RT_ADMIN_PAGES[0](A);
+(0, eval)(fs.readFileSync(path.join(__dirname, "..", "admin-gestion.js"), "utf8")); Object.assign(A, { SECTIONS: {}, aFaire: { ajouter() {} } });   // les achats et dépenses sont comptés par A.compta.charges
+window.RT_ADMIN_PAGES.reverse().forEach((f) => f(A));
 A.docs.pieces(false).then((R) => {
   const n = (t) => R.L.filter((x) => x.t === t).map((x) => x.n + ":" + x.cle).sort();
   assert.deepStrictEqual(n("CMD"), ["CMD-0001:a", "CMD-0002:b", "CMD-0003:c"], "ordre des ventes, égalité départagée par la session");

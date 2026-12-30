@@ -1,5 +1,5 @@
 /* Argent, la partie qu'on ouvre tous les jours (30/12/2026) :
-   Mouvements (une ligne par entrée ou sortie, recherche, filtres, justificatif, export), Ventes de la boutique (période comparée) et ce que la marque
+   Mouvements (une ligne par entrée ou sortie, recherche, filtres, justificatif, export), détail de la boutique et ce que la marque
    apporte à la micro-entreprise, trimestre par trimestre. Lecture seule. Les montants viennent de A.finance.operations et de bq.charger : aucun autre calcul de recette ici. */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
@@ -62,7 +62,7 @@
     const q = $("mvQ"), n = $("mvN"), z = $("mvL"), ap = el.querySelector(".cx-ap"), pi = el.querySelector(".mv");
     const choix = () => O.L.filter((x) => FL.find((y) => y[0] === f)[2](x) && (!n.value || x.genre === n.value) && (!q.value.trim() || A.correspond([x.lib, x.genre, x.piece, n2(Math.abs(x.v)), fr(x.le)].join(" "), q.value.trim())));
     const detail = (zz, x) => { zz.innerHTML = '<p class="mv-g' + (x.v > 0 ? " in" : "") + '">' + esc(signe(x.v)) + "</p>" + A.compta.fichePiece([["Libellé", x.lib], ["Date", fr(x.le)], ["Nature", x.genre], ["Activité", activite(x.compte)], ["N° de pièce", x.piece], ["Fournisseur", x.d && x.d.fournisseur], ["Réglé par", x.d && x.d.mode], ["Justificatif", justif(x)], ["Compte", A.finance.nomCompte(x.compte)]]) +
-        '<div class="row">' + (x.compte > 700 ? '<a class="btn sm" href="#charges/ventes">Voir la facture</a>' : x.d ? '<a class="btn sm" href="#charges/' + (justif(x) === "manquant" ? 'manquantes">Joindre la facture' : 'achats">Ouvrir la pièce') + "</a>" : "") + '</div><div class="cx-pdf"></div>'; if (x.d && x.facture) A.compta.apercuDep(zz.querySelector(".cx-pdf"), x.d); };
+        '<div class="row">' + (x.compte > 700 ? '<a class="btn sm" href="#factures/toutes">Voir la facture</a>' : x.d ? '<a class="btn sm" href="#charges/' + (justif(x) === "manquant" ? 'manquantes">Joindre la facture' : 'achats">Ouvrir la pièce') + "</a>" : "") + '</div><div class="cx-pdf"></div>'; if (x.d && x.facture) A.compta.apercuDep(zz.querySelector(".cx-pdf"), x.d); };
     const large = () => ap.offsetParent !== null, marquer = () => z.querySelectorAll("[data-mv]").forEach((b) => b.classList.toggle("on", large() && O.L[b.dataset.mv] === choisi));
     const ouvrir = (x) => { choisi = x; if (large()) { detail(ap, x); marquer(); } else A.dialogue(x.lib, '<div class="mv-d"></div>', (d) => { detail(d.querySelector(".mv-d"), x); d.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => A.fermerDlg())); }); };
     const peindre = () => { const L = choix(); el.querySelectorAll("[data-f]").forEach((b) => { b.classList.toggle("on", b.dataset.f === f); b.setAttribute("aria-pressed", String(b.dataset.f === f)); });
@@ -77,25 +77,26 @@
   // ---------- Ventes de la boutique ----------
   const MOTIFS = { retour: "Retour", echange: "Échange de taille", defaut: "Article abîmé", colis: "Colis perdu ou abîmé" };
   const barres = (O, nom, fmt) => VZ.barresH(Object.entries(O).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => ({ l: nom ? nom(k) : k, v })), fmt);
-  async function boutique(el, P, barre, ici, force) {
-    const [B, cat, vis] = await Promise.all([bq.charger(force).then((d) => ({ d }), (e) => { interdit(e); return { err: e }; }), bq.catalogue().catch(interdit), A.rpcP("rt_admin_boutique_stats", { p_jours: 30 }).then((s) => ({ s }), (e) => { interdit(e); return {}; })]); if (!ici()) return;
-    const tete = A.ca.tete('<button class="btn" id="vbCsv" type="button">Exporter</button>') + barre, fin = () => A.ca.brancherTete("ca");
-    if (B.err) { el.innerHTML = tete + '<div class="card"><p class="mut">' + (bq.absente(B.err) ? "La boutique n'est pas encore installée sur le serveur." : "Commandes illisibles : " + esc(B.err.message)) + "</p></div>"; $("vbCsv").disabled = true; return fin(); }
-    const auj = A.jourIso(), av = avant(P, auj), C = (B.d.commandes || []).filter((c) => !bq.estEssai(c)), V = ventesBoutique(C, B.d.sav, P.du, P.au), W = av && ventesBoutique(C, B.d.sav, av.du, av.au), F = {}; ((cat && cat.produits) || []).forEach((p) => (F[p.id] = p.fiche || {}));
+  /** Le détail de la boutique, en cartes. V : ventesBoutique, W : la période d'avant, F : fiches du catalogue par identifiant. Page « Analyses des ventes ». */
+  function detailBoutique(V, W, F, P) {
     const nomC = (k) => { const [id, c] = k.split("|"), f = F[id] || {}, x = (f.couleurs || []).find((y) => y.k === c); return ((V.produits.find((p) => p.id === id) || {}).nom || id) + (c ? " " + ((x && x.fr) || c).toLowerCase() : ""); };
-    const Z = A.bqStats && A.bqStats.phrases(vis.s), ouverte = (B.d.config || {}).actif === true, rienMesure = '<p class="mut">Pas encore mesuré. Le nombre de visites, les paniers laissés et le taux d\'achat demandent des compteurs anonymes, écrits mais pas encore installés.</p>';
-    el.innerHTML = tete + (ouverte ? "" : '<p class="ct-dit ct-att"><b>La boutique n\'est pas ouverte à la vente.</b> ' + (C.length ? "" : "Les chiffres partiront de zéro à la première vraie commande.") + (B.d.essais ? " " + pl(B.d.essais, "commande d'essai est mise de côté.", "commandes d'essai sont mises de côté.") : "") + "</p>") +
-      A.compta.chiffres([{ l: "Ventes", v: eur(V.net), d: esc(ecart(V.net, W && W.net, av)) }, { l: "Commandes", v: String(V.n), d: esc(ecart(V.n, W && W.n, av)) }, { l: "Panier moyen", v: V.panier == null ? "—" : eur(V.panier), d: V.panier == null ? "aucune commande" : esc(ecart(V.panier, W && W.panier, av)) }, { l: "Remboursé", v: eur(V.rembourse), d: V.brut ? Math.round((V.rembourse * 100) / V.brut) + " % des ventes" : "" }]) +
-      (V.n ? '<div class="grid-2 vb">' + (P.mois.length > 1 ? '<div class="card"><h3>Ventes par mois</h3>' + VZ.aire([{ nom: P.nom, v: P.mois.map((m) => Math.round((V.mois[m] || 0) / 100)) }].concat(W && W.n ? [{ nom: "Un an avant", v: P.mois.map((m) => Math.round((W.mois[Number(m.slice(0, 4)) - 1 + m.slice(4)] || 0) / 100)) }] : []), P.mois.map((m) => m.slice(5)), { type: "groupes", u: "\u00a0€" }) + "</div>" : "") +
-        '<div class="card"><h3>Produits les plus vendus</h3><div class="tbl"><table class="reste"><thead><tr><th>Produit</th><th class="right">Quantité</th><th class="right">Ventes</th></tr></thead><tbody>' + V.produits.slice(0, 10).map((p) => "<tr><td>" + esc(p.nom) + '</td><td class="num right">' + p.qte + '</td><td class="num right"><b>' + esc(eur(p.ventes)) + "</b></td></tr>").join("") + "</tbody></table></div></div>" +
-        '<div class="card"><h3>Couleurs vendues</h3>' + barres(V.couleurs, nomC) + "</div>" + (Object.keys(V.tailles).length ? '<div class="card"><h3>Tailles vendues</h3>' + barres(V.tailles) + "</div>" : "") +
-        '<div class="card"><h3>Commandes en détail</h3>' + A.compta.fichePiece([["Articles vendus", String(V.articles)], ["Articles par commande", (V.articles / V.n).toLocaleString("fr-FR", { maximumFractionDigits: 1 })], ["Clients", String(V.clients)], ["Déjà venus avant", String(V.fideles)], ["Point relais", String(V.relais)], ["À domicile", String(V.domicile)], ["Port payé par les clients", eur(V.port)], ["Remises", eur(V.remises)], ["Délai moyen d'envoi", V.delai == null ? "aucun envoi" : String(V.delai).replace(".", ",") + " jours"], ["Contestées à la banque", V.contestees ? String(V.contestees) : ""]]) + "</div>" +
-        '<div class="card"><h3>Codes promo et retours</h3>' + (Object.keys(V.codes).length ? "<ul class=\"ct-l\">" + Object.entries(V.codes).map(([k, x]) => "<li><div><b>" + esc(k) + "</b><small>" + pl(x.n, "commande", "commandes") + "</small></div><b>−" + esc(eur(x.remise)) + "</b></li>").join("") + "</ul>" : '<p class="mut">Aucun code utilisé.</p>') + (Object.keys(V.motifs).length ? barres(V.motifs, (k) => MOTIFS[k] || k) : '<p class="mut">Aucune demande de retour ou d\'échange.</p>') + "</div></div>"
-        : '<div class="card"><p class="vide">Aucune commande sur la période (' + esc(P.nom) + ").</p></div>") +
-      '<div class="card"><div class="card-head"><h3>Visiteurs</h3><span class="sub">30 derniers jours</span></div>' + (Z ? A.compta.fichePiece(Z.chiffres.map((x) => [x.t, String(x.v)])) + Z.dits.map((t) => '<p class="mut">' + esc(t) + "</p>").join("") : rienMesure) + '<p class="mut">D\'où viennent les visiteurs et ce qu\'ils cherchent n\'est pas mesuré.</p></div>' +
-      '<p class="mut tiny">Ventes : total payé, port compris, moins les remboursements, rangés à la date de la commande. En comptabilité, un remboursement compte à sa propre date. Produits : prix affiché, avant remise.</p>';
-    $("vbCsv").disabled = !V.n; $("vbCsv").onclick = () => A.csv([["Produit", "Quantité", "Ventes (€)"]].concat(V.produits.map((p) => [p.nom, p.qte, n2(p.ventes)]), [["Commandes", V.n, ""], ["Ventes, port compris, remboursements déduits", "", n2(V.net)]]), "boutique-" + P.nom.replace(/\s+/g, "-") + ".csv"); fin();
+    return '<div class="grid-2 vb">' + (P.mois.length > 1 ? '<div class="card"><h3>Ventes par mois</h3>' + VZ.aire([{ nom: P.nom, v: P.mois.map((m) => Math.round((V.mois[m] || 0) / 100)) }].concat(W && W.n ? [{ nom: "Un an avant", v: P.mois.map((m) => Math.round((W.mois[Number(m.slice(0, 4)) - 1 + m.slice(4)] || 0) / 100)) }] : []), P.mois.map((m) => m.slice(5)), { type: "groupes", u: "\u00a0€" }) + "</div>" : "") +
+      '<div class="card"><h3>Couleurs vendues</h3>' + barres(V.couleurs, nomC) + "</div>" + (Object.keys(V.tailles).length ? '<div class="card"><h3>Tailles vendues</h3>' + barres(V.tailles) + "</div>" : "") +
+      '<div class="card"><h3>Commandes en détail</h3>' + A.compta.fichePiece([["Articles vendus", String(V.articles)], ["Articles par commande", (V.articles / V.n).toLocaleString("fr-FR", { maximumFractionDigits: 1 })], ["Clients", String(V.clients)], ["Déjà venus avant", String(V.fideles)], ["Remboursé", eur(V.rembourse)], ["Point relais", String(V.relais)], ["À domicile", String(V.domicile)], ["Port payé par les clients", eur(V.port)], ["Délai moyen d'envoi", V.delai == null ? "aucun envoi" : String(V.delai).replace(".", ",") + " jours"], ["Contestées à la banque", V.contestees ? String(V.contestees) : ""]]) + "</div>" +
+      '<div class="card"><h3>Codes promo et retours</h3>' + (Object.keys(V.codes).length ? "<ul class=\"ct-l\">" + Object.entries(V.codes).map(([k, x]) => "<li><div><b>" + esc(k) + "</b><small>" + pl(x.n, "commande", "commandes") + "</small></div><b>−" + esc(eur(x.remise)) + "</b></li>").join("") + "</ul>" : '<p class="mut">Aucun code utilisé.</p>') + (Object.keys(V.motifs).length ? barres(V.motifs, (k) => MOTIFS[k] || k) : '<p class="mut">Aucune demande de retour ou d\'échange.</p>') + "</div></div>" +
+      '<p class="mut tiny">Ventes : total payé, port compris, moins les remboursements, rangés à la date de la commande. En comptabilité, un remboursement compte à sa propre date.</p>';
   }
+
+  // ---------- Argent non touché : remises, mois offerts, parrainage. Ce n'est ni une recette ni une charge : en micro-entreprise on ne déclare que l'encaissé. ----------
+  // Les pages Offres et Parrainage le mesurent ; le serveur le rend par « offres.bilan » { remises_boutique, remises_abonnements, mois_offerts, parrainage }, en centimes.
+  // Action inconnue, champ absent : null, donc « pas encore mesuré ». Les remises de la boutique se lisent déjà dans les commandes (V).
+  async function nonTouche(P, V, force) {
+    const C = (!force && A.cache.offresBilan) || (A.cache.offresBilan = {}), k = P.du + "|" + P.au;
+    if (!(k in C)) C[k] = await A.admin("offres.bilan", { du: P.du, au: P.au }).then((j) => (j && j.data) || j, interdit);
+    const o = C[k] || {}, n = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null), L = [["Remises de la boutique", n(o.remises_boutique) ?? (V ? V.remises : null), "codes promo et packs", "#offres"], ["Remises sur les abonnements", n(o.remises_abonnements), "codes et offres", "#offres"], ["Mois offerts", n(o.mois_offerts), "au prix de la formule", "#offres"], ["Parrainage", n(o.parrainage), "récompenses données", "#parrainage"]].map(([nom, v, d, lien]) => ({ nom, v, d, lien }));
+    return { L, total: L.reduce((t, x) => t + (x.v || 0), 0), manque: L.filter((x) => x.v == null).length };
+  }
+  const carteNonTouche = (N) => '<div class="card"><div class="card-head"><h3>Argent non touché</h3><span class="sub">offert à tes clients, pas dans tes recettes</span></div><ul class="ct-l">' + N.L.map((x) => '<li><div><b><a href="' + x.lien + '">' + esc(x.nom) + "</a></b><small>" + esc(x.d) + "</small></div>" + (x.v == null ? A.mesure(null) : "<b>" + esc(eur(x.v)) + "</b>") + "</li>").join("") + "<li><div><b>" + (N.manque ? "Total de ce qui est mesuré" : "Total") + "</b></div><b>" + (N.manque === N.L.length ? A.mesure(null) : esc(eur(N.total))) + '</b></li></ul><p class="mut tiny">Rien à déclarer dessus : seul l\'argent encaissé compte.</p></div>';
 
   // ---------- Connexions : ce que la marque apporte aux comptes de la micro-entreprise ----------
   const avantCo = A.rendus.connexions; let anE = null;
@@ -109,7 +110,7 @@
   }
   if (avantCo) A.rendus.connexions = async function (force) {
     await avantCo(force); const el = $("sec-connexions"); if (A.courant() !== "connexions" || el.querySelector("#enZ")) return;
-    const z = document.createElement("div"); z.className = "card"; z.id = "enZ"; z.innerHTML = '<p class="mut">Lecture…</p>'; el.prepend(z); await entreprise(z);
+    const z = document.createElement("div"); z.className = "card"; z.id = "enZ"; z.innerHTML = '<p class="mut">Lecture…</p>'; el.append(z); await entreprise(z);
   };
-  A.argent = { avant, ecart, essai, ventesBoutique, trimestres, lignesCsv, mouvements, derniers, boutique };
+  A.argent = { avant, ecart, essai, ventesBoutique, trimestres, lignesCsv, mouvements, derniers, detailBoutique, nonTouche, carteNonTouche };
 });

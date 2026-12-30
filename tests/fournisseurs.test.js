@@ -30,5 +30,10 @@ window.RT_ADMIN_PAGES.forEach((f) => f(A));
   assert.deepStrictEqual(F.suivi({ id: 1, delai_j: 3 }, bons, "2027-06-15"), { attendus: 2, retard: 1, recus: 2, delai: 4, aTemps: 50 });
   assert.deepStrictEqual(F.suivi({ id: 2, delai_j: null }, bons, "2027-06-15"), { attendus: 1, retard: 1, recus: 0, delai: null, aTemps: null }, "sans délai annoncé : la date limite du bon fait foi");
   assert.deepStrictEqual(F.suivi({ id: 3, delai_j: 5 }, bons, "2027-06-15"), { attendus: 0, retard: 0, recus: 0, delai: null, aTemps: null });
-  console.log("fournisseurs : OK (franco, facture ↔ achat, rapprochement des bons, suivi des délais)");
+  // 30/12 — bilan : dépensé (un montant inconnu est « à saisir », jamais 0 €), qualité, note = moyenne de ce qui est connu.
+  const dep = [{ fournisseur: "TopTex (Kariban)", montant: 5240 }, { fournisseur: "toptex", montant: null }, { fournisseur: "VK Gravure", montant: 900 }], q = [{ fournisseur_id: 1, ok: 18, manquant: 1, abime: 1, erreur: 0 }];
+  const b1 = F.bilan({ id: 1, nom: "TopTex" }, { aTemps: 50 }, dep, q); assert.deepStrictEqual([b1.commandes, b1.depense, b1.aSaisir, b1.bonnes, b1.note], [2, 5240, 1, 90, 7]);
+  assert.strictEqual(F.bilan({ id: 1, nom: "TopTex" }, { aTemps: 80 }, dep, null).note, 8, "qualité pas mesurée : la note ne compte que les délais");
+  assert.deepStrictEqual((({ bonnes, note, q }) => ({ bonnes, note, q }))(F.bilan({ id: 2, nom: "VK Gravure" }, { aTemps: null }, dep, q)), { bonnes: null, note: null, q: null }, "rien de mesuré : pas de note");
+  console.log("fournisseurs : OK (franco, facture ↔ achat, rapprochement des bons, suivi des délais, bilan et note)");
 })().catch((e) => { console.error(e); process.exit(1); });

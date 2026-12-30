@@ -53,7 +53,7 @@
     ia_mois: { mois: jour(0).slice(0, 7), convocations: 0.12 * i, reglement: 0.3 }, quota: { minutes_jour: 20 + i * 6, minutes_hier: 22 + i * 5 }, filtre_mail: { ok: true }, fonctions_ia: { reglement: true } } : {};
   const profil = (a, i) => ({ user_id: a.id, prenom: a.prenom, nom_ffbb: a.nom, statut: a.statut, niveau: a.niveau, zones: { cd: a.cd, ligue: a.ligue, cf: a.cf }, telephone: "06000000" + (10 + i),
     email_ffbb: a.prenom.toLowerCase() + "@club.example", adresse_reception: a.moteur ? a.prenom.toLowerCase() + "@recu.example" : null, api_url: a.moteur ? (estMC(a) ? MC_URL : "https://script.google.com/macros/s/BANC_" + i + "/exec") : null,
-    fonctions: { ia: i !== 1, rapprochement: true, evaluations: true, elicence: false, classements: true }, communications: { offres: i % 2 === 0, whatsapp: false, bilan: true, rappel: i !== 2 },
+    fonctions: { ia: i !== 1, rapprochement: true, evaluations: true, elicence: false, classements: true }, communications: { offres: i % 2 === 0, whatsapp: i % 2 === 0, bilan: true, rappel: i !== 2 },
     moteur_etat: etatMoteur(a, i), onboarding_fait: a.statut === "actif", cree_le: iso(now - (40 - i * 5) * J), fournisseur_mail: "gmail", email_connexion: email(a) });
   const ARB = A.map((a, i) => { const m = mDe(a.id).filter((x) => x.format !== "Alerte");
     return { id: a.id, email: email(a), cree: iso(now - (40 - i * 5) * J), derniere_connexion: a.min ? iso(now - (i + 1) * 5 * 36e5) : null, invite: a.statut === "inscrit", banni: false, mfa: a.mfa, admin: false,
@@ -94,27 +94,32 @@
      ?cfg=ancien = le serveur d'aujourd'hui : il refuse « pub.app » et « admin.seuils », et ne connaît pas l'état des clés.
      ?seuils=court = des seuils déjà enregistrés (moteur en retard dès 40 min). Les noms de clés du banc sont INVENTÉS. ---------- */
   const CFG_MODE = P.get("cfg") || "", IA = P.get("ia") || "";   // ia= : b213
-  const CLES_CFG = ["admin.communication", "pub.tarifs", "pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.services", "admin.budget", "admin.alertes", "pub.rappel_convoc", "admin.validations", "pub.site"]);   // b213, b226
+  const CLES_CFG = ["admin.communication", "pub.refclips_codes", "pub.tarifs", "pub.baremes", "pub.periodes_paiement", "pub.carburant", "pub.fonctions_defaut", "pub.ia", "pub.textes", "pub.beta", "pub.mails", "pub.institutions"].concat(CFG_MODE === "ancien" ? [] : ["pub.app", "admin.seuils", "admin.interface", "admin.assistant", "admin.suivi", "admin.modeles", "admin.atelier", "admin.compta", "admin.services", "admin.budget", "admin.entreprise", "admin.alertes", "pub.rappel_convoc", "admin.validations", "pub.site"]);   // b213, b226
   const ART = (id, nom, type, seuil) => ({ id, nom, type, seuil, a_la_commande: type === "textile", fournisseurs: { nom: type === "textile" ? "TopTex" : "Totalsport" } });
-  const aPolo = ART("polo", "Polo piqué", "textile", null), aHood = ART("hoodie-arch", "Sweat capuche", "textile", null), aFox = ART("fox40-classic", "Fox 40 Classic", "accessoire", 5);
+  const aPolo = ART("polo", "Polo piqué", "textile", null), aHood = ART("hoodie-arch", "Sweat capuche", "textile", null), aFox = ART("fox40-classic", "Fox 40 Classic", "accessoire", 5), aDol = Object.assign(ART("dolfin-b", "Dolfin B", "accessoire", 2), { fournisseur_id: 2, fournisseurs: { nom: "Wordans" }, cout: 1200, ref_fournisseur: "WHI-01" }), aCor = Object.assign(ART("cordon-breakaway", "Cordon de sécurité", "accessoire", null), { fournisseur_id: null, fournisseurs: null, cout: 260 });
   const VARS = VIDE ? [] : [{ id: 42, code: "ART-00042", article_id: "polo", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", qte: 0, cmp: 1290, erp_articles: aPolo },
     { id: 43, code: "ART-00043", article_id: "polo", couleur: "navy", couleur_fournisseur: "Navy", taille: "M", qte: 0, cmp: 1310, erp_articles: aPolo },
     { id: 107, code: "ART-00107", article_id: "hoodie-arch", couleur: "noir", taille: "XL", qte: 0, cmp: 2420, erp_articles: aHood },
-    { id: 200, code: "ART-00200", article_id: "fox40-classic", couleur: "noir", taille: "", qte: 2, cmp: 450, erp_articles: aFox }];   // b242 : sifflets sous le seuil
-  const MVTS = VIDE ? [] : [{ id: 1, le: "2026-12-01T10:00:00Z", qte: 6, type: "reprise", doc: "boutique_stock", note: "Reprise du stock avant D38", erp_variantes: VARS[3] }, { id: 2, le: "2026-12-10T10:00:00Z", qte: -4, type: "expedition", doc: "TT-A1B2C3", erp_variantes: VARS[3] }];
+    { id: 200, code: "ART-00200", article_id: "fox40-classic", couleur: "noir", taille: "", qte: 2, seuil: null, cmp: 450, erp_articles: aFox }, { id: 201, code: "ART-00201", article_id: "fox40-classic", couleur: "rose", taille: "", qte: 9, cmp: 450, seuil: 3, erp_articles: aFox },
+    { id: 210, code: "ART-00210", article_id: "dolfin-b", couleur: "noir", taille: "", qte: 11, cmp: 1200, erp_articles: aDol }, { id: 220, code: "ART-00220", article_id: "cordon-breakaway", couleur: "noir", taille: "", qte: 4, cmp: 260, erp_articles: aCor }];   // b242 : sifflets sous le seuil
+  const MVTS = VIDE ? [] : [{ id: 1, le: "2026-12-01T10:00:00Z", qte: 6, type: "reprise", doc: "boutique_stock", note: "Reprise du stock avant D38", erp_variantes: VARS[3] }, { id: 2, le: "2026-12-10T10:00:00Z", qte: -4, type: "expedition", doc: "TT-A1B2C3", erp_variantes: VARS[3] }]
+    .concat([70, 62, 55, 41, 33, 26, 18, 9, 4].map((j, i) => ({ id: 3 + i, le: new Date(now - j * J).toISOString(), qte: i ? -(1 + (i % 3)) : 30, type: i ? "expedition" : "reception", doc: "banc", erp_variantes: VARS[5] })));   // 30/12 : assez d'historique pour calculer le point de commande
   const OFS = [];   // b243
   const COLIS = [];   // b244
   const BONS = VIDE ? [] : [   // b241
     { id: 7, numero: "ACH-2026-0007", fournisseur_id: 1, statut: "a_commander", date_limite: "2026-12-22", factures: [], erp_bon_lignes: [
-      { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_live_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
-      { id: 2, qte: 2, prix_unitaire: 2420, items: [{ session: "cs_live_D4E5F6", i: 1 }], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
-    { id: 6, numero: "ACH-2026-0006", fournisseur_id: 1, statut: "commande", total: 9680, ref_fournisseur: "TX-480", factures: [], erp_bon_lignes: [
-      { id: 61, qte: 3, recu: 0, prix_unitaire: 1290, items: [{ session: "cs_live_A1B2C3", i: 0 }], erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
-      { id: 62, qte: 2, recu: 0, prix_unitaire: 2420, items: [], erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
-    { id: 4, numero: "ACH-2026-0004", fournisseur_id: 1, statut: "recu", total: 5240, ancien_achat_id: 1, ref_fournisseur: "T-991", factures: [{ id: 9, montant: 8040, quoi: "Facture TopTex T-991" }], erp_bon_lignes: [
-      { id: 3, qte: 4, prix_unitaire: 1310, items: [], erp_variantes: { code: "ART-00043", couleur: "navy", taille: "M", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } }] }];
+      { id: 1, qte: 2, prix_unitaire: 1290, items: [{ session: "cs_live_A1B2C3", i: 0 }], variante_id: 42, erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
+      { id: 2, qte: 2, prix_unitaire: 2420, items: [{ session: "cs_live_D4E5F6", i: 1 }], variante_id: 107, erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
+    { id: 6, numero: "ACH-2026-0006", fournisseur_id: 1, statut: "commande", commande_le: iso(now - 2 * J), cree_le: iso(now - 3 * J), total: 9680, ref_fournisseur: "TX-480", factures: [], erp_bon_lignes: [
+      { id: 61, qte: 3, recu: 0, prix_unitaire: 1290, items: [{ session: "cs_live_A1B2C3", i: 0 }], variante_id: 42, erp_variantes: { code: "ART-00042", couleur: "navy", couleur_fournisseur: "Navy", taille: "L", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } },
+      { id: 62, qte: 2, recu: 0, prix_unitaire: 2420, items: [], variante_id: 107, erp_variantes: { code: "ART-00107", couleur: "noir", taille: "XL", article_id: "hoodie-arch", erp_articles: { nom: "Sweat capuche", ref_fournisseur: "K476" } } }] },
+    { id: 5, numero: "ACH-2026-0005", fournisseur_id: 4, statut: "recu", total: 7150, commande_le: jour(40) + "T09:00:00Z", recu_le: jour(37) + "T09:00:00Z", factures: [], erp_bon_lignes: [{ id: 51, qte: 12, recu: 12, prix_unitaire: 450, items: [], variante_id: 200, erp_variantes: { code: "ART-00200", couleur: "noir", taille: "", article_id: "fox40-classic", erp_articles: { nom: "Fox 40 Classic", ref_fournisseur: "FX-40" } } }] },
+    { id: 3, numero: "ACH-2026-0003", fournisseur_id: 4, statut: "facture", total: null, commande_le: jour(60) + "T09:00:00Z", recu_le: jour(54) + "T09:00:00Z", factures: [], erp_bon_lignes: [] },
+    { id: 4, numero: "ACH-2026-0004", fournisseur_id: 1, statut: "recu", commande_le: iso(now - 20 * J), cree_le: iso(now - 21 * J), total: 5240, ancien_achat_id: 1, ref_fournisseur: "T-991", factures: [{ id: 9, montant: 8040, quoi: "Facture TopTex T-991" }], erp_bon_lignes: [
+      { id: 3, qte: 4, prix_unitaire: 1310, items: [], variante_id: 43, erp_variantes: { code: "ART-00043", couleur: "navy", taille: "M", article_id: "polo", erp_articles: { nom: "Polo piqué", ref_fournisseur: "K239" } } }] }];
   const FOURN = VIDE ? [] : [{ id: 1, nom: "TopTex", site: "https://www.toptex.fr", compte_client: "C-12345", contact: "Service client", mail_commande: "commandes@example.com", franco: 15000, delai_j: 3, mode_commande: "site", actif: true },
-    { id: 2, nom: "Wordans", site: "https://www.wordans.fr", franco: 9900, delai_j: 4, mode_commande: "site", actif: true, note: "Décision A2 : TopTex ou Wordans" }, { id: 3, nom: "VK Gravure", mode_commande: "mail", actif: true }];   // b237
+    { id: 2, nom: "Wordans", site: "https://www.wordans.fr", franco: 9900, delai_j: 4, mode_commande: "site", actif: true, note: "Décision A2 : TopTex ou Wordans" }, { id: 3, nom: "VK Gravure", mode_commande: "mail", actif: true },
+    { id: 4, nom: "Totalsport", site: "https://totalsport.example.com", mode_commande: "mail", mail_commande: "bons@example.com", contact: "Camille Inventée", telephone: "03 00 00 00 00", franco: 6000, port: 590, minimum: 0, jour_commande: "lundi avant midi", delai_j: 4, actif: true }];   // b237
   const DEPENSES = VIDE ? [] : [{ id: 2, le: jour(6), quoi: "Adresse du site", cat: "Hébergement et outils", montant: 1299 }, { id: 1, le: jour(20), quoi: "Étiquettes autocollantes", cat: "Matériel", montant: 890 },
     // b234 — arrivées par le robot RT Compta (INVENTÉES) : validée, à vérifier (illisible), justificatif D35 hors totaux
     { id: 3, le: jour(2), quoi: "Supabase Inc · Abonnement Pro", cat: "Hébergement", montant: 2532, fournisseur: "Supabase Inc", piece: "INV-42", pdf_url: "https://drive.google.com/file/d/banc1/view", sha256: "3".padStart(64, "0"), statut: "ok", source: "mail", justificatif: false },
@@ -128,6 +133,8 @@
     let d = "%PDF-1.4\n"; const pos = O.map((o, i) => { const p = d.length; d += i + 1 + " 0 obj" + o + "endobj\n"; return p; }), x = d.length; return d + "xref\n0 6\n0000000000 65535 f \n" + pos.map((p) => String(p).padStart(10, "0") + " 00000 n \n").join("") + "trailer<</Size 6/Root 1 0 R>>\nstartxref\n" + x + "\n%%EOF"; };
   const FIGES = [], CLES_API = [{ id: 1, nom: "Logiciel de l'entreprise", cree_le: iso(now - 9 * J), revoquee_le: null, derniere_le: iso(now - J), appels: 14 }];   // 26/12/2026 (lot 3), INVENTÉS
   const CFG_HIST = { "pub.baremes": [{ id: 1, cle: "pub.baremes", valeur: { cd67: { Loisir: 17 } }, maj_le: iso(now - 40 * J), maj_par: "00000000-0000-4000-8000-0000000000ad" }] };
+  // ?entreprise=oui : LUMIVEL saisi, solde noté et compteurs de la boutique (tout est INVENTÉ). Sans ce paramètre : rien de saisi, comme au premier jour.
+  if (P.get("entreprise") === "oui") CONFIG.push({ cle: "admin.compta", valeur: { creation: "2026-07-06", objectif: 6000 }, maj_le: iso(now - 9 * J) }, { cle: "admin.entreprise", valeur: { lumivel: { nature: "s", mois: Object.fromEntries([0, 1, 2, 3, 4].map((k) => { const d = new Date(now); d.setDate(1); d.setMonth(d.getMonth() - k); return [d.toLocaleDateString("sv-SE").slice(0, 7), [15000, 42000, 0, 38000, 27500][k]]; })) }, banque: { solde: 124050, le: iso(now - 3 * J).slice(0, 10) } }, maj_le: iso(now - 3 * J) });
   if (P.get("seuils") === "court") CONFIG.push({ cle: "admin.seuils", valeur: { moteur_retard_min: 40, moteur_arrete_min: 120, moteur_marche_min: 60, moteur_critique_min: 240, sans_convoc_jours: 14 }, maj_le: iso(now - 2 * J) });
   function configSet(b) {
     if (!CLES_CFG.includes(b.cle)) return { ok: false, error: "Clé de configuration inconnue", _status: 400 };
@@ -143,7 +150,7 @@
     if (CFG_MODE === "ancien") return { ok: false, error: "Action inconnue", _status: 400 };
     // Noms INVENTÉS : les vrais noms ne sont écrits que sur le serveur (jamais dans ce dépôt).
     return { ok: true, cles: [["CLE_EXEMPLE_IA", "l'IA : assistant, rapport du soir", true], ["CLE_EXEMPLE_MAILS", "l'envoi des e-mails", true], ["CLE_EXEMPLE_NOTIFS", "les notifications sur téléphone", true],
-      ["CLE_EXEMPLE_PAIEMENTS", "les paiements", true], ["CLE_EXEMPLE_GOOGLE", "les chiffres Google du référencement", false], ["CLE_EXEMPLE_COLIS", "le suivi des colis de la boutique", false], ["CLE_EXEMPLE_<b>BALISE</b>", "un rôle avec <i>balises</i> (contrôle de l'échappement)", true]]
+      ["CLE_EXEMPLE_PAIEMENTS", "les paiements", true], ["CLE_EXEMPLE_GOOGLE", "les chiffres Google du référencement", false], ["CLE_EXEMPLE_COLIS", "le suivi des colis de la boutique", false], ["GITHUB_SITE_JETON", "modifier les pages du site", new URLSearchParams(location.search).get("jeton") !== "non"], ["CLE_EXEMPLE_<b>BALISE</b>", "un rôle avec <i>balises</i> (contrôle de l'échappement)", true]]
       .map(([nom, role, present]) => ({ nom, role, present })) };
   }
   let JOURNAL = []; for (let i = 0; i < 230; i++) JOURNAL.push({ id: 5000 - i, at: iso(now - i * 37 * 6e4), action: ["arbitres.liste", "arbitre.fiche", "config.set", "message.envoyer", "inscription.accepter", "kpi.complet"][i % 6], admin_id: ADMIN, cible_user: i % 2 && A.length ? A[i % A.length].id : null, details: i % 6 === 3 ? { destinataires: 3, envoyes: 3, cible: "actifs", canal: ["les2", "mail", "push"][i % 9 / 3], mails: 3, pushs: 2, sujet: "Message inventé " + (i + 1), extrait: "La nouvelle version arrive lundi. Rien à faire de ton côté." } : { n: i } });
@@ -151,7 +158,7 @@
   const NOTES = VIDE ? [] : [{ id: 1, user_id: A[0].id, texte: "Appelé le 02/12 : moteur relancé.", cree_le: iso(now - 3 * J), auteur: ADMIN }];
   const ANNONCES = VIDE ? [] : [{ id: 7, user_id: A[2].id, texte: "Lou, pense à compléter ton profil.", action: "profil", lib_action: "Compléter mon profil", style: "info", cree_le: iso(now - 5 * J), expire_le: iso(now + 9 * J), masque_le: null }];
   const SYNTH = [{ jour: jour(1), chiffres: { arbitres_actifs_7j: 3, comptes: A.length, matchs_saison: 40, a_venir: 6, reste_a_recevoir: 410, paiements_en_retard: 4, moteurs_en_ligne: 4, demandes_inscription: 1, tickets_ouverts: 1, minutes_utilisation_30j: 480 },
-    synthese: { meteo: "Calme", titre: "Rien d'urgent", points: ["Un moteur ne répond plus depuis 6 h."], actions: [] }, cree_le: iso(now - J) }];
+    synthese: { meteo: { niveau: "attention", titre: "Un moteur à regarder", resume: "Le reste est calme." }, points: [{ titre: "Un moteur ne répond plus", chiffre: "1 moteur sur 5, depuis 6 h", cause: "sa boîte n'est peut-être plus reliée", action: "lancer un diagnostic", page: "moteurs" }, { titre: "Moins de visites dans l'app", chiffre: "3 arbitres actifs, contre 4", cause: "la trêve des fêtes", action: "relancer ceux qui ne viennent plus", page: "suivi" }] }, cree_le: iso(now - J) }];
 
   /* ---------- Calculs dérivés ---------- */
   const avecAlerte = MATCHS.filter((m) => m.warning_general || m.warning_finance || m.statut_paiement === "À vérifier");
@@ -185,12 +192,12 @@
     jours: serie(60, (d, i) => ({ jour: d, actifs: A.length ? i % 4 : 0, minutes: A.length ? (i % 6) * 7 : 0, nouveaux: i === 20 ? 1 : 0, matchs: i % 3, alertes: i % 11 === 0 ? 1 : 0 })),
     semaines: (() => { const o = []; for (let i = 11; i >= 0; i--) o.push({ semaine: jour(i * 7), actifs: A.length ? (i % 4) + 1 : 0, minutes: A.length ? 50 + i * 12 : 0 }); return o; })(),
     appareils: { telephone: 310, ordinateur: 190, tablette: 23 },
-    onglets: A.length ? [{ onglet: "matchs", visites: 210, minutes: 160, utilisateurs: 4 }, { onglet: "paiements", visites: 90, minutes: 120, utilisateurs: 3 }, { onglet: "inconnu_x", visites: 2, minutes: 1, utilisateurs: 1 }] : [],
+    onglets: A.length ? [{ onglet: "matchs", visites: 210, minutes: 160, utilisateurs: 4 }, { onglet: "paiements", visites: 90, minutes: 120, utilisateurs: 3 }, { onglet: "accueil", visites: 74, minutes: 60, utilisateurs: 4 }, { onglet: "qcm", visites: 33, minutes: 150, utilisateurs: 2 }, { onglet: "stats", visites: 18, minutes: 20, utilisateurs: 3 }, { onglet: "progression", visites: 16, minutes: 9, utilisateurs: 2 }, { onglet: "hotel", visites: 8, minutes: 2, utilisateurs: 1 }, { onglet: "alertes", visites: 3, minutes: 1, utilisateurs: 1 }, { onglet: "inconnu_x", visites: 2, minutes: 1, utilisateurs: 1 }] : [],
     heures: Array.from({ length: 24 }, (_, h) => ({ heure: h, minutes: h >= 7 && h <= 23 ? (h * 7) % 40 : 0 })),
     actions: A.length ? [{ action: "virement", nombre: 12, utilisateurs: 3 }, { action: "export_csv", nombre: 3, utilisateurs: 1 }] : [],
     niveaux: A.length ? [{ niveau: "Régional", matchs: 20 }, { niveau: "Départemental", matchs: 14 }, { niveau: "3x3", matchs: 5 }] : [] });
   const statsUsers = () => ({ genere: iso(now), saison: SAISON, arbitres: A.map((a, i) => { const m = mDe(a.id).filter((x) => x.statut !== "Annulé"); const ind = m.reduce((t, x) => t + (x.statut_paiement !== "Bénévole" ? x.indemnite_totale : 0), 0), rec = m.reduce((t, x) => t + x.montant_recu, 0);
-    return { prenom: a.prenom, nom: a.nom, statut: a.statut, niveau: a.niveau, comite: a.cd, ligue: a.ligue, cf: a.cf, inscrit_le: iso(now - (40 - i * 5) * J), accueil_termine: a.statut === "actif", derniere_activite: a.min ? iso(now - (i + 1) * 4 * 36e5) : null,
+    return { prenom: a.prenom, nom: a.nom, statut: a.statut, niveau: a.niveau, comite: a.cd, ligue: a.ligue, cf: a.cf, inscrit_le: iso(now - (40 - i * 5) * J), accueil_termine: a.statut === "actif", derniere_activite: a.min ? iso(now - (i === 3 ? 12 * J : (i + 1) * 4 * 36e5)) : null,
       jours_actifs_30j: a.min ? 6 + i : 0, minutes_30j: a.min, appareil_principal: a.min ? (i % 2 ? "ordinateur" : "téléphone") : null, onglet_prefere: a.min ? "matchs" : null, matchs_saison: m.length, f5x5: m.filter((x) => x.format === "5x5").length, f3x3: m.filter((x) => x.format === "3x3").length,
       a_venir: m.filter((x) => x.date_match >= jour(0)).length, km_saison: m.reduce((t, x) => t + x.km_a_r_stats, 0), indemnites_saison: ind, recu_saison: rec, reste_a_recevoir: Math.round((ind - rec) * 100) / 100, en_retard: m.filter((x) => x.statut_paiement === "En retard").length,
       delai_paiement_moyen_j: m.length ? 34 : null, matchs_historique: m.length + 20, saisons: m.length ? 2 : 0, dernier_match_importe: m.length ? m[0].created_at : null }; }) });
@@ -212,11 +219,16 @@
     moteurs_actifs: 4, battements_hier: 1500, ia_cout_mois: 1.92, ia_cout_mois_prec: 3.4, ia_jours: serie(30, (d, i) => ({ jour: d, cout: Math.round((i % 5) * 0.07 * 1000) / 1000 })), plus_grosses_tables: [{ table: "ffbb_rencontres", mo: 21 }, { table: "matchs", mo: 8.2 }] });
   const stock = () => (VIDE ? [] : [...A.filter((a) => a.moteur).map((a, i) => ({ nom: "RT-moteur-" + (10 + i), statut: "attribue", arbitre: a.prenom, attribue_le: iso(now - 30 * J), pret_le: iso(now - 31 * J), erreur: null, cree_le: iso(now - 32 * J) })),
     { nom: "RT-moteur-40", statut: "libre", arbitre: null, attribue_le: null, pret_le: iso(now - 9 * J), erreur: null, cree_le: iso(now - 10 * J) }, { nom: "RT-moteur-41", statut: "erreur", arbitre: null, attribue_le: null, pret_le: null, erreur: "Quota Google dépassé", cree_le: iso(now - 10 * J) }]);
-  const refclips = () => ({ depuis: jour(30), totaux: { arbitres: 2, jours_actifs: 9, minutes: 340, ouvertures: 21, matchs: 6, clips: 88, best: 12, exports: 5, clips_exportes: 40, echecs_export: 1, nouveaux: 1, arbitres_total: 3 },
+  // REF CLIPS : mêmes familles de compteurs que le logiciel (stats.js), anciens codes compris. ?clips=vide : personne n'a partagé ses mesures.
+  const refclips = () => (P.get("clips") === "vide" ? { depuis: jour(30), totaux: { arbitres: 0, arbitres_total: 0 }, jours: [], arbitres: [], compteurs: {}, perf: {}, environnements: {}, erreurs: [] } : { depuis: jour(30), totaux: { arbitres: 3, jours_actifs: 9, minutes: 340, ouvertures: 21, matchs: 6, clips: 88, best: 12, exports: 5, clips_exportes: 40, echecs_export: 1, nouveaux: 1, arbitres_total: 3 },
     jours: serie(10, (d, i) => ({ jour: d, arbitres: 1 + (i % 2), minutes: 20 + i * 3, clips: 5 + i, matchs: i % 2, exports: i % 3 === 0 ? 1 : 0 })),
-    arbitres: A.slice(0, 2).map((a, i) => ({ nom: a.prenom + " " + a.nom, niveau: a.niveau, premier: jour(25), dernier: jour(i), jours: 5 - i, minutes: 200 - i * 60, ouvertures: 12, matchs: 4 - i, clips: 60 - i * 32, best: 8, exports: 3, echecs_export: i, version: "2.0.1", os: i ? "Windows 11" : "macOS 15", env: { ecran: "1920x1080" } })),
-    compteurs: { coupe: 40, marqueur: 120 }, perf: { export: { n: 5, moyenne_ms: 8200, max_ms: 15000 } }, environnements: { version: { "2.0.1": 2 }, os: { "macOS 15": 1, "Windows 11": 1 } },
-    erreurs: [{ message: "ffmpeg: code 1", lieu: "export", n: 1, arbitres: 1, dernier: jour(3), version: "2.0.1", os: "Windows 11" }] });
+    arbitres: A.slice(0, 3).map((a, i) => ({ nom: a.prenom + " " + a.nom, niveau: a.niveau, premier: jour(25), dernier: jour(i * 9), jours: 5 - i, minutes: 200 - i * 60, ouvertures: 12, matchs: 4 - i * 2, clips: i === 2 ? 0 : 60 - i * 32, best: 8, exports: i ? 0 : 5, echecs_export: i, version: i ? "2.3.0" : "2.4.0", os: i ? "windows" : "mac", env: { ecran: "1920x1080" } })),
+    compteurs: { "cat:FAUTES": 46, "cat:VIOLATIONS": 24, "cat:GESTION": 14, "cat:MECANIQUE": 4, "code:F-AOS": 14, "code:F-DEF-AOS": 9, "code:F-OBS": 12, "code:F-PF": 11, "code:V-MAR": 15, "code:FUM": 9, "code:G-TIR_BUZZ": 8, "code:G-JOU": 6, "code:M-DW": 2, "code:M-AT-BON": 2, "methode:tuile": 52, "methode:recherche": 24, "methode:favori_clavier": 12, "qt:QT1": 14, "qt:QT2": 19, "qt:QT3": 21, "qt:QT4": 34, "prefixe:aucun": 48, "prefixe:CC": 22, "prefixe:INC": 12, "prefixe:IC": 6, "concerne:collegue": 9,
+      "match:referee_tracker": 4, "match:libre": 2, "niveau:SENIOR": 5, "niveau:JEUNE": 1, "action:relire_clip": 31, "action:image_par_image": 60, "action:annuler": 7, "action:qt_repere": 16, "modif:duree": 24, "modif:code": 6, "modif:note": 11, "modif:suppression": 5, "reglage:after_8": 2, "reglage:durees_par_theme_true": 1, "qualite:origine": 4, "qualite:leger": 1, "export:echec": 1, "temps:video": 260, "temps:2ecrans": 45, "deux_ecrans:deux": 3, "video:ajout": 7, "video:minutes": 640, "resolution:1080p": 5, "resolution:720p": 2, "rt:connexion": 3, "heure:9": 40, "heure:18": 60, "heure:21": 150, "heure:22": 90 },
+    perf: { demarrage: { n: 21, moyenne_ms: 1900, max_ms: 6100 }, chargement_video: { n: 7, moyenne_ms: 2400, max_ms: 9000 }, export: { n: 5, moyenne_ms: 28200, max_ms: 95000 }, export_par_clip: { n: 5, moyenne_ms: 3500, max_ms: 11000 } }, environnements: { version: { "2.4.0": 1, "2.3.0": 2 }, os: { mac: 1, windows: 2 } },
+    erreurs: [{ message: "ffmpeg: code 1", lieu: "export", n: 1, arbitres: 1, dernier: jour(3), version: "2.3.0", os: "windows" }] });
+  const refclipsDl = () => ({ versions: [{ version: "2.4.0", le: jour(1), fichiers: [{ nom: "REF-CLIPS-2.4.0-mac.dmg", n: 5 }, { nom: "REF-CLIPS-2.4.0-linux.AppImage", n: 4 }] }, { version: "2.0.1", le: jour(36), fichiers: [{ nom: "REF-CLIPS-2.0.1-mac.dmg", n: 21 }, { nom: "REF-CLIPS-2.0.1-windows.exe", n: 19 }] }] });
+  const refclipsCo = () => A.slice(0, 5).map((a, i) => ({ premiere: iso(now - (30 - i) * J), derniere: iso(now - i * J) }));
   const SIGNAL = VIDE ? [] : [{ id: 3, cree_le: iso(now - 2 * J), type: "bug", message: "L'export plante sur une vidéo de 2 h.", contexte: { version: "2.0.1" }, statut: "nouveau", email: email(A[1]), nom: A[1].prenom + " " + A[1].nom }];
   const kpi = () => ({ ok: true, genere: iso(now), saison: SAISON, franchise: { pass: 47100, plafond: 6280, annee: 2026 },
     app: { comptes: A.length, comptes_30j: 2, suspendus: 0, confirmes: A.length - 1, jamais_connectes: 2, dau: 1, wau: 3, mau: 4, actifs_90j: 4, stickiness: 25, wau_mau: 75, minutes_7j: 120, minutes_30j: 523, minutes_moy_actif_30j: 130, sessions_30j: 210, jours_actifs_moy: 9.5,
@@ -226,8 +238,27 @@
   /* ---------- Réponses de la fonction « admin » ---------- */
   const ok = (o) => Object.assign({ ok: true }, o || {});
   const envois = [];
+  /* b304 : offres, parrainage et bascule (?offres=oui). Données inventées ; mêmes réponses que retours/serveur/arbitres.ts. */
+  const OFFRES = [["MERCI-7K2Q", "pourcent", 20, 3, "pro", "mois", [0, 3], "2026-11-01", "2027-06-30", null, true, [0], 297], ["RENTREE", "montant", 500, 1, null, "saison", [], null, "2026-10-31", 50, true, [1, 2, 4], 1500], ["MOIS-OFFERT", "mois", 1, 1, null, "mois", [], "2027-01-10", null, 100, true, [], 0]]
+    .map(([code, type, valeur, duree_mois, formule, periode, pour, debut, fin, max_usages, actif, u, cout]) => ({ code, type, valeur, duree_mois, formule, periode, pour: pour.map((i) => ARB[i].id), debut, fin, max_usages, actif, utilises: u.map((i) => ARB[i].id), cout, cree_le: iso(now - 20 * J) }));
+  let bascule = null; const geles = [];
+  const PARR = ["valide", "paye", "inscrit", "refuse"].map((etat, i) => ({ id: i + 1, parrain: ARB[i > 2 ? 1 : 0].id, filleul: ARB[i + 1].id, saison: SAISON, etat, motif: etat === "refuse" ? "meme_carte" : null, recompense: etat === "valide" ? "mois" : null, recompense_appliquee: etat === "valide", cree_le: iso(now - (40 - i * 5) * J), eligible_le: etat === "paye" ? iso(now + 6 * J) : null }));
+  function offresFausses(b) {
+    const o = OFFRES.find((x) => x.code === b.code);
+    switch (b.action) {
+      case "offres.liste": return ok({ installe: true, data: OFFRES });
+      case "offres.bilan": return ok({ remises_boutique: 1240, remises_abonnements: 1799, mois_offerts: 4194, parrainage: 499, vente_ouverte_le: null });
+      case "offres.enregistrer": { if (b.nouveau && o) return { ok: false, error: "Ce code existe déjà", _status: 409 }; const { action, nouveau, ...n } = b; if (o) Object.assign(o, n); else OFFRES.unshift(Object.assign({ utilises: [], cout: 0, cree_le: iso(now) }, n)); return ok({ code: b.code }); }
+      case "offres.activer": o.actif = b.actif; return ok();
+      case "parrainage.liste": return ok({ installe: true, actif: P.get("parrainage") === "actif", mails: false, points: false, data: PARR, soldes: { [ARB[0].id]: { gagnes: 520, solde: 420 }, [ARB[1].id]: { gagnes: 60, solde: 60 } }, recompenses: [], geles });
+      case "parrainage.geler": { const i = geles.findIndex((g) => g.user_id === b.user_id); if (i >= 0) geles.splice(i, 1); if (b.gele) geles.push({ user_id: b.user_id, motif: b.motif, le: iso(now) }); return ok({ arretes: 0 }); }
+      case "bascule.lire": return ok({ valeur: bascule });
+      case "bascule.enregistrer": bascule = { date: b.date, choix: b.choix }; return ok();
+    }
+  }
   function actionAdmin(b) {
     const a = b.action, uid = b.user_id;
+    if (P.get("offres") === "oui") { const x = offresFausses(b); if (x) return x; }   // sans ce paramètre : serveur pas encore à jour, « Action inconnue »
     switch (a) {
       case "arbitres.liste": case "overview": return ok({ data: ARB });
       case "arbitre.fiche": { const x = ARB.find((y) => y.id === uid); if (!x) return { ok: false, error: "Utilisateur introuvable", _status: 404 };
@@ -308,11 +339,11 @@
       case "erp.bon.preparer": { const f = FOURN.find((x) => x.nom.toLowerCase() === String(b.fournisseur || "").replace(/\s*\(.*\)\s*$/, "").toLowerCase());
         if (!f) return { ok: false, error: "Fournisseur « " + b.fournisseur + " » absent de la liste : crée-le dans Achats > Fournisseurs.", _status: 400 };
         const id = BONS.length + 10, numero = "ACH-2026-" + String(id).padStart(4, "0");
-        BONS.unshift({ id, numero, fournisseur_id: f.id, statut: "a_commander", date_limite: b.date_limite, factures: [], erp_bon_lignes: (b.lignes || []).map((l, i) => ({ id: id * 100 + i, qte: l.qte, prix_unitaire: l.prix, items: l.items,
+        BONS.unshift({ id, numero, fournisseur_id: f.id, statut: "a_commander", date_limite: b.date_limite, factures: [], erp_bon_lignes: (b.lignes || []).map((l, i) => ({ id: id * 100 + i, variante_id: (VARS.find((v) => v.article_id === l.article && v.couleur === l.couleur && v.taille === l.taille) || {}).id, qte: l.qte, prix_unitaire: l.prix, items: l.items,
           erp_variantes: { code: "ART-" + String(i + 1).padStart(5, "0"), couleur: l.couleur, taille: l.taille, article_id: l.article, erp_articles: { nom: l.article, ref_fournisseur: "K239" } } })) });
         return ok({ id, numero }); }
       case "erp.bon.maj": { const x = BONS.find((y) => y.id === b.id); if (!x) return { ok: false, error: "Bon introuvable", _status: 404 };
-        Object.assign(x, { statut: b.statut }, b.statut === "commande" ? { ref_fournisseur: b.ref_fournisseur, total: b.total, ancien_achat_id: b.ancien_achat_id } : {});
+        Object.assign(x, { statut: b.statut }, b.statut === "commande" ? { commande_le: new Date().toISOString(), ref_fournisseur: b.ref_fournisseur, total: b.total, ancien_achat_id: b.ancien_achat_id } : {});
         let pc = 0; if (b.statut === "recu") for (const l of x.erp_bon_lignes) for (const it of l.items || []) if (window.__banqueBoutique.admin("boutique.ligne", { session: it.session, i: it.i, op: "recu" }).ok) pc++;   // comme le vrai serveur
         return ok(pc ? { pieces_clients: pc } : {}); }
       // b242 — stock (INVENTÉ) : variantes, mouvements, réception
@@ -341,11 +372,18 @@
       case "erp.colis.maj": { const k = COLIS.find((x) => x.id === b.id); if (!k) return { ok: false, error: "Colis introuvable", _status: 404 };
         const S2 = { a_preparer: ["prepare"], prepare: ["etiquete", "a_preparer"], etiquete: ["remis"] }; if (!(S2[k.statut] || []).includes(b.statut)) return { ok: false, error: "Étape impossible : " + k.statut + " → " + b.statut, _status: 400 };
         Object.assign(k, { statut: b.statut }, b.poids_g != null ? { poids_g: b.poids_g } : {}, b.transporteur ? { transporteur: b.transporteur, suivi: b.suivi } : {}); return ok(); }
+      case "erp.bon.montant": { const x = BONS.find((y) => y.id === b.id); if (!x) return { ok: false, error: "Bon introuvable", _status: 404 }; x.total = b.total; return ok(); }
+      case "erp.variante.maj": { const v = VARS.find((x) => x.id === b.id); if (!v) return { ok: false, error: "Variante introuvable", _status: 404 }; v.seuil = b.seuil; return ok(); }   // 30/12 (boutique.ts)
+      case "fournisseurs.qualite": return ok({ data: VIDE ? [] : [{ fournisseur_id: 4, ok: 23, manquant: 1, abime: 1, erreur: 0 }] });
       case "fournisseurs.liste": return ok({ data: FOURN.slice().sort((x, y) => x.nom.localeCompare(y.nom)) });
       case "fournisseurs.set": { if (!String(b.nom || "").trim()) return { ok: false, error: "Nom obligatoire", _status: 400 }; if (FOURN.some((f) => f.nom === b.nom && f.id !== b.id)) return { ok: false, error: "Ce fournisseur existe déjà", _status: 400 };
-        if (b.id) Object.assign(FOURN.find((f) => f.id === b.id), b); else FOURN.push(Object.assign({}, b, { id: FOURN.length + 100 })); return ok({ id: b.id || FOURN.length + 99 }); }
+        if (b.id) Object.assign(FOURN.find((f) => f.id === b.id), b); else FOURN.push(Object.assign({}, b, { id: FOURN.length + 100 })); return ok({ id: b.id || FOURN.length + 99, conditions: true }); }
       case "fournisseurs.supprimer": FOURN.splice(FOURN.findIndex((f) => f.id === b.id), 1); return ok();
       case "compta.depenses.lier": { const d = DEPENSES.find((x) => x.id === b.id); if (!d) return { ok: false, error: "Dépense introuvable", _status: 404 }; d.achat_id = b.achat_id; return ok(); }
+      case "otm.analyse": return P.get("logiciels") === "ancien" ? { ok: false, error: "Action inconnue", _status: 400 } : ok({ n: 5, comites: [{ l: "CD67", v: 3 }, { l: "CD68", v: 2 }], regularite: [{ l: "8 jours ou plus", v: 2 }, { l: "3 à 7 jours", v: 1 }, { l: "1 ou 2 jours", v: 1 }, { l: "Jamais ce mois", v: 1 }], profil: { n: 5, role: 2, niveau: 1, telephone: 4, zone: 5 },
+        saison: { matchs: 21, roles: [{ l: "Chronométreur", v: 14 }, { l: "Marqueur", v: 5 }, { l: "Aide-marqueur", v: 2 }], niveaux: [{ l: "Départemental", v: 17 }, { l: "Régional", v: 4 }], categories: [{ l: "Séniors", v: 15 }, { l: "U15", v: 4 }, { l: "U13", v: 2 }], clubs: [{ l: "CLUB A", v: 6 }, { l: "CLUB C", v: 3 }], jours: [0, 0, 1, 0, 2, 11, 7], indemnites: 420, sans_indemnite: 6 },
+        ecrans: [{ onglet: "matchs", visites: 41, minutes: 60, utilisateurs: 4 }, { onglet: "paiements", visites: 22, minutes: 35, utilisateurs: 3 }, { onglet: "accueil", visites: 19, minutes: 12, utilisateurs: 4 }, { onglet: "contacts", visites: 2, minutes: 1, utilisateurs: 1 }] });
+      case "refclips.telechargements": return P.get("logiciels") === "ancien" ? { ok: false, error: "Action inconnue", _status: 400 } : ok(refclipsDl());
       case "otm.stats": return ok({ officiels: { arbitre: 3, otm: 1, "les-deux": 1, sans_role: 1 }, niveaux_otm: { "Départemental": 1, "Régional": 1 }, matchs_otm: 21, matchs_otm_30j: 4, avant: { matchs_otm_30j: 3 }, par_mois: Array.from({ length: 12 }, (_, i) => ({ mois: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + i - 11, 1)).toISOString().slice(0, 7), matchs: [2, 3, 1, 0, 0, 1, 4, 5, 3, 4, 3, 4][i] })), argent_otm: { attendu: 60, retard: 25 }, a_venir: ["OTM - Chronométreur", "OTM - Marqueur", "OTM - Chronométreur"].map((mon_role, i) => ({ uid: "otm" + i, user_id: A[i].id, prenom: (A[i].profil || {}).prenom, nom: (A[i].profil || {}).nom_ffbb, date_match: new Date(Date.now() + (i + 2) * 864e5).toISOString().slice(0, 10), heure_rdv: "19:30", recevant: i ? "CLUB A" : "CLUB C", visiteur_evenement: "CLUB B", ville: "Strasbourg", mon_role })), comptes: A.length });
       case "comptes.fusionner": { const d = A.find((x) => x.id === b.doublon), g = A.find((x) => x.id === b.garder); if (!d || !g || d === g) return { ok: false, error: "Comptes invalides", _status: 400 };   // b236
         const attendu = "FUSIONNER " + d.prenom, rap = { essai: b.essai !== false, tables: { matchs: { deplaces: 12, conflits: 1 }, commandes_moteur: { deplaces: 3, conflits: 0 }, consentements: { deplaces: 0, conflits: 1 } } };
@@ -355,7 +393,7 @@
       case "site.verifier_prix": return ok({ pages: [{ page: "/tarifs.html", absents: (b.prix || []).filter((x) => !["2,49", "19,99", "4,99", "39,99", "6,99", "55,99", "3,99", "31,99"].includes(x)) }, { page: "/cgv.html", absents: (b.prix || []).filter((x) => !["2,49", "19,99", "4,99", "39,99", "6,99", "55,99", "3,99", "31,99", "34,99"].includes(x)) }] });   // b236 : site inventé
       case "compta.archives": return ok(VIDE ? { livres: [], pieces: {} } : { livres: [{ chemin: "livres/" + b.an + "/livre-des-recettes-" + b.an + "-11.csv", taille: 2300 }, { chemin: "livres/" + b.an + "/livre-des-recettes-" + b.an + "-T3.csv", taille: 5100 }], pieces: { "11": [{ chemin: "pieces/" + b.an + "/11/facture-RT-1.pdf", taille: 40000 }, { chemin: "pieces/" + b.an + "/11/facture-F-1003.pdf", taille: 41000 }, { chemin: "pieces/" + b.an + "/11/avoir-AV-1.pdf", taille: 38000 }] } });   // b236
       case "compta.archive.lien": envois.push({ action: "archive", chemin: b.chemin }); return ok({ url: "https://banc.supabase.co/storage/v1/object/sign/" + b.chemin });
-      case "compta.urssaf.noter": { let r = CONFIG.find((x) => x.cle === "admin.urssaf"); if (!r) CONFIG.push(r = { cle: "admin.urssaf", valeur: { declarations: [] }, maj_le: iso(now) }); r.valeur.declarations = r.valeur.declarations.filter((d) => d.periode !== b.periode).concat([{ periode: b.periode, le: b.le, ca_m: b.ca_m, ca_s: b.ca_s, cotisations: b.cotisations }]); return ok(); }   // b236
+      case "compta.urssaf.noter": { let r = CONFIG.find((x) => x.cle === "admin.urssaf"); if (!r) CONFIG.push(r = { cle: "admin.urssaf", valeur: { declarations: [] }, maj_le: iso(now) }); r.valeur.declarations = r.valeur.declarations.filter((d) => d.periode !== b.periode).concat([{ periode: b.periode, le: b.le, ca_m: b.ca_m, ca_s: b.ca_s, ca_l: b.ca_l || 0, cotisations: b.cotisations }]); return ok({ ca_l: b.ca_l || 0 }); }   // b236
       case "commandes.erreurs": return ok({ data: VIDE ? [] : [{ id: 77, user_id: A[0].id, action: "synchro", params: {}, resultat: { erreur: "Gmail : accès refusé (autorisation expirée)" }, cree: iso(now - 5 * 36e5) }, { id: 76, user_id: A[1].id, action: "profil", params: {}, resultat: "niveau inconnu", cree: iso(now - 30 * 36e5) }] });   // b236
       case "user.email": { if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(b.email || "")) return { ok: false, error: "E-mail invalide", _status: 400 }; const x = A.find((y) => y.id === b.user_id); if (!x) return { ok: false, error: "Utilisateur introuvable", _status: 404 }; envois.push({ action: "user.email", a: b.email }); x.email = b.email; return ok({ prevenus: { ancien: true, nouveau: true } }); }
       case "arbitre.exporter": return ok({ export: { ok: true, format: "rt-export-1", date: iso(now), compte: { email: "inventé" }, donnees: { profils: [{ user_id: b.user_id, prenom: "banc" }] } } });
@@ -406,6 +444,8 @@
       case "rt_retours_beta": return VIDE ? [] : [{ prenom: "Alex", reponses: { note: 9, aime: "Les paiements", manque: "Le 3x3" }, temoignage_ok: true, maj_le: iso(now - 6 * J) }];
       case "rt_import_demandes_admin": return VIDE ? [] : [{ prenom: "Lou", nom: "PETIT LOU", le: iso(now - J), fichiers: 3, en_attente: 1 }];
       case "rt_admin_abonnements": return P.get("abos") === "oui" ? abonnements() : { _status: 404, message: "Could not find the function public.rt_admin_abonnements in the schema cache" };   // b176 — pas encore en base, comme en vrai
+      case "rt_admin_boutique_stats": return P.get("entreprise") === "oui" ? { jours: corps.p_jours, depuis_le: iso(now - 70 * J).slice(0, 10), maintenant: { visite: 640, vue: 1210, ajout: 96, panier: 61, retrait: 14, paiement: 24, paiement_abandonne: 9 }, avant: { visite: 500, vue: 900, ajout: 80, panier: 50, paiement: 20 }, par_article: { "fox40-classic": { vue: 34 } }, paires: [["hoodie-arch+tee-session", 2]], commandes: 7, retours: { echange: 1 } }
+        : { _status: 404, message: "Could not find the function public.rt_admin_boutique_stats in the schema cache" };   // chiffres INVENTÉS
       case "rt_admin_offrir": offerts[corps.p_user] = corps; return { pack: corps.p_action === "offrir" ? corps.p_formule : corps.p_action === "essai" ? "elite" : "complet" };
       case "rt_campagne": return 77;
       case "rt_admin_fiche_enregistrer": { const f = Object.assign({}, corps.p_fiche), v = FICHES.find((x) => x.id === f.id); if (f.telephone && !/^0\d{9}$/.test(f.telephone)) return { _status: 400, message: 'violates check constraint "fiches_zone_telephone_check"' };
@@ -416,6 +456,7 @@
       case "rt_campagne_etat": return { id: 77, statut: "ok", resultat: { envoyes: 2 }, traite: iso(now), params: {} };
       case "refclips_stats_admin": return refclips();
       case "refclips_signalements_admin": return SIGNAL;
+      case "refclips_connexions_admin": return P.get("logiciels") === "ancien" ? { _status: 404, message: "Could not find the function public.refclips_connexions_admin in the schema cache" } : refclipsCo();   // ?logiciels=ancien : serveur pas encore à jour
       case "refclips_signalement_statut": return null;
       default: return { _status: 404, message: "RPC inconnue du banc : " + nom };
     }
@@ -522,7 +563,7 @@
     const [table, qs] = chemin.split("?"); const q = new URLSearchParams(qs || "");
     if (methode !== "GET") return methode === "PATCH" || methode === "DELETE" ? { _status: 204 } : { _status: 201 };
     if (table === "config_globale") { const f = q.get("cle") || "", cle = f.replace(/^eq\./, ""), dans = /^in\.\((.*)\)$/.exec(f);
-      if (dans) { const L = dans[1].split(","), tout = Object.assign({ "admin.rapport_ia": raEtat.reglages }, autoReg); return L.filter((k) => tout[k]).map((k) => ({ cle: k, valeur: tout[k] })); }   // b203
+      if (dans) { const L = dans[1].split(","), tout = Object.assign({ "admin.rapport_ia": raEtat.reglages }, VIDE || P.get("logiciels") === "ancien" ? {} : { "admin.objectifs": { comptes: 60, actifs: 0, matchs: 100, commandes: 40 } }, P.get("entreprise") === "oui" ? { "admin.compta": CONFIG.find((c) => c.cle === "admin.compta").valeur } : {}, autoReg); return L.filter((k) => tout[k]).map((k) => ({ cle: k, valeur: tout[k] })); }   // b203
       return CONFIG.filter((c) => !cle || c.cle === cle).map((c) => ({ valeur: c.valeur })); }
     if (table === "annonces") return ANNONCES;
     if (table === "fiches_zone") return P.get("fiches") === "absent" ? { _status: 404 } : VIDE ? [] : FICHES;
@@ -568,7 +609,7 @@
       if (!L) L = [{ outil: (/(retard|paiement)/i.test(q) && "paiements") || (/ticket/i.test(q) && "tickets") || (/moteur/i.test(q) && "moteurs") || (/(commande|stock|boutique)/i.test(q) && "boutique") || (/arbitre|ouvert/i.test(q) && "lister_arbitres") || "a_faire", entree: {} }];
       return rendre(L.map((x, i) => ({ type: "tool_use", id: "t" + Date.now() + i, name: x.outil, input: x.entree || {} })), "tool_use");
     }
-    if (/\/functions\/v1\/admin-ia/.test(u)) return repondre({ success: true, result: { texte: corps.mode === "redaction" ? "Texte proposé par le banc." : corps.question ? "**Réponse du banc** : 3 arbitres actifs cette semaine.\n\n- point 1\n- point <img src=x onerror=alert(1)>" : '{"meteo":"Calme","titre":"Rien d\'urgent","points":["Un moteur lent (ARB-3)."],"actions":[]}', objet: "Objet du banc", corps: "Texte du banc" } });
+    if (/\/functions\/v1\/admin-ia/.test(u)) return repondre({ success: true, result: { texte: corps.mode === "redaction" ? "Texte proposé par le banc." : corps.question ? "**Réponse du banc** : 3 arbitres actifs cette semaine.\n\n- point 1\n- point <img src=x onerror=alert(1)>" : JSON.stringify({ meteo: { niveau: "attention", titre: "Un ticket attend", resume: "Le reste n'a pas bougé." }, points: [{ titre: "Un moteur ne répond plus", chiffre: "1 moteur sur 5, depuis 6 h", cause: "", action: "", page: "moteurs" }, { titre: "Un ticket bloquant attend", chiffre: "1 ticket, ouvert depuis 2 jours", cause: "pas encore lu", action: "y répondre", page: "tickets" }] }), objet: "Objet du banc", corps: "Texte du banc" } });
     if (/\/functions\/v1\/rapport-ia/.test(u)) { const r = rapportIa(corps); const st = r._status; delete r._status; return repondre(r, st); }   // b202
     if (/\/functions\/v1\/admin-nouveautes/.test(u)) return repondre({ ok: true, envoyes: 0, liste: [], envois_ce_mois: 0, max: 2, programmes: VIDE ? [] : [{ id: "prog1", quand: iso(now + 5 * J), sujet: "Nouveautés du mois (programmé)" }] });   // b284 : un envoi programmé, vu aussi dans le planning
     if (/\/functions\/v1\/bilan-mensuel/.test(u) && corps.action === "controle") return repondre({ ok: true, controle: true, mois: "2026-12", allume: true, a_ecrire: 5, deja_recu: 0, ont_coupe: 1 });   // b282
@@ -627,7 +668,7 @@
 })();
 
 /* ---------- Publications à valider (24/12/2026), EN AJOUT : tables com_* INVENTÉES pour la page #compub.
-   ?com=absent = tables pas encore posées ; ?com=vide = aucune publication ; ?com=stop = tout est suspendu. Rien n'est publié nulle part. ---------- */
+   ?com=absent = tables pas encore posées ; ?com=vide = aucune publication ; ?com=stop = tout est suspendu ; ?com=ancien = dépôt par Claude pas en service. Rien n'est publié nulle part. ---------- */
 (function () {
   "use strict";
   const COM = new URLSearchParams(location.search).get("com") || "", J = 864e5, now = Date.now(), coul = ["#12305F", "#2458B8", "#0F766E", "#6D44BF"],
@@ -637,13 +678,13 @@
   let pubs = COM === "vide" ? [] : [pub(1, "referee-tracker", "image", 1, "Ta convocation arrive. Ton match est déjà dans l'app. <b>à échapper</b>", 2, "a_valider"),
     pub(2, "otm-tracker", "carrousel", 4, "Feuille de marque : les 5 erreurs à éviter.", 4, "a_valider", { reseaux: ["instagram", "facebook", "linkedin"] }), pub(3, "ref-clips", "image", 1, "Découpe tes actions en deux clics.", 6, "validee", { contenu_ia: true, reseaux: ["instagram", "linkedin", "tiktok"], a_la_main: { tiktok: { etat: "erreur", motif: "Le studio a refusé le fichier" } } }),
     pub(4, "marque", "image", 1, "Trois outils, un seul compte.", -3, "publiee", { reseaux: ["instagram", "facebook", "linkedin"], a_la_main: { linkedin: { etat: "programmee" } }, chiffres: { instagram: { vues: 1240, jaime: 85, partages: 12, enregistrements: 30 } } }), pub(5, "referee-tracker", "image", 1, "Règlement 2026.", -1, "erreur", { erreur: "Instagram : The image aspect ratio is not supported (36003)" }), pub(7, "ref-clips", "image", 1, "Ton match en vidéo, tes actions une par une.", 8, "a_valider", { reseaux: ["instagram", "facebook", "tiktok"], medias: [{ url: location.origin + "/img/logo-icon.png?png.png", alt: "" }] }), pub(6, "otm-tracker", "image", 1, "Brouillon refusé.", 9, "refusee", { motif_refus: "Le visuel est trop chargé" })];
-  let suspendu = COM === "stop"; const journal = [], suivant = window.fetch;
+  let suspendu = COM === "stop", depot = false; const journal = [], suivant = window.fetch;
   window.fetch = async function (url, init) {
     const u = String(url && url.url ? url.url : url), m = /\/rest\/v1\/(com_[a-z]+)(\?.*)?$/.exec(u); if (!m) return suivant(url, init);
     const methode = ((init && init.method) || "GET").toUpperCase(), q = new URLSearchParams((m[2] || "").slice(1)), rendre = (o, st) => new Response(o === null ? null : JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
     let corps = null; try { corps = init && init.body ? JSON.parse(init.body) : null; } catch (e) {}
     if (COM === "absent") return rendre({ message: "Could not find the table 'public." + m[1] + "' in the schema cache" }, 404);
-    if (m[1] === "com_reglages") { if (methode === "PATCH") { suspendu = corps.valeur === true; return rendre(null, 204); } return rendre([{ cle: "suspendu", valeur: suspendu }, { cle: "cle_meta", valeur: COM === "cle" ? { ok: false, erreur: "clé expirée" } : { ok: true, expire_le: new Date(now + 41 * J).toISOString() } }, { cle: "cle_linkedin", valeur: { ok: true, expire_le: new Date(now + 9 * J).toISOString() } }, { cle: "cle_tiktok", valeur: { ok: true, expire_le: new Date(now + 180 * J).toISOString() } }]); }
+    if (m[1] === "com_reglages") { if (methode === "PATCH") { if (q.get("cle") === "eq.depot_valide") depot = corps.valeur; else suspendu = corps.valeur === true; return rendre(null, 204); } return rendre([{ cle: "suspendu", valeur: suspendu }, ...(COM === "ancien" ? [] : [{ cle: "depot_valide", valeur: depot }]), { cle: "cle_meta", valeur: COM === "cle" ? { ok: false, erreur: "clé expirée" } : { ok: true, expire_le: new Date(now + 41 * J).toISOString() } }, { cle: "cle_linkedin", valeur: { ok: true, expire_le: new Date(now + 9 * J).toISOString() } }, { cle: "cle_tiktok", valeur: { ok: true, expire_le: new Date(now + 180 * J).toISOString() } }]); }
     if (m[1] === "com_journal") { journal.push(corps); (window.__banc.com = journal); return rendre(null, 201); }
     if (methode === "POST") { [].concat(corps).forEach((x, i) => pubs.push(Object.assign({ id: "00000000-0000-4000-8000-00000000i" + pubs.length + i, motif_refus: null, erreur: null }, x))); return rendre(null, 201); }
     if (methode === "PATCH") { const id = (q.get("id") || "").replace("eq.", ""), et = (q.get("etat") || "").replace("eq.", ""); pubs.filter((p) => p.id === id && (!et || p.etat === et)).forEach((p) => Object.assign(p, corps)); return rendre(null, 204); }
@@ -673,24 +714,12 @@
     if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || !["erp.bons.liste", "erp.bon.envoyer"].includes(corps.action)) return suivant(url, init);
     if (corps.action === "erp.bons.liste") { const r = await suivant(url, init); if (!r.ok) return r;
       const j = await r.json(); vus = j.data || []; vus.forEach((x) => (x.envoye_le = ENV[x.id] || null)); return rendre(j); }
+    vus = (await (await suivant(url, Object.assign({}, init, { body: JSON.stringify({ action: "erp.bons.liste" }) }))).json()).data || [];
     const x = vus.find((y) => y.id === corps.id), to = x && (x.fournisseurs || {}).mail_commande;
     const refus = !x ? "Bon introuvable" : x.statut !== "a_commander" ? "Le bon " + x.numero + " n'est pas à commander : rien n'est parti" : ENV[x.id] && corps.encore !== true ? "Bon déjà envoyé : rien n'est reparti" : !to ? "Pas d'adresse de commande valide sur la fiche du fournisseur" : "";
     if (refus) return rendre({ ok: false, error: refus }, x ? 400 : 404);
     ENV[x.id] = new Date().toISOString(); (window.__banc.envois = window.__banc.envois || []).push({ bon: x.numero, a: to });
     return rendre({ ok: true, envoye_le: ENV[x.id], a: to });
-  };
-})();
-
-/* Réassort (24/12/2026), EN AJOUT : le banc répond à « erp.reassort.preparer » avec une proposition INVENTÉE, puis « crée » un bon. */
-(function () {
-  "use strict";
-  const suivant = window.fetch; let cree = false;
-  window.fetch = async function (url, init) {
-    let corps = {}; try { corps = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
-    if (!/\/functions\/v1\/admin$/.test(String(url && url.url ? url.url : url)) || corps.action !== "erp.reassort.preparer") return suivant(url, init);
-    const p = cree ? { bons: [], sans_fournisseur: [] } : { bons: [{ fournisseur_id: 2, fournisseur: "Totalsport <b>à échapper</b>", lignes: [{ variante_id: 200, article: "Fox 40 Classic", variante: "noir", qte: 2, seuil: 5, en_commande: 0, a_commander: 8 }] }], sans_fournisseur: [] };
-    if (corps.creer === true && !cree) { cree = true; p.crees = [{ id: 7, numero: "ACH-2026-0008", fournisseur: "Totalsport" }]; }
-    return new Response(JSON.stringify(Object.assign({ ok: true }, p)), { status: 200, headers: { "Content-Type": "application/json" } });
   };
 })();
 

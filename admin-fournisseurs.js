@@ -23,6 +23,13 @@
       return { attendus: attendus.length, retard: retard.length, recus: recus.length, delai: recus.length ? Math.round(recus.reduce((t, n) => t + n, 0) / recus.length) : null,
         aTemps: recus.length && f.delai_j != null ? Math.round((recus.filter((n) => n <= f.delai_j).length / recus.length) * 100) : null };
     },
+    /** 30/12 — argent et qualité : depenses vient de A.compta.charges (la même règle que la page Charges) ; qualite de l'action « fournisseurs.qualite » (null = pas mesurée).
+     *  note sur 10 = moyenne de la part livrée à temps et de la part de pièces reçues bonnes ; ce qui n'est pas connu n'entre pas dans la note. */
+    bilan(f, suivi, depenses, qualite) {
+      const D = (depenses || []).filter((d) => cle(d.fournisseur) === cle(f.nom)), q = (qualite || []).find((x) => x.fournisseur_id === f.id), tot = q ? q.ok + q.manquant + q.abime + q.erreur : 0;
+      const bonnes = tot ? Math.round((q.ok / tot) * 100) : null, parts = [suivi.aTemps, bonnes].filter((x) => x != null);
+      return { commandes: D.length, depense: D.reduce((t, d) => t + (d.montant || 0), 0), aSaisir: D.filter((d) => d.montant == null).length, q: tot ? q : null, bonnes, note: parts.length ? Math.round(parts.reduce((t, x) => t + x, 0) / parts.length) / 10 : null };
+    },
     cle,
     /** Franco d'un bon : total des articles (coût d'achat) comparé au franco du fournisseur. → { texte, couleur, ligne CSV } */
     franco(nom, total, inconnus) {
@@ -35,32 +42,55 @@
   };
   A.fournisseurs = F;
 
-  // ---------- Page « Fournisseurs » ----------
+  // ---------- Page « Fournisseurs » : la liste, et une fiche par fournisseur (#bqfourn/3) ----------
   A.SECTIONS.bqfourn = "Fournisseurs";
+  const sauf = (d) => (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return d; }, e = (c) => (c == null ? "—" : bq.eurC(c)), rien = '<span class="mut">à remplir</span>';
+  const tuile = (v, l, d, cl) => '<div class="tile ' + (cl || "") + '"><b>' + v + "</b><span>" + esc(l) + "</span>" + (d ? "<small>" + d + "</small>" : "") + "</div>", dl = (L) => '<dl class="fo-d">' + L.map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + v + "</dd></div>").join("") + "</dl>";
+  const noteTxt = (n) => n.toLocaleString("fr-FR") + " / 10", noteBadge = (n) => (n == null ? "" : badge(noteTxt(n), n >= 8 ? "green" : n >= 6 ? "orange" : "red"));
+  /** Ce qui manque sur une fiche pour commander et prévoir. */
+  const aRemplir = (f) => [[!f.mode_commande, "façon de commander"], [f.mode_commande === "mail" && !f.mail_commande, "mail de commande"], [f.delai_j == null, "délai"], [f.franco == null, "franco"], [!f.contact && !f.telephone && !f.mail_commande, "contact"]].filter((x) => x[0]).map((x) => x[1]);
   A.rendus.bqfourn = async function (force) {
     const el = $("sec-bqfourn"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
-    const [liste, cat, bons] = await Promise.all([F.charger(force), bq.catalogue().catch(() => null), A.achats ? A.achats.charger(force).catch((e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return []; }) : []]);
+    const [liste, cat, bons, ch, qualite] = await Promise.all([F.charger(force), bq.catalogue().catch(sauf(null)), A.achats.charger(force).catch(sauf([])), A.compta.charges(force).catch(sauf({ achats: [] })), A.admin("fournisseurs.qualite").then((r) => r.data || [], sauf(null))]);
     if (A.courant() !== "bqfourn") return;
     if (!liste) { el.innerHTML = '<div class="card"><p class="mut">Les fournisseurs ne sont pas encore installés sur le serveur (table « fournisseurs » et fonction « admin » à mettre à jour).</p></div>'; return; }
-    const fiches = ((cat && cat.produits) || []).filter((p) => p.fiche), parF = {}, aRattacher = [];
-    fiches.forEach((p) => { const n = (p.fiche.fournisseur || {}).nom || "", f = F.parNom(n); if (f) parF[f.id] = (parF[f.id] || 0) + 1; else aRattacher.push([p, n]); });
-    const e = (c) => (c == null ? "—" : bq.eurC(c)), auj = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), S = new Map(liste.map((f) => [f.id, F.suivi(f, bons, auj)])), tot = (k) => [...S.values()].reduce((t, x) => t + x[k], 0);
-    const tuile = (v, l, cl, d) => '<div class="tile ' + (cl || "") + '"><b>' + v + "</b><span>" + l + "</span>" + (d ? "<small>" + d + "</small>" : "") + "</div>";
+    const parF = new Map(liste.map((f) => [f.id, []])), aRattacher = [], auj = A.jourIso(), dep = ch.achats.map((a) => ({ fournisseur: a.fournisseur, montant: a.cout ?? null }));
+    ((cat && cat.produits) || []).filter((p) => p.fiche).forEach((p) => { const n = (p.fiche.fournisseur || {}).nom || "", f = F.parNom(n); if (f) parF.get(f.id).push(p); else aRattacher.push([p, n]); });
+    const S = new Map(liste.map((f) => { const s = F.suivi(f, bons, auj); return [f.id, Object.assign(s, F.bilan(f, s, dep, qualite))]; })), tot = (k) => [...S.values()].reduce((t, x) => t + x[k], 0);
+    const seul = liste.find((f) => String(f.id) === location.hash.split("/")[1]);
+    if (seul) return fiche(el, seul, S.get(seul.id), parF.get(seul.id), bons.filter((b) => b.fournisseur_id === seul.id), qualite);
     el.innerHTML = '<div class="toolbar"><button class="btn pri sm" id="foNouv">+ Nouveau fournisseur</button><span class="sp"></span><a class="btn sm" href="#bons">Voir les bons de commande</a></div>' +
-      '<div class="tiles">' + tuile(liste.filter((f) => f.actif).length, "Fournisseurs actifs", "navy") + tuile(tot("attendus"), "Commandes en attente de livraison", "") + tuile(tot("retard"), "En retard", tot("retard") ? "red" : "green", tot("retard") ? "délai annoncé ou date limite dépassés" : "") + tuile(tot("recus"), "Commandes déjà reçues", "") + "</div>" +
-      (aRattacher.length ? '<details class="card fo-rat"><summary><b>' + aRattacher.length + (aRattacher.length > 1 ? " fiches produit n'ont" : " fiche produit n'a") + ' pas de fournisseur</b> <span class="mut">ouvre la fiche et choisis-le</span></summary><ul class="fo-l">' +
-        aRattacher.map(([p, n]) => '<li><a href="#catalogue/' + esc(p.id) + '">' + esc((p.fiche.nom || [p.id])[0]) + '</a><span class="mut">' + esc(n ? "écrit : " + n : "rien d'écrit") + "</span></li>").join("") + "</ul></details>" : "") +
-      '<div class="fo-g">' + liste.map((f) => { const x = S.get(f.id), l = (k, v) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>", rien = '<span class="mut">à remplir</span>';
-        return '<article class="card fo' + (f.actif ? "" : " fo-non") + '"><header>' + A.rond(f.nom) + "<div><h3>" + esc(f.nom) + "</h3><span>" + (f.mode_commande ? "Commande " + esc(MODES[f.mode_commande] || f.mode_commande) : "Façon de commander à remplir") + "</span></div>" + (!f.actif ? badge("inactif", "gray") : x.retard ? badge(x.retard + " en retard", "red") : x.attendus ? badge(x.attendus + " en attente", "blue") : "") + "</header>" +
-          '<dl class="fo-d">' + l("Franco", f.franco == null ? rien : esc(e(f.franco))) + l("Délai annoncé", f.delai_j == null ? rien : esc(f.delai_j) + " jours") + l("Délai réel", x.delai == null ? '<span class="mut">aucune livraison</span>' : esc(x.delai) + " jours" + (x.aTemps == null ? "" : ", " + x.aTemps + "\u00a0% à temps")) + l("Fiches produit", parF[f.id] || 0) + "</dl>" +
-          (f.compte_client || f.contact || f.telephone || f.mail_commande ? '<p class="fo-c">' + [f.contact, f.telephone, f.mail_commande, f.compte_client ? "client n° " + f.compte_client : ""].filter(Boolean).map(esc).join("<br>") + "</p>" : "") + (f.note ? '<p class="mut fo-c">' + esc(f.note) + "</p>" : "") +
-          '<footer>' + (f.site ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(f.site) + '">Son site</a>' : "") + '<button class="btn sm" data-fo="' + f.id + '">Modifier</button><button class="btn sm" data-fx="' + f.id + '">Supprimer</button></footer></article>'; }).join("") + "</div>";
+      '<div class="tiles">' + tuile(liste.filter((f) => f.actif).length, "Fournisseurs actifs") + tuile(e(tot("depense")), "Dépensé chez eux", tot("aSaisir") ? tot("aSaisir") + " montant(s) à saisir" : tot("commandes") + " commande(s)") + tuile(tot("attendus"), "Livraisons attendues") + tuile(tot("retard"), "En retard", "", tot("retard") ? "red" : "green") + "</div>" +
+      (aRattacher.length ? A.replier({ titre: aRattacher.length + (aRattacher.length > 1 ? " produits" : " produit") + " sans fournisseur", resume: "ouvre la fiche et choisis-le", cle: "fo-rat", corps: '<ul class="fo-l">' + aRattacher.map(([p, n]) => '<li><a href="#catalogue/' + esc(p.id) + '">' + esc((p.fiche.nom || [p.id])[0]) + '</a><span class="mut">' + esc(n ? "écrit : " + n : "rien d'écrit") + "</span></li>").join("") + "</ul>" }) : "") +
+      '<div class="fo-g">' + liste.slice().sort((x, y) => parF.get(y.id).length - parF.get(x.id).length).map((f) => { const x = S.get(f.id), M = aRemplir(f);
+        return '<article class="card fo' + (f.actif ? "" : " fo-non") + '"><header>' + A.rond(f.nom) + "<div><h3>" + esc(f.nom) + "</h3><span>" + (f.mode_commande ? "Commande " + esc(MODES[f.mode_commande] || f.mode_commande) : "Façon de commander à remplir") + "</span></div>" + (!f.actif ? badge("inactif", "gray") : x.retard ? badge(x.retard + " en retard", "red") : x.attendus ? badge(x.attendus + " en attente", "blue") : noteBadge(x.note)) + "</header>" +
+          dl([["Produits", parF.get(f.id).length], ["Dépensé", x.commandes ? esc(e(x.depense)) : '<span class="mut">rien encore</span>'], ["Délai", x.delai != null ? esc(x.delai) + " j en vrai" : f.delai_j == null ? rien : esc(f.delai_j) + " j annoncés"], ["Port offert dès", f.franco == null ? rien : esc(e(f.franco))]]) +
+          (M.length ? '<p class="fo-c mut">À remplir : ' + esc(M.join(", ")) + "</p>" : "") + '<footer><a class="btn sm pri" href="#bqfourn/' + f.id + '">Ouvrir la fiche</a>' + (f.site ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(f.site) + '">Son site</a>' : "") + "</footer></article>"; }).join("") + "</div>";
     el.querySelector("#foNouv").onclick = () => formulaire(null);
-    el.querySelectorAll("[data-fo]").forEach((b) => (b.onclick = () => formulaire(liste.find((f) => String(f.id) === b.dataset.fo))));
-    el.querySelectorAll("[data-fx]").forEach((b) => (b.onclick = async () => { const f = liste.find((x) => String(x.id) === b.dataset.fx);
-      if (!(await A.confirmer("Supprimer " + esc(f.nom), (parF[f.id] ? "<b>" + parF[f.id] + " fiche(s)</b> le citent encore : elles passeront « à rattacher ». " : "") + "Les achats déjà passés ne changent pas.", "Supprimer", true))) return;
-      try { await A.admin("fournisseurs.supprimer", { id: f.id }); toast("Fournisseur supprimé", "ok"); A.rendus.bqfourn(true); } catch (x) { toast(x.message, "err"); } }));
   };
+  const ETAT = { prepare: ["préparé", "gray"], a_commander: ["à commander", "gold"], commande: ["commandé", "blue"], recu_partiel: ["reçu en partie", "orange"], recu: ["reçu", "green"], facture: ["facturé", "green"], abandonne: ["abandonné", "gray"] };
+  function fiche(el, f, x, produits, bons, qualite) {
+    const M = aRemplir(f), lien = (h, t) => '<a href="' + esc(h) + '">' + esc(t) + "</a>", q = x.q, mal = q ? q.manquant + q.abime + q.erreur : 0;
+    el.innerHTML = '<div class="toolbar"><a class="btn sm" href="#bqfourn">← Tous les fournisseurs</a><span class="sp"></span>' + (f.site ? '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(f.site) + '">Son site</a>' : "") + '<button class="btn sm pri" id="foMod">Modifier</button><button class="btn sm" id="foSup">Supprimer</button></div>' +
+      '<div class="fo fo-tete"><header>' + A.rond(f.nom) + "<div><h2>" + esc(f.nom) + "</h2><span>" + (f.mode_commande ? "Commande " + esc(MODES[f.mode_commande] || f.mode_commande) : "Façon de commander à remplir") + "</span></div>" + (f.actif ? "" : badge("inactif", "gray")) + "</header></div>" +
+      (M.length ? A.encadre("info", "Fiche à compléter", esc(M.join(", ").replace(/^./, (c) => c.toUpperCase()))) : "") +
+      '<div class="tiles">' + tuile(x.note == null ? "—" : noteTxt(x.note), "Sa note", x.note == null ? "après la première livraison" : "délais" + (x.bonnes == null ? "" : " et qualité")) + tuile(x.commandes ? e(x.depense) : "—", "Dépensé", x.aSaisir ? x.aSaisir + " montant(s) à saisir" : x.commandes + " commande(s)") +
+        tuile(x.delai == null ? "—" : x.delai + " j", "Délai réel", f.delai_j == null ? "délai annoncé à remplir" : f.delai_j + " j annoncés") + tuile(x.aTemps == null ? "—" : x.aTemps + " %", "Livré à temps", x.recus + " livraison(s)") + tuile(x.bonnes == null ? "—" : x.bonnes + " %", "Pièces reçues bonnes", q ? (mal ? q.manquant + " manquante(s), " + q.abime + " abîmée(s), " + q.erreur + " erreur(s)" : "aucun défaut") : qualite ? "aucune réception" : "pas encore mesuré") + tuile(x.retard, "En retard", x.attendus + " attendue(s)", x.retard ? "red" : "") + "</div>" +
+      '<div class="fo-2"><section class="card"><div class="card-head"><h3>Conditions</h3></div>' + dl([["Port offert dès", f.franco == null ? rien : esc(e(f.franco))], ["Port sinon", f.port == null ? rien : esc(e(f.port))], ["Minimum de commande", f.minimum == null ? rien : f.minimum ? esc(e(f.minimum)) : "aucun"], ["Jour de commande", f.jour_commande ? esc(f.jour_commande) : rien], ["Délai annoncé", f.delai_j == null ? rien : esc(f.delai_j) + " jours"], ["Ton compte client", f.compte_client ? esc(f.compte_client) : rien]]) + "</section>" +
+      '<section class="card"><div class="card-head"><h3>Contact</h3></div>' + dl([["Qui", f.contact ? esc(f.contact) : rien], ["Téléphone", f.telephone ? lien("tel:" + f.telephone.replace(/[^+\d]/g, ""), f.telephone) : rien], ["Mail de commande", f.mail_commande ? lien("mailto:" + f.mail_commande, f.mail_commande) : rien]]) + (f.note ? '<p class="fo-c mut">' + esc(f.note) + "</p>" : "") + "</section></div>" +
+      '<section class="card"><div class="card-head"><h3>Commandes passées</h3></div><div id="foB"></div></section>' + A.replier({ titre: "Ses produits", resume: produits.length + " fiche(s)", cle: "fo-prod", corps: '<div id="foP"></div>' });
+    const jours = (b) => (b.commande_le && b.recu_le ? Math.round((Date.parse(b.recu_le.slice(0, 10)) - Date.parse(b.commande_le.slice(0, 10))) / 864e5) + " j" : "—");
+    A.tableau(el.querySelector("#foB"), [
+      { t: "Bon", k: (b) => b.id, r: (b) => '<a href="#bons/' + b.id + '"><b>' + esc(b.numero) + "</b></a>" }, { t: "Commandé le", k: (b) => b.commande_le || "", r: (b) => esc(b.commande_le ? A.fmtD(b.commande_le) : "—") }, { t: "Étape", k: "statut", r: (b) => badge(...(ETAT[b.statut] || [b.statut, "gray"])) },
+      { t: "Livré en", r: (b) => esc(jours(b)) }, { t: "Payé", k: (b) => A.achats.trois(b).paye ?? -1, cl: "num right", r: (b) => { const p = A.achats.trois(b).paye; return p == null ? '<span class="mut">à saisir</span>' : esc(e(p)); } }], bons, { vide: "Aucune commande chez lui pour l'instant" });
+    A.tableau(el.querySelector("#foP"), [
+      { t: "Produit", k: (p) => (p.fiche.nom || [p.id])[0], r: (p) => '<a href="#catalogue/' + esc(p.id) + '">' + esc((p.fiche.nom || [p.id])[0]) + "</a>" }, { t: "Référence", r: (p) => esc((p.fiche.fournisseur || {}).ref || "—") },
+      { t: "Coût d'achat", k: (p) => (p.fiche.atelier || {}).cout ?? -1, cl: "num right", r: (p) => esc(e((p.fiche.atelier || {}).cout)) }], produits, { vide: "Aucun produit rattaché" });
+    el.querySelector("#foMod").onclick = () => formulaire(f);
+    el.querySelector("#foSup").onclick = async () => {
+      if (!(await A.confirmer("Supprimer " + esc(f.nom), (produits.length ? "<b>" + produits.length + " fiche(s)</b> le citent encore : elles passeront « sans fournisseur ». " : "") + "Les achats déjà passés ne changent pas.", "Supprimer", true))) return;
+      try { await A.admin("fournisseurs.supprimer", { id: f.id }); toast("Fournisseur supprimé", "ok"); L = null; location.hash = "#bqfourn"; } catch (y) { toast(y.message, "err"); } };
+  }
   // ---------- Page « Expédier sans Boxtal » (b237) : la procédure à la main, avec les boutons qui existent déjà dans l'Atelier ----------
   A.SECTIONS.bqexped = "Expédier sans Boxtal";
   A.rendus.bqexped = async function () {
@@ -85,14 +115,16 @@
     A.dialogue(f.id ? "Fournisseur " + f.nom : "Nouveau fournisseur", '<form class="dlg-f" id="foF"><label>Nom <input name="nom" required maxlength="60" value="' + v("nom") + '"></label><label>Site (https://…) <input name="site" maxlength="200" value="' + v("site") + '"></label>' +
       '<label>Commande <select name="mode_commande"><option value="">—</option>' + Object.entries(MODES).map(([k, t]) => '<option value="' + k + '"' + (f.mode_commande === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + '</select></label><label>Mail de commande <input name="mail_commande" type="email" maxlength="120" value="' + v("mail_commande") + '"></label>' +
       '<label>Compte client (n° ou identifiant) <input name="compte_client" maxlength="60" value="' + v("compte_client") + '"></label><label>Contact <input name="contact" maxlength="80" value="' + v("contact") + '"></label><label>Téléphone <input name="telephone" maxlength="30" value="' + v("telephone") + '"></label>' +
-      '<label>Franco (port offert à partir de, €) <input name="franco" inputmode="decimal" maxlength="10" value="' + eur(f.franco) + '"></label><label>Délai de livraison (jours) <input name="delai_j" type="number" min="0" max="120" value="' + v("delai_j") + '"></label>' +
+      '<div class="fo-3"><label>Port offert dès (€) <input name="franco" inputmode="decimal" maxlength="10" value="' + eur(f.franco) + '"></label><label>Port sinon (€) <input name="port" inputmode="decimal" maxlength="10" value="' + eur(f.port) + '"></label><label>Commande minimum (€, 0 = aucun) <input name="minimum" inputmode="decimal" maxlength="10" value="' + eur(f.minimum) + '"></label></div><label>Jour de commande <input name="jour_commande" maxlength="60" placeholder="ex. lundi avant midi" value="' + v("jour_commande") + '"></label><label>Délai de livraison (jours) <input name="delai_j" type="number" min="0" max="120" value="' + v("delai_j") + '"></label>' +
       '<label>Note <textarea name="note" rows="2" maxlength="500">' + v("note") + '</textarea></label><label class="chk"><input type="checkbox" name="actif"' + (f.actif !== false ? " checked" : "") + '><span>Actif (proposé dans les fiches)</span></label><p class="mut tiny">Pas de mot de passe ici : l\'identifiant du compte client seulement.</p><div class="row"><button class="btn pri">Enregistrer</button></div></form>', (z) => {
       const fo = z.querySelector("#foF");
       fo.onsubmit = async (ev) => { ev.preventDefault();
-        const fr = fo.franco.value.trim(), franco = fr === "" ? null : Math.round(Number(fr.replace(/\s/g, "").replace(",", ".")) * 100);
-        if (franco != null && !(Number.isInteger(franco) && franco >= 0)) return toast("Franco mal écrit : un montant en euros, ex. 150", "err");
-        const corps = { id: f.id || null, nom: fo.nom.value.trim(), site: fo.site.value.trim(), mode_commande: fo.mode_commande.value, mail_commande: fo.mail_commande.value.trim(), compte_client: fo.compte_client.value.trim(), contact: fo.contact.value.trim(), telephone: fo.telephone.value.trim(), franco, delai_j: fo.delai_j.value === "" ? null : Number(fo.delai_j.value), note: fo.note.value.trim(), actif: fo.actif.checked };
-        try { await A.admin("fournisseurs.set", corps); A.fermerDlg(); toast("Fournisseur enregistré ✓", "ok"); A.rendus.bqfourn(true); }
+        const cents = (k) => { const t = fo[k].value.trim().replace(/\s/g, "").replace(",", "."); return t === "" ? null : /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : NaN; }, franco = cents("franco"), port = cents("port"), minimum = cents("minimum"), jour = fo.jour_commande.value.trim();
+        if ([franco, port, minimum].some(Number.isNaN)) return toast("Montant mal écrit : des euros, ex. 150 ou 2,99", "err");
+        const corps = { id: f.id || null, nom: fo.nom.value.trim(), site: fo.site.value.trim(), mode_commande: fo.mode_commande.value, mail_commande: fo.mail_commande.value.trim(), compte_client: fo.compte_client.value.trim(), contact: fo.contact.value.trim(), telephone: fo.telephone.value.trim(), franco, port, minimum, jour_commande: jour, delai_j: fo.delai_j.value === "" ? null : Number(fo.delai_j.value), note: fo.note.value.trim(), actif: fo.actif.checked };
+        try { const r = await A.admin("fournisseurs.set", corps), change = port !== (f.port ?? null) || minimum !== (f.minimum ?? null) || jour !== (f.jour_commande || ""); A.fermerDlg();
+          if (change && !r.conditions) toast("Enregistré, sauf le port, le minimum et le jour de commande : le serveur ne les prend pas encore", "err"); else toast("Fournisseur enregistré ✓", "ok");   // « conditions » : le serveur à jour (boutique.ts) le renvoie
+          A.rendus.bqfourn(true); }
         catch (x) { toast(/Action inconnue/.test(x.message) ? "Les fournisseurs ne sont pas encore installés sur le serveur." : x.message, "err"); } };
     });
   }

@@ -16,6 +16,12 @@ assert.deepStrictEqual(etape(c, [P({ r: true }), P({ r: true, m: true })], aucun
 assert.deepStrictEqual(etape(c, [P({ r: true, m: true }), P({ x: true })], aucun), { k: "expedier" }, "pièce retirée ignorée : à expédier");
 assert.strictEqual(etape(c, [P({ x: true })], aucun), null, "tout retiré : pas de carte");
 assert.deepStrictEqual(etape(c, [P({ b: 9 }), P({ r: true })], aucun), { k: "attente", bons: [] }, "pièce marquée b (bon commandé, bon refermé ou hors liste) : en attente");
+// Équipement : pris dans le stock tant qu'il y en a, sinon racheté chez son fournisseur
+A.bq.fiche = () => ({ cat: "equip", fabrique: false, fournisseur: { nom: "A" } });
+const X = [1, 2, 3].map((n) => ({ c: { session: "cs_" + n, lignes: [{ id: "sifflet", couleur: "noir", qte: 1 }] }, e: { k: "commander", pieces: [0] } })), tri = (m) => { const b = A.parcoursBesoins(X, m); return [b.stock.length, b.fournisseurs.reduce((t, f) => t + f.qte, 0)]; };
+assert.deepStrictEqual([tri(new Map([["sifflet|noir|", 2]])), tri(new Map()), tri(null)], [[2, 1], [0, 3], [3, 0]], "2 en stock pour 3 commandes ; aucun ; inventaire pas lu");
+A.bq.ENCOURS = ["payee"]; A.bq.lignesAt = (c) => c.l;
+assert.strictEqual(A.parcoursLibre([{ article_id: "sifflet", couleur: "noir", taille: "", qte: 3 }], [{ statut: "payee", lignes: [{ id: "sifflet", couleur: "noir", qte: 2 }], l: [P({ r: true })] }, { statut: "expediee", lignes: [{ id: "sifflet", couleur: "noir", qte: 1 }], l: [P({ r: true })] }]).get("sifflet|noir|"), 1, "2 pièces reçues pour un client ne sont pas libres");
 console.log("parcours : OK");
 // Retours à traiter : Reçue → Acceptée → Colis en route → Contrôlé → Remboursé ou échangé
 (0, eval)(fs.readFileSync(path.join(__dirname, "..", "admin-retours.js"), "utf8"));

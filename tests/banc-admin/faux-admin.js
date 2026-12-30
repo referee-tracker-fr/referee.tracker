@@ -256,6 +256,7 @@
       case "bascule.enregistrer": bascule = { date: b.date, choix: b.choix }; return ok();
     }
   }
+  let qontoEtat = P.get("qonto") || "";
   function actionAdmin(b) {
     const a = b.action, uid = b.user_id;
     if (P.get("offres") === "oui") { const x = offresFausses(b); if (x) return x; }   // sans ce paramètre : serveur pas encore à jour, « Action inconnue »
@@ -297,6 +298,13 @@
       case "inscription.accepter": return ok();
       case "config.get": return ok({ data: CONFIG, historique: CFG_HIST, cles: CLES_CFG });   // b205 : toutes les lignes, comme le vrai serveur
       case "config.set": return configSet(b);
+      // Qonto SIMULÉ : ?qonto=oui (relié), ?qonto=cles (clés posées, accord à donner), ?qonto=panne (illisible) ; sinon pas de clé. « Relier » et « Couper » changent l'état en mémoire.
+      case "compta.qonto.lien": return ok({ url: "https://oauth.qonto.com/oauth2/auth?state=qonto-banc" });
+      case "compta.qonto.relier": if (b.code !== "bon") return { ok: false, error: "QONTO_A_RELIER", _status: 502 }; qontoEtat = "oui"; return ok();
+      case "compta.qonto.couper": qontoEtat = "cles"; return ok({ revoque: true });
+      case "compta.qonto": { if (qontoEtat === "panne") return { ok: false, error: "QONTO_INJOIGNABLE", _status: 502 }; if (qontoEtat !== "oui") return ok({ actif: false, cles: qontoEtat === "cles" });
+        const M = [["VIR STRIPE PAYMENTS EUROPE", 6430, 8, "income"], ["Papeterie du Centre, commande de matériel de bureau et d'étiquettes", -1290, 3, "card"], ["Abonnement Qonto", -1080, 12, "qonto_fee"]].concat(DEPENSES.filter((d) => d.montant && d.le).slice(0, 4).map((d) => ["PRLV " + d.quoi, -Math.round(d.montant), Math.max(0, Math.round((now - Date.parse(d.le)) / J) - 1), "direct_debit"]));
+        return ok({ actif: true, relie_le: iso(now - 9 * J), comptes: [{ nom: "Compte principal", solde: 124050 }], solde: 124050, le: iso(now), mouvements: M.map(([lib, v, j, genre]) => ({ lib, v, genre, le: iso(now - j * J).slice(0, 10) })).filter((x) => x.le >= b.du && x.le <= b.au).sort((x, y) => y.le.localeCompare(x.le)) }); }
       case "compta.pennylane.envoyer": {   // b249 — envoi SIMULÉ : ?pennylane=oui = clé posée ; rien ne part nulle part
         const cle = P.get("pennylane") === "oui", apple = P.get("apple") === "non" ? [] : [{ mois: String(b.du).slice(0, 7), n: 4, total: 79.96 }], dep = DEPENSES.filter((d) => d.montant && d.pdf_url && d.statut !== "a_verifier").map((d) => ({ id: d.id, le: d.le, quoi: d.quoi, montant: d.montant, fournisseur: d.fournisseur }));
         const res = { essai: b.essai !== false, apple, depenses: dep, apple_vue: P.get("apple") !== "non", depenses_sans_pdf: DEPENSES.filter((d) => d.montant && !d.pdf_url).length, cle };

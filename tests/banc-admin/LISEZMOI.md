@@ -33,6 +33,7 @@ Puis ouvrir :
   état des clés inconnu) ; `?seuils=court` = des seuils déjà enregistrés (moteur en retard dès 40 min, 14 jours sans convocation).
   Abonnements et Comptabilité (`#abos`, `#compta`, b212) : `?abos=oui` = la vente et Stripe sont branchés (sinon absents, comme en vrai).
   Chiffre d'affaires (`#ca`, b231 ; Pennylane simulé : `?pennylane=oui` actif, `?pennylane=panne` erreur, sinon pas de clé) : avec `?abos=oui`, faux livre Stripe sur 12 mois (formules, Fondateur, Soutien, boutique, avoir) ; sans, la boutique seule.
+  Qonto (`#finance`, `#connexions`, `#ca`) simulé : `?qonto=oui` = relié en lecture seule, `?qonto=cles` = clés posées mais accord pas donné, `?qonto=panne` = illisible, sinon rien n'est relié. Retour de Qonto : `?code=bon&state=qonto-essai` (tout autre code est refusé).
   Boutique (b212, `faux-boutique.js`) : commandes, achats, SAV, stock et produits inventés ; les gestes marchent en mémoire.
   `?boutique=absente` = le serveur d'aujourd'hui (boutique pas installée) ; `?boutique=vide` = installée, sans commande.
   Assistant (`#assistant`, b213) : fausse IA, aucun appel réel. Elle choisit une recherche d'après un mot de la question (ticket, moteur,

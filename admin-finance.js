@@ -137,6 +137,24 @@
       .concat(lignes.map((l, i) => (libre[i] && l.v > 0 && /stripe/i.test(l.lib) ? { v: null, ligne: l } : null)).filter(Boolean));   // crédits « Stripe » sans virement connu
   }
   A.finance.lireReleve = lireReleve; A.finance.rapprocher = rapprocher;
+  /** Mouvements de la banque → ce à quoi chacun ressemble : même montant au centime, 7 jours d'écart au plus, le plus proche. Une pièce ne sert qu'une fois.
+      Une PROPOSITION : rien n'est enregistré. autres = combien d'autres pièces iraient aussi. pieces : [{ le, v (centimes, négatif = sorti), lib }], dans l'ordre de préférence. */
+  function proposer(mouvements, pieces) {
+    const libres = new Set(pieces), ecart = (a, b) => Math.abs(Date.parse(a.le) - Date.parse(b.le)) / 864e5;
+    return mouvements.map((m) => { const C = [...libres].filter((p) => p.v === m.v && ecart(p, m) <= 7).sort((a, b) => ecart(a, m) - ecart(b, m)); if (C.length) libres.delete(C[0]); return Object.assign({}, m, { piece: C[0] || null, autres: Math.max(0, C.length - 1) }); });
+  }
+  A.finance.proposer = proposer;
+
+  // ---------- Qonto, en lecture seule (30/12) : se relie dans Réglages compta. Pas relié : le solde noté à la main, comme avant ----------
+  const QONTO = { QONTO_A_RELIER: "l'accès a expiré, relie-le à nouveau dans Réglages compta", QONTO_INJOIGNABLE: "Qonto n'a pas répondu, réessaie dans un moment", QONTO_OCCUPE: "une autre lecture est en cours, réessaie dans une minute", QONTO_CLE_REFUSEE: "Qonto refuse les clés posées dans Supabase", QONTO_DROITS: "Qonto donnait plus que la lecture : accès refusé et rendu", QONTO_TROP_DE_MOUVEMENTS: "plus de 2 000 mouvements sur la période", QONTO_SANS_COMPTE: "aucun compte ouvert trouvé" };
+  A.finance.qontoErreur = (e) => QONTO[e.message] || e.message;
+  /** { actif, cles, solde, le, comptes, mouvements } ; en panne : { actif: false, erreur }. Gardé jusqu'à « Actualiser ». */
+  A.finance.qonto = async (du, au, force) => {
+    const K = (A.cache.qonto = (!force && A.cache.qonto) || {}), cle = du + "|" + au; if (K[cle]) return K[cle];
+    try { return (K[cle] = await A.admin("compta.qonto", { du, au })); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return /Action inconnue/.test(e.message) ? { actif: false } : { actif: false, cles: true, erreur: A.finance.qontoErreur(e) }; }
+  };
+  /** Le solde à afficher partout : Qonto s'il répond, sinon celui noté à la main, sinon null. */
+  A.finance.solde = (q) => (q && q.actif ? { solde: q.solde, le: q.le, qonto: true } : A.compta.entreprise().banque);
   // Virements de Stripe vers la banque, une année à la fois, gardés jusqu'à « Actualiser ». { L, erreur } : une panne se dit, elle ne vide pas la page.
   async function versementsDe(an, force) {
     const K = (A.cache.versements = A.cache.versements || {}), auj = A.jourIso(), du = an + "-01-01", au = auj < an + "-12-31" ? auj : an + "-12-31"; if (K[an] && !force) return K[an]; if (du > auj) return { L: [] };
@@ -148,20 +166,20 @@
   }
   A.finance.versements = async (du, au, force) => { const R = []; for (let a = Number(du.slice(0, 4)); a <= Number(au.slice(0, 4)); a++) R.push(await versementsDe(String(a), force)); return { L: R.flatMap((r) => r.L).filter((v) => v.arrivee >= du && v.arrivee <= au), erreur: (R.find((r) => r.erreur) || {}).erreur }; };
   let releve = null;
-  async function carteVirements(z, an) {
-    let lu = await versementsDe(an); if (!z.isConnected) return;
+  async function carteVirements(z, an, qonto) {   // qonto : ses mouvements remplacent le relevé à charger
+    let lu = await versementsDe(an); if (!z.isConnected) return; if (qonto) releve = qonto;
     const dessiner = () => {
       const versements = lu.erreur ? null : lu.L, R = versements ? rapprocher(versements, releve || []) : [], eur2 = (c) => (c == null ? "—" : eur(c)), tot = (k) => (versements || []).reduce((t, v) => t + (v[k] || 0), 0);
       z.innerHTML = '<div class="card"><div class="card-head"><h3>Rapprochement bancaire ' + esc(an) + '</h3><span class="sub">' + (versements && versements.length ? "frais Stripe prélevés : " + esc(eur(tot("frais"))) : "virements Stripe et relevé de la banque") + '</span></div>' +
         (versements ? (versements.length ? '<div class="tbl"><table><thead><tr><th>Arrivée</th><th class="right">Virement</th><th class="right">Encaissé</th><th class="right">Remboursé</th><th class="right">Frais Stripe</th><th>Banque</th></tr></thead><tbody>' +
           R.map((x) => x.v ? "<tr><td>" + esc(A.fmtD(x.v.arrivee)) + (x.v.statut !== "paid" ? " " + badge(x.v.statut === "in_transit" ? "en route" : x.v.statut, "orange") : "") + '</td><td class="num right"><b>' + esc(eur(x.v.montant)) + '</b></td><td class="num right">' + esc(eur(x.v.brut)) + " (" + x.v.paiements + ')</td><td class="num right">' + esc(eur2(x.v.remboursements || null)) + '</td><td class="num right">' + esc(eur(x.v.frais)) + "</td><td>" +
-            (!releve ? '<span class="mut tiny">relevé non chargé</span>' : x.ligne ? badge("trouvé le " + A.fmtD(x.ligne.le), "green") : badge("pas dans le relevé", "red")) + "</td></tr>"
+            (!releve ? '<span class="mut tiny">relevé non chargé</span>' : x.ligne ? badge("trouvé le " + A.fmtD(x.ligne.le), "green") : x.v.statut !== "paid" ? badge("pas encore arrivé", "gray") : badge("pas dans le relevé", "red")) + "</td></tr>"
             : '<tr><td>' + esc(A.fmtD(x.ligne.le)) + '</td><td class="num right">' + esc(eur(x.ligne.v)) + '</td><td colspan="3" class="tiny">' + esc(x.ligne.lib) + "</td><td>" + badge("crédit Stripe sans virement connu", "orange") + "</td></tr>").join("") +
           '<tr><td><b>Total</b></td><td class="num right"><b>' + esc(eur(tot("montant"))) + '</b></td><td class="num right">' + esc(eur(tot("brut"))) + '</td><td class="num right">' + esc(eur(tot("remboursements"))) + '</td><td class="num right">' + esc(eur(tot("frais"))) + "</td><td></td></tr></tbody></table></div>"
           : '<p class="vide">Aucun virement Stripe sur la période.</p>') : '<p class="mut">Virements Stripe illisibles : ' + esc(lu.erreur) + ".</p>") + (lu.plus ? '<p class="mut">Plus de 100 virements : seuls les 100 premiers sont affichés.</p>' : "") +
-        '<div class="row cx-pied"><button class="btn sm" id="viLire">Relire les virements</button><label class="btn sm">Charger le relevé bancaire (CSV)<input type="file" id="viCsv" accept=".csv,text/csv,.txt" hidden></label>' + (releve ? '<span class="mut tiny">' + releve.length + " ligne(s) lues, gardées dans cette page seulement</span>" : "") + "</div></div>";
+        '<div class="row cx-pied"><button class="btn sm" id="viLire">Relire les virements</button>' + (qonto ? '<span class="mut tiny">comparé aux mouvements lus chez Qonto</span>' : '<label class="btn sm">Charger le relevé bancaire (CSV)<input type="file" id="viCsv" accept=".csv,text/csv,.txt" hidden></label>') + (releve && !qonto ? '<span class="mut tiny">' + releve.length + " ligne(s) lues, gardées dans cette page seulement</span>" : "") + "</div></div>";
       z.querySelector("#viLire").onclick = async (e) => { e.target.disabled = true; try { lu = await versementsDe(an, true); dessiner(); if (lu.erreur) toast("Virements illisibles : " + lu.erreur, "err"); } catch (x) { A.erreur(x); } };
-      z.querySelector("#viCsv").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; releve = lireReleve(await f.text()); if (!releve.length) A.toast("Aucune ligne reconnue : il faut une date et un montant par ligne", "err"); dessiner(); };
+      if (!qonto) z.querySelector("#viCsv").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; releve = lireReleve(await f.text()); if (!releve.length) A.toast("Aucune ligne reconnue : il faut une date et un montant par ligne", "err"); dessiner(); };
     };
     dessiner();
   }
@@ -264,24 +282,35 @@
     const t = await A.saisir("Solde du compte bancaire", "Recopie le solde affiché par ta banque, en euros.", "1250,40", (x) => (Number.isInteger(A.compta.euros(x)) && x.trim() ? null : "Chiffres seulement, par exemple 1250,40."), "Enregistrer", B ? String(B.solde / 100).replace(".", ",") : ""); if (t == null) return;
     try { const ok = await A.compta.ecrireEntreprise({ banque: { solde: A.compta.euros(t), le: A.jourIso() } }); toast(ok ? "Solde enregistré ✓" : "Enregistré sur cet appareil seulement", "ok"); await A.rendus.finance(false); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) return A.erreur(e); toast(e.message, "err"); }
   }
+  /** Les mouvements du compte, chacun avec la vente, la charge ou le virement Stripe qui lui ressemble. */
+  function carteMouvements(z, q, V, E) {
+    const pieces = V.L.filter((v) => v.arrivee).map((v) => ({ le: v.arrivee, v: v.montant, lib: "Virement de Stripe" })).concat(E.filter((e) => e.compte !== 627 || e.d).map((e) => ({ le: e.le, v: e.v, lib: e.lib }))), L = proposer(q.mouvements, pieces), n = L.filter((x) => x.piece).length;
+    if (!L.length) { z.innerHTML = '<div class="card"><h3>Mouvements du compte</h3><p class="mut">Aucun mouvement en ' + esc(an) + ".</p></div>"; return; }
+    z.innerHTML = '<div class="card"><div class="card-head"><h3>Mouvements du compte</h3><span class="sub">' + n + " sur " + L.length + ' ressemblent à une vente ou à une charge</span></div><p class="mut">Même montant, à 7 jours près. C\'est une proposition : rien n\'est validé ni enregistré, et tes comptes ne changent pas.</p><div id="fiMvL"></div></div>';
+    const etat = (x) => (x.piece ? "Ressemble à" : "Rien trouvé");
+    A.tableau($("fiMvL"), [{ t: "Date", k: "le", r: (x) => esc(A.fmtD(x.le)) }, { t: "Libellé", k: "lib", r: (x) => esc(x.lib) }, { t: "Montant", k: "v", cl: "num right", r: (x) => "<b>" + esc(eur(x.v).replace("-", "−")) + "</b>" },
+      { t: "Ressemble à", k: (x) => (x.piece ? x.piece.lib : ""), r: (x) => (x.piece ? badge("à vérifier", "orange") + " " + esc(x.piece.lib) + '<br><span class="mut tiny">du ' + esc(A.fmtD(x.piece.le)) + (x.autres ? ", " + x.autres + " autre(s) possible(s)" : "") + "</span>" : '<span class="mut">rien trouvé</span>') }],
+      L, { chercher: "Trouver un mouvement", texte: (x) => x.lib + " " + (x.piece ? x.piece.lib : ""), cases: [{ t: "Sens", v: (x) => (x.v < 0 ? "Sorti" : "Entré") }, { t: "Proposition", v: etat }], vide: "Aucun mouvement pour ce choix." });
+  }
   A.rendus.finance = async function (force) {
     const el = $("sec-finance"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture…</p>'; if (force) A.cache.config = null;
-    const voulu = an, d = new Date(), cette = String(d.getFullYear()) === voulu, prec = String(Number(voulu) - 1), [{ E, source }, av, ent, faites] = await Promise.all([ecritures(voulu, force), cette ? ecritures(prec, false) : { E: [] }, A.compta.lireEntreprise(), A.compta.urssafFaites().catch(() => [])]);   // la prévision de janvier à mars regarde aussi l'année d'avant (audit 13/12)
+    const voulu = an, d = new Date(), cette = String(d.getFullYear()) === voulu, prec = String(Number(voulu) - 1), [{ E, source }, av, ent, faites, q] = await Promise.all([ecritures(voulu, force), cette ? ecritures(prec, false) : { E: [] }, A.compta.lireEntreprise(), A.compta.urssafFaites().catch(() => []), A.finance.qonto(voulu + "-01-01", voulu + "-12-31", force)]);   // la prévision de janvier à mars regarde aussi l'année d'avant (audit 13/12)
     const V = await A.finance.versements(prec + "-01-01", voulu + "-12-31", force); if (A.courant() !== "finance" || voulu !== an) return;
-    const T = av.E.concat(E), res = E.reduce((t, e) => t + e.v, 0), chez = cette ? chezStripe(T, V) : null, B = ent.banque, il3 = new Date(d.getFullYear(), d.getMonth() - 3, 1).toLocaleDateString("sv-SE"), connu = T.some((e) => e.le >= il3 && e.le < A.jourIso().slice(0, 7) + "-01");
+    const T = av.E.concat(E), res = E.reduce((t, e) => t + e.v, 0), chez = cette ? chezStripe(T, V) : null, B = A.finance.solde(q), il3 = new Date(d.getFullYear(), d.getMonth() - 3, 1).toLocaleDateString("sv-SE"), connu = T.some((e) => e.le >= il3 && e.le < A.jourIso().slice(0, 7) + "-01");
     const lu = (m) => { const n = ent.lumivel.nature; return n ? { [n]: A.compta.lumiMois(m) || 0 } : {}; }, M = {}; T.filter((e) => e.compte > 700).forEach((e) => { const x = M[e.le.slice(0, 7)] || (M[e.le.slice(0, 7)] = { cle: e.le.slice(0, 7), m: 0, s: 0, l: 0 }); x[e.compte === 707 ? "m" : "s"] += e.v; });
     Object.keys(ent.lumivel.mois).forEach((k) => { const n = ent.lumivel.nature; if (n) (M[k] = M[k] || { cle: k, m: 0, s: 0, l: 0 })[n] += ent.lumivel.mois[k]; });
     const creee = A.regle("admin.compta").creation, garder = aGarder(Object.values(M).filter((x) => !creee || x.cle >= creee.slice(0, 7)), A.compta.periodes(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate()), new Date(d.getFullYear() + 1, d.getMonth(), d.getDate())), faites.map((x) => x.periode)), dispo = B ? B.solde + (chez || 0) : null;
     const P = cette && connu ? prevision(T, Date.now(), { n: 6, solde: dispo, autre: lu, periodes: A.compta.periodes }) : null, al = alerteTreso({ dispo, garder, P }), vieux = B && (Date.now() - Date.parse(B.le)) / 864e5 > 14;
-    el.innerHTML = '<div class="ct-tete"><label class="chk">Année <select id="fiAn" aria-label="Année">' + [String(d.getFullYear()), String(d.getFullYear() - 1)].map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + '</option>').join("") + '</select></label><span class="sp"></span><button class="btn pri" id="fiSolde">Noter le solde</button></div>' +
+    el.innerHTML = '<div class="ct-tete"><label class="chk">Année <select id="fiAn" aria-label="Année">' + [String(d.getFullYear()), String(d.getFullYear() - 1)].map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + '</option>').join("") + '</select></label><span class="sp"></span>' + (q.actif ? "" : '<button class="btn pri" id="fiSolde">Noter le solde</button>') + "</div>" +
+      (q.erreur ? A.encadre("info", "Qonto n'a pas pu être lu.", esc(q.erreur.charAt(0).toUpperCase() + q.erreur.slice(1)) + ". " + (B ? "Le solde affiché est celui que tu as noté." : 'Tu peux <a href="#connexions">voir la connexion</a>.')) : "") +
       (cette ? A.encadre(al[0], al[1], esc(al[2])) : "") +
-      A.compta.chiffres([{ l: "Sur ton compte", v: B ? eur(B.solde) : "Pas noté", d: B ? "le " + esc(A.fmtD(B.le)) + (vieux ? ", à remettre à jour" : "") : '<a href="#connexions">Relier une banque</a>' }, { l: "Encore chez Stripe", v: chez == null ? "Pas mesuré" : eur(chez), d: chez == null ? (V.erreur ? "virements non lus" : "") : "estimé, avant virement" }, { l: "À garder pour l'URSSAF", v: eur(garder), d: "pas encore déclaré" + (ent.lumivel.nature ? "" : ", sans LUMIVEL") }, { l: "Vraiment disponible", v: dispo == null ? "Note le solde" : eur(dispo - garder), c: dispo != null && dispo < garder ? "danger" : "", d: "compte et Stripe, moins l'URSSAF" }]) +
+      A.compta.chiffres([{ l: "Sur ton compte", v: B ? eur(B.solde) : "Pas noté", d: q.actif ? "lu chez Qonto à " + esc(new Date(q.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })) + (q.comptes.length > 1 ? ", " + q.comptes.length + " comptes" : "") : B ? "le " + esc(A.fmtD(B.le)) + (vieux ? ", à remettre à jour" : "") : '<a href="#connexions">Relier une banque</a>' }, { l: "Encore chez Stripe", v: chez == null ? "Pas mesuré" : eur(chez), d: chez == null ? (V.erreur ? "virements non lus" : "") : "estimé, avant virement" }, { l: "À garder pour l'URSSAF", v: eur(garder), d: "pas encore déclaré" + (ent.lumivel.nature ? "" : ", sans LUMIVEL") }, { l: "Vraiment disponible", v: dispo == null ? "Note le solde" : eur(dispo - garder), c: dispo != null && dispo < garder ? "danger" : "", d: "compte et Stripe, moins l'URSSAF" }]) +
       '<div class="card"><div class="card-head"><h3>Les six prochains mois</h3><span class="sub">estimation, d\'après la moyenne des trois derniers mois</span></div>' + (P ? (P.every((x) => x.fin >= 0 && x.fin != null) ? A.VZ.aire([{ nom: "Argent à la fin du mois", v: P.map((x) => Math.round(x.fin / 100)) }], P.map((x) => x.mois.split(" ")[0]), { type: "barres", u: "\u00a0€" }) : "") +
         '<div class="tbl"><table class="fi-tr"><thead><tr><th>Mois</th><th class="right">Reste habituel</th><th class="right">URSSAF à payer</th><th class="right">' + (P[0].fin == null ? "Il resterait" : "Fin de mois") + '</th></tr></thead><tbody>' + P.map((x) => { const f = x.fin == null ? x.reste : x.fin; return "<tr><td>" + esc(x.mois) + '</td><td class="num right">' + esc(eur(x.flux).replace("-", "−")) + '</td><td class="num right">' + (x.coti ? "−" + esc(eur(x.coti)) : '<span class="mut">aucune</span>') + '</td><td class="num right"><b' + (f < 0 ? ' class="err"' : "") + ">" + esc(eur(f)) + "</b></td></tr>"; }).join("") + "</tbody></table></div>" + '<p class="mut">' + (P[0].fin == null ? "Sans solde noté, chaque ligne montre un mois seul, pas ce qu'il y aura sur le compte. " : "") + "Compté avec la marque Referee Tracker" + (ent.lumivel.nature ? ". Les recettes LUMIVEL ne sont comptées que pour l'URSSAF." : " seule.") + "</p>" : '<p class="mut">' + (cette ? "Elle s'affichera après un premier mois complet d'activité." : "Elle se fait sur l'année en cours.") + "</p>") + "</div>" +
-      '<details class="card pli"><summary class="card-head"><h3>Vérifier les virements de Stripe</h3><span class="sub">avec le relevé de ta banque</span></summary><div id="fiVir"><p class="mut">Lecture des virements…</p></div></details>' +
+      '<details class="card pli"><summary class="card-head"><h3>Vérifier les virements de Stripe</h3><span class="sub">avec ' + (q.actif ? "les mouvements lus chez Qonto" : "le relevé de ta banque") + '</span></summary><div id="fiVir"><p class="mut">Lecture des virements…</p></div></details>' + (q.actif ? '<div id="fiMv"></div>' : "") +
       '<p class="mut tiny">Entrées moins sorties en ' + esc(voulu) + " : " + esc(E.length ? eur(res) : "rien d'enregistré") + ", avant cotisations et impôt. Source des recettes : " + esc(source) + ".</p>";
-    carteVirements($("fiVir"), an).catch(A.erreur);   // b236
-    $("fiSolde").onclick = () => noterSolde(B);
+    carteVirements($("fiVir"), an, q.actif && q.mouvements).catch(A.erreur);   // b236
+    if (q.actif) carteMouvements($("fiMv"), q, V, T); else $("fiSolde").onclick = () => noterSolde(B);
     $("fiAn").onchange = (e) => { an = e.target.value; A.rendus.finance(false).catch(A.erreur); };
   };
 });

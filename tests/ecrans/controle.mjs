@@ -6,13 +6,14 @@ const ici = dirname(fileURLToPath(import.meta.url)), { chromium } = createRequir
 const quoi = process.argv[2] === "admin" ? "admin" : "app", admin = quoi === "admin", images = (process.argv.find(a => a.startsWith("--images=")) || "").slice(9);
 // 1512 = MacBook Pro 14 pouces ; les autres couvrent petit téléphone, téléphone, tablette dans les deux sens et grands écrans.
 const SEULES = (process.argv.find(a => a.startsWith("--pages=")) || "").slice(8).split(",").filter(Boolean);   // --pages=a,b : seulement ces pages
+const AVEC = (process.argv.find(a => a.startsWith("--avec=")) || "").slice(7);   // --avec="&qonto=oui" : état simulé du banc, ajouté à l'adresse
 const LARGEURS = /^\d/.test(process.argv[3] || "") ? process.argv[3].split(",") : [...(admin ? [] : ["320"]), "360", "375", "375s", "430", "600", "768", "820", "1024", "1280", "1440", "1512", "1512s", "1920", ...(admin ? ["2560"] : [])];
 const SIGNALES = new Set(["texte raccourci par …", "bouton trop petit au doigt", "page très longue"]);   // voulus par endroits (zone de toucher invisible, liste serrée) : affichés, jamais bloquants
 // Faux défauts connus, vérifiés à l'œil : [page, morceau du chemin de l'élément, raison].
 const CONNUS = [["*", "span.eu > i", "le € est posé dans la marge du champ, le montant s'arrête avant"]];
 const port = 8900 + Math.floor(Math.random() * 90), serveur = spawn(process.execPath, [resolve(ici, admin ? "../banc-admin/serveur.mjs" : "../banc/serveur.mjs"), port], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise(ok => serveur.stdout.once("data", ok));
-const mesure = readFileSync(resolve(ici, "mesure.js"), "utf8"), url = `http://localhost:${port}/` + (admin ? "banc-admin.html?abos=oui&offres=oui" : "banc.html");
+const mesure = readFileSync(resolve(ici, "mesure.js"), "utf8"), url = `http://localhost:${port}/` + (admin ? "banc-admin.html?abos=oui&offres=oui" + AVEC : "banc.html");
 // Le banc a des noms courts : la vraie vie, non.
 const allonger = admin ? t => t.replace(/niveau: "Région 2"/g, 'niveau: "Fédéral Bleu (stagiaire fédéral)"').replace(/niveau: "Région 1"/g, 'niveau: "Région 2 (REG-2) – JPR Rouge"').replace(/([a-z]+)@example\.com/g, "$1.nom-compose@example.com")
   .replace("  const email = (a) =>", '  if (A.length) for (let i = 0; i < 16; i++) A.push({ ...A[i % 4], id: "00000000-0000-4000-8000-0000000001" + String(i).padStart(2, "0"), prenom: "Jean-Christophe", nom: "VANDENBERGHE-SCHWEIGHOFFER " + i });\n  const email = (a) =>')

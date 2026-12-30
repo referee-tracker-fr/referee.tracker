@@ -83,3 +83,8 @@ console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique,
   assert.ok(g && g.total === 3760 && g.matchs[0].__cote === "recevant", "historique : 37,60 € du club recevant");
 }
 console.log("virement (clubs) : OK");
+// b304 — « Virements attendus » : les matchs couverts par chaque virement, et « d'ici le » quand la date n'est qu'une estimation.
+var echJour_ = fn("echJour_");
+{ const echEstimee_ = fn("echEstimee_"), echPlage_ = fn("echPlage_"), L = M.slice(0, 7).map(([, d]) => ({ _date: new Date(d + "T12:00:00") }));
+  assert.strictEqual(echPlage_(L), "7 matchs, du 3 oct. au 14 nov."); assert.strictEqual(echPlage_([L[0]]), "1 match, le 3 oct."); assert.strictEqual(echPlage_([{}]), "1 match");
+  assert.deepStrictEqual(["cd", "ligue", "ffbb", "cfj", "club"].map(echEstimee_), [false, false, true, true, true]); }

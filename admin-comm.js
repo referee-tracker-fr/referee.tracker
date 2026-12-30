@@ -410,7 +410,7 @@
     if (j < DELAI_C) return ["Attendre sa réponse jusqu'au " + plus(DELAI_C), ""];
     return Number(x.relances) >= 2 ? ["Deux relances sans réponse : appelle, ou retire-le", "retard"] : ["Relancer" + (x.le ? ", sans réponse depuis " + j + " jours" : ""), "retard"];
   }
-  Object.assign(A.comm, { lireContacts, nominatif, depDe, regionDe, reprendre, dansListe, destinataires, texteK, prochaine });
+  Object.assign(A.comm, { lireContacts, nominatif, depDe, regionDe, reprendre, dansListe, destinataires, texteK, prochaine, ETATS_C, contacts: async (force) => { await lireK(force); return K.contacts; } });
 
   const LOC_K = "rt_admin_contacts"; let K = null, FK = { type: "", ligue: "", dep: "" };   // K = { contacts, listes, opp, serveur }
   async function lireK(force) {

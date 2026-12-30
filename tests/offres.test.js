@@ -3,7 +3,7 @@
 const assert = require("assert"), fs = require("fs"), path = require("path");
 global.window = { RT_ADMIN_PAGES: [] };
 for (const f of ["admin-offres.js", "admin-parrainage.js"]) (0, eval)(fs.readFileSync(path.join(__dirname, "..", f), "utf8"));
-const A = { rendus: {}, cache: {}, VZ: { n: String }, esc: String, badge: String }; window.RT_ADMIN_PAGES.forEach((f) => f(A));
+const A = { REGLES: { "pub.parrainage_regles": { ambassadeur_n: 3 } }, rendus: {}, cache: {}, VZ: { n: String }, esc: String, badge: String }; window.RT_ADMIN_PAGES.forEach((f) => f(A));
 const G = { essentiel: { mois: 249, saison: 1999 }, pro: { mois: 499, saison: 3999 }, elite: { mois: 699, saison: 5599 } }, c = (o) => A.offres.cout(o, G);
 // Coût au plus par personne, en centimes : la formule la plus chère quand l'offre n'en fixe pas.
 assert.strictEqual(c({ type: "pourcent", valeur: 20, duree_mois: 3, formule: "pro", periode: "mois" }), 3 * 99, "20 % arrondi en dessous, trois mois");

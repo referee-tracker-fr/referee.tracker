@@ -2676,7 +2676,7 @@ const IA_ACCORD = {
 window.IA_ACCORD = IA_ACCORD;
 
 /* b200 — PARRAINAGE ET POINTS (règles : étude du 06/12). Tout est décidé par le serveur (rpc rt_mes_parrainages, rt_mes_points,
-   rt_points_depenser) : 3 parrainages par saison, anti-triche, plafond de points. Ici : affichage seulement.
+   rt_points_depenser) avec les règles de la console (pub.parrainage_regles). Ici : affichage seulement.
    Tant que les fonctions n'existent pas ou sont éteintes côté base, la rubrique reste cachée.
    App des stores : bouton « Inviter » et compteur seulement, sans parler de mois offerts ni de prix ; pas de catalogue. */
 const FIDELITE = {
@@ -2690,14 +2690,14 @@ const FIDELITE = {
       .then(([p, q]) => { this.par = p && p.actif === true && p.code ? p : null; this.pts = q && q.actif === true ? q : null; return this; });
     return this._charge;
   },
-  message(code) { return "Je gère mes matchs d'arbitre avec " + rtMarque_().nom + " : convocations, trajets, paiements. Tu peux l'essayer gratuitement pendant un mois : " + this.LIEN + code; },
+  message(code) { return "Je gère mes matchs d'arbitre avec " + rtMarque_().nom + " : convocations, trajets, paiements. Tu peux l'essayer gratuitement : " + this.LIEN + code; },
   async partager() {
     if (!this.par) return;
     const texte = this.message(this.par.code);
     try { if (navigator.share) { await navigator.share({ text: texte }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     try { await navigator.clipboard.writeText(texte); toast("Message copié : colle-le dans WhatsApp ou un SMS."); } catch (e) { toast("Copie impossible sur cet appareil", true); }
   },
-  ETATS: { inscrit: "essai en cours", paye: "a payé, validation dans 14 jours", valide: "validé" },
+  ETATS: { inscrit: "essai en cours", paye: "a payé, validation en cours", valide: "validé" },
   ETATS_STORE: { inscrit: "inscrit", paye: "inscrit", valide: "validé" },
   MOTIFS: { paiement_recu: "Paiement marqué reçu", fiche: "Fiche d'observation", qcm: "Série de QCM", historique: "Historique complet", renouvellement: "Renouvellement", ambassadeur: "Ambassadeur de la saison", parrainage: "Parrainage", depense: "Récompense utilisée", expiration: "Points expirés", ajustement: "Ajustement" },
   CATALOGUE: [["mois", "1 mois offert de ta formule", 800, "2 par saison au plus"], ["collector", "Objet collector ajouté à ta prochaine commande", 300, ""], ["livraison", "Livraison en point relais offerte", 400, "sur ta prochaine commande"], ["bon10", "Bon de 10 € dès 40 € d'achat", 1000, "un par commande"]],
@@ -2708,9 +2708,9 @@ const FIDELITE = {
     const etats = st ? this.ETATS_STORE : this.ETATS;
     return `<div class="fid-bloc">
       <div class="fid-tete"><strong>Inviter un collègue</strong>${p.ambassadeur ? '<span class="fid-badge">Ambassadeur</span>' : ""}</div>
-      <p class="rt-help">${st ? "Fais découvrir " + rtMarque_().nom + " à un collègue arbitre." : "Quand ton collègue a payé son abonnement, tu gagnes 1 mois offert. 3 parrainages au plus par saison."}</p>
+      <p class="rt-help">${st ? "Fais découvrir " + rtMarque_().nom + " à un collègue arbitre." : "Quand ton collègue a payé son abonnement, tu gagnes " + (p.gain_points != null ? Number(p.gain_points).toLocaleString("fr-FR") + " points" : "1 mois offert") + ". " + (p.max || 3) + " parrainage" + ((p.max || 3) > 1 ? "s" : "") + " au plus par saison."}</p>
       <div class="fid-compteur"><span class="fid-pts">${points}</span><b>${n}/${p.max || 3}</b> cette saison</div>
-      ${plein ? `<p class="rt-help">${st ? "Tu as atteint le maximum de la saison." : "Tes 3 parrainages de la saison sont utilisés : le compteur repart le 1er septembre. Tu peux toujours inviter, sans récompense."}</p>` : ""}
+      ${plein ? `<p class="rt-help">${st ? "Tu as atteint le maximum de la saison." : "Tu as atteint le maximum de la saison : le compteur repart le 1er septembre. Tu peux toujours inviter, sans récompense."}</p>` : ""}
       ${(p.filleuls || []).length ? `<ul class="fid-liste">${p.filleuls.map(f => `<li><span>${esc(f.prenom)}${f.initiale ? " " + esc(f.initiale) + "." : ""}</span><small>${esc(etats[f.etat] || "")}</small></li>`).join("")}</ul>` : ""}
       <div class="fid-actions"><button type="button" class="rt-btn" id="fidInviter">Inviter un collègue</button><button type="button" class="rt-btn-ghost" id="fidCopier">Copier mon lien</button></div>
     </div>`;
@@ -2719,7 +2719,7 @@ const FIDELITE = {
     const q = this.pts; if (!q) return "";
     const st = this.store(), solde = Number(q.solde) || 0, usage = Math.min(Number(q.usage_saison) || 0, q.plafond || 1000), plafond = q.plafond || 1000;
     const nf = n => Number(n).toLocaleString("fr-FR");
-    const cat = st ? "" : `<h4 class="rt-h4">Utiliser mes points</h4><ul class="fid-cat">${this.CATALOGUE.map(([k, lib, cout, note]) => {
+    const cat = st ? "" : `<h4 class="rt-h4">Utiliser mes points</h4><ul class="fid-cat">${this.CATALOGUE.map(([k, lib, prix, note]) => { const cout = (q.couts || {})[k] || prix;
       const bloque = solde < cout || (k === "mois" && (q.mois_saison || 0) >= 2);
       return `<li><div><b>${esc(lib)}</b><small>${nf(cout)} points${note ? " · " + esc(note) : ""}</small></div><button type="button" class="rt-btn-ghost" data-fid-depense="${k}"${bloque ? " disabled" : ""}>Utiliser</button></li>`; }).join("")}</ul>
       ${(q.recompenses || []).length ? `<p class="rt-help">En attente : ${q.recompenses.map(r => esc((this.CATALOGUE.find(c => c[0] === r.type) || [0, r.type])[1]) + (r.code ? " (code " + esc(r.code) + ")" : "")).join(" ; ")}.</p>` : ""}`;
@@ -2742,7 +2742,7 @@ const FIDELITE = {
     if (cop) cop.addEventListener("click", async () => { try { await navigator.clipboard.writeText(this.LIEN + this.par.code); toast("Lien copié"); } catch (e) { toast("Copie impossible sur cet appareil", true); } });
     c.querySelectorAll("[data-fid-depense]").forEach(b => b.addEventListener("click", async () => {
       const k = b.dataset.fidDepense, item = this.CATALOGUE.find(x => x[0] === k), m = document.getElementById("fidMsg");
-      if (!item || !confirm("Utiliser " + item[2] + " points pour : " + item[1] + " ?")) return;
+      if (!item || !confirm("Utiliser " + (((this.pts || {}).couts || {})[k] || item[2]) + " points pour : " + item[1] + " ?")) return;
       b.disabled = true; if (m) m.textContent = "Enregistrement…";
       try { await SB.write("POST", "rpc/rt_points_depenser", { p_type: k }); toast("C'est noté : ta récompense est enregistrée."); await this.charger(true); this.profil(); }
       catch (e) { const t = String(e && e.message || ""); if (m) m.textContent = /solde/.test(t) ? "Pas assez de points." : /plafond_mois/.test(t) ? "2 mois offerts au plus par saison." : "Enregistrement impossible, réessaie dans un instant."; b.disabled = false; }

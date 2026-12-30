@@ -8,6 +8,7 @@ const fn = nom => eval("(" + bloc(nom).trim().replace(/\n(const|let|\/\*|\/\/)[\
 const get = (r, k) => r[k] ?? "", toNumber = v => Number(String(v).replace(",", ".")) || 0, cleanText = s => String(s || "");
 const parseFrDate = fn("parseFrDate"), rbFmtDate_ = d => d.toLocaleDateString("fr-FR"), rbClasse_ = r => r._cls || "ligue", Profil = {};
 const VIR_PAYEURS_ = { cd: "Comité départemental", ligue: "Ligue régionale", ffbb: "FFBB", club: "Club" };
+const BENEVOLE = "Bénévole", normaliserRecherche = s => String(s).toLowerCase(), codeCompetition = r => r["Code compétition"], paiementRegime_ = fn("paiementRegime_"), echPrevue_ = fn("echPrevue_");
 const virCote_ = fn("virCote_"), virCle_ = fn("virCle_"), virAttCoteC_ = fn("virAttCoteC_"), virRecuCoteC_ = fn("virRecuCoteC_");
 const virDejaRecu_ = fn("virDejaRecu_"), virDuC_ = fn("virDuC_"), virCandidats_ = fn("virCandidats_"), virTaux_ = fn("virTaux_"), virEstime_ = fn("virEstime_"),
   virLieu_ = fn("virLieu_"), virExplique_ = fn("virExplique_"), virSelection_ = fn("virSelection_"), virChercher_ = fn("virChercher_"), virGroupes_ = fn("virGroupes_"), virParts_ = fn("virParts_");
@@ -83,8 +84,20 @@ console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique,
   assert.ok(g && g.total === 3760 && g.matchs[0].__cote === "recevant", "historique : 37,60 € du club recevant");
 }
 console.log("virement (clubs) : OK");
-// b304 — « Virements attendus » : les matchs couverts par chaque virement, et « d'ici le » quand la date n'est qu'une estimation.
+// b304 — « Virements attendus » : les matchs couverts par chaque virement, et les mots devant la date.
 var echJour_ = fn("echJour_");
-{ const echEstimee_ = fn("echEstimee_"), echPlage_ = fn("echPlage_"), L = M.slice(0, 7).map(([, d]) => ({ _date: new Date(d + "T12:00:00") }));
+{ const echMot_ = fn("echMot_"), echPlage_ = fn("echPlage_"), L = M.slice(0, 7).map(([, d]) => ({ _date: new Date(d + "T12:00:00") }));
   assert.strictEqual(echPlage_(L), "7 matchs, du 3 oct. au 14 nov."); assert.strictEqual(echPlage_([L[0]]), "1 match, le 3 oct."); assert.strictEqual(echPlage_([{}]), "1 match");
-  assert.deepStrictEqual(["cd", "ligue", "ffbb", "cfj", "club"].map(echEstimee_), [false, false, true, true, true]); }
+  assert.deepStrictEqual(["cd", "ligue", "ffbb", "cfj", "club"].map(echMot_), ["", "", "à partir du ", "d'ici le ", "d'ici le "]); }
+
+// b306 — Fédération : virement à partir du 15 du mois suivant (relevé réel : matchs de novembre, 106,40 €, « virement à partir du 15/12/2026 »),
+// pas à la fin du mois. En retard seulement après la fin de ce mois. Les autres payeurs gardent leur date.
+var payeurAffiche_ = fn("payeurAffiche_"), paVersements_ = () => [];
+var RealDate = Date, le = iso => { global.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [iso + "T10:00:00"])); } static now() { return new RealDate(iso + "T10:00:00").getTime(); } }; };
+var paiementEnRetard = fn("paiementEnRetard"), moisPaiementsData_ = fn("moisPaiementsData_"), echMot_ = fn("echMot_"), echeancesChips_ = fn("echeancesChips_"), formatMoney = v => v + " €", escapeHtml = s => s;
+{ const m = { UID: "F1", _cls: "ffbb", "Régime": "federation", "Date attendue": "31/12/2026", "Date paiement": "15/12/2026", "Indemnité totale": 106.4, "Statut paiement": "À recevoir", _isActive: true, _format: "5x5", _reste: 106.4, _encaisse: 0, _season: "2026/2027", _date: new Date("2026-11-29T12:00:00") };
+  assert.strictEqual(rbFmtDate_(echPrevue_(m)), "15/12/2026"); assert.strictEqual(rbFmtDate_(echPrevue_({ ...m, "Régime": "region", "Date attendue": "25/11/2026" })), "25/11/2026"); assert.strictEqual(echPrevue_({}), null);
+  state.allRows = [m]; const puce = iso => { le(iso); const d = moisPaiementsData_(), h = echeancesChips_(d.par.ffbb, d); global.Date = RealDate; return h; };
+  assert.ok(/Ce mois-ci : 106.4 € · à partir du 15 déc\.</.test(puce("2026-12-10")), puce("2026-12-10"));
+  assert.ok(/à partir du 15 déc\., pas encore noté</.test(puce("2026-12-30")) && !/mp-chip--ret/.test(puce("2026-12-30")), "après le 15 : signalé, pas en retard");
+  assert.ok(/mp-chip--ret/.test(puce("2027-01-02")), "passé la fin du mois : en retard"); }

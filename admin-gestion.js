@@ -569,12 +569,22 @@
     // b276 : une déclaration dont la date est passée ne disparaît plus : elle reste en tête tant qu'elle n'est pas notée faite.
     return enRetard(new Date(), faites).map((x) => ({ cle: x.quoi + "|retard", s: 1, t: "Déclaration URSSAF : " + x.quoi, d: "en retard : c'était avant le " + x.le.toLocaleDateString("fr-FR"), l: "#compta" }))
       .concat(!faites.includes(E.quoi) && E.dans <= c.rappel_j ? [{ cle: E.quoi, s: E.dans <= 3 ? 1 : 2, t: "Déclaration URSSAF : " + E.quoi, d: "avant le " + E.le.toLocaleDateString("fr-FR") + ", même à 0 €", l: "#compta" }] : []); } });
+  // ---------- Coût d'une pièce vendue seule, au prix affiché : LE seul calcul de l'admin (règle D20, page Coût réel, fiche produit). Montants en centimes. ----------
+  /** X : ce qui se mesure ailleurs que sur la fiche, tout facultatif : { cmp (coût moyen du stock), port (étiquette moins ce que paie le client, par pièce), rates (part des pièces ratées, 0 à 1) }.
+      Rend { prix, lignes: [{ k, t, v }], connu, manque: [k], net, pct }. v null = inconnu : jamais compté comme 0. net = null sans prix ni coût d'achat. */
+  A.coutPiece = (f, X) => {
+    const at = (f && f.atelier) || {}, prix = Number(f && f.prix) || 0, K = A.regle("admin.compta"), x = X || {}, textile = x.cmp > 0 ? x.cmp : at.cout ?? null, tout_fait = !!f && f.fabrique === false, marquage = at.cout_marquage ?? (tout_fait ? 0 : null);
+    const lignes = [["textile", tout_fait ? "Achat de l'article" : "Textile vierge", textile], !tout_fait && ["marquage", "Flocage", marquage], at.port_fournisseur > 0 && ["livraison", "Port payé au fournisseur", at.port_fournisseur],
+      ["emballage", "Emballage", Math.round(A.regle("admin.atelier").emballage_cout * 100)], ["port", "Port à ta charge", x.port ?? null], ["stripe", "Commission Stripe", prix ? Math.round(prix * K.stripe_pct / 100 + K.stripe_fixe * 100) : null],
+      !tout_fait && ["rates", "Pièces ratées", x.rates == null || textile == null ? null : Math.round(x.rates * (textile + (marquage || 0)))], ["cotisations", "Cotisations", prix ? Math.round(prix * taux("m") / 100) : null]].filter(Boolean).map(([k, t, v]) => ({ k, t, v }));
+    const connu = lignes.reduce((t, l) => t + (l.v || 0), 0), net = prix && textile != null ? prix - connu : null;
+    return { prix, lignes, connu, manque: lignes.filter((l) => l.v == null).map((l) => l.k), net, pct: net == null ? null : Math.round((net / prix) * 1000) / 10 };
+  };
   // ---------- D20 : aucun article vendu à perte ; packs avec au moins 30 % de marge après Stripe ; stock de sécurité ----------
-  // Net d'une pièce = prix − frais Stripe − cotisations − vierge − marquage − emballage. Pack (id « pack-… ») : marge après Stripe (sans cotisations) / prix.
+  // Pack (id « pack-… ») : marge après Stripe (sans cotisations) / prix.
   A.prixD20 = (f) => {
-    const at = (f && f.atelier) || {}, prix = Number(f && f.prix) || 0; if (at.cout == null || !prix) return { etat: "inconnu", texte: "coût d'achat non saisi : impossible de vérifier la règle « aucune vente à perte »" };
-    const R = A.regle("admin.atelier"), emb = Math.round(R.emballage_cout * 100), K = A.regle("admin.compta"), stripe = Math.round(prix * K.stripe_pct / 100 + K.stripe_fixe * 100), cout = at.cout + (at.cout_marquage || 0) + emb;
-    const net = prix - stripe - Math.round(prix * taux("m") / 100) - cout;
+    const { prix, net, lignes } = A.coutPiece(f), R = A.regle("admin.atelier"); if (net == null) return { etat: "inconnu", texte: "coût d'achat non saisi : impossible de vérifier la règle « aucune vente à perte »" };
+    const v = (k) => lignes.find((l) => l.k === k).v, stripe = v("stripe"), cout = prix - net - stripe - v("cotisations");
     if (net < 0) return { etat: "perte", net, texte: "vendu à perte : il manque " + bq.eurC(-net) + " par pièce (prix " + bq.eurC(prix) + ", coûts " + bq.eurC(cout) + ", Stripe et cotisations " + bq.eurC(prix - net - cout) + ")" };
     if (/^pack-/.test(f.id || "")) { const pct = Math.round(((prix - stripe - cout) / prix) * 1000) / 10; if (pct < R.marge_pack) return { etat: "pack", net, pct, texte: "pack à " + String(pct).replace(".", ",") + " % de marge après Stripe (minimum " + R.marge_pack + " %)" }; return { etat: "ok", net, pct, texte: "pack : " + String(pct).replace(".", ",") + " % de marge après Stripe" }; }
     return { etat: "ok", net, texte: "il reste " + bq.eurC(net) + " par pièce" };

@@ -71,7 +71,7 @@
   A.messages = { proposer, lireDemande };   // lu par tests/messages.test.js
 
   // ---------- Par où ? Un seul choix en haut de la page, pour tout ce qui part vers les arbitres ou s'affiche ----------
-  const AFFICHE = [["app", "Message dans l'app", "à certains, à fermer", "tel"], ["bandeau", "Bandeau de l'app", "en haut, pour tous", "haut"], ["site", "Bandeau du site", "en bas, tous les visiteurs", "site"]];
+  const AFFICHE = [["app", "Message dans l'app", "à certains, à fermer", "tel"], ["bandeau", "Bandeau de l'app", "pour tous, et maintenance", "haut"], ["site", "Bandeau du site", "en bas, tous les visiteurs", "site"]];
   const DESSINS = { cloche: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1z", bulle: "M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z",
     tel: "M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10z", haut: "M4 3h16a1 1 0 0 1 1 1v5H3V4a1 1 0 0 1 1-1zM3 11h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm3 3v2h9v-2z" };
   let voie = "les2", garde = null;   // garde : le message commencé, repris si on va voir un bandeau entre-temps
@@ -95,12 +95,13 @@
     let M = neuf(), cle = "", nb = null, tour = 0;
     M.canal = voie;
     el.innerHTML = '<div class="card ms-chat rz-ia"><label for="msDemande"><b>Dis-le en une phrase, l\'IA remplit tout</b></label><div class="ms-chat-l"><textarea id="msDemande" rows="2" maxlength="1500" placeholder="Ex. : préviens les arbitres du CD67 par notification que la nouvelle version sort lundi"></textarea><button class="btn" id="msDemGo" type="button">Préparer</button></div>' +
-      '<p class="mut tiny" id="msDemEtat" role="status">Elle choisit à qui, par où, et écrit. Rien ne part sans ton clic sur « Envoyer ».</p></div>' +
+      '<p class="mut tiny" id="msDemEtat" role="status">Rien ne part sans ton clic sur « Envoyer ».</p></div>' +
       '<div class="rz-2"><div class="card"><div class="rz-tete"><h2><i>1</i>À qui</h2></div><div class="form-grid">' + champ("Destinataires", '<select id="msCible"><option value="" disabled>Choisis à qui écrire</option>' + options([["actifs", "Arbitres actifs"], ["tous", "Tous les comptes"], ["un", "Une seule personne"]]) + "</select>") +
         '<div id="msQuiZ" hidden>' + champ("Son nom", '<input id="msQui" list="msNoms" autocomplete="off" placeholder="Tape son nom"><datalist id="msNoms">' + l.map((a) => '<option value="' + esc(nomA(a) + " · " + (a.email || "")) + '">').join("") + "</datalist>") + "</div>" + champ("C'est", '<select id="msType">' + options(TYPES) + "</select>") + "</div>" +
         '<div class="cases" id="msZones">' + ZONES.map(([k]) => '<details data-z="' + k + '"></details>').join("") + "</div>" +
-        '<div class="rz-tete"><h2><i>2</i>Ton message</h2><select id="msModele" aria-label="Partir d\'un modèle"><option value="">Partir d\'un modèle</option>' + options(modeles().map((m, i) => [String(i), m[0]])) + "</select></div>" + champ("Sujet", '<input id="msSujet" maxlength="120">') + champ("Message", '<textarea id="msTxt" rows="8" placeholder="Commence tout seul par « Bonjour Prénom, »."></textarea>') + "</div>" +
-      '<div class="card rz-relis"><div class="rz-tete"><h2><i>3</i>Relis, puis envoie</h2></div><div id="msRes"></div><div id="msPrev"></div><div id="msWa" class="wa-liste" hidden></div>' +
+        '<div class="rz-tete"><h2><i>2</i>Quoi</h2><select id="msModele" aria-label="Partir d\'un modèle"><option value="">Partir d\'un modèle</option>' + options(modeles().map((m, i) => [String(i), m[0]])) + "</select></div>" + champ("Sujet", '<input id="msSujet" maxlength="120">') + champ("Message", '<textarea id="msTxt" rows="8" placeholder="Commence tout seul par « Bonjour Prénom, »."></textarea>') + "</div>" +
+      '<div class="card rz-relis"><div class="rz-tete"><h2><i>3</i>Aperçu</h2></div><div id="msRes"></div><div id="msPrev"></div>' +
+        '<div id="msQuandZ"><div class="rz-tete"><h2><i>4</i>Quand</h2></div><div class="form-grid">' + champ("Envoi", '<select id="msQuand"><option value="">Maintenant</option><option value="date">Plus tard : me le rappeler</option></select>') + '<label class="f" id="msLeZ" hidden>Le<input type="datetime-local" id="msLe"></label></div></div><div id="msWa" class="wa-liste" hidden></div>' +
         '<div class="row"><button class="btn pri" id="msEnv">Envoyer</button><button class="btn" id="msTest">M\'envoyer un essai</button><button class="btn" id="msBrSave">Garder le brouillon</button></div><p class="mut tiny" id="envCpt">Offres et nouveautés du mois : <b>…</b></p></div></div>' +
       replier({ titre: "Deux envois tout prêts", resume: "nouveautés à une date choisie, relance de ceux qui n'ont pas fini leur configuration", cle: "ms-auto", corps: '<div id="msAuto"></div>' });
     window.majCompteurEnvois = (j) => { const z = $("envCpt"); if (!z || !j) return; const plein = j.envois_ce_mois >= j.max, p = (j.programmes || [])[0];
@@ -109,7 +110,7 @@
 
     const filtres = () => Object.fromEntries(ZONES.map(([k]) => [k, [...M[k]]]).filter((x) => x[1].length));
     const corpsDe = () => ({ cible: M.cible, sujet: $("msSujet").value.trim(), texte: $("msTxt").value.trim(), canal: M.canal, type: M.type, filtres: filtres() });
-    const destinataires = () => l.filter((a) => (M.cible === "tous" ? (a.profil || {}).statut !== "suspendu" : M.cible === "actifs" ? (a.profil || {}).statut === "actif" : a.id === M.cible) && (M.type !== "promo" || comm(a).offres === true) && ZONES.every(([k]) => !M[k].size || M[k].has(zone(a, k))));
+    const destinataires = (tousAccords) => l.filter((a) => (M.cible === "tous" ? (a.profil || {}).statut !== "suspendu" : M.cible === "actifs" ? (a.profil || {}).statut === "actif" : a.id === M.cible) && (tousAccords === true || M.type !== "promo" || comm(a).offres === true) && ZONES.every(([k]) => !M[k].size || M[k].has(zone(a, k))));
     const aQui = () => { const un = l.find((a) => a.id === M.cible), z = ZONES.flatMap(([k]) => [...M[k]]).join(", "); return un ? "à " + nomA(un) : (M.cible === "tous" ? "à tous les comptes" : "aux arbitres actifs") + (z ? " (" + z + ")" : ""); };
     const apercu = () => { const su = $("msSujet").value.trim(), tx = $("msTxt").value.trim(), c = M.canal;
       $("msPrev").innerHTML = (c !== "mail" && c !== "wa" ? '<div class="rz-notif"><img src="./apple-touch-icon.png" alt=""><div><b>' + esc(su || "Sujet") + "</b><p>" + esc((tx || "Ton message").replace(/\s+/g, " ").slice(0, 160)) + "</p></div></div>" : "") +
@@ -118,16 +119,16 @@
     function resumer() {
       const z = $("msRes"); if (!z) return;
       if (!M.cible) { z.innerHTML = encadre("urg", "À qui veux-tu écrire ?", (M.doute.length ? esc(M.doute.join(". ")) + ". " : "") + "Choisis au point 1."); return; }
-      const n = M.canal === "wa" ? destinataires().filter(telDe).length : nb && (nb.total ?? nb.destinataires), noms = nb && M.canal !== "wa" ? (nb.noms || []).slice(0, 6).join(", ") + (nb.total > 6 ? "…" : "") : "";
+      const sansAccord = destinataires(true).length - destinataires().length, n = M.canal === "wa" ? destinataires().filter(telDe).length : nb && (nb.total ?? nb.destinataires), noms = nb && M.canal !== "wa" ? (nb.noms || []).slice(0, 6).join(", ") + (nb.total > 6 ? "…" : "") : "";
       z.innerHTML = nb && nb.erreur ? encadre("urg", esc(nb.erreur), "Change les destinataires au point 1.")
-        : encadre("info", (n == null ? "Comptage en cours" : n + (n > 1 ? " personnes" : " personne")) + " : " + esc(aQui()) + ", " + PAR[M.canal] + ".", (M.type === "promo" ? "Offre : seulement ceux qui ont accepté. " : "Information : tout le monde la reçoit. ") + (nb && nb.total > nb.limite && M.canal !== "wa" ? "Trop de monde : " + nb.limite + " au plus par envoi. Choisis un comité, une ligue ou un niveau." : M.canal === "wa" ? "" : "Part tout de suite quand tu cliques. " + esc(noms))) +
-        (M.quand ? dit("Tu as demandé un envoi pour « " + esc(M.quand) + " ». Envoyer à une date n'existe pas encore : garde le brouillon et clique sur « Envoyer » ce jour-là.", "mal") : "");
+        : encadre("info", (n == null ? "Comptage en cours" : n + (n > 1 ? " personnes" : " personne")) + " : " + esc(aQui()) + ", " + PAR[M.canal] + ".", (M.type === "promo" ? "Offre : " + (sansAccord ? sansAccord + (sansAccord > 1 ? " personnes n'ont pas" : " personne n'a pas") + " donné leur accord, elles ne reçoivent rien. " : "tous ont donné leur accord. ") : "") + (nb && nb.total > nb.limite && M.canal !== "wa" ? "Trop de monde : " + nb.limite + " au plus par envoi. Choisis un comité, une ligue ou un niveau." : M.canal === "wa" ? "" : esc(noms))) +
+        (M.quand ? dit("Tu as demandé un envoi pour « " + esc(M.quand) + " » : choisis la date au point 4.", "mal") : "");
     }
     // Le nombre affiché vient du serveur (compter : rien ne part). WhatsApp n'est pas envoyé par le serveur : compté ici.
     async function compter() { const t = ++tour; nb = null; resumer(); if (!M.cible || M.canal === "wa") return; const c = corpsDe(); if (c.sujet.length < 3) c.sujet = "Comptage"; if (c.texte.length < 3) c.texte = "Comptage";
       const n = await admin("message.envoyer", Object.assign({ compter: true }, c)).catch((e) => { if (AUTH.test(e.message)) A.erreur(e); return { erreur: e.message }; }); if (t === tour) { nb = n; resumer(); } }
     function listeWa() {
-      const z = $("msWa"), wa = M.canal === "wa"; z.hidden = !wa; $("msEnv").hidden = wa; if (!wa) return;
+      const z = $("msWa"), wa = M.canal === "wa"; z.hidden = !wa; $("msEnv").hidden = $("msQuandZ").hidden = wa; if (!wa) return;
       const c = corpsDe(), d = M.cible ? destinataires() : [], ok = d.filter(telDe); let vus = {}; try { vus = JSON.parse(localStorage.getItem("rt-wa-envoyes") || "{}"); } catch (e) { vus = {}; }
       z.innerHTML = dit("Chaque bouton ouvre une conversation avec le message déjà écrit : tu appuies sur Envoyer, un arbitre à la fois." + (d.length > ok.length ? " " + (d.length - ok.length) + " sans numéro ou sans accord ne sont pas dans la liste." : "")) +
         (ok.length ? ok.map((a) => { const p = a.profil || {}, k = a.id + "|" + c.sujet, msg = "Bonjour " + (p.prenom || "") + ",\n\n" + (c.sujet ? "*" + c.sujet + "*\n\n" : "") + c.texte + (M.type === "promo" ? "\n\n(Réponds STOP pour ne plus recevoir ces messages.)" : "") + "\n\nReferee Tracker";
@@ -162,11 +163,15 @@
       $("msSujet").value = p.sujet; $("msTxt").value = p.texte; bt.disabled = false;
       $("msDemEtat").textContent = panne ? "L'IA ne répond pas (" + panne + ") : écris le message toi-même, le reste est déjà réglé." : "C'est prêt. Relis, change ce que tu veux, puis envoie."; montrer();
     };
+    // « Plus tard » : le serveur ne sait pas envoyer seul un message à une date. On garde le brouillon et le jour est noté au planning, qui le rappelle.
+    const plusTard = () => $("msQuand").value === "date" && M.canal !== "wa", libelle = () => { $("msLeZ").hidden = !plusTard(); $("msEnv").textContent = plusTard() ? "Noter au planning" : "Envoyer"; }; $("msQuand").onchange = libelle;
     $("msEnv").onclick = async () => {
       const { cible, sujet, texte, canal, type } = corpsDe();
       if (canal === "wa") return toast("WhatsApp : utilise les boutons de la liste, un par arbitre", "err");   // jamais d'envoi groupé pour WhatsApp
       if (!cible) return toast("Choisis d'abord à qui écrire", "err");
       if (sujet.length < 3 || texte.length < 3) return toast("Il manque le sujet ou le message", "err");
+      if (plusTard()) { const le = $("msLe").value; if (!le || Date.parse(le) < Date.now()) return toast("Choisis une date et une heure à venir", "err"); $("msBrSave").onclick();
+        try { await A.comm.noter({ date: le.slice(0, 10), heure: le.slice(11, 16), canal: "mail_arbitres", statut: "pret", titre: "À envoyer : " + sujet, texte }); toast("Noté au planning. Ce jour-là : Envoyer, puis « Reprendre le brouillon »", "ok"); } catch (e) { toast(e.message, "err"); } return; }
       const bt = $("msEnv"), btT = $("msTest"); if (bt.disabled) return; bt.disabled = btT.disabled = true;   // un double clic n'envoie pas deux fois
       try {
         const corps = { cible, sujet, texte, canal, type, filtres: filtres(), cle: cle || (cle = crypto.randomUUID()) };   // même clé tant que l'envoi n'a pas abouti : il ne part qu'une fois
@@ -183,7 +188,7 @@
         garde = null; try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) { /* navigation privée */ }
         toast(j.destinataires + " destinataire(s) · " + j.mails + " mail(s) · " + j.pushs + " notification(s)", "ok"); A.cache.journal = null; await A.rendus.messages(false);
       } catch (e) { if (AUTH.test(e.message)) A.erreur(e); else toast(e.message, "err"); }
-      finally { bt.disabled = btT.disabled = false; bt.textContent = "Envoyer"; }
+      finally { bt.disabled = btT.disabled = false; libelle(); }
     };
     $("msTest").onclick = async (ev) => { const b = ev.currentTarget, c = corpsDe(); if (!c.cible) return toast("Choisis d'abord à qui écrire", "err"); if (c.sujet.length < 3 || c.texte.length < 3) return toast("Il manque le sujet ou le message", "err");
       b.disabled = true; try { const j = await admin("message.envoyer", Object.assign({ test: true }, c, c.canal === "wa" ? { canal: "mail" } : null)); toast(j.ok ? "Essai envoyé à " + j.a + ", à toi seul" : "L'essai n'est pas parti", j.ok ? "ok" : "err"); } catch (e) { toast(e.message, "err"); } finally { b.disabled = false; } };

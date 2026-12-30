@@ -2676,7 +2676,7 @@ const IA_ACCORD = {
 window.IA_ACCORD = IA_ACCORD;
 
 /* b200 — PARRAINAGE ET POINTS (règles : étude du 06/12). Tout est décidé par le serveur (rpc rt_mes_parrainages, rt_mes_points,
-   rt_points_depenser) : 3 parrainages par saison, anti-triche, plafond de points. Ici : affichage seulement.
+   rt_points_depenser) avec les règles de la console (pub.parrainage_regles). Ici : affichage seulement.
    Tant que les fonctions n'existent pas ou sont éteintes côté base, la rubrique reste cachée.
    App des stores : bouton « Inviter » et compteur seulement, sans parler de mois offerts ni de prix ; pas de catalogue. */
 const FIDELITE = {
@@ -2690,14 +2690,14 @@ const FIDELITE = {
       .then(([p, q]) => { this.par = p && p.actif === true && p.code ? p : null; this.pts = q && q.actif === true ? q : null; return this; });
     return this._charge;
   },
-  message(code) { return "Je gère mes matchs d'arbitre avec " + rtMarque_().nom + " : convocations, trajets, paiements. Tu peux l'essayer gratuitement pendant un mois : " + this.LIEN + code; },
+  message(code) { return "Je gère mes matchs d'arbitre avec " + rtMarque_().nom + " : convocations, trajets, paiements. Tu peux l'essayer gratuitement : " + this.LIEN + code; },
   async partager() {
     if (!this.par) return;
     const texte = this.message(this.par.code);
     try { if (navigator.share) { await navigator.share({ text: texte }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     try { await navigator.clipboard.writeText(texte); toast("Message copié : colle-le dans WhatsApp ou un SMS."); } catch (e) { toast("Copie impossible sur cet appareil", true); }
   },
-  ETATS: { inscrit: "essai en cours", paye: "a payé, validation dans 14 jours", valide: "validé" },
+  ETATS: { inscrit: "essai en cours", paye: "a payé, validation en cours", valide: "validé" },
   ETATS_STORE: { inscrit: "inscrit", paye: "inscrit", valide: "validé" },
   MOTIFS: { paiement_recu: "Paiement marqué reçu", fiche: "Fiche d'observation", qcm: "Série de QCM", historique: "Historique complet", renouvellement: "Renouvellement", ambassadeur: "Ambassadeur de la saison", parrainage: "Parrainage", depense: "Récompense utilisée", expiration: "Points expirés", ajustement: "Ajustement" },
   CATALOGUE: [["mois", "1 mois offert de ta formule", 800, "2 par saison au plus"], ["collector", "Objet collector ajouté à ta prochaine commande", 300, ""], ["livraison", "Livraison en point relais offerte", 400, "sur ta prochaine commande"], ["bon10", "Bon de 10 € dès 40 € d'achat", 1000, "un par commande"]],
@@ -2708,9 +2708,9 @@ const FIDELITE = {
     const etats = st ? this.ETATS_STORE : this.ETATS;
     return `<div class="fid-bloc">
       <div class="fid-tete"><strong>Inviter un collègue</strong>${p.ambassadeur ? '<span class="fid-badge">Ambassadeur</span>' : ""}</div>
-      <p class="rt-help">${st ? "Fais découvrir " + rtMarque_().nom + " à un collègue arbitre." : "Quand ton collègue a payé son abonnement, tu gagnes 1 mois offert. 3 parrainages au plus par saison."}</p>
+      <p class="rt-help">${st ? "Fais découvrir " + rtMarque_().nom + " à un collègue arbitre." : "Quand ton collègue a payé son abonnement, tu gagnes " + (p.gain_points != null ? Number(p.gain_points).toLocaleString("fr-FR") + " points" : "1 mois offert") + ". " + (p.max || 3) + " parrainage" + ((p.max || 3) > 1 ? "s" : "") + " au plus par saison."}</p>
       <div class="fid-compteur"><span class="fid-pts">${points}</span><b>${n}/${p.max || 3}</b> cette saison</div>
-      ${plein ? `<p class="rt-help">${st ? "Tu as atteint le maximum de la saison." : "Tes 3 parrainages de la saison sont utilisés : le compteur repart le 1er septembre. Tu peux toujours inviter, sans récompense."}</p>` : ""}
+      ${plein ? `<p class="rt-help">${st ? "Tu as atteint le maximum de la saison." : "Tu as atteint le maximum de la saison : le compteur repart le 1er septembre. Tu peux toujours inviter, sans récompense."}</p>` : ""}
       ${(p.filleuls || []).length ? `<ul class="fid-liste">${p.filleuls.map(f => `<li><span>${esc(f.prenom)}${f.initiale ? " " + esc(f.initiale) + "." : ""}</span><small>${esc(etats[f.etat] || "")}</small></li>`).join("")}</ul>` : ""}
       <div class="fid-actions"><button type="button" class="rt-btn" id="fidInviter">Inviter un collègue</button><button type="button" class="rt-btn-ghost" id="fidCopier">Copier mon lien</button></div>
     </div>`;
@@ -2719,7 +2719,7 @@ const FIDELITE = {
     const q = this.pts; if (!q) return "";
     const st = this.store(), solde = Number(q.solde) || 0, usage = Math.min(Number(q.usage_saison) || 0, q.plafond || 1000), plafond = q.plafond || 1000;
     const nf = n => Number(n).toLocaleString("fr-FR");
-    const cat = st ? "" : `<h4 class="rt-h4">Utiliser mes points</h4><ul class="fid-cat">${this.CATALOGUE.map(([k, lib, cout, note]) => {
+    const cat = st ? "" : `<h4 class="rt-h4">Utiliser mes points</h4><ul class="fid-cat">${this.CATALOGUE.map(([k, lib, prix, note]) => { const cout = (q.couts || {})[k] || prix;
       const bloque = solde < cout || (k === "mois" && (q.mois_saison || 0) >= 2);
       return `<li><div><b>${esc(lib)}</b><small>${nf(cout)} points${note ? " · " + esc(note) : ""}</small></div><button type="button" class="rt-btn-ghost" data-fid-depense="${k}"${bloque ? " disabled" : ""}>Utiliser</button></li>`; }).join("")}</ul>
       ${(q.recompenses || []).length ? `<p class="rt-help">En attente : ${q.recompenses.map(r => esc((this.CATALOGUE.find(c => c[0] === r.type) || [0, r.type])[1]) + (r.code ? " (code " + esc(r.code) + ")" : "")).join(" ; ")}.</p>` : ""}`;
@@ -2742,7 +2742,7 @@ const FIDELITE = {
     if (cop) cop.addEventListener("click", async () => { try { await navigator.clipboard.writeText(this.LIEN + this.par.code); toast("Lien copié"); } catch (e) { toast("Copie impossible sur cet appareil", true); } });
     c.querySelectorAll("[data-fid-depense]").forEach(b => b.addEventListener("click", async () => {
       const k = b.dataset.fidDepense, item = this.CATALOGUE.find(x => x[0] === k), m = document.getElementById("fidMsg");
-      if (!item || !confirm("Utiliser " + item[2] + " points pour : " + item[1] + " ?")) return;
+      if (!item || !confirm("Utiliser " + (((this.pts || {}).couts || {})[k] || item[2]) + " points pour : " + item[1] + " ?")) return;
       b.disabled = true; if (m) m.textContent = "Enregistrement…";
       try { await SB.write("POST", "rpc/rt_points_depenser", { p_type: k }); toast("C'est noté : ta récompense est enregistrée."); await this.charger(true); this.profil(); }
       catch (e) { const t = String(e && e.message || ""); if (m) m.textContent = /solde/.test(t) ? "Pas assez de points." : /plafond_mois/.test(t) ? "2 mois offerts au plus par saison." : "Enregistrement impossible, réessaie dans un instant."; b.disabled = false; }
@@ -2926,7 +2926,8 @@ async function avisBeta_() {
   if (plusTard > Date.now()) return;
   let j = {};
   try { const r = await fetch(SB_URL + "/functions/v1/retours", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await SB.token()) }, body: JSON.stringify({ action: "statut" }) }); j = await r.json(); } catch (e) { return; }
-  if (!j.ok || j.repondu) return;
+  if (!j.ok || j.repondu || !questionLibre_("beta")) return;
+  questionVue_("beta");
   const el = document.createElement("div");
   el.id = "rtAvis"; el.className = "rt-modal is-visible";
   el.innerHTML = '<div class="rt-modal-card" role="dialog" aria-modal="true" aria-labelledby="rtAvisT"><div class="rt-modal-head"><h2 id="rtAvisT">Ton avis sur la bêta</h2>' +
@@ -2938,6 +2939,45 @@ async function avisBeta_() {
   el.querySelector("#rtAvisX").addEventListener("click", fermer);
   el.querySelector("#rtAvisPlusTard").addEventListener("click", fermer);
   el.addEventListener("click", (ev) => { if (ev.target === el) fermer(); });
+}
+
+/* b304 — une seule question à la fois : pas de carte de satisfaction dans la semaine du questionnaire bêta, ni l'inverse. */
+function questionLibre_(nom, maintenant) {
+  let v = []; try { v = String(localStorage.getItem("rt_question_vue") || "").split("|"); } catch (e) {}
+  return !v[1] || v[0] === nom || (maintenant || Date.now()) - Number(v[1]) > 7 * 864e5;
+}
+function questionVue_(nom) { try { localStorage.setItem("rt_question_vue", nom + "|" + Date.now()); } catch (e) {} }
+
+/* b304 — UNE QUESTION PAR TRIMESTRE : une carte en bas de l'Accueil, jamais une fenêtre. C'est la base qui décide (rpc/rt_satisfaction :
+   14 jours d'ancienneté, une réponse par trimestre, « Plus tard » 7 jours, « Ne plus me demander »). Fonction absente ou réseau coupé : pas de carte.
+   Une réponse « non » est gardée la journée sur l'appareil. renderAccueil redessine tout : la même carte est reposée, le texte tapé reste. */
+let _satis = null;
+function satisfactionPoser_(root) { if (_satis && root) root.appendChild(_satis); }
+async function satisfaction_() {
+  if (!SB.actif || _satis || !questionLibre_("satisfaction")) return;
+  const demander = (action, plus) => SB.write("POST", "rpc/rt_satisfaction", Object.assign({ p_action: action }, plus)), jour = new Date().toLocaleDateString("sv-SE") + "|" + rtSubDuJeton_(), finie = () => { try { localStorage.setItem("rt_satis_non", jour); } catch (e) {} };
+  try { if (localStorage.getItem("rt_satis_non") === jour) return; } catch (e) {}
+  const r = await demander("etat").catch(() => null);
+  if (!r || r.afficher !== true) return finie();
+  questionVue_("satisfaction");
+  const el = _satis = document.createElement("section"); el.className = "acc-bloc satis";
+  el.innerHTML = '<form><fieldset><legend>Recommanderais-tu ' + rtMarque_().nom + ' à un collègue ?</legend><div class="satis-n">' + Array.from({ length: 11 }, (_, i) => '<label><input type="radio" name="satisNote" value="' + i + '"><span>' + i + "</span></label>").join("") + '</div><p class="satis-b"><span>0 : jamais</span><span>10 : sans hésiter</span></p></fieldset>' +
+    '<div class="satis-s" hidden><label for="satisCom">Pourquoi cette note ? (facultatif)</label><textarea id="satisCom" rows="3" maxlength="500"></textarea><button class="small-btn">Envoyer</button></div>' +
+    '<p class="satis-p"><button type="button" class="cl-masquer" data-satis="plus_tard">Plus tard</button><button type="button" class="cl-masquer" data-satis="jamais">Ne plus me demander</button></p><p class="satis-e" role="status"></p></form>';
+  const f = el.querySelector("form"), dire = t => { el.querySelector(".satis-e").textContent = t; };
+  f.addEventListener("change", ev => { if (ev.target.name === "satisNote") el.querySelector(".satis-s").hidden = false; });
+  f.addEventListener("submit", async ev => {
+    ev.preventDefault(); const note = f.querySelector("[name=satisNote]:checked"), b = f.querySelector(".small-btn"); if (!note) return;
+    b.disabled = true; dire("Envoi…");
+    try { await demander("repondre", { p_note: Number(note.value), p_commentaire: el.querySelector("textarea").value.trim() || null }); finie(); _satis = null; el.innerHTML = '<p role="status">Merci, c\'est noté.</p>'; }
+    catch (e) { b.disabled = false; dire("Ta réponse n'est pas partie. Réessaie dans un instant."); }
+  });
+  el.querySelectorAll("[data-satis]").forEach(b => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { await demander(b.dataset.satis); finie(); _satis = null; el.remove(); }
+    catch (e) { b.disabled = false; dire("Ton choix n'a pas été enregistré. Réessaie dans un instant."); }
+  }));
+  satisfactionPoser_(document.getElementById("accueil"));
 }
 
 /* b283 — réglages d'appareil qui survivent à la déconnexion (notes de salle, fonction, visite faite, notifications coupées) :
@@ -2957,7 +2997,7 @@ async function startApp() {
   marquerActivite_(true);   // b77
   rtReglagesDuCompte_(rtSubDuJeton_());
   if (!(await MFA_U.porteOuverture())) return;   // b77 : code 2FA si activée
-  setTimeout(() => { try { avisBeta_(); } catch (e) {} }, 5000);   // b140 — questionnaire bêta à partir du 01/12/2026
+  setTimeout(() => { avisBeta_().then(satisfaction_).catch(() => {}); }, 5000);   // b140 — questionnaire bêta à partir du 01/12/2026 ; b304 — sinon, la question du trimestre
   setTimeout(() => { let o = ""; try { o = localStorage.getItem("rt-ouverture") || ""; } catch (e) {} const b = o && document.querySelector('[data-tab="' + o + '"]'); if (b && typeof state !== "undefined" && state.activeTab === "accueil") b.click(); }, 400);   // b152 — page d'ouverture choisie dans les réglages
   try { CONSENT.verifier(); } catch (e) {}
   const parLien = () => { if (location.hash !== "#transfert") return; try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} setTimeout(() => TRANSFERT.ouvrir(), 1200); };

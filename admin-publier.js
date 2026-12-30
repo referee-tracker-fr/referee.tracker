@@ -3,8 +3,9 @@
    Le chemin : validée → à son heure, la fonction serveur « com-publier » (toutes les 5 minutes, 3 publications au plus par passage) l'envoie →
    publiée, ou en erreur avec la raison. Une vidéo ou un contenu fait avec l'IA n'est jamais envoyé par ce programme : ils se posent à la main.
    La page le dit sur chaque carte (fonction suite). « Tout suspendre » arrête tout d'un clic. Rangement : tables com_publications, com_journal, com_reglages (admin seulement).
-   27/12 (« comment le système fonctionne ? ») : les quatre étapes en haut servent aussi de filtre, chaque réseau dit s'il part tout seul,
-   chaque carte montre la publication comme sur le réseau, et chaque défaut dit comment le corriger (fonction defauts).
+   30/12 : une seule rangée de filtres ; le texte, la date et les réseaux d'une publication se changent ici et nulle part ailleurs ; #compub/<id> ouvre une
+   seule publication (lien du planning et de la notification du téléphone) ; un visuel validé dans Claude Design entre par la fonction « com-lot ».
+   Chaque carte montre la publication comme sur le réseau, et chaque défaut dit comment le corriger (fonction defauts).
    Ce module n'envoie rien aux arbitres : ni mail, ni notification, ni message privé. Chargé avant admin.js (RT_ADMIN_PAGES). */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
@@ -13,7 +14,7 @@
   const RESEAUX = { instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok", youtube: "YouTube" }, AUTO = ["instagram", "facebook"];   // les autres restent à programmer à la main
   const ETATS = { a_valider: ["À valider", "orange"], validee: ["Validée", "blue"], programmee: ["En cours d'envoi", "blue"], publiee: ["Publiée", "green"], refusee: ["Refusée", "gray"], erreur: ["En erreur", "red"], brouillon: ["Brouillon", "gray"] };
   // Ce que Clément peut faire d'une publication selon son état. Publiée ou en cours d'envoi : plus rien (jamais deux fois).
-  const GESTES = { a_valider: ["valider", "refuser", "commenter"], validee: ["refuser", "commenter"], refusee: ["valider", "commenter"], erreur: ["valider", "refuser", "commenter"], brouillon: ["commenter"], programmee: [], publiee: [] };
+  const GESTES = { a_valider: ["valider", "modifier", "refuser", "commenter"], validee: ["modifier", "refuser", "commenter"], refusee: ["valider", "modifier", "commenter"], erreur: ["valider", "modifier", "refuser", "commenter"], brouillon: ["modifier", "commenter"], programmee: [], publiee: [] };
 
   // Un lot écrit par la session COMM (fichier JSON) → lignes prêtes pour la base, ou la liste des défauts. Rien n'est deviné.
   function lireLot(o) {
@@ -86,7 +87,7 @@
     if (toutMain(p)) return D;
     const png = M.some((m) => /\.png(\?|$)/i.test(m.url || "")), qui = ["instagram", "tiktok"].filter((x) => R.includes(x));
     if (png && qui.length) D.push({ t: noms(qui) + (qui.length > 1 ? " refusent" : " refuse") + " le PNG." + (R.includes("instagram") && R.length > 1 ? " Tant qu'Instagram refuse, elle ne part nulle part." : ""), faire: EXPORT + REPOSER });
-    if (R.includes("instagram") && (String(p.legende || "") + "\n\n" + (p.hashtags || "")).length > 2200) D.push({ t: "Le texte est trop long pour Instagram : 2 200 signes au plus.", faire: "Raccourcis-le et dépose la publication de nouveau, puis refuse celle-ci." });
+    if (R.includes("instagram") && (String(p.legende || "") + "\n\n" + (p.hashtags || "")).length > 2200) D.push({ t: "Le texte est trop long pour Instagram : 2 200 signes au plus.", faire: "Clique « Modifier » et raccourcis-le." });
     return D;
   }
   A.publier = { defauts, lireLot, GESTES, OUTILS, fileMain, reseaux, suite, aRenouveler: (c, n) => aRenouveler(c, n), lireChiffres: (v) => lireChiffres(v), chiffresTxt: (p) => chiffresTxt(p) };   // lu par tests/publier.test.js
@@ -103,15 +104,15 @@
 
   if (typeof document !== "undefined" && !document.getElementById("pb-style")) {
     const st = document.createElement("style"); st.id = "pb-style";
-    st.textContent = ".pb-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.pb-top .sp{flex:1}" +
+    st.textContent = "" +
       ".pb-stop{font:inherit;font-weight:800;font-size:14px;padding:10px 18px;border-radius:12px;border:2px solid var(--danger);background:var(--surface);color:var(--danger);cursor:pointer}.pb-stop.on{background:var(--danger);color:#fff}" +
       ".pb-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}.pb-c{display:flex;flex-direction:column;gap:8px;margin:0;min-width:0}" +
       ".pb-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;font-weight:700}.pb-h .sp{flex:1}" +
-      ".pb-m{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.pb-m img{height:190px;width:auto;border-radius:8px;border:1px solid var(--line);flex:none;background:var(--surface-2)}" +
-      ".pb-l{margin:0;font-size:13.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.pb-s{margin:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}" +
+      ".pb-3{display:grid;gap:8px;margin:0;padding-left:20px}.pb-3 li>*{margin:0 6px 4px 0}" +
+      ".pb-s{margin:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}" +
       ".pb-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:4px}.pb-e{margin:0;font-size:12.5px;color:var(--danger);font-weight:700;overflow-wrap:anywhere}" +
-      ".pb-m video{height:190px;width:auto;max-width:100%;border-radius:8px;flex:none}.pb-w{margin:0;font-size:13px;font-weight:700;overflow-wrap:anywhere}.pb-w.bien{color:var(--green)}.pb-w.mal{color:var(--danger)}.pb-ou{margin:10px 0 0;padding:0 0 0 18px;font-size:13.5px;line-height:1.7}" +
-      "@media (max-width:700px){.pb-g{grid-template-columns:minmax(0,1fr)}.pb-m img{height:150px}}";
+      ".pb-w{margin:0;font-size:13px;font-weight:700;overflow-wrap:anywhere}.pb-w.bien{color:var(--green)}.pb-w.mal{color:var(--danger)}" +
+      "@media (max-width:700px){.pb-g{grid-template-columns:minmax(0,1fr)}}";
     document.head.appendChild(st);
   }
   // Chiffres d'une publication (lot 3) : ceux d'Instagram sont lus par le serveur une fois par jour, ceux des autres réseaux se saisissent ici.
@@ -130,7 +131,7 @@
   }
   function carte(p, E) {
     const e = ETATS[p.etat] || [p.etat, "gray"], w = suite(p, E, Date.now()), main = (p.reseaux || []).filter((x) => ((p.a_la_main || {})[x] || {}).etat === "programmee"), D = defauts(p), R = p.reseaux || [], x = R.includes(vueDe.get(p.id)) ? vueDe.get(p.id) : R[0];
-    const b = { valider: '<button type="button" class="btn pri" data-g="valider">Valider</button>', refuser: '<button type="button" class="btn" data-g="refuser">Refuser</button>', commenter: '<button type="button" class="btn" data-g="commenter">Commenter</button>' };
+    const b = { valider: '<button type="button" class="btn pri" data-g="valider">Valider</button>', refuser: '<button type="button" class="btn" data-g="refuser">Refuser</button>', commenter: '<button type="button" class="btn" data-g="commenter">Commenter</button>', modifier: '<button type="button" class="btn" data-g="modifier">Modifier</button>' };
     return '<article class="card pb-c" data-id="' + esc(p.id) + '"><div class="pb-h">' + badge(e[0], e[1]) + '<span class="sp"></span><div class="rz-res" role="group" aria-label="Aperçu par réseau">' + R.map((r) => '<button type="button" data-vue="' + r + '" title="' + esc(RESEAUX[r] || r) + '" aria-label="Voir sur ' + esc(RESEAUX[r] || r) + '" aria-pressed="' + (r === x) + '" style="--c:' + (COUL[r] || "#5E6C84") + '">' + (INI[r] || "?") + "</button>").join("") + "</div></div>" + apercu(p, x) +
       '<p class="pb-w ' + (D.length ? "" : w[1]) + '">' + esc(p.etat === "erreur" && D.length ? "Pas partie. Rien ne repart sans toi." : w[0].split(" Attention : ")[0]) + "</p>" +
       D.map((d) => '<div class="rz-def"><b>' + esc(d.t) + "</b><p>" + esc(d.faire) + "</p>" + (d.brut ? "<details><summary>Le message du réseau</summary><p>" + esc(d.brut) + "</p></details>" : "") + "</div>").join("") +
@@ -147,44 +148,59 @@
     const etat = ko || (j !== null && j < 0) ? ["red", "clé à refaire"] : n.auto ? [bout ? "orange" : "green", "part tout seul"] : x === "tiktok" && c && c.ok ? [bout ? "orange" : "blue", "brouillon"] : ["gray", "à la main"];
     return A.source({ nom: RESEAUX[x], i: INI[x], c: COUL[x], ton: etat[0], etat: etat[1], corps: "<p>" + esc(ko ? c.erreur || "la clé est refusée" : n.t.charAt(0).toUpperCase() + n.t.slice(1)) + "." + (j !== null && !ko ? " " + (j < 0 ? "Clé dépassée : à reconnecter." : "Clé valable encore " + j + " jour" + (j > 1 ? "s" : "") + ".") : "") + "</p>" });
   }
+  const enregistrer = (u) => (/\/storage\/v1\/object\/public\//.test(u) ? u + (u.includes("?") ? "&" : "?") + "download" : u);   // le stockage renvoie alors un fichier à enregistrer, pas une page
   function carteMain(l) {
-    const p = l.p, ko = l.fait && l.fait.etat === "erreur";
-    return '<article class="card pb-c" data-id="' + esc(p.id) + '" data-r="' + esc(l.reseau) + '"><div class="pb-h">' + badge(RESEAUX[l.reseau] || l.reseau, ko ? "red" : "orange") + "<span>" + esc(OUTILS[p.outil] || p.outil) + '</span><span class="sp"></span><span class="mut">' + esc(quand(p.prevue_le)) + "</span></div>" +
-      '<div class="pb-m">' + (p.medias || []).map((m, i) => '<a href="' + esc(m.url) + '" download target="_blank" rel="noopener" title="Télécharger le visuel ' + (i + 1) + '">' + (/\.mp4(\?|$)/i.test(m.url || "") ? "Télécharger la vidéo" : visuel(m)) + "</a>").join("") + "</div>" +
-      '<p class="pb-l">' + esc(p.legende) + "</p>" + (p.hashtags ? '<p class="pb-s">' + esc(p.hashtags) + "</p>" : "") + (p.contenu_ia ? '<p class="pb-s">Contenu fait avec l\'IA : cocher l\'étiquette du réseau.</p>' : "") +
-      (ko ? '<p class="pb-e">' + esc(l.fait.motif || "Erreur signalée") + "</p>" : "") +
-      '<div class="pb-a"><button type="button" class="btn sm pri" data-m="programmee">Marquer comme programmée</button><button type="button" class="btn sm" data-m="erreur">Signaler une erreur</button></div></article>';
+    const p = l.p, ko = l.fait && l.fait.etat === "erreur", M = p.medias || [];
+    return '<article class="card pb-c" data-id="' + esc(p.id) + '" data-r="' + esc(l.reseau) + '"><div class="pb-h">' + badge(RESEAUX[l.reseau] || l.reseau, ko ? "red" : "orange") + '<span class="sp"></span><span class="mut">' + esc(quand(p.prevue_le)) + "</span></div>" + apercu(p, l.reseau) +
+      (p.contenu_ia ? '<p class="pb-s">Fait avec l\'IA : coche l\'étiquette du réseau.</p>' : "") + (ko ? '<p class="pb-e">' + esc(l.fait.motif || "Erreur signalée") + "</p>" : "") +
+      '<ol class="pb-3"><li><button type="button" class="btn" data-copier>Copier le texte</button></li><li>' + M.map((m, i) => '<a class="btn" href="' + esc(enregistrer(m.url)) + '" download target="_blank" rel="noopener">Enregistrer ' + (/\.mp4(\?|$)/i.test(m.url || "") ? "la vidéo" : "l'image" + (M.length > 1 ? " " + (i + 1) : "")) + "</a>").join("") + '</li><li><button type="button" class="btn pri" data-m="programmee">C\'est publié</button><button type="button" class="af-lien" data-m="erreur">Ça n\'a pas marché</button></li></ol></article>';
   }
-  let filtre = "a_valider";
+  // La consigne donnée à Claude quand un visuel est validé (détail technique : deposer.mjs, à côté de la fonction com-lot).
+  const CONSIGNE = "Ces visuels sont validés. Dépose-les dans mon planning avec deposer.mjs : un JPG de 1080 × 1350 par visuel et un fichier lot.json (ref, outil, format, medias avec fichier et alt, legende, hashtags, reseaux, prevue_le avec le fuseau de Paris, contenu_ia, valide). Mets « valide » à true seulement pour ceux que j'ai validés un par un. Lance d'abord avec --essai, montre-moi la liste, puis dépose.";
+  let filtre = "a_valider", seule = "";
   function dessiner(E) {
-    const el = $("sec-compub"), n = (k) => E.pubs.filter((p) => p.etat === k).length;
-    const vus = E.pubs.filter((p) => !filtre || p.etat === filtre), auto = Object.entries(reseaux(E.R, E.pubs)).filter((x) => x[1].auto).map((x) => x[0]), file = fileMain(E.pubs, E.suspendu, auto);
-    const nv = n("a_valider"), ne = n("erreur"), N = reseaux(E.R, E.pubs), dep = E.pubs.filter((p) => p.etat === "validee" && Date.parse(p.prevue_le) > Date.now())[0];
-    const phrase = E.suspendu ? ["urg", "Tout est suspendu.", "Rien ne part tant que tu n'as pas repris."] : !N.instagram.auto ? ["urg", "Rien ne peut partir.", "La clé Meta n'est pas en place, et sans elle le serveur n'envoie rien, même ailleurs."]
-      : E.arret ? ["urg", "L'envoi automatique est arrêté sur le serveur.", "Les publications validées attendent."] : ne ? ["urg", ne + (ne > 1 ? " publications ne sont pas parties." : " publication n'est pas partie."), "Ouvre « En erreur » : la raison et la correction sont sur la carte."]
-      : nv ? ["info", nv + (nv > 1 ? " publications attendent" : " publication attend") + " ta validation.", "Tu valides, elle part toute seule à son heure."] : ["ok", "Rien n'attend ta validation.", dep ? "Prochain départ : " + esc(quand(dep.prevue_le)) + "." : "Aucun départ prévu."];
-    const etape = (k, i, t, d, c) => '<li><button type="button" data-f="' + k + '" aria-pressed="' + (filtre === k) + '" class="' + (filtre === k ? "on" : "") + (c && k === "a_valider" ? " rz-att" : "") + '"><i>' + i + "</i><b>" + t + "</b><em>" + c + "</em><small>" + d + "</small></button></li>";
-    const autres = [["main", "À poser à la main", file.length], ["erreur", "En erreur", ne], ["refusee", "Refusées", n("refusee")], ["", "Toutes", E.pubs.length]], CLE = { instagram: "Meta", facebook: "Meta", linkedin: "LinkedIn", tiktok: "TikTok" };
+    const el = $("sec-compub"), n = (k) => E.pubs.filter((p) => p.etat === k).length, N = reseaux(E.R, E.pubs), auto = Object.keys(N).filter((x) => N[x].auto), file = fileMain(E.pubs, E.suspendu, auto), une = seule && E.pubs.find((p) => String(p.id) === seule);
+    const vus = une ? [une] : E.pubs.filter((p) => p.etat === filtre), mains = une ? file.filter((l) => l.p === une) : filtre === "main" ? file : [], nv = n("a_valider"), ne = n("erreur"), now = Date.now(), dues = file.filter((l) => Date.parse(l.p.prevue_le) <= now).length, dep = E.pubs.filter((p) => p.etat === "validee" && Date.parse(p.prevue_le) > now)[0];
+    const phrase = E.suspendu ? ["urg", "Tout est suspendu.", "Rien ne part tant que tu n'as pas repris."] : !N.instagram.auto ? ["urg", "Rien ne peut partir tout seul.", "La clé Meta n'est pas en place."]
+      : E.arret ? ["urg", "L'envoi automatique est arrêté sur le serveur.", "Les publications validées attendent."] : ne ? ["urg", ne + (ne > 1 ? " publications ne sont pas parties." : " publication n'est pas partie."), "La raison et la correction sont sur la carte."]
+      : dues ? ["urg", dues + (dues > 1 ? " publications sont" : " publication est") + " à poser à la main maintenant.", "Copie le texte, enregistre l'image, publie."] : nv ? ["info", nv + (nv > 1 ? " publications attendent" : " publication attend") + " ta validation.", "Tu valides, elle part toute seule à son heure."] : ["ok", "Rien n'attend ta validation.", dep ? "Prochain départ : " + esc(quand(dep.prevue_le)) + "." : "Aucun départ prévu."];
+    const F = [["a_valider", "À valider", nv], ["validee", "Validées", n("validee") + n("programmee")], ["main", "À poser à la main", file.length], ["erreur", "En erreur", ne], ["publiee", "Publiées", n("publiee")], ["refusee", "Refusées", n("refusee")]], CLE = { instagram: "Meta", facebook: "Meta", linkedin: "LinkedIn", tiktok: "TikTok" }, depot = E.R.depot_valide !== undefined, Q = ["instagram", "facebook", "linkedin", "tiktok"];
+    if (!une && filtre === "validee") vus.push(...E.pubs.filter((p) => p.etat === "programmee"));
     el.innerHTML = A.encadre(phrase[0], phrase[1], phrase[2], '<button type="button" class="btn pb-stop' + (E.suspendu ? " on" : "") + '" data-stop>' + (E.suspendu ? "Reprendre les publications" : "Tout suspendre") + "</button>") +
-      '<ol class="rz-flux">' + etape("a_valider", 1, "À valider", "Tu relis, tu cliques Valider", nv) + etape("validee", 2, "Validée", "Elle attend son heure", n("validee")) + etape("programmee", 3, "Envoi", "Le serveur regarde toutes les 5 minutes", n("programmee")) + etape("publiee", 4, "Publiée", "Partie une seule fois, chiffres lus chaque jour", n("publiee")) + "</ol>" +
-      '<div class="toolbar"><div class="filtres">' + autres.map(([k, l, c]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + " (" + c + ")</button>").join("") + '</div><span class="rz-fin"><a class="btn sm" href="#comm">Ajouter au planning</a><label class="btn sm">Importer un lot<input type="file" accept="application/json,.json" hidden aria-label="Importer un lot de publications"></label></span></div>' +
-      (filtre === "main" ? (file.length ? '<div class="pb-top"><span class="mut">Télécharge le visuel, pose-le dans le planificateur du réseau, puis marque-le ici.</span><span class="sp"></span><button type="button" class="btn sm" data-export>Exporter la file</button></div><div class="pb-g">' + file.map(carteMain).join("") + "</div>"
-        : '<p class="mut">' + (E.suspendu ? "Tout est suspendu : la file est vide tant que tu n'as pas repris." : "Rien à poser à la main.") + "</p>")
-      : vus.length ? '<div class="pb-g">' + vus.map((p) => carte(p, E)).join("") + "</div>" : '<p class="mut">' + (E.pubs.length ? "Aucune publication dans cet état." : "Aucune publication pour l'instant. Dépose un visuel sur un jour du planning : il arrive ici.") + "</p>") +
-      '<h2 class="rz-sous">Où ça part</h2><div class="srcs">' + ["instagram", "facebook", "linkedin", "tiktok"].map((x) => carteReseau(x, N[x], E.cles[CLE[x]])).join("") + "</div>" +
-      A.replier({ cle: "pb-aide", titre: "Dans le détail", resume: "ce que fait le serveur, et ce qu'il ne fait jamais", corps: '<ul class="rz-regles"><li>Toutes les 5 minutes, il prend les publications validées dont l\'heure est passée, trois au plus à chaque passage.</li><li>« Tout suspendre » est relu avant chaque envoi.</li><li>Une publication part une seule fois. En cas de refus, elle passe « En erreur » et attend ton clic.</li><li>Instagram passe en premier : s\'il refuse, rien ne part sur les autres réseaux.</li><li>Une vidéo ou une image faite avec l\'IA se pose toujours à la main.</li><li>Si Meta refuse la clé, tout s\'arrête tout seul.</li></ul>' });
+      '<div class="toolbar"><div class="filtres" role="group" aria-label="État">' + (une ? '<button type="button" data-f="' + une.etat + '">‹ Toutes les publications</button>' : F.map(([k, l, c]) => '<button type="button" data-f="' + k + '" class="' + (filtre === k ? "on" : "") + '">' + l + " (" + c + ")</button>").join("")) + '</div><span class="rz-fin"><a class="btn sm" href="#comm">Ajouter au planning</a><label class="btn sm">Importer un lot<input type="file" accept="application/json,.json" hidden aria-label="Importer un lot de publications"></label></span></div>' +
+      (mains.length ? '<div class="pb-g">' + mains.map(carteMain).join("") + "</div>" + (une ? "" : '<p><button type="button" class="btn sm" data-export>Exporter cette liste</button></p>') : filtre !== "main" && vus.length ? '<div class="pb-g">' + vus.map((p) => carte(p, E)).join("") + "</div>"
+        : '<p class="vide">' + (filtre === "main" ? (E.suspendu ? "Tout est suspendu : rien à poser tant que tu n'as pas repris." : "Rien à poser à la main.") : E.pubs.length ? "Aucune publication ici." : "Aucune publication. Dépose un visuel sur un jour du planning : il arrive ici.") + "</p>") +
+      A.replier({ cle: "pb-ou", titre: "Où ça part", resume: auto.length ? noms(auto) + " : tout seul. Le reste à la main." : "tout se pose à la main pour l'instant", corps: '<div class="srcs">' + Q.map((x) => carteReseau(x, N[x], E.cles[CLE[x]])).join("") + '</div><ul class="rz-regles"><li>Le serveur regarde toutes les 5 minutes. Une publication part une seule fois.</li><li>Si Instagram refuse, rien ne part sur les autres réseaux : elle passe « En erreur » et attend ton clic.</li><li>Une vidéo ou une image faite avec l\'IA se pose toujours à la main.</li></ul>' }) +
+      A.replier({ cle: "pb-cd", titre: "Recevoir les visuels de Claude Design", resume: depot ? "en service" : "pas encore en service : utilise « Importer un lot »", corps: '<p>Tu valides un visuel dans Claude Design, tu choisis « Transmettre à Claude Code » et tu colles cette consigne. Les visuels entrent dans le planning à leur date.</p><div class="row"><button type="button" class="btn sm" data-consigne>Copier la consigne</button></div>' + (depot ? '<label class="chk"><input type="checkbox" data-depot' + (E.R.depot_valide === true ? " checked" : "") + "> Un visuel que j'ai déjà validé dans Claude Design part sans deuxième validation</label>" : "") });
     el.querySelector("input[type=file]").onchange = (ev) => importer(ev.target.files[0]).catch(erreur);
-    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop], [data-m], [data-export], [data-c], [data-vue]"); if (!t) return;
+    const cx = el.querySelector("[data-depot]"); if (cx) cx.onchange = async () => { try { await A.sbRest("com_reglages?cle=eq.depot_valide", "PATCH", { valeur: cx.checked }); await noter(null, "reglage", "dépôt déjà validé : " + (cx.checked ? "oui" : "non")); E.R.depot_valide = cx.checked; toast("Enregistré", "ok"); } catch (e) { cx.checked = !cx.checked; toast(e.message, "err"); } };
+    el.onclick = (ev) => { const t = ev.target.closest("[data-f], [data-g], [data-stop], [data-m], [data-export], [data-c], [data-vue], [data-copier], [data-consigne]"); if (!t) return;
+      if (t.dataset.consigne !== undefined) return copier(CONSIGNE, "Consigne copiée");
+      if (t.dataset.copier !== undefined) { const p = E.pubs.find((y) => String(y.id) === t.closest(".pb-c").dataset.id); return copier([p.legende, p.hashtags].filter(Boolean).join("\n\n"), "Texte copié"); }
       if (t.dataset.vue) { const c = t.closest(".pb-c"), p = E.pubs.find((y) => String(y.id) === c.dataset.id); vueDe.set(p.id, t.dataset.vue); c.outerHTML = carte(p, E); const v = el.querySelector('.pb-c[data-id="' + CSS.escape(String(p.id)) + '"] [data-vue="' + t.dataset.vue + '"]'); if (v) v.focus(); return; }
       if (t.dataset.c) return chiffrer(E.pubs.find((p) => String(p.id) === t.closest(".pb-c").dataset.id), t.dataset.c).catch(erreur);
       if (t.dataset.export !== undefined) return exporter(file);
       if (t.dataset.m) { const c = t.closest(".pb-c"); return marquer(E.pubs.find((p) => String(p.id) === c.dataset.id), c.dataset.r, t.dataset.m).catch(erreur); }
-      if (t.dataset.f !== undefined) { filtre = t.dataset.f; dessiner(E); }
+      if (t.dataset.f !== undefined) { filtre = t.dataset.f; if (seule) { seule = ""; history.replaceState(null, "", "#compub"); } dessiner(E); }
       else if (t.dataset.stop !== undefined) suspendre(E).catch(erreur);
       else geste(E.pubs.find((p) => String(p.id) === t.closest(".pb-c").dataset.id), t.dataset.g, E).catch(erreur); };
   }
+  async function copier(t, dit) { try { await navigator.clipboard.writeText(t); toast(dit, "ok"); } catch (e) { A.dialogue("Copie à la main", '<textarea rows="10" class="ct-large">' + esc(t) + "</textarea>"); } }
+  /** La seule fenêtre qui change une publication : texte, date, réseaux. Refusée ou en erreur, elle redevient « à valider ». Le visuel ne change pas : on en dépose un autre. */
+  function modifier(p) {
+    const d = new Date(p.prevue_le), j = d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), h = d.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+    A.dialogue("Modifier la publication", '<form class="dlg-f"><label>Texte<textarea name="legende" rows="7" maxlength="2200" required>' + esc(p.legende) + '</textarea></label><label>Hashtags<input name="hashtags" maxlength="300" value="' + esc(p.hashtags || "") + '"></label><div class="comm-form"><label class="f">Date<input type="date" name="jour" required value="' + j + '"></label><label class="f">Heure<input type="time" name="heure" required value="' + h + '"></label></div><div class="row" role="group" aria-label="Réseaux">' + Object.entries(RESEAUX).filter(([x]) => x !== "youtube" || p.reseaux.includes(x)).map(([x, l]) => '<label class="chk"><input type="checkbox" value="' + x + '"' + (p.reseaux.includes(x) ? " checked" : "") + "> " + l + "</label>").join("") + '</div><p class="err tiny" role="alert"></p><div class="dlg-actions"><button class="btn pri">Enregistrer</button></div></form>', (z) => {
+      const f = z.querySelector("form"), err = (t) => { z.querySelector(".err").textContent = t; };
+      f.onsubmit = async (ev) => { ev.preventDefault(); const R = [...f.querySelectorAll("input[type=checkbox]:checked")].map((c) => c.value), le = A.comm.instantParis(f.jour.value, f.heure.value);
+        if (!R.length) return err("Coche au moins un réseau."); if (le !== new Date(p.prevue_le).toISOString() && Date.parse(le) < Date.now()) return err("Cette heure est déjà passée.");
+        const { pb, lignes } = lireLot({ lot: p.lot || "x", publications: [Object.assign({}, p, { legende: f.legende.value, hashtags: f.hashtags.value, reseaux: R, prevue_le: le })] }); if (pb.length) return err(pb[0].replace(/^publication 1 : /, ""));
+        const x = lignes[0], etat = ["refusee", "erreur"].includes(p.etat) ? "a_valider" : p.etat, b = f.querySelector(".btn.pri"); b.disabled = true;
+        try { await A.sbRest("com_publications?id=eq." + encodeURIComponent(p.id) + "&etat=eq." + p.etat, "PATCH", { legende: x.legende, hashtags: x.hashtags, reseaux: x.reseaux, prevue_le: x.prevue_le, etat, erreur: null, motif_refus: null, maj_le: new Date().toISOString() }); await noter(p.id, "modifier"); }
+        catch (e) { b.disabled = false; return err(e.message); }
+        A.fermerDlg(); toast("Publication modifiée", "ok"); await A.rendus.compub(true); }; });
+  }
   async function geste(p, g, E) {
-    if (!p || !(GESTES[p.etat] || []).includes(g)) return;
+    if (!p || !(GESTES[p.etat] || []).includes(g)) return; if (g === "modifier") return modifier(p);
     if (g === "valider") {
       const w = suite(Object.assign({}, p, { etat: "validee" }), E, Date.now());
       if (!(await confirmer("Valider cette publication", "<strong>" + esc(w[0]) + "</strong> Aucune autre validation ne te sera demandée. Valider ?", "Valider"))) return;
@@ -204,13 +220,13 @@
   // Le geste fait dans le planificateur du réseau est noté ici : programmée (avec le lien si le réseau en donne un) ou erreur (avec le motif).
   async function marquer(p, reseau, etat) {
     if (!p) return;
-    const txt = etat === "programmee" ? await A.saisir("Programmée sur " + RESEAUX[reseau], "Colle le lien de la publication si le réseau en donne un. Sinon laisse vide.", "Lien (facultatif)", (v) => (v && !/^https:\/\//.test(v) ? "Un lien qui commence par https://" : null), "Marquer")
+    const txt = etat === "programmee" ? await A.saisir("Publiée sur " + RESEAUX[reseau], "Colle le lien si tu l'as. Sinon laisse vide.", "Lien (facultatif)", (v) => (v && !/^https:\/\//.test(v) ? "Un lien qui commence par https://" : null), "Enregistrer")
       : await A.saisir("Erreur sur " + RESEAUX[reseau], "Dis en une phrase ce qui a bloqué.", "Ce qui a bloqué", (v) => (v.length < 5 ? "Une phrase d'explication" : null), "Signaler");
     if (txt === null) return;
     const fait = Object.assign({ etat, le: new Date().toISOString() }, etat === "programmee" ? { lien: txt || null } : { motif: txt });
     const M = Object.assign({}, p.a_la_main, { [reseau]: fait }), fini = toutMain(p) && p.reseaux.every((x) => (M[x] || {}).etat === "programmee");   // tout est posé à la main : le serveur n'a plus à la prendre (elle finirait « en erreur »)
     await A.sbRest("com_publications?id=eq." + encodeURIComponent(p.id), "PATCH", Object.assign({ a_la_main: M, maj_le: new Date().toISOString() }, fini ? { etat: "publiee", erreur: null } : {}));
-    await noter(p.id, etat === "programmee" ? "programmer" : "erreur", RESEAUX[reseau] + (txt ? " : " + txt : "")); toast(RESEAUX[reseau] + " : " + (etat === "programmee" ? "noté comme programmé" : "erreur notée"), "ok"); await A.rendus.compub(true);
+    await noter(p.id, etat === "programmee" ? "programmer" : "erreur", RESEAUX[reseau] + (txt ? " : " + txt : "")); toast(RESEAUX[reseau] + " : " + (etat === "programmee" ? "noté comme publié" : "erreur notée"), "ok"); await A.rendus.compub(true);
   }
   async function chiffrer(p, reseau) {
     if (!p) return;
@@ -239,7 +255,8 @@
     await A.sbRest("com_publications", "POST", lignes); toast(lignes.length + " publication(s) importée(s)", "ok"); filtre = "a_valider"; await A.rendus.compub(true);
   }
   A.SECTIONS.compub = "Publications à valider";
-  A.rendus.compub = async function (force) {
+  A.rendus.compub = async function (force, params) {
+    if (params) { seule = params[0] && params[0] !== "main" ? decodeURIComponent(params[0]) : ""; if (params[0] === "main") filtre = "main"; }
     const el = $("sec-compub");
     if (force || !A.cache.compub) { if (!el.innerHTML) el.innerHTML = '<p class="mut">Lecture des publications…</p>';
       try { A.cache.compub = await lire(); } catch (e) { if (!absente(e)) throw e; A.cache.compub = null;

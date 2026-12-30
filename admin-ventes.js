@@ -6,7 +6,7 @@
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { $, esc, bq, badge, fmt, fmtD, csv, tableau } = A;
   A.SECTIONS.retours = "Retours et échanges";
-  A.SECTIONS.factures = "Factures";
+  A.SECTIONS.factures = "Factures clients";
   const tuile = (v, l, cl, sub) => '<div class="tile ' + (cl || "") + '"><b>' + esc(v) + "</b><span>" + esc(l) + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>";
   const fleches = (etapes, k) => '<ol class="fleches">' + etapes.map((e, i) => '<li class="' + (i < k ? "fait" : i === k ? "ici" : "") + '">' + esc(e) + "</li>").join("") + "</ol>";
   const pasInstallee = (el) => { el.innerHTML = '<div class="card bq-absente"><h3>La boutique est prête, mais pas encore installée</h3><p>Cette page se remplira quand la partie serveur de la boutique sera installée.</p></div>'; };
@@ -62,18 +62,24 @@
     }));
   };
 
-  A.rendus.factures = async function (force) {
-    const el = $("sec-factures"); if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
+  const VF = [["boutique", "Boutique"], ["toutes", "Toutes, abonnements compris"]]; let vf = "boutique";
+  A.rendus.factures = async function (force, sous) {
+    const el = $("sec-factures"); if (sous) vf = sous[0] === "toutes" ? "toutes" : "boutique"; const vue = vf, onglets = A.compta.barre("factures", VF, vue);
+    if (vue === "toutes") {   // le livre Stripe : boutique, abonnements, avoirs, avec le PDF que le client a reçu
+      const P = A.ca.P(); A.ca.seule("factures"); el.innerHTML = A.ca.tete(" ") + onglets + '<div id="fcV"><p class="mut">Lecture des factures…</p></div>'; A.ca.brancherTete("factures");
+      return A.compta.ventesDans($("fcV"), P, () => A.courant() === "factures" && vf === "toutes" && P.cle === A.ca.P().cle, force);
+    }
+    if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     let d; try { d = await bq.charger(force); } catch (e) { if (bq.absente(e)) return pasInstallee(el); throw e; }
     if (A.courant() !== "factures") return;
     const C = (d.commandes || []).slice().sort((a, b) => Date.parse(b.cree_le) - Date.parse(a.cree_le)), j30 = Date.now() - 30 * 864e5;
     const AV = C.flatMap((c) => (c.remboursements || []).map((r) => ({ c, le: r.le, montant: r.montant })));
     const payees = C.filter((c) => !["remboursee", "contestee"].includes(c.statut));
-    el.innerHTML = '<div class="tiles">' + tuile(bq.eurC(payees.filter((c) => Date.parse(c.cree_le) > j30).reduce((t, c) => t + (Number(c.total) || 0), 0)), "Facturé sur 30 jours", "navy") + tuile(C.filter((c) => c.facture_numero).length + " / " + C.length, "Factures numérotées", "green", "numéro Stripe, PDF joint") +
+    el.innerHTML = onglets + '<div class="tiles">' + tuile(bq.eurC(payees.filter((c) => Date.parse(c.cree_le) > j30).reduce((t, c) => t + (Number(c.total) || 0), 0)), "Facturé sur 30 jours", "navy") + tuile(C.filter((c) => c.facture_numero).length + " / " + C.length, "Factures numérotées", "green", "numéro Stripe, PDF joint") +
       tuile(AV.length, "Avoirs", AV.length ? "orange" : "gray", AV.length ? bq.eurC(AV.reduce((t, a) => t + (Number(a.montant) || 0), 0)) + " remboursés" : "créés tout seuls à chaque remboursement") + tuile(C.filter((c) => c.contestation && c.contestation.etat === "ouverte").length, "Contestations ouvertes", C.some((c) => c.contestation && c.contestation.etat === "ouverte") ? "red" : "gray") + "</div>" +
       '<div class="card"><div class="card-head"><h3>Factures des commandes</h3><span class="sub">le PDF affiché est celui que ton client a reçu</span><span class="sp"></span><button class="btn sm" id="fcCsv">Exporter (CSV)</button></div><div id="fcT"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Avoirs</h3><span class="sub">une facture ne s\'efface jamais : un remboursement crée un avoir</span></div><div id="fcA"></div></div>' +
-      '<p class="mut tiny">Les factures des abonnements (Referee Tracker, OTM, REF CLIPS) sont dans Finance et dans la fiche de chaque abonné.</p>';
+      '<p class="mut tiny">Les factures des abonnements sont dans l\'onglet « Toutes » et dans la fiche de chaque abonné.</p>';
     const pdf = (c) => A.voirPdf("Facture " + (c.facture_numero || bq.refCmd(c.session)), "boutique.facture", { session: c.session }), aller = (c) => { location.hash = "#boutique"; bq.ouvrir(c.session); };
     tableau($("fcT"), [
       { t: "N°", k: "facture_numero", r: (c) => (c.facture_numero ? "<b>" + esc(c.facture_numero) + "</b>" : '<span class="mut nw" title="Le numéro arrive de Stripe">en attente</span>') },

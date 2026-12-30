@@ -16,8 +16,8 @@
   <meta name="apple-mobile-web-app-title" content="RT Admin" />
   <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./vendor/leaflet.css" />
-  <link rel="stylesheet" href="./admin.css?v=2026-12-30-b303" />
-  <link rel="stylesheet" href="./admin-dessin.css?v=2026-12-30-b303" />
+  <link rel="stylesheet" href="./admin.css?v=2026-12-30-b304" />
+  <link rel="stylesheet" href="./admin-dessin.css?v=2026-12-30-b304" />
 </head>
 <body>
   <!-- Écrans d'accès -->
@@ -88,10 +88,11 @@
       <section id="sec-synthese" class="sec"></section>
       <section id="sec-suivi" class="sec"></section>
       <section id="sec-apps" class="sec"></section>
+      <section id="sec-offres" class="sec"></section>
+      <section id="sec-parrainage" class="sec"></section>
+      <section id="sec-caventes" class="sec"></section>
       <section id="sec-otm" class="sec"></section>
       <section id="sec-otmoff" class="sec"></section>
-      <section id="sec-otmact" class="sec"></section>
-      <section id="sec-otmabo" class="sec"></section>
       <section id="sec-comm" class="sec"></section>
       <section id="sec-compub" class="sec"></section>
       <section id="sec-commails" class="sec"></section>
@@ -115,6 +116,8 @@
       <section id="sec-tickets" class="sec"></section>
       <section id="sec-qualite" class="sec"></section>
       <section id="sec-usage" class="sec"></section>
+      <section id="sec-carte" class="sec"></section>
+      <section id="sec-satisfaction" class="sec"></section>
       <section id="sec-envois" class="sec"></section>
       <section id="sec-moteurs" class="sec"></section>
       <section id="sec-journal" class="sec"></section>
@@ -123,6 +126,7 @@
       <section id="sec-boutique" class="sec"></section>
       <section id="sec-atelier" class="sec"></section>
       <section id="sec-catalogue" class="sec"></section>
+      <section id="sec-couts" class="sec"></section>
       <section id="sec-bons" class="sec"></section>
       <section id="sec-articles" class="sec"></section>
       <section id="sec-mouvements" class="sec"></section>
@@ -146,11 +150,11 @@
       <section id="sec-pret" class="sec"></section>
       <section id="sec-tech" class="sec"></section>
       <section id="sec-cockpit" class="sec"></section>
-      <section id="sec-appstats" class="sec"></section>
       <section id="sec-rcaccueil" class="sec"></section>
       <section id="sec-rcusage" class="sec"></section>
       <section id="sec-rcarbitres" class="sec"></section>
       <section id="sec-rccodes" class="sec"></section>
+      <section id="sec-rcnomen" class="sec"></section>
       <section id="sec-rctech" class="sec"></section>
     </div>
 
@@ -164,53 +168,65 @@
 
   <dialog id="dlg"><div class="dlg-head"><h3 id="dlgTitre"></h3><button class="btn sm" id="dlgClose">✕</button></div><div id="dlgBody"></div></dialog>
   <div id="toast" class="toast hidden"></div>
-  <script src="./rt-garde.js?v=2026-12-30-b303"></script>
+  <script src="./rt-garde.js?v=2026-12-30-b304"></script>
   <script src="./vendor/qrcode.js"></script>
   <script src="./vendor/leaflet.js"></script>
-  <script src="./rt-xlsx.js?v=2026-12-30-b303"></script>
-  <script src="./nouveautes.js?v=2026-12-30-b303"></script>
-  <script src="./rt-format.js?v=2026-12-30-b303"></script>
-  <script src="./admin-afaire.js?v=2026-12-30-b303"></script>
-  <script src="./admin-communs.js?v=2026-12-30-b303"></script>
-  <script src="./admin-tickets.js?v=2026-12-30-b303"></script>
-  <script src="./admin-ensuite.js?v=2026-12-30-b303"></script>
-  <script src="./admin-reglages.js?v=2026-12-30-b303"></script>
-  <script src="./admin-automatismes.js?v=2026-12-30-b303"></script>
-  <script src="./admin-gestion.js?v=2026-12-30-b303"></script>
-  <script src="./admin-scan.js?v=2026-12-30-b303"></script>
-  <script src="./admin-assistant.js?v=2026-12-30-b303"></script>
-  <script src="./admin-suivi.js?v=2026-12-30-b303"></script>
-  <script src="./admin-applis.js?v=2026-12-30-b303"></script>
-  <script src="./admin-compte.js?v=2026-12-30-b303"></script>
-  <script src="./admin-role.js?v=2026-12-30-b303"></script>
-  <script src="./admin-fiches-zone.js?v=2026-12-30-b303"></script>
-  <script src="./admin-documents.js?v=2026-12-30-b303"></script>
-  <script src="./admin-finance.js?v=2026-12-30-b303"></script>
-  <script src="./admin-ca.js?v=2026-12-30-b303"></script>
-  <script src="./admin-journaux.js?v=2026-12-30-b303"></script>
-  <script src="./admin-argent.js?v=2026-12-30-b303"></script>
-  <script src="./admin-fournisseurs.js?v=2026-12-30-b303"></script>
-  <script src="./admin-achats.js?v=2026-12-30-b303"></script>
-  <script src="./admin-stock.js?v=2026-12-30-b303"></script>
-  <script src="./admin-production.js?v=2026-12-30-b303"></script>
-  <script src="./admin-parcours.js?v=2026-12-30-b303"></script>
-  <script src="./admin-retours.js?v=2026-12-30-b303"></script>
-  <script src="./admin-expedition.js?v=2026-12-30-b303"></script>
-  <script src="./admin-ventes.js?v=2026-12-30-b303"></script>
-  <script src="./admin-comm.js?v=2026-12-30-b303"></script>
-  <script src="./admin-pret.js?v=2026-12-30-b303"></script>
-  <script src="./admin-sitepages.js?v=2026-12-30-b303"></script>
-  <script src="./admin-seo.js?v=2026-12-30-b303"></script>
-  <script src="./admin-publier.js?v=2026-12-30-b303"></script>
-  <script src="./admin-clients.js?v=2026-12-30-b303"></script>
-  <script src="./admin-validations.js?v=2026-12-30-b303"></script>
-  <script src="./admin-bord.js?v=2026-12-30-b303"></script>
-  <script src="./admin-recherche.js?v=2026-12-30-b303"></script>
-  <script src="./admin-mobile.js?v=2026-12-30-b303"></script>
-  <script src="./admin-abonnes.js?v=2026-12-30-b303"></script>
-  <script src="./admin-technique.js?v=2026-12-30-b303"></script>
-  <script src="./admin-messages.js?v=2026-12-30-b303"></script>
-  <script src="./admin-bqstats.js?v=2026-12-30-b303"></script>
-  <script src="./admin.js?v=2026-12-30-b303"></script>
+  <script src="./rt-xlsx.js?v=2026-12-30-b304"></script>
+  <script src="./nouveautes.js?v=2026-12-30-b304"></script>
+  <script src="./rt-format.js?v=2026-12-30-b304"></script>
+  <script src="./admin-afaire.js?v=2026-12-30-b304"></script>
+  <script src="./admin-communs.js?v=2026-12-30-b304"></script>
+  <script src="./admin-tickets.js?v=2026-12-30-b304"></script>
+  <script src="./admin-ensuite.js?v=2026-12-30-b304"></script>
+  <script src="./admin-reglages.js?v=2026-12-30-b304"></script>
+  <script src="./admin-automatismes.js?v=2026-12-30-b304"></script>
+  <script src="./admin-gestion.js?v=2026-12-30-b304"></script>
+  <script src="./admin-scan.js?v=2026-12-30-b304"></script>
+  <script src="./admin-assistant.js?v=2026-12-30-b304"></script>
+  <script src="./admin-suivi.js?v=2026-12-30-b304"></script>
+  <script src="./admin-applis.js?v=2026-12-30-b304"></script>
+  <script src="./admin-compte.js?v=2026-12-30-b304"></script>
+  <script src="./admin-role.js?v=2026-12-30-b304"></script>
+  <script src="./admin-fiches-zone.js?v=2026-12-30-b304"></script>
+  <script src="./admin-documents.js?v=2026-12-30-b304"></script>
+  <script src="./admin-finance.js?v=2026-12-30-b304"></script>
+  <script src="./admin-ca.js?v=2026-12-30-b304"></script>
+  <script src="./admin-journaux.js?v=2026-12-30-b304"></script>
+  <script src="./admin-argent.js?v=2026-12-30-b304"></script>
+  <script src="./admin-fournisseurs.js?v=2026-12-30-b304"></script>
+  <script src="./admin-achats.js?v=2026-12-30-b304"></script>
+  <script src="./admin-stock.js?v=2026-12-30-b304"></script>
+  <script src="./admin-production.js?v=2026-12-30-b304"></script>
+  <script src="./admin-parcours.js?v=2026-12-30-b304"></script>
+  <script src="./admin-retours.js?v=2026-12-30-b304"></script>
+  <script src="./admin-expedition.js?v=2026-12-30-b304"></script>
+  <script src="./admin-ventes.js?v=2026-12-30-b304"></script>
+  <script src="./admin-comm.js?v=2026-12-30-b304"></script>
+  <script src="./admin-pret.js?v=2026-12-30-b304"></script>
+  <script src="./admin-sitepages.js?v=2026-12-30-b304"></script>
+  <script src="./admin-seo.js?v=2026-12-30-b304"></script>
+  <script src="./admin-publier.js?v=2026-12-30-b304"></script>
+  <script src="./admin-clients.js?v=2026-12-30-b304"></script>
+  <script src="./admin-validations.js?v=2026-12-30-b304"></script>
+  <script src="./admin-bord.js?v=2026-12-30-b304"></script>
+  <script src="./admin-recherche.js?v=2026-12-30-b304"></script>
+  <script src="./admin-mobile.js?v=2026-12-30-b304"></script>
+  <script src="./admin-abonnes.js?v=2026-12-30-b304"></script>
+  <script src="./admin-technique.js?v=2026-12-30-b304"></script>
+  <script src="./admin-refclips.js?v=2026-12-30-b304"></script>
+  <script src="./admin-messages.js?v=2026-12-30-b304"></script>
+  <script src="./admin-bqstats.js?v=2026-12-30-b304"></script>
+  <script src="./nomenclature-clips.js?v=2026-12-30-b304"></script>
+  <script src="./admin-nomenclature.js?v=2026-12-30-b304"></script>
+  <script src="./vendor/france.js"></script>
+  <script src="./vendor/france-om.js"></script>
+  <script src="./admin-carte.js?v=2026-12-30-b304"></script>
+  <script src="./admin-satisfaction.js?v=2026-12-30-b304"></script>
+  <script src="./admin-couts.js?v=2026-12-30-b304"></script>
+  <script src="./admin-prevision.js?v=2026-12-30-b304"></script>
+  <script src="./admin-caventes.js?v=2026-12-30-b304"></script>
+  <script src="./admin-offres.js?v=2026-12-30-b304"></script>
+  <script src="./admin-parrainage.js?v=2026-12-30-b304"></script>
+  <script src="./admin.js?v=2026-12-30-b304"></script>
 </body>
 </html>

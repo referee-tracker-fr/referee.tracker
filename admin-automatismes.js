@@ -316,18 +316,18 @@
   // « Est-ce que l'IA fonctionne vraiment pour solutionner les choses dans l'app ? » : ce que fait la fonction « ticket-brouillon », ni plus ni moins.
   const ia = (S) => { const b = S.get("t_ticket_brouillon").k === "on", r = S.get("m_ticket_auto").k === "on";
     return A.replier({ cle: "am-ia", titre: "Ce que l'IA règle seule, et ce qu'elle te passe", resume: r ? "elle répond seule aux questions simples" : b ? "elle prépare, tu envoies" : "éteinte",
-      corps: "<p><b>Elle ne répare rien dans l'app.</b> Elle répond aux tickets, à partir du manuel.</p>" +
-        "<p><b>Seule" + (r ? "" : " (éteint pour l'instant)") + " :</b> une question sur la façon d'utiliser l'app, quand la réponse est dans le manuel. 5 réponses par jour au plus, tu reçois une copie, et c'est toi qui fermes le ticket.</p>" +
-        "<p><b>Elle te passe, avec un brouillon" + (b ? "" : " (éteint pour l'instant)") + " :</b> un bug, un ticket urgent, le compte, l'abonnement, une facture, un remboursement, la sécurité, et tout ce qu'elle ne juge pas simple. 20 brouillons par jour au plus.</p>" +
-        "<p><b>Elle ne lit jamais</b> une demande sur les données personnelles : celle-là t'attend sans brouillon.</p>" + '<a class="btn sm" href="#tickets">Ouvrir les tickets ›</a>' }); };
+      corps: "<p>Elle répond aux tickets à partir du manuel. Elle ne répare rien dans l'app.</p>" +
+        "<p><b>Seule" + (r ? "" : " (éteint pour l'instant)") + " :</b> une question sur l'app dont la réponse est dans le manuel. 5 par jour au plus, avec une copie pour toi.</p>" +
+        "<p><b>Elle te passe, avec un brouillon" + (b ? "" : " (éteint pour l'instant)") + " :</b> bug, urgence, compte, argent, sécurité, et tout ce qui n'est pas simple.</p>" +
+        "<p><b>Jamais lue par elle :</b> une demande sur les données personnelles.</p>" + '<a class="btn sm" href="#tickets">Ouvrir les tickets ›</a>' }); };
   // b281 (retour de Clément du 26/12 : « pas de doublons entre Automatismes et Mails automatiques ») — une seule page ; « Mails » est un filtre.
   const fermes = {};   // groupes repliés ou dépliés à la main, tant que l'admin reste ouvert
-  const F = { auto: { p: "", k: "", c: "" } };   // filtres : produit, état, type (mail, notif, tache)
+  const F = { auto: { k: "", c: "" } };   // filtres : état, type (mail, notif, tache)
   const TYPES_C = [["", "Tout"], ["mail", "Mails"], ["notif", "Notifications"], ["tache", "Tâches"]];
   function dessiner(page) {
     const el = $("sec-" + page), E = A.cache.auto, f = F[page], now = Date.now();
     const S = new Map(CATALOGUE.map((a) => [a.id, etatDe(a, E, now)])), k = (a) => S.get(a.id).k;
-    const base = CATALOGUE.filter((a) => (!f.c || a.c === f.c) && (!f.p || a.p.includes(f.p)));
+    const base = CATALOGUE.filter((a) => !f.c || a.c === f.c);
     const n = (x) => base.filter((a) => k(a) === x).length, vus = base.filter((a) => !f.k || k(a) === f.k);
     const rang = (a) => (k(a) === "panne" ? 0 : reglable(a, S.get(a.id)) ? 1 : k(a) === "on" ? 3 : 2);
     const carte = (titre, L, plie) => {
@@ -335,27 +335,23 @@
       const T = L.slice().sort((x, y) => rang(x) - rang(y)), devant = plie ? T.filter((a) => rang(a) < 3) : T, replis = plie ? T.filter((a) => rang(a) === 3) : [];
       const c = (x) => L.filter((a) => k(a) === x).length, resume = [c("panne") ? c("panne") + " en panne" : "", c("on") ? nb(c("on"), "allumé") : "", c("off") ? nb(c("off"), "éteint") : ""].filter(Boolean).join(" · ");
       const W = devant.map((a) => pourquoi(a, S.get(a.id), E)).filter(Boolean), dit = W.find((w) => W.filter((x) => x.t === w.t).length > 2), dt = dit && dit.t;   // la même raison sur trois lignes ou plus : dite une fois, en tête du groupe
-      return '<details class="card am-g" data-g="' + esc(titre) + '"' + (fermes[titre] === undefined ? (c("panne") || c("on") > c("off") || f.p || f.k ? " open" : "") : fermes[titre] ? "" : " open") + "><summary><h3>" + esc(titre) + (resume ? " <small>" + esc(resume) + "</small>" : "") + '</h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>' + (dit ? '<p class="am-w am-tous">' + esc(dit.t) + (dit.l ? ' <a href="#' + dit.l + '">' + esc(dit.b) + " ›</a>" : "") + "</p>" : "") + devant.map((a) => ligne(a, S.get(a.id), dt)).join("") +
+      return '<details class="card am-g" data-g="' + esc(titre) + '"' + (fermes[titre] === undefined ? (c("panne") || f.k || f.c ? " open" : "") : fermes[titre] ? "" : " open") + "><summary><h3>" + esc(titre) + (resume ? " <small>" + esc(resume) + "</small>" : "") + '</h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>' + (dit ? '<p class="am-w am-tous">' + esc(dit.t) + (dit.l ? ' <a href="#' + dit.l + '">' + esc(dit.b) + " ›</a>" : "") + "</p>" : "") + devant.map((a) => ligne(a, S.get(a.id), dt)).join("") +
         (replis.length ? '<details class="am-plus"><summary>' + nb(replis.length, "autre") + ", toujours actif" + (replis.length > 1 ? "s" : "") + "</summary>" + replis.map((a) => ligne(a, S.get(a.id))).join("") + "</details>" : "") + "</details>";
     };
     const faits = vus.filter((a) => k(a) !== "creer"), plie = !f.c && !f.k;
-    const groupes = f.p ? carte(PRODUITS.find((x) => x[0] === f.p)[1], faits, plie)
-      : PRODUITS.map(([id, nom]) => carte(id === "rt" ? "Referee Tracker et OTM Tracker" : nom, faits.filter((a) => a.p[0] === id), plie)).join("");
+    const groupes = PRODUITS.map(([id, nom]) => carte(id === "rt" ? "Referee Tracker et OTM Tracker" : nom, faits.filter((a) => a.p[0] === id), plie)).join("");
     const tuile = (x, lib, cl) => '<button type="button" class="' + cl + (x === "panne" && n(x) ? " y" : "") + '" data-k="' + x + '" aria-pressed="' + (f.k === x ? "true" : "false") + '"><b>' + n(x) + "</b><span>" + lib + "</span></button>";
     const R = E.reglages || {}, ferme = (x) => (R[x] || {}).actif !== true, mails = CATALOGUE.filter((a) => a.bq && !A_PART.includes(a.bq)).length, pn = n("panne");
     el.innerHTML = (pn ? A.encadre("urg", pn + (pn > 1 ? " automatismes en panne." : " automatisme en panne."), "La raison est en rouge sur la ligne.") : A.encadre("ok", "Rien n'est en panne.", nb(n("on"), "automatisme") + (n("on") > 1 ? " tournent." : " tourne."))) +
       (ferme("pub.boutique") || ferme("pub.paiement") ? A.dit("Ouvrir la vente allume ses mails toute seule : " + (ferme("pub.boutique") ? "la boutique en allume " + mails + " d'un coup" : "") + (ferme("pub.boutique") && ferme("pub.paiement") ? ", " : "") + (ferme("pub.paiement") ? "les abonnements allument les leurs" : "") + ". Seules les étiquettes de colis restent à part.", "", '<a class="btn sm" href="#pret">Ouverture de la vente ›</a>') : "") +
       '<div class="am-top">' + tuile("on", "Allumés", "on") + tuile("off", "Éteints", "off") + tuile("panne", "En panne", "panne") + "</div>" +
-      '<div class="filtres">' + [["", "Tous"]].concat(PRODUITS).map(([id, nom]) => '<button type="button" data-p="' + id + '" class="' + (f.p === id ? "on" : "") + '">' + nom + "</button>").join("") +
-      '<span class="sp"></span><button type="button" class="btn sm" data-act="relire" aria-label="Relire l\'état">↻</button></div>' +
-      '<div class="filtres">' + TYPES_C.map(([id, nom]) => '<button type="button" data-c="' + id + '" class="' + (f.c === id ? "on" : "") + '">' + nom + (id ? " (" + CATALOGUE.filter((a) => a.c === id && (!f.p || a.p.includes(f.p))).length + ")" : "") + "</button>").join("") + "</div>" +
+      '<div class="filtres">' + TYPES_C.map(([id, nom]) => '<button type="button" data-c="' + id + '" class="' + (f.c === id ? "on" : "") + '">' + nom + (id ? " (" + CATALOGUE.filter((a) => a.c === id).length + ")" : "") + "</button>").join("") + '<span class="sp"></span><button type="button" class="btn sm" data-act="relire" aria-label="Relire l\'état">↻</button></div>' +
       (E.complet ? "" : '<div class="card au-note">L\'état des minuteurs n\'est pas lisible pour l\'instant. Les interrupteurs, eux, sont justes.</div>') +
       (groupes + carte("À créer", vus.filter((a) => k(a) === "creer"), false) || '<p class="mut">Rien ici pour l\'instant.</p>') + ia(S);
     el.querySelectorAll(".am-g > summary").forEach((s) => (s.onclick = () => (fermes[s.parentElement.dataset.g] = s.parentElement.open)));
-    el.onclick = (ev) => { const t = ev.target.closest("[data-p], [data-k], [data-c], .am-n, .am-sw, [data-act]"); if (!t || !el.contains(t)) return;
+    el.onclick = (ev) => { const t = ev.target.closest("[data-k], [data-c], .am-n, .am-sw, [data-act]"); if (!t || !el.contains(t)) return;
       const r = t.closest(".am-r"), a = r && CATALOGUE.find((x) => x.id === r.dataset.id);
-      if (t.dataset.p !== undefined) { f.p = t.dataset.p; dessiner(page); }
-      else if (t.dataset.k) { f.k = f.k === t.dataset.k ? "" : t.dataset.k; dessiner(page); }
+      if (t.dataset.k) { f.k = f.k === t.dataset.k ? "" : t.dataset.k; dessiner(page); }
       else if (t.dataset.c !== undefined) { f.c = t.dataset.c; dessiner(page); }
       else if (t.dataset.act === "blocs" && a) blocs(page, a);
       else if (t.classList.contains("am-n")) { const d = r.querySelector(".am-d"); d.hidden = !d.hidden; t.setAttribute("aria-expanded", String(!d.hidden)); }

@@ -7,6 +7,30 @@
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { $, esc, badge, toast, confirmer, regle, bq } = A;
+  // ---------- Synthèse du jour (30/12) : trois points au plus, jamais ceux d'hier ----------
+  // Les mêmes règles sont proposées pour les fonctions serveur (retours/serveur/synthese.js). Une synthèse d'avant (« a_faire ») se lit encore.
+  const liste3 = (x) => (Array.isArray(x) ? x : []), chiffresDe = (t) => (String(t || "").match(/\d+(?:[.,]\d+)?/g) || []).join("|");
+  /** { meteo, points: [{ titre, chiffre, cause, action, page }], a_faire } ; a_faire = les mêmes points, pour l'accueil. */
+  function synthNorm(o) {
+    o = o && typeof o === "object" ? o : {}; const vieux = liste3(o.points).filter((x) => x && typeof x === "object" && x.titre), txt = (v) => (v == null ? "" : String(v));
+    const points = (vieux.length ? vieux : liste3(o.a_faire).filter((x) => x && x.titre).map((x) => ({ titre: x.titre, chiffre: x.pourquoi, page: x.page, urgence: x.urgence }))).slice(0, 3).map((x) => ({ titre: txt(x.titre), chiffre: txt(x.chiffre), cause: txt(x.cause), action: txt(x.action), page: txt(x.page) }));
+    return Object.assign({}, o, { meteo: o.meteo && typeof o.meteo === "object" ? o.meteo : {}, points, a_faire: points.map((x) => ({ titre: x.titre, pourquoi: x.chiffre, page: x.page })) });
+  }
+  /** Enlève les points déjà dits hier : même page et mêmes chiffres. deja = combien, pour ne pas laisser croire que c'est réglé. */
+  function sansRepeter(o, hier) {
+    const cle = (x) => x.page + "|" + (chiffresDe(x.chiffre) || x.titre.toLowerCase()), n = synthNorm(o), H = new Set(synthNorm(hier).points.map(cle)), points = n.points.filter((x) => !H.has(cle(x)));
+    return Object.assign({}, n, { points, a_faire: points.map((x) => ({ titre: x.titre, pourquoi: x.chiffre, page: x.page })), deja: n.points.length - points.length });
+  }
+  /** Ce qui part à l'IA pour la synthèse : des nombres et des dates, aucun texte de la base, aucune ligne par personne. */
+  function faits({ ck, ap, bq: B, chiffres, veille, quand }) {
+    const nombres = (x) => Object.fromEntries(Object.entries(x || {}).filter(([, v]) => typeof v === "number")), jours = (L) => liste3(L).slice(-14).map((x) => Object.assign({ jour: String(x.jour || "").slice(0, 10) }, nombres(x))), t = Date.now();
+    const C = B && liste3(B.commandes), S = B && liste3(B.sav), entre = (L, a, b) => L.filter((x) => { const j = (t - Date.parse(x.cree_le)) / 864e5; return j >= a && j < b; }).length;
+    return { date: quand, aujourdhui: chiffres || {}, hier: veille ? { jour: String(veille.jour || "").slice(0, 10), chiffres: nombres(veille.chiffres) } : null,
+      deja_dit_hier: veille ? synthNorm(veille.synthese).points.map((x) => ({ page: /^[a-z]+$/.test(x.page) ? x.page : "", chiffres: chiffresDe(x.chiffre) })) : [],   // jamais le texte : il a pu reprendre un prénom
+      a_traiter: nombres(ck && ck.file), jours_technique: jours(ck && ck.series), jours_app: jours(ap && ap.jours), app: nombres(ap && ap.kpi), boutique: B ? { commandes_7j: entre(C, 0, 7), commandes_7j_avant: entre(C, 7, 14), demandes_ouvertes: S.filter((x) => x.statut !== "resolu").length } : null };
+  }
+  A.synthese = { norm: synthNorm, sansRepeter, faits };   // lu par admin.js et tests/synthese.test.js
+
   // ---------- Pseudonymes ----------
   const arbs = new Map(), clis = new Map();   // identifiant → ARB-n ; e-mail ou nom → CLI-n (stables tant que la page reste ouverte)
   const reArb = (id) => { if (!arbs.has(id)) arbs.set(id, "ARB-" + (arbs.size + 1)); return arbs.get(id); };

@@ -123,7 +123,7 @@
   }
   function pubs() {
     const v = (((A.cache.config || {}).data || []).find((r) => r.cle === "admin.communication") || {}).valeur, auj = A.jourIso(Date.now()), K = ((v && v.liste) || []).filter((x) => x && /^pub_/.test(x.canal) && x.date > moins(auj, periode) && x.date <= auj), lien = '<a class="btn sm" href="#compubs">Voir les pubs</a>';
-    if (!K.length) return '<div class="card"><div class="card-head"><h2>Pubs</h2></div>' + dit("Aucune pub lancée sur les " + periode + " derniers jours.", "", lien) + "</div>";
+    if (!K.length) return '<div class="card"><div class="card-head"><h2>Pubs</h2></div>' + dit("Aucune pub notée au planning sur les " + periode + " derniers jours.", "", lien) + "</div>";
     const t = (k) => K.reduce((a, x) => a + Math.max(0, Number(x[k]) || 0), 0), su = K.filter((x) => Number(x.depense) || Number(x.impressions)), eur = (x) => x.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
     return '<div class="card"><div class="card-head"><h2>Pubs</h2><span class="sub">lancées sur les ' + periode + " derniers jours</span></div>" + dit("<b>" + K.length + " campagne" + s(K.length) + "</b> : " + (su.length ? eur(t("depense")) + " dépensés, " + VZ.n(t("clics")) + " clic" + s(t("clics")) + ", " + VZ.n(t("resultats")) + " résultat" + s(t("resultats")) + (t("clics") ? ", " + eur(t("depense") / t("clics")) + " par clic" : "") + "." : "résultats pas encore mesurés.") + (su.length && su.length < K.length ? " " + (K.length - su.length) + " sans résultats notés." : ""), "", lien) + "</div>";
   }
@@ -141,14 +141,15 @@
       { t: "État", k: (p) => pbs(p).length, r: (p) => (pbs(p).length ? badge(pbs(p).length + " problème" + s(pbs(p).length), "red") + '<ul class="seo-pb">' + pbs(p).map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul>" : badge("bon", "green")) }],
       S.pages, { titre: "Contrôle des pages du site", resume: S.pages.length + " pages, " + (n ? n + " problème" + s(n) : "aucun problème") + (S.controle ? ", vérifié " + A.depuis(S.controle) : ""), tri: "État", sens: -1, texte: (p) => [chemin(p.url), p.titre, p.description, pbs(p).join(" ")].join(" "), vide: "Aucune page" });
   }
-  const guideBing = () => replier({ titre: "Relier Bing, une seule fois", resume: "trois étapes, cinq minutes, à faire toi-même", ouvert: true, corps: '<div class="seo-guide"><ol>' +
-    '<li>Ouvre <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a>. Le site n\'y est pas ? « Importer depuis Google Search Console » l\'ajoute en deux clics.</li>' +
-    "<li>Dans Paramètres › Accès à l'API : génère la clé d'API et copie-la.</li>" +
-    '<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class="mono">BING_WEBMASTER_CLE</span> et colle la clé. Jamais dans le chat ni sur GitHub. Reviens ici : les chiffres s\'affichent.</li></ol></div>' });
-  const guide = () => replier({ titre: "Relier Google, une seule fois", resume: "cinq étapes, à faire toi-même", ouvert: true, corps: '<div class="seo-guide"><ol>' +
-    '<li>Ouvre la <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a> avec le compte Google du projet. S\'il n\'y a aucune propriété, ajoute « Domaine » <b>referee-tracker.fr</b> (Google donne un enregistrement à poser chez Cloudflare).</li>' +
-    '<li>Dans <a href="https://console.cloud.google.com" target="_blank" rel="noopener">Google Cloud</a>, même compte : crée un projet gratuit, active « Google Search Console API », crée un <b>compte de service</b> sans rôle, puis une <b>clé JSON</b>.</li>' +
-    '<li>Dans la Search Console : Paramètres › Utilisateurs et autorisations › ajoute l\'adresse du compte de service (elle finit par <span class="mono">iam.gserviceaccount.com</span>), autorisation <b>Restreint</b>.</li>' +
-    '<li>Dans Supabase › Edge Functions › Secrets : ajoute <span class="mono">GSC_COMPTE_SERVICE</span> et colle tout le fichier JSON. Range le fichier sur la clé USB « CLEMENT », puis supprime-le de l\'ordinateur. Jamais dans le chat ni sur GitHub.</li>' +
-    "<li>Reviens ici : les chiffres s'affichent.</li></ol></div>" });
+  const SUPA = "Dans Supabase › Edge Functions › Secrets : ajoute ";
+  const guideBing = () => replier({ titre: "Relier Bing, une seule fois", resume: "3 étapes, à faire toi-même", ouvert: true, corps: A.etapes("bing", [
+    'Ouvre <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a>. Le site n\'y est pas ? « Importer depuis Google Search Console » l\'ajoute.',
+    "Dans Paramètres › Accès à l'API : génère la clé d'API et copie-la.",
+    SUPA + '<span class="mono">BING_WEBMASTER_CLE</span> et colle la clé. Jamais dans le chat ni sur GitHub. Puis « Actualiser » en haut de cette page.']) });
+  const guide = () => replier({ titre: "Relier Google, une seule fois", resume: "5 étapes, à faire toi-même", ouvert: true, corps: A.etapes("google", [
+    'Ouvre la <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a> avec le compte Google du projet. Vide ? Ajoute « Domaine » <b>referee-tracker.fr</b> : Google donne une ligne à poser chez Cloudflare.',
+    'Dans <a href="https://console.cloud.google.com" target="_blank" rel="noopener">Google Cloud</a>, même compte : crée un projet gratuit et active « Google Search Console API ».',
+    "Toujours dans Google Cloud : crée un <b>compte de service</b> sans rôle, puis sa <b>clé JSON</b> (un fichier se télécharge).",
+    'Dans la Search Console : Paramètres › Utilisateurs et autorisations. Ajoute l\'adresse du compte de service (elle finit par <span class="mono">iam.gserviceaccount.com</span>), autorisation <b>Restreint</b>.',
+    SUPA + '<span class="mono">GSC_COMPTE_SERVICE</span> et colle tout le fichier JSON. Range le fichier sur ta clé USB et supprime-le de l\'ordinateur. Jamais dans le chat ni sur GitHub. Puis « Actualiser » en haut de cette page.']) });
 });

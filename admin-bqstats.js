@@ -13,7 +13,7 @@
     return { chiffres: [ligne("Fiches vues", "vue"), ligne("Ajouts au panier", "ajout"), ligne("Articles retirés du panier", "retrait", true), ligne("Paniers ouverts", "panier"), ligne("Paiements lancés", "paiement"), ligne("Paiements abandonnés", "paiement_abandonne", true)],
       dits: [conv == null ? "Aucun panier ouvert sur la période : le taux d'achat n'est pas encore mesuré." : "Sur 100 paniers ouverts, " + conv + " deviennent une commande (" + pl(cmd, "commande", "commandes") + " pour " + pl(panier, "panier", "paniers") + ").",
         panier ? pl(laisses, "panier a été laissé", "paniers ont été laissés") + " avant le paiement, soit " + pct(laisses, panier) + " %." : "",
-        (s.paires || []).length ? "Achetés ensemble le plus souvent : " + String(s.paires[0][0]).replace("|", " et ") + " (" + s.paires[0][1] + " fois)." : "",
+        (s.paires || []).length ? "Achetés ensemble le plus souvent : " + String(s.paires[0][0]).replace(/[|+]/, " et ") + " (" + s.paires[0][1] + " fois)." : "",
         ret.length ? "Retours par motif : " + ret.map(([k, x]) => (motifs[k] || k) + " " + x).join(", ") + "." : "Aucune demande de retour sur la période."].filter(Boolean) };
   }
   A.bqStats = { phrases };

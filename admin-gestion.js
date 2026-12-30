@@ -1,7 +1,9 @@
 /* Module « Comptabilité » de l'admin (b212). Les abonnements sont dans admin-abonnes.js.
    Comptabilité : ne fait que LIRE. Recettes = livre de la fonction « paiement » (Stripe : abonnements ET boutique) quand elle répond ;
    sinon, les commandes de la boutique seules, et la page le dit. Achats = achats fournisseur saisis dans l'Atelier.
-   Taux et plafonds 2026 : ETUDES-2026-11-29/boutique-crm-entreprise.md (à faire confirmer par l'URSSAF avant l'ouverture). */
+   Une seule entreprise (LUMIVEL), deux activités : la marque Referee Tracker (lue ici) et l'activité LUMIVEL (saisie par mois, page Déclarations).
+   Une seule déclaration : les cotisations, les plafonds et la TVA se calculent sur le total des deux.
+   Taux et plafonds : SOURCES ci-dessous, relus le 30/12/2026 (barèmes 2026). À relire en janvier 2027. */
 "use strict";
 (window.RT_ADMIN_PAGES = window.RT_ADMIN_PAGES || []).push(function (A) {
   const { $, esc, badge, toast, VZ, bq } = A;
@@ -10,18 +12,39 @@
   // micro-entrepreneurs ; avant : appliquée sans fin). Sans date de création non plus : pas appliquée, la provision reste prudente.
   const acreFin = () => { const c = C0(); if (c.acre_fin) return c.acre_fin; const m = /^(\d{4})-(\d{2})/.exec(c.creation || ""); return m ? new Date(Number(m[1]), Math.floor((Number(m[2]) - 1) / 3) * 3 + 12, 0, 12).toLocaleDateString("sv-SE") : ""; };
   const C0 = () => A.regle("admin.compta"), acreLe = (jour) => { const f = acreFin(); return !!C0().acre && !!f && jour <= f; };
-  // Versement libératoire : 1 % sur les ventes ; sur les services 1,7 % (commerciales, le cas des abonnements) ou 2,2 % (activité libérale) : réglage lib_s.
-  const taux = (genre, jour) => { const c = C0(), base = genre === "m" ? c.taux_m : c.taux_s; return (acreLe(jour || A.jourIso()) ? base * (1 - c.acre_pct / 100) : base) + (c.liberatoire ? (genre === "m" ? 1 : c.lib_s != null && c.lib_s !== "" ? Number(c.lib_s) : 1.7) : 0); };
+  // Trois genres de recettes : "m" vente de marchandises, "s" prestations de services (BIC), "l" activité libérale (BNC).
+  // Activité libérale : 25,6 % de cotisations + 0,2 % de formation (2026). shortcut: taux écrit ici, à passer dans Réglages si LUMIVEL est libéral et que le taux change.
+  const TAUX_L = 25.8;
+  // Versement libératoire : 1 % sur les ventes ; sur les services 1,7 % (commerciales, le cas des abonnements), réglage lib_s ; 2,2 % en libéral.
+  const taux = (genre, jour) => { const c = C0(), base = genre === "m" ? c.taux_m : genre === "l" ? TAUX_L : c.taux_s; return (acreLe(jour || A.jourIso()) ? base * (1 - c.acre_pct / 100) : base) + (c.liberatoire ? (genre === "m" ? 1 : genre === "l" ? 2.2 : c.lib_s != null && c.lib_s !== "" ? Number(c.lib_s) : 1.7) : 0); };
   // b271 — l'année de création, les seuils sont réduits au prorata des jours d'activité (URSSAF, impots.gouv.fr : sources dans ETUDES-2026-12-24/admin-v3, § 10).
   // debutAnnee(an) : premier jour compté (1er janvier, ou la date de création si elle tombe dans l'année) ; part = jours d'activité ÷ jours de l'année.
-  // b277 (audit de l'argent, lot 3) — l'admin ne voit que la marque Referee Tracker, mais les plafonds valent pour TOUTE l'entreprise : ce que
-  // les autres activités ont encaissé cette année (réglages autres_m et autres_s, en euros) s'ajoute. Année en cours seulement. { m, s } en centimes.
-  const autres = (an) => { const c = C0(), oui = Number(an) === new Date().getFullYear(); return { m: oui ? Math.round((Number(c.autres_m) || 0) * 100) : 0, s: oui ? Math.round((Number(c.autres_s) || 0) * 100) : 0 }; };
+  // 30/12/2026 — l'activité LUMIVEL, saisie à UN seul endroit (page Déclarations) : { nature: "" | "m" | "s" | "l", mois: { "AAAA-MM": centimes } }.
+  // La nature n'est jamais supposée. Un mois absent est « pas saisi », pas zéro. Le solde bancaire noté (page Banque) est rangé avec : même clé « admin.entreprise ».
+  const CLE_ENT = "admin.entreprise", LOCAL_ENT = "rt_admin_entreprise", NATURES = { m: "Vente de marchandises", s: "Prestations de services (BIC)", l: "Activité libérale (BNC)" };
+  let ENT = { lumivel: { nature: "", mois: {} }, banque: null, local: false };
+  const formeEnt = (v, local) => ({ lumivel: { nature: NATURES[((v || {}).lumivel || {}).nature] ? v.lumivel.nature : "", mois: ((v || {}).lumivel || {}).mois || {} }, banque: (v || {}).banque || null, local });
+  async function lireEntreprise() {
+    let v = null; try { v = await A.compta.lireCle(CLE_ENT); } catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; }
+    let l = null; if (!v) try { l = JSON.parse(localStorage.getItem(LOCAL_ENT) || "null"); } catch (e) { l = null; }
+    return (ENT = formeEnt(v || l, !v && !!l));
+  }
+  /** Enregistre { lumivel } ou { banque }. Rend false si le serveur ne connaît pas encore la clé : c'est alors gardé sur cet appareil seulement. */
+  async function ecrireEntreprise(plus) {
+    const v = Object.assign({ lumivel: ENT.lumivel, banque: ENT.banque }, plus);
+    try { await A.admin("config.set", { cle: CLE_ENT, valeur: v }); A.cache.config = null; ENT = formeEnt(v, false); try { localStorage.removeItem(LOCAL_ENT); } catch (e) { /* rien à effacer */ } return true; }
+    catch (e) { if (!/Clé de configuration inconnue/.test(e.message)) throw e; localStorage.setItem(LOCAL_ENT, JSON.stringify(v)); ENT = formeEnt(v, true); return false; }
+  }
+  const lumiMois = (cle) => ENT.lumivel.mois[cle];   // undefined = pas saisi
+  /** Ce que LUMIVEL a encaissé dans l'année, rangé dans sa nature : { m, s, l } en centimes. S'ajoute partout où la loi regarde l'entreprise entière. */
+  const autres = (an) => { const o = { m: 0, s: 0, l: 0 }, n = ENT.lumivel.nature; if (n) Object.keys(ENT.lumivel.mois).forEach((k) => { if (k.startsWith(an + "-")) o[n] += ENT.lumivel.mois[k]; }); return o; };
+  /** Les mois de la marque + LUMIVEL = les mois de l'entreprise. */
+  const avecLumivel = (T) => T.map((x) => { const o = { nom: x.nom, cle: x.cle, m: x.m, s: x.s, l: 0 }, n = ENT.lumivel.nature; if (n) o[n] += lumiMois(x.cle) || 0; return o; });
   const debutAnnee = (an) => { const cr = String(C0().creation || ""); return cr.slice(0, 4) === String(an) ? cr : an + "-01-01"; };
   const joursEntre = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
   const partAnnee = (an) => (joursEntre(debutAnnee(an), an + "-12-31") + 1) / (joursEntre(an + "-01-01", an + "-12-31") + 1);
   // [nom, plafond en centimes (au prorata si « an » est l'année de création), valeur, seuil majoré de TVA en centimes ou 0]
-  const plafonds = (an) => { const c = C0(), k = an ? partAnnee(an) : 1; return [["Plafond micro, total", c.pl_micro, (t) => t.m + t.s, 0], ["Plafond micro, services", c.pl_services, (t) => t.s, 0], ["Franchise de TVA, total", c.pl_tva, (t) => t.m + t.s, c.pl_tva_maj], ["Franchise de TVA, services", c.pl_tva_s, (t) => t.s, c.pl_tva_maj_s]].filter((x) => x[1] > 0).map((x) => [x[0], Math.round(x[1] * 100 * k), x[2], Math.round((Number(x[3]) || 0) * 100 * k)]); };
+  const plafonds = (an) => { const c = C0(), k = an ? partAnnee(an) : 1; return [["Plafond micro, total", c.pl_micro, (t) => t.m + t.s + (t.l || 0), 0], ["Plafond micro, services", c.pl_services, (t) => t.s + (t.l || 0), 0], ["Franchise de TVA, total", c.pl_tva, (t) => t.m + t.s + (t.l || 0), c.pl_tva_maj], ["Franchise de TVA, services", c.pl_tva_s, (t) => t.s + (t.l || 0), c.pl_tva_maj_s]].filter((x) => x[1] > 0).map((x) => [x[0], Math.round(x[1] * 100 * k), x[2], Math.round((Number(x[3]) || 0) * 100 * k)]); };
   // Où en sera-t-on le 31/12 au rythme actuel, et quel jour le plafond serait atteint (null si pas cette année).
   const projection = (an, v, max, auj) => { const d0 = debutAnnee(an), ecoules = joursEntre(d0, auj) + 1, total = joursEntre(d0, an + "-12-31") + 1; if (ecoules < 1 || ecoules > total || v <= 0) return null;
     const fin = Math.round((v / ecoules) * total), j = Math.ceil((max / v) * ecoules); return { fin, le: v < max && fin >= max ? new Date(Date.parse(d0 + "T12:00:00Z") + (j - 1) * 864e5).toISOString().slice(0, 10) : null }; };
@@ -97,13 +120,13 @@
     (depenses || []).filter(compte).forEach((d) => { const x = de(String(d.le).slice(0, 7)); if (x) x.dep += Number(d.montant) || 0; });   // D35 : justificatifs hors totaux
     return T;
   }
-  const cotisations = (t, jour) => Math.round(Math.max(0, t.m) * taux("m", jour) / 100 + Math.max(0, t.s) * taux("s", jour) / 100);
+  const cotisations = (t, jour) => Math.round(Math.max(0, t.m) * taux("m", jour) / 100 + Math.max(0, t.s) * taux("s", jour) / 100 + Math.max(0, t.l || 0) * taux("l", jour) / 100);
   // b277 (audit de l'argent, lot 2) — les cotisations se calculent sur la PÉRIODE déclarée (trimestre ou mois), pas mois par mois : un mois de
   // remboursements réduit la base du trimestre (essai : 100 €, −50 €, 0 € → 10,70 €, pas 21,40 €). Pose x.cot sur chaque mois (peut être
   // négatif) et rend le total de l'année, plancher à 0 par période. T = les mois dans l'ordre, depuis janvier.
   function cotiser(T) { const n = C0().rythme === "mois" ? 1 : 3; let total = 0;
-    T.forEach((x) => { const j = x.cle ? x.cle + "-15" : undefined; x.cot = Math.round(x.m * taux("m", j) / 100 + x.s * taux("s", j) / 100); });
-    for (let i = 0; i < T.length; i += n) { const G = T.slice(i, i + n), f = G[G.length - 1]; total += cotisations({ m: G.reduce((t, x) => t + x.m, 0), s: G.reduce((t, x) => t + x.s, 0) }, f.cle ? f.cle + "-15" : undefined); }
+    T.forEach((x) => { const j = x.cle ? x.cle + "-15" : undefined; x.cot = Math.round(x.m * taux("m", j) / 100 + x.s * taux("s", j) / 100 + (x.l || 0) * taux("l", j) / 100); });
+    for (let i = 0; i < T.length; i += n) { const G = T.slice(i, i + n), f = G[G.length - 1]; total += cotisations({ m: G.reduce((t, x) => t + x.m, 0), s: G.reduce((t, x) => t + x.s, 0), l: G.reduce((t, x) => t + (x.l || 0), 0) }, f.cle ? f.cle + "-15" : undefined); }
     return total; }
   // Déclarations URSSAF (à faire même à 0 €). Au trimestre : 30/04, 31/07, 31/10, 31/01 ; au mois : avant la fin du mois suivant.
   // b276 (audit de l'argent du 25/12, défaut 7) — rien n'est dû avant la création ; la PREMIÈRE déclaration est regroupée : elle couvre
@@ -135,6 +158,7 @@
     return periodes(new Date(jour.getFullYear() - 1, jour.getMonth(), jour.getDate()), new Date(jour.getTime() - 864e5)).filter((x) => !(faites || []).includes(x.quoi));
   }
   A.compta = { estM, acreFin, taux, recettesBoutique, recettesLivre, montantLivre, parMois, cotisations, cotiser, echeance, enRetard };
+  Object.assign(A.compta, { periodes, lireEntreprise, ecrireEntreprise, lumiMois, avecLumivel, entreprise: () => ENT, NATURES });
   A.compta.plafonds = plafonds; A.compta.projection = projection; A.compta.partAnnee = partAnnee; A.compta.autres = autres;   // b271 : testés dans tests/gestion.test.js
   // b236 — essai d'un code promo dans l'admin : MÊME règle que le serveur (validerPromo, SUPABASE/boutique/boutique/logique.ts), sans consommer d'usage.
   // Garder les deux identiques : SUPABASE/boutique/boutique/promo-parite.test.ts les compare.
@@ -160,8 +184,26 @@
   A.compta.MODES = MODES;   // b274 : l'ajout rapide de la page Charges propose les mêmes catégories
   // b234 (D34/D35) : une dépense compte dans les totaux si elle a un montant et n'est pas un justificatif (TopTex, Boxtal, Stripe : déjà comptés ailleurs).
   // b277 (audit de l'argent, lot 2) : ni « à vérifier » (pas encore validée : montant peut-être faux ou en devise) ni annulée.
-  function compte(d) { return !!d && d.montant != null && !d.justificatif && d.statut !== "a_verifier" && d.statut !== "annule"; }
+  // 30/12/2026 : ni rattachée à une commande fournisseur (d.commande, posé par « charges ») : c'est la commande qui compte.
+  function compte(d) { return !!d && d.montant != null && !d.commande && !d.justificatif && d.statut !== "a_verifier" && d.statut !== "annule"; }
   A.compta.compte = compte;
+  // ---------- 30/12/2026 : les charges, sans oubli ni double compte ----------
+  // Règle unique : une commande fournisseur compte UNE fois, à sa date, au montant payé ; s'il n'a pas été noté, au montant de sa facture. La facture rattachée ne s'ajoute jamais.
+  // Deux origines : les achats de l'Atelier (boutique_achats) et les bons passés pour le stock, qui n'ont pas d'achat dans l'Atelier et n'étaient comptés nulle part.
+  function achatsComptes(achats, bons, depenses) {
+    const D = (depenses || []).filter((d) => d.montant != null && d.statut !== "a_verifier" && d.statut !== "annule"), som = (F) => (F.length ? F.reduce((t, d) => t + Number(d.montant), 0) : null);
+    return (achats || []).filter((a) => a.statut !== "annule").map((a) => { const F = D.filter((d) => d.achat_id === a.id); return Object.assign({}, a, { cout: a.cout ?? som(F), facture: F.length > 0 }); })
+      .concat((bons || []).filter((b) => !b.ancien_achat_id && ["commande", "recu_partiel", "recu", "facture"].includes(b.statut)).map((b) => { const ids = (b.factures || []).map((f) => f.id), F = D.filter((d) => ids.includes(d.id) || d.erp_bon_id === b.id);
+        return { id: "b" + b.id, bon: b.id, factures: ids, numero: b.numero, fournisseur: (b.fournisseurs || {}).nom || "", ref: b.ref_fournisseur || "", cree_le: b.commande_le || b.cree_le, recu_le: b.recu_le, statut: b.statut, cout: b.total ?? som(F), facture: F.length > 0 }; })); }
+  /** Pose d.commande sur chaque facture rattachée à une commande vivante. */
+  const marquer = (depenses, L) => { (depenses || []).forEach((d) => { const a = L.find((x) => (x.bon ? x.factures.includes(d.id) || d.erp_bon_id === x.bon : x.id === d.achat_id)); if (a) d.commande = a.id; else delete d.commande; }); return depenses; };
+  /** Tout ce qui sort : { boutique, achats (comptés), dep (marquées), err }. Une source absente vaut null. */
+  async function charges(force) {
+    let err = null; const sur = (p) => p.then((v) => v, (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return null; });
+    const [boutique, bons, dep] = await Promise.all([sur(bq.charger(force)), sur(A.achats ? A.achats.charger(force) : A.admin("erp.bons.liste").then((j) => j.data)), !force && A.cache.depenses ? A.cache.depenses : A.admin("compta.depenses.liste").then((j) => (A.cache.depenses = j.data || []), (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; err = e; return null; })]);
+    const L = achatsComptes((boutique || {}).achats, bons, dep); marquer(dep, L); return { boutique, achats: L, dep, err };
+  }
+  Object.assign(A.compta, { achatsComptes, marquer, charges });
   const PDF_OK = /^https:\/\/drive\.google\.com\//;
   // b237 (D34) — facture fournisseur ↔ achat de l'Atelier : achats proposés (même fournisseur d'abord, montant le plus proche), écart signalé.
   const nomF = (n) => String(n || "").replace(/\s*\(.*\)\s*$/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -182,17 +224,21 @@
   const jourP = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
   // 26/12/2026 (revue de Clément, lot 3) — page Factures : ce qui est à vérifier d'abord, puis la liste par pages de 25. Une dépense sans facture se voit.
   const aPiece = (d) => !!(d.sha256 || PDF_OK.test(d.pdf_url || ""));
-  A.compta.sansPiece = (d) => !["a_verifier", "annule"].includes(d.statut) && !d.justificatif && !aPiece(d);
-  const ETAT_DEP = { "à vérifier": "orange", "facture manquante": "red", "en ordre": "green", "déjà comptée ailleurs": "gray", "annulée": "gray" };
-  const etatDep = (d) => (d.statut === "annule" ? "annulée" : d.statut === "a_verifier" ? "à vérifier" : d.justificatif ? "déjà comptée ailleurs" : aPiece(d) ? "en ordre" : "facture manquante");
+  A.compta.sansPiece = (d) => d.auto ? d.montant != null && !d.auto.facture : !["a_verifier", "annule"].includes(d.statut) && !d.justificatif && !aPiece(d);
+  // Une facture d'achat boutique dite « déjà comptée ailleurs », mais rattachée à aucune commande : elle ne compte nulle part, le coût est perdu.
+  const orpheline = (d) => d.justificatif && !d.commande && d.statut === "ok" && /achats? boutique/i.test(d.cat);
+  A.compta.orpheline = orpheline;
+  const ETAT_DEP = { "commande fournisseur": "blue", "montant à noter": "orange", "avec sa commande": "gray", "comptée nulle part": "red", "à vérifier": "orange", "facture manquante": "red", "en ordre": "green", "déjà comptée ailleurs": "gray", "annulée": "gray" };
+  const etatDep = (d) => (d.auto ? (d.montant == null ? "montant à noter" : "commande fournisseur") : d.commande ? "avec sa commande" : orpheline(d) ? "comptée nulle part" : d.statut === "annule" ? "annulée" : d.statut === "a_verifier" ? "à vérifier" : d.justificatif ? "déjà comptée ailleurs" : aPiece(d) ? "en ordre" : "facture manquante");
   const boutonDep = (act, d, t, pri) => '<button type="button" class="btn sm' + (pri ? " pri" : "") + '" data-dep="' + act + '" data-id="' + esc(d.id) + '">' + t + "</button>";
-  const colsDep = [{ t: "Date", k: "le", r: (d) => esc(A.fmtD(d.le)) }, { t: "Pièce", k: "quoi", r: (d) => '<b data-cle="' + esc(d.id) + '">' + esc(d.quoi) + "</b>" + '<br><small class="mut">' + esc((d.justificatif ? "" : A.finance.compteDe(d.cat) + " ") + d.cat + (d.piece ? " · n° " + d.piece : "")) + "</small>" },
+  const colsDep = [{ t: "Date", k: "le", r: (d) => esc(A.fmtD(d.le)) }, { t: "Pièce", k: "quoi", r: (d) => '<b data-cle="' + esc(d.id) + '">' + esc(d.quoi) + "</b>" + '<br><small class="mut">' + esc((d.justificatif || d.commande ? "" : A.finance.compteDe(d.cat) + " ") + d.cat + (d.piece ? " · n° " + d.piece : "")) + "</small>" },
     { t: "État", k: etatDep, r: (d) => badge(etatDep(d), ETAT_DEP[etatDep(d)]) },
-    { t: "Montant", k: "montant", cl: "num right", r: (d) => (d.montant == null ? badge("à lire", "orange") : esc(bq.eurC(d.montant))) }];
+    { t: "Montant", k: "montant", cl: "num right", r: (d) => (d.montant == null ? badge(d.auto ? "à noter" : "à lire", "orange") : esc(bq.eurC(d.montant))) }];
   // La fiche de la pièce choisie : ce qu'elle dit, ce qu'on peut en faire. Le PDF est dessous.
-  const panneauDep = (d, achats) => A.compta.fichePiece([["Fournisseur", d.fournisseur], ["Numéro", d.piece], ["Date", A.fmtD(d.le)], ["Montant", d.montant == null ? "à saisir" : bq.eurC(d.montant)], ["Compte", d.justificatif ? "déjà comptée ailleurs" : A.finance.nomCompte(A.finance.compteDe(d.cat))], ["Poste", d.cat], ["Réglée par", d.mode], ["Note", d.note]]).replace("</dl>", "<div><dt>État</dt><dd>" + badge(etatDep(d), ETAT_DEP[etatDep(d)]) + "</dd></div></dl>") + (achatHtml(d, achats).replace(/^<br>/, '<div class="cx-ach">') + (achatHtml(d, achats) ? "</div>" : "")) +
+  const panneauDep = (d, achats) => d.auto ? A.compta.fichePiece([["Fournisseur", d.fournisseur], ["Numéro", d.piece], ["Commandé le", A.fmtD(d.le)], ["Montant payé", d.montant == null ? "à noter" : bq.eurC(d.montant)], ["Compte", A.finance.nomCompte(607)]]) + '<p class="mut">' + (d.montant == null ? "Le montant payé n'est pas noté et aucune facture n'est rattachée : cette commande ne compte pas encore." : "Ajoutée toute seule quand tu as noté la commande. Sa facture, une fois rattachée, ne s'ajoute pas une deuxième fois.") + '</p><div class="row"><a class="btn sm" href="' + (d.auto.bon ? "#bons/" + d.auto.bon : "#atelier") + '">Ouvrir la commande</a></div>' : A.compta.fichePiece([["Fournisseur", d.fournisseur], ["Numéro", d.piece], ["Date", A.fmtD(d.le)], ["Montant", d.montant == null ? "à saisir" : bq.eurC(d.montant)], ["Compte", d.justificatif ? "déjà comptée ailleurs" : A.finance.nomCompte(A.finance.compteDe(d.cat))], ["Poste", d.cat], ["Réglée par", d.mode], ["Note", d.note]]).replace("</dl>", "<div><dt>État</dt><dd>" + badge(etatDep(d), ETAT_DEP[etatDep(d)]) + "</dd></div></dl>") + (achatHtml(d, achats).replace(/^<br>/, '<div class="cx-ach">') + (achatHtml(d, achats) ? "</div>" : "")) +
     '<div class="row">' + (d.statut === "a_verifier" && d.montant != null ? boutonDep("valider", d, "Valider", true) : "") + (aPiece(d) ? boutonDep("voir", d, "Ouvrir") : d.statut === "annule" ? "" : boutonDep("joindre", d, "Joindre la facture", true)) + (d.statut === "annule" ? "" : boutonDep("corriger", d, "Corriger") + boutonDep("annuler", d, "Annuler")) + "</div>";
   async function apercuDep(z, d) {
+    if (d.auto) { d = (A.cache.depenses || []).find((x) => x.commande === d.auto.id && aPiece(x)) || {}; if (!d.id) { z.innerHTML = '<p class="vide">Facture pas encore rattachée. Ajoute-la, puis rattache-la à cette commande.</p>'; return; } }
     if (!aPiece(d)) { z.innerHTML = '<p class="vide">Aucune facture jointe.</p>'; return; }
     if (!d.sha256) { z.innerHTML = '<p class="vide">Cette facture est rangée dans Drive : le bouton « Ouvrir » l\'affiche.</p>'; return; }
     try { await A.compta.pdfDans(z, (await A.admin("compta.piece.lien", { id: d.id })).url); } catch (e) { z.innerHTML = '<p class="vide">Aperçu impossible ici : ' + esc(pasAJour(e, "ouvrir cette facture")) + "</p>"; }
@@ -270,7 +316,7 @@
         catch (x) { toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore corriger une dépense : la fonction « admin » doit être mise à jour." : x.message, "err"); } };
     });
   }
-  const ONGLET_DEP = { achats: () => true, verifier: (d) => d.statut === "a_verifier", manquantes: (d) => A.compta.sansPiece(d) }, VIDE_DEP = { achats: "Aucune facture sur la période. Ajoute la première avec le bouton ci-dessus.", verifier: "Rien à vérifier : tout est en ordre.", manquantes: "Aucune facture ne manque." };
+  const ONGLET_DEP = { achats: () => true, verifier: (d) => d.statut === "a_verifier" || orpheline(d) || (!!d.auto && d.montant == null), manquantes: (d) => A.compta.sansPiece(d) }, VIDE_DEP = { achats: "Aucune charge sur la période. Ajoute la première avec le bouton ci-dessus.", verifier: "Rien à vérifier : tout est en ordre.", manquantes: "Aucune facture ne manque." };
   function brancherDepenses(el, dep, relire2, annee, onglet) {
     if (dep.err) { el.innerHTML = '<div class="card"><p class="mut">' + (/Action inconnue|compta_depenses/.test(dep.err.message) ? "Prêt, mais pas encore installé sur le serveur." : "Lecture impossible : " + esc(dep.err.message)) + "</p></div>"; return; }
     const relire = () => { A.cache.depenses = null; return relire2(); }, an = annee, T = dep.L.filter((d) => periodeDe(an).dans(d.le) && ONGLET_DEP[onglet](d)).sort((x, y) => String(y.le).localeCompare(String(x.le)));
@@ -283,8 +329,8 @@
       z.onclick = async (e) => { const b = e.target.closest("[data-dep]"), l = e.target.closest("[data-delier]"); if (l) { if (dlg) A.fermerDlg(); return lier(l.dataset.delier, null); } if (!b) return; b.disabled = true; if (dlg && b.dataset.dep !== "voir") A.fermerDlg(); try { await FAIRE[b.dataset.dep](trouve(b.dataset.id)); } catch (x2) { toast(pasAJour(x2, "faire ça"), "err"); } finally { b.disabled = false; } };
       z.onchange = (e) => { const s = e.target.closest("[data-lier]"); if (s && s.value) { if (dlg) A.fermerDlg(); lier(s.dataset.lier, Number(s.value)); } }; };
     A.compta.listeApercu(el, { L: T, cols: colsDep, cle: (d) => d.id, titre: (d) => d.quoi, panneau: (d) => panneauDep(d, dep.achats), brancher, ouvrir: apercuDep, pied: T.length ? '<p class="cx-pied"><button class="btn sm" id="dpCsv">Exporter (CSV)</button></p>' : "",
-      tableau: { chercher: T.length ? "Trouver une facture" : "", vide: VIDE_DEP[onglet], texte: (d) => d.quoi + " " + (d.fournisseur || "") + " " + d.cat + " " + (d.piece || ""), cases: T.length ? [{ t: "État", v: etatDep }, { t: "Poste", v: (d) => d.cat }] : [] } });
-    const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Fournisseur", "N° de pièce", "Catégorie", "Mode de règlement", "Montant", "Compté dans les totaux", "État", "PDF"]].concat(T.map((d) => [A.fmtD(d.le), d.quoi, d.fournisseur || "", d.piece || "", d.cat, d.mode || "", d.montant == null ? "" : (d.montant / 100).toFixed(2).replace(".", ","), compte(d) ? "oui" : "non", d.statut === "a_verifier" ? "à vérifier" : d.statut === "annule" ? "annulée" : "", d.pdf_url || ""])), "depenses-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
+      tableau: { chercher: T.length ? "Trouver une charge" : "", vide: VIDE_DEP[onglet], texte: (d) => d.quoi + " " + (d.fournisseur || "") + " " + d.cat + " " + (d.piece || ""), cases: T.length ? [{ t: "État", v: etatDep }, { t: "Poste", v: (d) => d.cat }] : [] } });
+    const c = el.querySelector("#dpCsv"); if (c) c.onclick = () => A.csv([["Date", "Quoi", "Fournisseur", "N° de pièce", "Catégorie", "Mode de règlement", "Montant", "Compté dans les totaux", "État", "PDF"]].concat(T.map((d) => [A.fmtD(d.le), d.quoi, d.fournisseur || "", d.piece || "", d.cat, d.mode || "", d.montant == null ? "" : (d.montant / 100).toFixed(2).replace(".", ","), d.auto ? (d.montant == null ? "non" : "oui") : compte(d) ? "oui" : "non", d.statut === "a_verifier" ? "à vérifier" : d.statut === "annule" ? "annulée" : "", d.pdf_url || ""])), "depenses-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
   }
   // ---------- Robot RT Compta (D33/D34) : état écrit par la fonction compta-entree dans config_globale « admin.compta_robot » ----------
   // b236 — archives comptables figées (livre du mois et du trimestre, PDF des factures et avoirs clients), 10 ans, lecture seule.
@@ -335,10 +381,10 @@
   // Les mêmes chiffres que la page, pour l'assistant (euros, rien de nominatif).
   A.compta.resume = async (annee) => {
     const a = Number(annee); if (!(a >= 2020 && a <= 2100)) throw new Error("Année invalide");
-    const [b, l, d] = await Promise.all([bq.charger(false).catch(() => null), A.livreRecettes(a + "-01-01", a + "-12-31").catch(() => null), A.admin("compta.depenses.liste").then((j) => j.data || [], () => null)]);
-    const T = parMois(a, l ? recettesLivre(l) : recettesBoutique((b || {}).commandes), (b || {}).achats, (b || {}).commandes, d), e = (v) => Math.round(v) / 100, E = echeance(new Date()), c = C0(), cotAn = cotiser(T);
+    const [ch, l] = await Promise.all([charges(false), A.livreRecettes(a + "-01-01", a + "-12-31").catch(() => null), lireEntreprise()]), b = ch.boutique, d = ch.dep;
+    const T = parMois(a, l ? recettesLivre(l) : recettesBoutique((b || {}).commandes), ch.achats, (b || {}).commandes, d), e = (v) => Math.round(v) / 100, E = echeance(new Date()), c = C0(), TE = avecLumivel(T), cotAn = cotiser(TE); T.forEach((x, i) => (x.cot = TE[i].cot));
     return { annee: a, source: l ? "Stripe (boutique et abonnements)" : b ? "commandes de la boutique seulement, Stripe pas branché" : "aucune : ni boutique ni Stripe installés", mois: T.map((x) => ({ mois: x.nom, boutique: e(x.m), abonnements: e(x.s), achats_fournisseurs: e(x.achats), etiquettes: e(x.port), autres_depenses: d ? e(x.dep) : "pas installé", cotisations_estimees: e(x.cot) })), cotisations_de_l_annee: e(cotAn),
-      taux_cotisations: { marchandises: taux("m"), services: taux("s"), a_confirmer: true }, plafonds: plafonds(a).map((p) => ({ nom: p[0], euros: e(p[1]) })), prochaine_declaration: { periode: E.quoi, avant_le: A.jourIso(E.le) }, perimetre: "Referee Tracker seulement ; les plafonds valent pour toute l'entreprise", autres_activites_encaissees_cette_annee: { ventes: e(autres(a).m), prestations: e(autres(a).s) }, entreprise_creee_le: c.creation || "pas encore", objectif: c.objectif || "aucun" };
+      taux_cotisations: { marchandises: taux("m"), services: taux("s"), a_confirmer: true }, plafonds: plafonds(a).map((p) => ({ nom: p[0], euros: e(p[1]) })), prochaine_declaration: { periode: E.quoi, avant_le: A.jourIso(E.le) }, perimetre: "recettes de la marque Referee Tracker ; cotisations et plafonds calculés avec LUMIVEL, l'autre activité de la même entreprise", lumivel: { nature: NATURES[ENT.lumivel.nature] || "pas encore choisie", encaisse: Object.keys(ENT.lumivel.mois).some((k) => k.startsWith(a + "-")) ? e(Object.values(autres(a)).reduce((t, v) => t + v, 0)) : "pas saisi" }, entreprise_creee_le: c.creation || "pas encore", objectif: c.objectif || "aucun" };
   };
 
   // ---------- Comptabilité : page ----------
@@ -347,50 +393,59 @@
   // Réglages rangés dans config_globale (abonnements, budget) : lus avec le reste des réglages, écrits avec leur historique.
   A.compta.lireCle = async (cle) => { const c = A.cache.config || (A.cache.config = await A.admin("config.get")); return ((c.data || []).find((r) => r.cle === cle) || {}).valeur || null; };
   A.compta.ecrireCle = async (cle, valeur) => { try { await A.admin("config.set", { cle, valeur }); } catch (e) { if (/Clé de configuration inconnue/.test(e.message)) throw new Error("Pas enregistré : la fonction « admin » du serveur doit être mise à jour."); throw e; } A.cache.config = null; };
+  // Taux et seuils : d'où ils viennent et quand ils ont été relus. Affichés en bas de la page Déclarations.
+  const RELU = "30 décembre 2026", SOURCES = [["Cotisations", "https://entreprendre.service-public.gouv.fr/vosdroits/F36232", "Barème 2026 : ventes 12,3 %, services 21,2 %, libéral 25,6 %. La page ajoute la contribution formation (0,1 % en vente, 0,2 % en service et en libéral)."],
+    ["Aide au démarrage (Acre)", "https://entreprendre.service-public.gouv.fr/actualites/A18795", "25 % de cotisations en moins pour une entreprise créée depuis le 1er juillet 2026. Elle se demande, dans les 60 jours qui suivent l'ouverture."],
+    ["Plafonds de la micro-entreprise", "https://entreprendre.service-public.gouv.fr/vosdroits/F32353", "203 100 € au total, dont 83 600 € au plus de services et de libéral."],
+    ["TVA", "https://entreprendre.service-public.gouv.fr/vosdroits/F21746", "85 000 € au total, dont 37 500 € au plus de services. Au-delà de 93 500 € ou 41 250 €, la TVA est due dès le jour du dépassement."]];
   A.rendus.compta = async function (force) {
-    const el = $("sec-compta"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture des recettes et des achats…</p>';
-    const voulu = an; A.cache.livres = (!force && A.cache.livres) || {};
-    const [bout, livre, dep] = await Promise.all([bq.charger(force).then((d) => ({ d }), (e) => ({ err: e })), A.cache.livres[voulu] || A.livreRecettes(voulu + "-01-01", voulu + "-12-31").then((csv) => ({ csv }), (e) => ({ err: e })), !force && A.cache.depenses ? { L: A.cache.depenses } : A.admin("compta.depenses.liste").then((j) => ({ L: (A.cache.depenses = j.data || []) }), (e) => ({ err: e }))]);
-    for (const x of [bout, livre, dep]) if (x.err && /AUTH_REQUIRED|MFA_REQUIRED/.test(x.err.message)) throw x.err;
-    const robot = await robotEtat().catch(() => null);   // b234 : état du robot RT Compta
-    const decl = await urssafFaites().catch(() => []);   // b236 : déclarations URSSAF notées
+    const el = $("sec-compta"); if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Lecture des recettes…</p>';
+    const voulu = an; A.cache.livres = (!force && A.cache.livres) || {}; if (force) A.cache.config = null;
+    const [ch, livre, , decl] = await Promise.all([charges(force), A.cache.livres[voulu] || A.livreRecettes(voulu + "-01-01", voulu + "-12-31").then((csv) => ({ csv }), (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return { err: e }; }), lireEntreprise(), urssafFaites().catch(() => [])]);
     if (!livre.err) A.cache.livres[voulu] = livre; if (A.courant() !== "compta" || voulu !== an) return;
-    const C = (bout.d || {}).commandes || [], achats = (bout.d || {}).achats || [], stripe = !livre.err;
-    const T = parMois(an, stripe ? recettesLivre(livre.csv) : recettesBoutique(C), achats, C, dep.L);
-    const tot = T.reduce((t, x) => ({ m: t.m + x.m, s: t.s + x.s, achats: t.achats + x.achats, port: t.port + x.port, dep: t.dep + x.dep }), { m: 0, s: 0, achats: 0, port: 0, dep: 0 }), ca = tot.m + tot.s, E = echeance(new Date()), R = C0(); const cot = cotiser(T); const dE = decl.find((d) => d.periode === E.quoi);
-    const oA = autres(an), totE = { m: tot.m + oA.m, s: tot.s + oA.s };   // b277 : total de l'entreprise pour les plafonds
-    const eur = bq.eurC, cel = (v) => '<td class="num right">' + (v ? esc(eur(v)) : '<span class="mut">—</span>') + "</td>";
-    const ans = [...new Set([new Date().getFullYear(), new Date().getFullYear() - 1, an].concat(C.map((c) => Number(moisParis(c.cree_le).slice(0, 4)))))].filter(Boolean).sort((x, y) => y - x);
-    // 26/12/2026 (revue de Clément, lot 3) — une estimation pour la marque, dite en une phrase ; le détail (plafonds, mois par mois, déclarations) est replié.
-    const pct = (g) => String(Math.round(taux(g) * 10) / 10).replace(".", ",") + "\u00a0%", som = (k) => T.filter((x) => E.mois.includes(x.cle)).reduce((t, x) => t + x[k], 0), connu = E.mois.length > 0 && E.mois.every((m) => m.startsWith(String(an))), aPrevoir = cotisations({ m: som("m"), s: som("s") });
-    const retard = R.creation ? enRetard(new Date(), decl.map((d) => d.periode)) : [], pl = plafonds(an).concat(R.objectif ? [["Objectif de l'année", R.objectif * 100, (t) => t.m + t.s, 0]] : []).map(([nom, max, val, maj]) => { const but = nom === "Objectif de l'année", v = Math.max(0, val(but ? tot : totE)), pr = projection(an, v, max, A.jourIso()); return { nom, max, maj, but, v, pr, p: Math.round((v / max) * 100) }; }), haut = pl.filter((x) => !x.but).sort((x, y) => y.p - x.p)[0];
-    const tete = '<div class="toolbar"><label class="chk">Année <select id="cpAn">' + ans.map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + "</option>").join("") + "</select></label></div>" +
-      (stripe ? "" : '<p class="ct-dit ct-att"><b>Chiffres incomplets.</b> Stripe ne répond pas : seules les commandes de la boutique sont comptées.</p>');
-    const hero = A.compta.chiffres([{ l: "À déclarer en " + an, v: eur(ca), d: "encaissé par Referee Tracker" }, { l: "Cotisations estimées", v: eur(cot), d: "à garder de côté" }, { l: "Prochaine échéance", v: R.creation ? E.le.toLocaleDateString("fr-FR") : "À venir", d: R.creation ? esc(E.quoi) : "après la création" }, { l: "Plafond le plus proche", v: haut ? haut.p + "\u00a0%" : "Aucun", d: haut ? esc(haut.nom) : "" }]) +
-      retard.map((x) => '<p class="ct-dit ct-att"><b>En retard : ' + esc(x.quoi) + "</b>, c'était avant le " + esc(x.le.toLocaleDateString("fr-FR")) + '. <button class="btn sm" data-decl="' + esc(x.quoi) + '">C\'est fait</button></p>').join("");
-    const g1 = '<div class="grid-2"><div class="card"><div class="card-head"><h3>Prochaine déclaration</h3>' + (dE ? badge("faite le " + A.fmtD(dE.le), "green") : badge(!R.creation ? "après la création" : E.dans === 0 ? "aujourd'hui" : "dans " + E.dans + " jours", R.creation && E.dans <= 10 ? "red" : R.creation && E.dans <= 30 ? "orange" : "gray")) + "</div>" +
-      (R.creation ? "<p><b>" + esc(E.quoi) + "</b>, avant le " + esc(E.le.toLocaleDateString("fr-FR")) + ". À faire même à 0 €.</p>" + (dE ? '<p class="mut">Déclaré : abonnements ' + esc(eur(dE.ca_s)) + ", ventes " + esc(eur(dE.ca_m)) + ", cotisations " + esc(eur(dE.cotisations)) + ".</p>"
-        : (connu ? '<table><tbody><tr><td>Abonnements encaissés (' + pct("s") + ')</td><td class="num right">' + esc(eur(som("s"))) + "</td></tr><tr><td>Ventes de la boutique (" + pct("m") + ')</td><td class="num right">' + esc(eur(som("m"))) + '</td></tr><tr><td><b>Cotisations estimées</b></td><td class="num right"><b>' + esc(eur(aPrevoir)) + "</b></td></tr></tbody></table>" : "") + '<p><button class="btn pri" id="cpDecl">Noter que c\'est déclaré</button></p>')
-        : '<p>L\'entreprise n\'est pas encore créée, donc rien à déclarer. Une fois créée, <a href="#config/admin.compta">note la date ici</a> : les échéances se calculent toutes seules.</p>') +
+    const C = (ch.boutique || {}).commandes || [], stripe = !livre.err, T = parMois(an, stripe ? recettesLivre(livre.csv) : recettesBoutique(C), ch.achats, C, ch.dep), TE = avecLumivel(T), cot = cotiser(TE);   // TE : l'entreprise, LUMIVEL compris
+    const R = C0(), E = echeance(new Date()), dE = decl.find((d) => d.periode === E.quoi), eur = bq.eurC, nat = ENT.lumivel.nature, total = (L) => L.reduce((t, x) => ({ m: t.m + x.m, s: t.s + x.s, l: t.l + (x.l || 0) }), { m: 0, s: 0, l: 0 }), som = (t) => t.m + t.s + t.l;
+    const rt = total(T), lu = autres(an), tot = total(TE), auj = A.jourIso(), mCour = auj.slice(0, 7), debut = String(R.creation || "").slice(0, 7), dit = (v) => (v == null ? '<span class="mut">pas saisi</span>' : esc(eur(v)));
+    const manque = (mois) => mois.filter((m) => m < mCour && (!debut || m >= debut) && lumiMois(m) === undefined);   // mois finis sans saisie LUMIVEL
+    const ans = [...new Set([new Date().getFullYear(), new Date().getFullYear() - 1, an])].sort((x, y) => y - x), nomM = (m) => MOIS[Number(m.slice(5)) - 1].toLowerCase();
+    const pct = (g) => String(Math.round(taux(g) * 10) / 10).replace(".", ",") + "\u00a0%", connu = E.mois.length > 0 && E.mois.every((m) => m.startsWith(String(an)));
+    const retard = R.creation ? enRetard(new Date(), decl.map((d) => d.periode)) : [], pl = plafonds(an).concat(R.objectif ? [["Objectif de l'année", R.objectif * 100, som, 0]] : []).map(([nom, max, val, maj]) => { const but = nom === "Objectif de l'année", v = Math.max(0, val(tot)), pr = projection(an, v, max, auj); return { nom, max, maj, but, v, pr, p: Math.round((v / max) * 100) }; }), haut = pl.filter((x) => !x.but).sort((x, y) => y.p - x.p)[0];
+    // La période à déclarer : ce que la marque a encaissé, ce que LUMIVEL a encaissé, et la case à remplir sur le site de l'URSSAF.
+    const cases = (mois) => { const a = total(T.filter((x) => mois.includes(x.cle))), b = total(TE.filter((x) => mois.includes(x.cle))); return ["m", "s", "l"].filter((g) => g !== "l" || nat === "l").map((g) => ({ g, rt: a[g], lu: nat === g ? b[g] - a[g] : null, v: b[g] })); };
+    const periodeHtml = () => { const K = cases(E.mois), trous = nat ? manque(E.mois) : []; return '<div class="tbl"><table class="co-d"><thead><tr><th>Case à remplir</th><th class="right">Referee Tracker</th><th class="right">LUMIVEL</th><th class="right">À déclarer</th></tr></thead><tbody>' +
+        K.map((x) => "<tr><td>" + NATURES[x.g] + ' <small class="mut">' + pct(x.g) + '</small></td><td class="num right">' + esc(eur(x.rt)) + '</td><td class="num right">' + (x.lu == null ? '<span class="mut">' + (nat ? "aucune" : "à choisir") + "</span>" : esc(eur(x.lu))) + '</td><td class="num right"><b>' + esc(eur(Math.max(0, x.v))) + "</b></td></tr>").join("") +
+        '<tr><td><b>Cotisations estimées</b></td><td></td><td></td><td class="num right"><b>' + esc(eur(cotisations(Object.fromEntries(K.map((x) => [x.g, x.v]).concat(nat === "l" ? [] : [["l", 0]]))))) + "</b></td></tr></tbody></table></div>" +
+        (!nat ? '<p class="mut">LUMIVEL n\'est pas compté : choisis d\'abord la nature de son activité, plus bas.</p>' : trous.length ? '<p class="err">LUMIVEL n\'est pas saisi pour ' + esc(trous.map(nomM).join(", ")) + " : le total serait incomplet.</p>" : ""); };
+    el.innerHTML = '<div class="ct-tete"><label class="chk">Année <select id="cpAn">' + ans.map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + "</option>").join("") + "</select></label></div>" + (stripe ? "" : '<p class="ct-dit ct-att"><b>Chiffres incomplets.</b> Stripe ne répond pas : seules les commandes de la boutique sont comptées.</p>') +
+      A.compta.chiffres([{ l: "À déclarer en " + an, v: eur(som(tot)), d: "Referee Tracker " + esc(eur(som(rt))) + ", LUMIVEL " + (nat && Object.keys(ENT.lumivel.mois).some((k) => k.startsWith(an + "-")) ? esc(eur(som(lu))) : "pas saisi") }, { l: "Cotisations estimées", v: eur(cot), d: "à garder de côté" }, { l: "Prochaine échéance", v: R.creation ? E.le.toLocaleDateString("fr-FR") : "À venir", d: R.creation ? esc(E.quoi) : "après la création" }, { l: "Plafond le plus proche", v: haut ? haut.p + "\u00a0%" : "Aucun", d: haut ? esc(haut.nom) : "" }]) +
+      retard.map((x) => '<p class="ct-dit ct-att"><b>En retard : ' + esc(x.quoi) + "</b>, c'était avant le " + esc(x.le.toLocaleDateString("fr-FR")) + '. <button class="btn sm" data-decl="' + esc(x.quoi) + '">C\'est fait</button></p>').join("") +
+      '<div class="grid-2"><div class="card"><div class="card-head"><h3>Prochaine déclaration</h3>' + (dE ? badge("faite le " + A.fmtD(dE.le), "green") : badge(!R.creation ? "après la création" : E.dans === 0 ? "aujourd'hui" : "dans " + E.dans + " jours", R.creation && E.dans <= 10 ? "red" : R.creation && E.dans <= 30 ? "orange" : "gray")) + "</div>" +
+      (R.creation ? "<p><b>" + esc(E.quoi) + "</b>, avant le " + esc(E.le.toLocaleDateString("fr-FR")) + ". À faire même à 0 €.</p>" + (dE ? '<p class="mut">Déclaré : ventes ' + esc(eur(dE.ca_m)) + ", services " + esc(eur(dE.ca_s)) + (dE.ca_l ? ", libéral " + esc(eur(dE.ca_l)) : "") + ", cotisations " + esc(eur(dE.cotisations)) + ".</p>" : (connu ? periodeHtml() : "") + '<p class="row"><button class="btn pri" id="cpDecl">Noter que c\'est déclaré</button><a class="btn" target="_blank" rel="noopener" href="https://www.autoentrepreneur.urssaf.fr">Ouvrir le site de l\'URSSAF</a></p>')
+        : '<p>L\'entreprise n\'est pas encore créée, donc rien à déclarer. Une fois créée, <a href="#config/admin.compta">note la date ici</a> : les échéances se calculent toutes seules.</p><p class="mut">Referee Tracker est une marque de l\'entreprise : une seule entreprise, une seule déclaration, avec les recettes de la marque et celles de LUMIVEL.</p>') +
         (decl.length ? '<p class="mut tiny">Déjà faites : ' + decl.slice(-4).reverse().map((d) => esc(d.periode) + " (" + esc(A.fmtD(d.le)) + ")").join(", ") + "</p>" : "") + "</div>" +
-      '<div class="card"><div class="card-head"><h3>Plafonds de l\'année</h3>' + (haut ? badge(haut.p >= 100 ? "dépassé" : haut.p >= R.pl_alerte ? "à surveiller" : "large marge", haut.p >= 100 ? "red" : haut.p >= R.pl_alerte ? "orange" : "green") : "") + "</div>" + (haut ? "" : "<p>Aucun plafond réglé.</p>") +
+      '<div class="card"><div class="card-head"><h3>Plafonds de l\'entreprise</h3>' + (haut ? badge(haut.p >= 100 ? "dépassé" : haut.p >= R.pl_alerte ? "à surveiller" : "large marge", haut.p >= 100 ? "red" : haut.p >= R.pl_alerte ? "orange" : "green") : "") + "</div>" + (haut ? "" : "<p>Aucun plafond réglé.</p>") +
         '<div class="cp-p">' + pl.map((x) => '<div><span>' + esc(x.nom) + "</span><b>" + x.p + ' %</b><i class="cp-j"><em class="' + (x.but ? "" : x.p >= 100 ? "r" : x.p >= R.pl_alerte ? "o" : "") + '" style="width:' + Math.min(100, x.p) + '%"></em></i><small class="mut">' + esc(eur(x.v)) + " sur " + esc(eur(x.max)) + (x.pr ? ", " + esc(eur(x.pr.fin)) + " au 31/12 à ce rythme" : "") + "</small>" +
-          (x.pr && x.pr.le && !x.but ? '<small class="cp-al">' + badge("atteint vers le " + A.fmtD(x.pr.le), "orange") + "</small>" : "") + (x.maj ? '<small class="mut">Au-delà de ' + esc(eur(x.maj)) + ", la TVA est due dès le jour du dépassement.</small>" : "") + "</div>").join("") + '</div><p class="mut tiny cx-pied">' + (oA.m + oA.s ? "Comptés : Referee Tracker, plus " + esc(eur(oA.m + oA.s)) + " des autres activités." : "Compté : Referee Tracker seulement. Si l'entreprise a d'autres revenus, ajoute-les.") + ' <a href="#config/admin.compta">Régler</a></p></div></div>';
-    const mois = '<div class="card"><div class="card-head"><h3>Mois par mois</h3><button class="btn sm" id="cpCsv">Exporter (CSV)</button></div><div class="tbl"><table><thead><tr><th>Mois</th><th class="right">Boutique</th><th class="right">Abonnements</th><th class="right">À déclarer</th><th class="right">Achats</th><th class="right">Étiquettes</th><th class="right">Autres</th><th class="right">Cotisations</th></tr></thead><tbody>' +
-      T.map((x) => "<tr><td>" + x.nom + "</td>" + cel(x.m) + cel(x.s) + '<td class="num right"><b>' + esc(eur(x.m + x.s)) + "</b></td>" + cel(x.achats) + cel(x.port) + cel(x.dep) + cel(x.cot) + "</tr>").join("") +
-      "<tr><td><b>Total</b></td>" + cel(tot.m) + cel(tot.s) + '<td class="num right"><b>' + esc(eur(ca)) + "</b></td>" + cel(tot.achats) + cel(tot.port) + cel(tot.dep) + cel(cot) + '</tr></tbody></table></div></div><p class="mut tiny">Estimation pour Referee Tracker. La vraie déclaration réunit toutes les activités de l\'entreprise, sur <a target="_blank" rel="noopener" href="https://www.autoentrepreneur.urssaf.fr">autoentrepreneur.urssaf.fr</a>.</p>';
-    // b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — la page fourre-tout est découpée : ici les déclarations (URSSAF, plafonds, mois par mois) ;
-    // les dépenses vont dans l'onglet Dépenses (depensesDans), le livre, Pennylane et les archives dans Documents (livresDans).
-    el.innerHTML = tete + hero + g1 + mois;
+          (x.pr && x.pr.le && !x.but ? '<small class="cp-al">' + badge("atteint vers le " + A.fmtD(x.pr.le), "orange") + "</small>" : "") + "</div>").join("") + '</div><p class="mut tiny cx-pied">' + (nat ? "Referee Tracker et LUMIVEL ensemble." : "Referee Tracker seulement, tant que LUMIVEL n'est pas saisi.") + "</p></div></div>" +
+      '<details class="card pli" id="luZ"' + (R.creation && (!nat || manque(T.map((x) => x.cle)).length) ? " open" : "") + '><summary class="card-head"><h3>LUMIVEL, ton autre activité</h3><span class="sub">' + (nat ? esc(NATURES[nat]) + ", " + esc(eur(som(lu))) + " en " + an : "à remplir ici, une fois par mois") + '</span></summary><form id="luF" novalidate><p class="mut">Ce que LUMIVEL a encaissé, sans Referee Tracker. C\'est le seul endroit où ça se saisit : plafonds, cotisations et tableau de bord suivent. Laisse vide un mois que tu ne connais pas, écris 0 si rien n\'est rentré.</p>' +
+        '<label class="lu-n">Nature de l\'activité LUMIVEL <select name="nature"><option value="">À choisir</option>' + Object.entries(NATURES).map(([k, t]) => '<option value="' + k + '"' + (k === nat ? " selected" : "") + ">" + t + '</option>').join("") + '</select></label><div class="lu-m">' + T.map((x) => '<label>' + x.nom + '<input data-lu="' + x.cle + '" inputmode="decimal" maxlength="12"' + (x.cle > mCour || (debut && x.cle < debut) ? " disabled" : "") + ' value="' + (lumiMois(x.cle) === undefined ? "" : virgule(lumiMois(x.cle)).replace(/,00$/, "")) + '"></label>').join("") + '</div><p class="err" role="alert" id="luE"></p><p class="row"><button class="btn pri">Enregistrer LUMIVEL</button></p></form>' +
+        (ENT.local ? '<p class="mut tiny">Gardé sur cet appareil seulement : le serveur ne connaît pas encore cette rubrique.</p>' : "") + "</details>" +
+      '<details class="card pli"><summary class="card-head"><h3>Mois par mois</h3><span class="sub">' + esc(eur(som(tot))) + ' encaissés, ' + esc(eur(cot)) + ' de cotisations</span></summary><p><button class="btn sm" id="cpCsv">Exporter (CSV)</button></p><div class="tbl"><table><thead><tr><th>Mois</th><th class="right">Boutique</th><th class="right">Abonnements</th><th class="right">LUMIVEL</th><th class="right">À déclarer</th><th class="right">Cotisations</th></tr></thead><tbody>' +
+        T.map((x, i) => "<tr><td>" + x.nom + '</td><td class="num right">' + esc(eur(x.m)) + '</td><td class="num right">' + esc(eur(x.s)) + '</td><td class="num right">' + dit(lumiMois(x.cle)) + '</td><td class="num right"><b>' + esc(eur(som(TE[i]))) + '</b></td><td class="num right">' + esc(eur(TE[i].cot)) + "</td></tr>").join("") +
+        '<tr><td><b>Total</b></td><td class="num right">' + esc(eur(rt.m)) + '</td><td class="num right">' + esc(eur(rt.s)) + '</td><td class="num right">' + esc(eur(som(lu))) + '</td><td class="num right"><b>' + esc(eur(som(tot))) + '</b></td><td class="num right">' + esc(eur(cot)) + "</td></tr></tbody></table></div></details>" +
+      '<details class="card pli"><summary class="card-head"><h3>Taux et seuils utilisés</h3><span class="sub">relus le ' + RELU + '</span></summary><ul class="ct-l">' + SOURCES.map((x) => "<li><div><b>" + x[0] + "</b><small>" + x[2] + '</small></div><a class="btn sm" target="_blank" rel="noopener" href="' + x[1] + '">Page officielle</a></li>').join("") + '</ul><p class="mut">Barèmes de 2026. Ceux de 2027 n\'étaient pas publiés ce jour-là : à revérifier en janvier 2027. Les montants se changent dans <a href="#config/admin.compta">Entreprise et cotisations</a>.</p></details>';
 
-    const noter = (E) => {   // b236 : les montants proposés sont ceux de la page ; mets ceux que tu as vraiment déclarés. b276 : aussi pour une déclaration en retard.
-      const cles = E.mois || [], P = T.filter((x) => cles.includes(x.cle)), connu = stripe && cles.length > 0 && P.length === cles.length, som = (k) => P.reduce((t, x) => t + x[k], 0), v = (c) => (connu ? String(Math.max(0, c) / 100).replace(".", ",") : "");
-      A.dialogue("Déclaration URSSAF : " + E.quoi, '<form class="dlg-f" id="dcF"><label>Déclarée le <input type="date" name="le" required value="' + A.jourIso() + '"></label>' +
-        '<label>Prestations de services (€) <input name="s" required inputmode="decimal" value="' + v(som("s")) + '"></label><label>Ventes de marchandises (€) <input name="m" required inputmode="decimal" value="' + v(som("m")) + '"></label>' +
-        '<label>Cotisations payées (€) <input name="c" required inputmode="decimal" value="' + v(cotisations({ m: som("m"), s: som("s") })) + '"></label><p class="mut tiny">' + (connu ? "Montants calculés par la page pour Referee Tracker seulement : ajoute les autres activités de l'entreprise, et mets ce que tu as vraiment déclaré sur autoentrepreneur.urssaf.fr." : stripe ? "Indique les montants que tu as déclarés sur autoentrepreneur.urssaf.fr." : "<b class=\"err\">Stripe ne répond pas : aucun montant n'est proposé, pour ne pas te faire déclarer 0 € d'abonnements.</b> Reprends les montants sur ton tableau de bord Stripe, ou réessaie plus tard.") + '</p><div class="row"><button class="btn pri">Noter la déclaration</button></div></form>', (z) => {
-        const fo = z.querySelector("#dcF"), c = (x) => Math.round(Number(String(x).trim().replace(/\s/g, "").replace(",", ".")) * 100);
-        fo.onsubmit = async (e) => { e.preventDefault(); const s = c(fo.s.value), m = c(fo.m.value), co = c(fo.c.value); if ([s, m, co].some((x) => !Number.isInteger(x) || x < 0)) return toast("Montants mal écrits : chiffres seulement, ex. 120,50", "err");
-          try { await A.admin("compta.urssaf.noter", { periode: E.quoi, le: fo.le.value, ca_s: s, ca_m: m, cotisations: co }); A.fermerDlg(); A.cache.config = null; toast("Déclaration notée ✓", "ok"); await A.rendus.compta(false); }
+    const fL = el.querySelector("#luF"); fL.onsubmit = async (e) => { e.preventDefault(); const err = (t) => { $("luE").textContent = t; }, n = fL.nature.value, mois = Object.assign({}, ENT.lumivel.mois); err("");
+      for (const i of fL.querySelectorAll("[data-lu]:not([disabled])")) { const t = i.value.trim(), v = euros(t); i.removeAttribute("aria-invalid"); if (!t) { delete mois[i.dataset.lu]; continue; } if (!Number.isInteger(v) || v < 0) { i.setAttribute("aria-invalid", "true"); i.focus(); return err("Montant : chiffres seulement, par exemple 1200 ou 0."); } mois[i.dataset.lu] = v; }
+      if (!n) { fL.nature.focus(); return err("Choisis d'abord la nature de l'activité. En cas de doute, demande à l'URSSAF ou à un comptable : elle change le taux et les plafonds."); }
+      const b = fL.querySelector(".pri"); b.disabled = true;
+      try { toast((await ecrireEntreprise({ lumivel: { nature: n, mois } })) ? "LUMIVEL enregistré ✓" : "Enregistré sur cet appareil seulement", "ok"); await A.rendus.compta(false); } catch (x) { b.disabled = false; if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) return A.erreur(x); err(x.message); } };
+    const noter = (P) => {   // b236 : les montants proposés sont ceux de la page ; mets ceux que tu as vraiment déclarés. b276 : aussi pour une déclaration en retard.
+      const cles = P.mois || [], ok = stripe && cles.length > 0 && cles.every((m) => T.some((x) => x.cle === m)), K = cases(cles), v = (c) => (ok ? String(Math.max(0, c) / 100).replace(".", ",") : ""), trous = !nat || manque(cles).length;
+      A.dialogue("Déclaration URSSAF : " + P.quoi, '<form class="dlg-f" id="dcF"><label>Déclarée le <input type="date" name="le" required value="' + auj + '"></label>' + K.map((x) => "<label>" + NATURES[x.g] + ' (€) <input name="' + x.g + '" required inputmode="decimal" value="' + v(x.v) + '"></label>').join("") +
+        '<label>Cotisations payées (€) <input name="c" required inputmode="decimal" value="' + v(cotisations(Object.assign({ m: 0, s: 0, l: 0 }, Object.fromEntries(K.map((x) => [x.g, x.v]))))) + '"></label><p class="mut tiny">' + (ok ? (trous ? "<b class=\"err\">Referee Tracker seulement : LUMIVEL n'est pas saisi pour toute la période.</b> Ajoute ses recettes avant de déclarer." : "Referee Tracker et LUMIVEL ensemble. Mets ce que tu as vraiment déclaré sur autoentrepreneur.urssaf.fr.") : stripe ? "Indique les montants que tu as déclarés sur autoentrepreneur.urssaf.fr." : "<b class=\"err\">Stripe ne répond pas : aucun montant n'est proposé, pour ne pas te faire déclarer 0 € d'abonnements.</b> Reprends les montants sur ton tableau de bord Stripe, ou réessaie plus tard.") + '</p><div class="row"><button class="btn pri">Noter la déclaration</button></div></form>', (z) => {
+        const fo = z.querySelector("#dcF");
+        fo.onsubmit = async (e) => { e.preventDefault(); const V = Object.fromEntries(K.map((x) => [x.g, euros(fo[x.g].value)])), co = euros(fo.c.value); if (Object.values(V).concat(co).some((x) => !Number.isInteger(x) || x < 0)) return toast("Montants mal écrits : chiffres seulement, ex. 120,50", "err");
+          try { const r = await A.admin("compta.urssaf.noter", Object.assign({ periode: P.quoi, le: fo.le.value, ca_s: V.s, ca_m: V.m, cotisations: co }, V.l ? { ca_l: V.l } : {})); A.fermerDlg(); A.cache.config = null; toast(V.l && (r || {}).ca_l == null ? "Déclaration notée, sauf la partie libérale : le serveur doit être mis à jour" : "Déclaration notée ✓", V.l && (r || {}).ca_l == null ? "err" : "ok"); await A.rendus.compta(false); }
           catch (x) { toast(/Action inconnue/.test(x.message) ? "Le serveur ne sait pas encore noter une déclaration : la fonction « admin » doit être mise à jour." : x.message, "err"); } };
       });
     };
@@ -398,22 +453,19 @@
     el.querySelectorAll("[data-decl]").forEach((b) => (b.onclick = () => { const x = enRetard(new Date(), decl.map((d) => d.periode)).find((y) => y.quoi === b.dataset.decl); if (x) noter(x); }));
     $("cpAn").onchange = (e) => { an = Number(e.target.value); A.rendus.compta(false).catch(A.erreur); };
     const n2 = (v) => (v / 100).toFixed(2).replace(".", ",");
-    el.querySelector("#cpCsv").onclick = () => A.csv([["Mois", "Boutique (marchandises)", "Abonnements (services)", "Total à déclarer", "Achats", "Étiquettes", "Autres dépenses", "Cotisations estimées"]].concat(T.map((x) => [x.nom + " " + an, n2(x.m), n2(x.s), n2(x.m + x.s), n2(x.achats), n2(x.port), n2(x.dep), n2(x.cot)])), "comptabilite-" + an + ".csv");
+    el.querySelector("#cpCsv").onclick = () => A.csv([["Mois", "Boutique (marchandises)", "Abonnements (services)", "LUMIVEL", "Total à déclarer", "Cotisations estimées"]].concat(T.map((x, i) => [x.nom + " " + an, n2(x.m), n2(x.s), lumiMois(x.cle) === undefined ? "pas saisi" : n2(lumiMois(x.cle)), n2(som(TE[i])), n2(TE[i].cot)])), "declarations-" + an + ".csv");
   };
 
   // ---------- b282 (retour de Clément du 26/12 : « revoir toute la rubrique comptabilité ») — blocs posés dans leur onglet ----------
   // Pièces (admin-journaux.js) : la liste complète avec validation et correction, le registre des achats, le robot des factures.
-  function achatsHtml(A2, an) { const eur = bq.eurC; return '<div><div class="row"><button class="btn sm" id="cpAch"' + (A2.length ? "" : " disabled") + ">Exporter (CSV)</button></div>" + (A2.length ? '<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th class="right">Payé</th></tr></thead><tbody>' + A2.map((a) => "<tr><td>" + esc(A.fmtD(a.cree_le)) + "</td><td>" + esc(a.fournisseur) + "</td><td>" + esc(a.ref || "—") + '</td><td class="num right">' + (a.cout == null ? badge("à saisir", "orange") : esc(eur(a.cout))) + "</td></tr>").join("") + "</tbody></table></div>" : '<p class="vide">Aucun achat cette année.</p>') + '<p class="mut tiny">Les achats viennent de l\'Atelier (« J\'ai passé la commande »).</p></div>';  }
-  A.compta.depensesDans = async function (box, annee, relire, onglet) { onglet = onglet || "achats";
-    const AUTH = /AUTH_REQUIRED|MFA_REQUIRED/;
-    const [bout, dep, robot] = await Promise.all([bq.charger(false).then((d) => ({ d }), (e) => ({ err: e })), A.admin("compta.depenses.liste").then((j) => ({ L: (A.cache.depenses = j.data || []) }), (e) => ({ err: e })), robotEtat().catch(() => null)]);
-    for (const x of [bout, dep]) if (x.err && AUTH.test(x.err.message)) throw x.err;
-    if (!box.isConnected) return;
-    const achats = (bout.d || {}).achats || [], A2 = achats.filter((a) => a.statut !== "annule" && periodeDe(annee).dans(jourP(a.cree_le)));
-    dep.achats = bout.d ? achats : null;
-    box.innerHTML = '<div id="dpT"></div>' + (onglet !== "achats" ? "" : '<details class="card pli"><summary class="card-head"><h3>Achats de la boutique</h3><span class="sub">' + (A2.length ? A2.length + " commande(s) chez les fournisseurs, " + esc(bq.eurC(A2.reduce((t, a) => t + (Number(a.cout) || 0), 0))) : "aucun achat fournisseur sur la période") + "</span></summary>" + achatsHtml(A2, annee) + "</details>");
-    brancherDepenses(box.querySelector("#dpT"), dep, relire, annee, onglet);
-    const b = box.querySelector("#cpAch"), an = annee; if (b) b.onclick = () => A.csv([["Date", "Fournisseur", "Référence", "Montant TTC", "Note"]].concat(A2.map((a) => [A.fmtD(a.cree_le), a.fournisseur, a.ref || "", a.cout == null ? "" : n2(a.cout), a.note || ""])), "registre-achats-" + periodeDe(an).nom.replace(/[^0-9A-Za-z-]+/g, "-") + ".csv");
+  /** Toutes les charges : les dépenses notées, plus les commandes fournisseurs comptées, présentées comme les autres lignes. */
+  A.compta.listeCharges = (C) => (C.dep || []).concat(C.achats.map((a) => ({ id: "a" + a.id, auto: a, le: jourP(a.cree_le), quoi: "Commande " + (a.fournisseur || "fournisseur"), cat: "Achats boutique", fournisseur: a.fournisseur, piece: a.ref || a.numero || numAch(a), montant: a.cout, statut: "ok" })));
+  /** Pose la liste dans « box » et rend le nombre de lignes de chaque onglet. */
+  A.compta.depensesDans = async function (box, annee, relire, onglet) {
+    const C = await charges(false); if (!box.isConnected) return {};
+    const dep = { L: A.compta.listeCharges(C), achats: C.boutique ? C.boutique.achats || [] : null, err: C.err }, dans = dep.L.filter((d) => periodeDe(annee).dans(d.le));
+    box.innerHTML = '<div id="dpT"></div>'; brancherDepenses(box.querySelector("#dpT"), dep, relire, annee, onglet || "achats");
+    return Object.fromEntries(Object.keys(ONGLET_DEP).map((k) => [k, dans.filter(ONGLET_DEP[k]).length]));
   };
   // Documents : le livre des recettes, Pennylane et les archives comptables (10 ans).
   A.compta.livresDans = function (box, an) {
@@ -437,6 +489,7 @@
     if (ecarts.length) P.push({ etat: "afaire", t: ecarts.length + " facture(s) d'un autre montant que l'achat rattaché", d: ecarts.slice(0, 3).map((d) => d.quoi).join(" · "), l: "#charges" });
     if (D.archives == null) P.push({ etat: "avenir", t: "Livre des recettes du mois : archive illisible pour l'instant", d: "le serveur ne donne pas encore la liste des archives" });
     else P.push(D.archives.some((c) => new RegExp("livre-des-recettes-" + cle + "\\.csv$").test(c)) ? { etat: "ok", t: "Livre des recettes du mois archivé", d: "figé par le serveur, gardé 10 ans" } : { etat: "afaire", t: "Livre des recettes du mois pas encore archivé", d: "l'archive se fait toute seule au début du mois suivant ; si elle manque encore, regarde les alertes", l: "#docs" });
+    if (D.lumivel !== undefined) P.push(D.lumivel == null ? { etat: "afaire", t: "Recettes LUMIVEL du mois pas saisies", d: "écris 0 si rien n'est rentré", l: "#compta" } : { etat: "ok", t: "Recettes LUMIVEL du mois saisies" });
     const per = (D.periodes || []).find((x) => (x.mois || []).slice(-1)[0] === cle);   // la déclaration dont ce mois est le dernier
     if (per) P.push((D.faites || []).includes(per.quoi) ? { etat: "ok", t: "Déclaration URSSAF notée : " + per.quoi }
       : { etat: D.auj && jourDe(per.le) < D.auj ? "afaire" : "avenir", t: "Déclaration URSSAF : " + per.quoi, d: (D.auj && jourDe(per.le) < D.auj ? "en retard, c'était avant le " : "à faire avant le ") + fr2(jourDe(per.le)), l: "#compta" });
@@ -460,13 +513,13 @@
     const AUTH = /AUTH_REQUIRED|MFA_REQUIRED/, auj = A.jourIso(), d0 = new Date(), M6 = [];
     for (let i = 1; i <= 6; i++) { const d = new Date(d0.getFullYear(), d0.getMonth() - i, 15); M6.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")); }   // les 6 derniers mois finis
     const ans = [...new Set(M6.map((m) => Number(m.slice(0, 4))))], sur = (p) => p.then((v) => v, (e) => { if (AUTH.test(e.message)) throw e; return null; });
-    const [bout, dep, faites, clot, ...parAn] = await Promise.all([sur(bq.charger(force)), sur(A.admin("compta.depenses.liste").then((j) => (A.cache.depenses = j.data || []))), urssafFaites().catch(() => []), lireClotures()]
+    const [ch, , faites, clot, ...parAn] = await Promise.all([charges(force), lireEntreprise(), urssafFaites().catch(() => []), lireClotures()]
       .concat(ans.map((an2) => Promise.all([sur(A.livreRecettes(an2 + "-01-01", an2 + "-12-31")), sur(A.admin("compta.archives", { an: an2 }))]))));
     if (A.courant() !== "cloture") return;
-    const C = (bout || {}).commandes || [], achats = (bout || {}).achats || [], T = {}, archives = parAn.some((x) => x[1]) ? parAn.flatMap((x) => ((x[1] || {}).livres || []).map((f) => f.chemin)) : null;
-    ans.forEach((an2, k) => parMois(an2, parAn[k][0] != null ? recettesLivre(parAn[k][0]) : recettesBoutique(C), achats, C, dep || []).forEach((x) => (T[x.cle] = x)));
+    const bout = ch.boutique, dep = ch.dep, C = (bout || {}).commandes || [], achats = (bout || {}).achats || [], T = {}, archives = parAn.some((x) => x[1]) ? parAn.flatMap((x) => ((x[1] || {}).livres || []).map((f) => f.chemin)) : null;
+    ans.forEach((an2, k) => parMois(an2, parAn[k][0] != null ? recettesLivre(parAn[k][0]) : recettesBoutique(C), ch.achats, C, dep || []).forEach((x) => (T[x.cle] = x)));
     const P = periodes(new Date(d0.getFullYear() - 1, d0.getMonth(), 1), new Date(d0.getFullYear() + 1, 0, 31)), cr = String(C0().creation || "").slice(0, 7);
-    const L = M6.filter((m) => cr && m >= cr).map((cle) => { const pts = pointsCloture(cle, { dep, archives, faites: faites.map((x) => x.periode), periodes: P, auj, ecart: (d) => ecartAchat(d, achats.find((a) => a.id === d.achat_id)) }), x = T[cle] || { m: 0, s: 0, achats: 0, port: 0, dep: 0 };
+    const L = M6.filter((m) => cr && m >= cr).map((cle) => { const pts = pointsCloture(cle, { dep, archives, faites: faites.map((x) => x.periode), periodes: P, auj, lumivel: ENT.lumivel.nature ? lumiMois(cle) ?? null : undefined, ecart: (d) => ecartAchat(d, achats.find((a) => a.id === d.achat_id)) }), x = T[cle] || { m: 0, s: 0, achats: 0, port: 0, dep: 0 };
       return { cle, nom: MOIS[Number(cle.slice(5)) - 1] + " " + cle.slice(0, 4), pts, reste: pts.filter((p) => p.etat === "afaire").length, rec: x.m + x.s, ch: x.achats + x.port + x.dep, clos: clot[cle] || "" }; });
     const eur = bq.eurC, aClore = L.filter((x) => !x.clos), ET = { ok: ["fait", "green"], afaire: ["à faire", "red"], avenir: ["à venir", "gray"] };
     el.innerHTML = (!L.length ? '<div class="ensuite ok"><div><b>Aucun mois à clôturer.</b><span>' + (cr ? "L'entreprise existe depuis " + esc(MOIS[Number(cr.slice(5)) - 1].toLowerCase() + " " + cr.slice(0, 4)) + " : le premier mois se clôturera quand il sera fini." : "La page se remplit le premier mois suivant la création de l'entreprise. Il suffit de noter la date de création.") + '</span></div>' + (cr ? "" : '<a class="btn" href="#config/admin.compta">Noter la date</a>') + "</div>" +
@@ -500,10 +553,10 @@
   // b277 (audit de l'argent, lot 2) — UN seul calcul des plafonds pour la page Comptabilité, la tuile de Finance et l'alerte : encaissé de l'année
   // civile, face au plafond au prorata de l'année de création. [{ nom, v, max, maj, p (%) }], dans l'ordre de plafonds().
   async function etatPlafonds(an) {
-    A.cache.livres = A.cache.livres || {};
+    A.cache.livres = A.cache.livres || {}; await lireEntreprise();
     const L = A.cache.livres[an] || (await A.livreRecettes(an + "-01-01", an + "-12-31").then((csv) => (A.cache.livres[an] = { csv }), (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return null; }));
-    const R = L ? recettesLivre(L.csv) : recettesBoutique(((await bq.charger(false).catch(() => null)) || {}).commandes || []).filter((r) => String(r.mois).startsWith(String(an))), tot = { m: 0, s: 0 };
-    R.forEach((r) => { tot[r.genre] += r.v; }); const o = autres(an); tot.m += o.m; tot.s += o.s;
+    const R = L ? recettesLivre(L.csv) : recettesBoutique(((await bq.charger(false).catch(() => null)) || {}).commandes || []).filter((r) => String(r.mois).startsWith(String(an))), tot = autres(an);
+    R.forEach((r) => { tot[r.genre] += r.v; });
     return plafonds(an).map(([nom, max, val, maj]) => { const v = Math.max(0, val(tot)); return { nom, v, max, maj, p: Math.round((v / max) * 100) }; });
   }
   A.compta.etatPlafonds = etatPlafonds;
@@ -516,12 +569,22 @@
     // b276 : une déclaration dont la date est passée ne disparaît plus : elle reste en tête tant qu'elle n'est pas notée faite.
     return enRetard(new Date(), faites).map((x) => ({ cle: x.quoi + "|retard", s: 1, t: "Déclaration URSSAF : " + x.quoi, d: "en retard : c'était avant le " + x.le.toLocaleDateString("fr-FR"), l: "#compta" }))
       .concat(!faites.includes(E.quoi) && E.dans <= c.rappel_j ? [{ cle: E.quoi, s: E.dans <= 3 ? 1 : 2, t: "Déclaration URSSAF : " + E.quoi, d: "avant le " + E.le.toLocaleDateString("fr-FR") + ", même à 0 €", l: "#compta" }] : []); } });
+  // ---------- Coût d'une pièce vendue seule, au prix affiché : LE seul calcul de l'admin (règle D20, page Coût réel, fiche produit). Montants en centimes. ----------
+  /** X : ce qui se mesure ailleurs que sur la fiche, tout facultatif : { cmp (coût moyen du stock), port (étiquette moins ce que paie le client, par pièce), rates (part des pièces ratées, 0 à 1) }.
+      Rend { prix, lignes: [{ k, t, v }], connu, manque: [k], net, pct }. v null = inconnu : jamais compté comme 0. net = null sans prix ni coût d'achat. */
+  A.coutPiece = (f, X) => {
+    const at = (f && f.atelier) || {}, prix = Number(f && f.prix) || 0, K = A.regle("admin.compta"), x = X || {}, textile = x.cmp > 0 ? x.cmp : at.cout ?? null, tout_fait = !!f && f.fabrique === false, marquage = at.cout_marquage ?? (tout_fait ? 0 : null);
+    const lignes = [["textile", tout_fait ? "Achat de l'article" : "Textile vierge", textile], !tout_fait && ["marquage", "Flocage", marquage], at.port_fournisseur > 0 && ["livraison", "Port payé au fournisseur", at.port_fournisseur],
+      ["emballage", "Emballage", Math.round(A.regle("admin.atelier").emballage_cout * 100)], ["port", "Port à ta charge", x.port ?? null], ["stripe", "Commission Stripe", prix ? Math.round(prix * K.stripe_pct / 100 + K.stripe_fixe * 100) : null],
+      !tout_fait && ["rates", "Pièces ratées", x.rates == null || textile == null ? null : Math.round(x.rates * (textile + (marquage || 0)))], ["cotisations", "Cotisations", prix ? Math.round(prix * taux("m") / 100) : null]].filter(Boolean).map(([k, t, v]) => ({ k, t, v }));
+    const connu = lignes.reduce((t, l) => t + (l.v || 0), 0), net = prix && textile != null ? prix - connu : null;
+    return { prix, lignes, connu, manque: lignes.filter((l) => l.v == null).map((l) => l.k), net, pct: net == null ? null : Math.round((net / prix) * 1000) / 10 };
+  };
   // ---------- D20 : aucun article vendu à perte ; packs avec au moins 30 % de marge après Stripe ; stock de sécurité ----------
-  // Net d'une pièce = prix − frais Stripe − cotisations − vierge − marquage − emballage. Pack (id « pack-… ») : marge après Stripe (sans cotisations) / prix.
+  // Pack (id « pack-… ») : marge après Stripe (sans cotisations) / prix.
   A.prixD20 = (f) => {
-    const at = (f && f.atelier) || {}, prix = Number(f && f.prix) || 0; if (at.cout == null || !prix) return { etat: "inconnu", texte: "coût d'achat non saisi : impossible de vérifier la règle « aucune vente à perte »" };
-    const R = A.regle("admin.atelier"), emb = Math.round(R.emballage_cout * 100), K = A.regle("admin.compta"), stripe = Math.round(prix * K.stripe_pct / 100 + K.stripe_fixe * 100), cout = at.cout + (at.cout_marquage || 0) + emb;
-    const net = prix - stripe - Math.round(prix * taux("m") / 100) - cout;
+    const { prix, net, lignes } = A.coutPiece(f), R = A.regle("admin.atelier"); if (net == null) return { etat: "inconnu", texte: "coût d'achat non saisi : impossible de vérifier la règle « aucune vente à perte »" };
+    const v = (k) => lignes.find((l) => l.k === k).v, stripe = v("stripe"), cout = prix - net - stripe - v("cotisations");
     if (net < 0) return { etat: "perte", net, texte: "vendu à perte : il manque " + bq.eurC(-net) + " par pièce (prix " + bq.eurC(prix) + ", coûts " + bq.eurC(cout) + ", Stripe et cotisations " + bq.eurC(prix - net - cout) + ")" };
     if (/^pack-/.test(f.id || "")) { const pct = Math.round(((prix - stripe - cout) / prix) * 1000) / 10; if (pct < R.marge_pack) return { etat: "pack", net, pct, texte: "pack à " + String(pct).replace(".", ",") + " % de marge après Stripe (minimum " + R.marge_pack + " %)" }; return { etat: "ok", net, pct, texte: "pack : " + String(pct).replace(".", ",") + " % de marge après Stripe" }; }
     return { etat: "ok", net, texte: "il reste " + bq.eurC(net) + " par pièce" };
@@ -554,8 +617,8 @@
     if (prets.length) P.push({ cle: "colis|" + prets.length, s: 2, t: nb(prets.length, "colis à expédier", "colis à expédier"), d: "tout est floqué", l: "#atelier" });
     await bq.catalogue().catch(() => null);   // fiches du catalogue : « fabrique » dit si l'article est fait à la commande
     const D20 = A.stockD20(C, d.stock, (id) => (bq.fiche(id) || {}).fabrique === false);   // D20 : stock de sécurité pour les 5 meilleures ventes seulement
-    D20.manque.forEach((m) => { const [a, co] = m.k.split("|"); P.push({ cle: "d20s|" + m.k + "|" + m.qte, s: 3, t: "Stock de sécurité : " + bq.nomStock({ article: a, couleur: co }) + " (" + m.qte + " sur " + m.voulu + ")", d: "une des 5 meilleures ventes : à recommander", l: "#bqstock" }); });
-    if (D20.enTrop.length) P.push({ cle: "d20t|" + D20.enTrop.map((s) => s.article + s.couleur + s.qte).join(), s: 4, t: D20.enTrop.length + " article(s) en stock hors des 5 meilleures ventes", d: "règle D20 : ne pas les racheter (" + D20.enTrop.slice(0, 3).map(bq.nomStock).join(", ") + ")", l: "#bqstock" });
+    D20.manque.forEach((m) => { const [a, co] = m.k.split("|"); P.push({ cle: "d20s|" + m.k + "|" + m.qte, s: 3, t: "Stock de sécurité : " + bq.nomStock({ article: a, couleur: co }) + " (" + m.qte + " sur " + m.voulu + ")", d: "une des 5 meilleures ventes : à recommander", l: "#articles" }); });
+    if (D20.enTrop.length) P.push({ cle: "d20t|" + D20.enTrop.map((s) => s.article + s.couleur + s.qte).join(), s: 4, t: D20.enTrop.length + " article(s) en stock hors des 5 meilleures ventes", d: "règle D20 : ne pas les racheter (" + D20.enTrop.slice(0, 3).map(bq.nomStock).join(", ") + ")", l: "#articles" });
     return P;
   } });
 });

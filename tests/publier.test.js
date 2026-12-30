@@ -20,6 +20,7 @@ assert.ok(lireLot({ lot: "x", publications: [] }).pb.length && lireLot(null).pb.
 // Jamais deux fois : une publication partie ou en cours d'envoi n'offre plus aucun geste ; « tout valider » n'existe pas.
 assert.deepStrictEqual(GESTES.publiee, []); assert.deepStrictEqual(GESTES.programmee, []);
 assert.ok(GESTES.a_valider.includes("valider") && GESTES.erreur.includes("valider") && !GESTES.validee.includes("valider"));
+assert.ok(["a_valider", "validee", "refusee", "erreur"].every((e) => GESTES[e].includes("modifier")), "une publication se modifie ici tant qu'elle n'est pas partie");
 assert.ok(!/tout valider/i.test(fs.readFileSync(path.join(__dirname, "..", "admin-publier.js"), "utf8").replace(/Pas de « tout valider »/, "")), "pas de bouton « tout valider »");
 // File « à programmer à la main » : seulement les publications validées, seulement les réseaux sans accès, vide si tout est suspendu.
 const { fileMain } = A.publier, P = [{ id: 1, etat: "validee", reseaux: ["instagram", "linkedin", "tiktok"], a_la_main: { linkedin: { etat: "programmee" }, tiktok: { etat: "erreur", motif: "x" } } },

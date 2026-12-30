@@ -38,7 +38,7 @@ jobs:
       - name: Syntaxe JavaScript
         run: |
           set -e
-          for f in app.js rt-marque.js rt-auth.js rt-stats.js sw.js admin.js admin-*.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js rt-fiches-zone.js rt-decouverte.js; do   # b157 : admin et modules vérifiés aussi
+          for f in app.js rt-marque.js rt-auth.js rt-stats.js sw.js admin.js admin-*.js nomenclature-clips.js nouveautes.js rt-format.js rt-xlsx.js rt-equipement.js rt-formulaires.js rt-abonnement.js avis.js rt-fiches-zone.js rt-decouverte.js; do   # b157 : admin et modules vérifiés aussi
             [ -f "$f" ] && node --check "$f" && echo "OK $f"
           done
 
@@ -57,6 +57,9 @@ jobs:
       - name: Page d'administration (menu, sections, versions, protections)
         run: node tests/admin.test.js
 
+      - name: REF CLIPS, nomenclature réglable (ajout, changement, retrait)
+        run: node tests/nomenclature.test.js
+
       - name: Pilotage (parcours des commandes, délai promis)
         run: node tests/ensuite.test.js
 
@@ -70,7 +73,7 @@ jobs:
         run: node tests/production.test.js && node tests/expedition.test.js && node tests/clients.test.js
 
       - name: Comptabilité et codes-barres de l'admin
-        run: node tests/gestion.test.js && node tests/assistant.test.js && node tests/compte.test.js && node tests/documents.test.js && node tests/finance.test.js && node tests/ca.test.js && node tests/argent.test.js && node tests/validations.test.js && node tests/bord.test.js && node tests/officiel.test.js
+        run: node tests/gestion.test.js && node tests/assistant.test.js && node tests/compte.test.js && node tests/documents.test.js && node tests/finance.test.js && node tests/ca.test.js && node tests/argent.test.js && node tests/validations.test.js && node tests/bord.test.js && node tests/officiel.test.js && node tests/couts.test.js && node tests/prevision.test.js && node tests/carte.test.js && node tests/satisfaction.test.js
 
       - name: Tests des classements (doublons, départage FFBB, phases)
         run: node tests/classement.test.js
@@ -81,7 +84,7 @@ jobs:
       - name: QCM, banque officielle
         run: node tests/qcm-banque.test.js
       - name: Abonnements (pages ouvertes selon la formule)
-        run: node tests/abonnement.test.js && node tests/fiches-zone.test.js && node tests/fiches-zone-admin.test.js && node tests/arret.test.js
+        run: node tests/abonnement.test.js && node tests/fiches-zone.test.js && node tests/fiches-zone-admin.test.js && node tests/offres.test.js && node tests/arret.test.js
       - name: Barèmes des autres comités (ce que la carte Argent envoie)
         run: node tests/bareme.test.js
       - name: Adresse du moteur acceptée (moteur Google ou moteur central)

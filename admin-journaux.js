@@ -82,21 +82,23 @@
       '<div class="card"><div class="card-head"><h3>Compte de résultat</h3><span class="sub">' + esc(P.nom) + '</span></div><div class="cx-t cx-b"><table class="reste"><thead><tr><th>Compte</th><th class="cx-m">Part</th><th class="right">Période</th><th class="right">Un an avant</th></tr></thead>' + bloc("Produits", true, R.produits, R.produitsA) + bloc("Charges", false, R.charges, R.chargesA) +
       '<tfoot><tr class="cx-tt"><td>Résultat</td><td class="cx-m"></td><td class="num">' + esc(eur(res)) + "</td>" + c2(R.produitsA - R.chargesA) + '</tr><tr><td>Cotisations <small class="mut">estimées, pas une écriture</small></td><td class="cx-m"></td><td class="num">' + esc(eur(-co)) + '</td><td></td></tr><tr class="cx-tt"><td>Reste avant impôt</td><td class="cx-m"></td><td class="num">' + esc(eur(res - co)) + "</td><td></td></tr></tfoot></table></div>" + (vu ? "" : '<p class="mut tiny cx-pied">Aucune écriture un an avant : la colonne reste vide.</p>') + "</div>"; };
 
-  // ---------- Pièces : la liste à gauche, la facture à droite ----------
-  A.SECTIONS.charges = "Pièces";
-  const PX = [["achats", "Achats"], ["verifier", "À vérifier"], ["manquantes", "Sans facture"], ["ventes", "Ventes"]]; let px = "achats";
+  // ---------- Charges : tout ce qui sort, au même endroit. La liste à gauche, la facture à droite. ----------
+  // Les commandes fournisseurs y entrent toutes seules (A.compta.charges) ; les abonnements sont l'onglet d'à côté (page « services »).
+  A.SECTIONS.charges = "Charges";
+  const PX = [["achats", "Toutes"], ["verifier", "À vérifier"], ["manquantes", "Sans facture"]]; let px = "achats";
   A.rendus.charges = async function (force, sous) {
+    if (sous && sous[0] === "ventes") { location.hash = "#factures/toutes"; return; }   // ancienne adresse
     const el = $("sec-charges"), P = A.ca.P(), voulu = P.cle; if (sous) px = PX.some((x) => x[0] === sous[0]) ? sous[0] : "achats"; const vue = px, ici = () => A.courant() === "charges" && voulu === A.ca.P().cle && vue === px; if (force) A.cache.depenses = null; A.ca.seule("charges");
-    el.innerHTML = A.ca.tete('<button class="btn pri" id="dpAjouter" type="button">Ajouter une facture</button>') + barre("charges", PX.map(([k, t]) => [k, t, ""]), vue) + '<div id="caDepZ"><p class="mut">Lecture des pièces…</p></div>'; A.ca.brancherTete("charges");
-    const z = $("caDepZ"), compter = (N) => Object.entries(N).forEach(([k, n]) => { const b = el.querySelector('[data-n="' + k + '"]'); if (b) b.textContent = n; });
+    el.innerHTML = A.ca.tete('<button class="btn" id="chAbo" type="button">Ajouter un abonnement</button><button class="btn pri" id="dpAjouter" type="button">Ajouter une dépense</button>') + '<div id="chK"></div>' + barre("charges", PX.map(([k, t]) => [k, t, ""]), vue) + '<div id="caDepZ"><p class="mut">Lecture des charges…</p></div>'; A.ca.brancherTete("charges");
+    $("chAbo").onclick = () => F.ajouterService().catch(A.erreur);
+    const z = $("caDepZ");
     try {
-      const L = A.cache.depenses || (A.cache.depenses = (await A.admin("compta.depenses.liste")).data || []), T = L.filter((d) => d.le >= P.du && d.le <= P.au); if (!ici()) return;
-      compter({ achats: T.length, verifier: T.filter((d) => d.statut === "a_verifier").length, manquantes: T.filter(A.compta.sansPiece).length });
-    } catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; }   // la liste elle-même dira la panne
-    try {
-      if (vue === "ventes") { const n = await ventes(z, P, ici, force); if (ici()) compter({ ventes: n }); }
-      else { await A.compta.depensesDans(z, { du: P.du, au: P.au, nom: P.nom }, () => A.rendus.charges(false), vue); if (ici()) A.comptaSource.recettes(P.du, P.au).then((R) => ici() && compter({ ventes: R.L.length }), () => {}); }
-    } catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; if (ici() && z.isConnected) z.innerHTML = '<div class="card"><p class="err">Pièces illisibles : ' + esc(x.message) + "</p></div>"; }
+      const [N, O, S] = await Promise.all([A.compta.depensesDans(z, { du: P.du, au: P.au, nom: P.nom }, () => A.rendus.charges(false), vue), F.operations(P.du, P.au, false), F.lireServices().catch((x) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; return null; })]); if (!ici()) return;
+      Object.entries(N).forEach(([k, n]) => { const b = el.querySelector('[data-n="' + k + '"]'); if (b) b.textContent = n; });
+      const A2 = S && F.resumeServices(S, A.jourIso()), nbMois = P.mois.filter((m) => m <= A.jourIso().slice(0, 7)).length;
+      $("chK").innerHTML = A.compta.chiffres([{ l: "Sorti, " + P.nom, v: eur(O.sorti), d: nbMois > 1 ? "soit " + esc(eur(O.sorti / nbMois)) + " par mois" : "frais Stripe estimés compris" }, { l: "Abonnements payés", v: A2 ? eur(A2.paye) + " / mois" : "Pas mesuré", d: A2 ? A2.n + " en cours, " + esc(eur(A2.prevu)) + " / mois prévus en plus" : "" },
+        { l: "Prochain paiement", v: A2 && A2.prochain ? A.fmtD(A2.prochain.prochaine) : "À noter", d: A2 && A2.prochain ? esc(A2.prochain.nom) + ", " + esc(eur(A2.prochain.montant)) : '<a href="#services">Noter les dates</a>' }, { l: "À corriger", v: String(N.verifier + N.manquantes), c: N.verifier + N.manquantes ? "danger" : "", d: N.manquantes ? N.manquantes + " sans facture" : N.verifier ? "à vérifier" : "tout est en ordre" }]);
+    } catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; if (ici() && z.isConnected) z.innerHTML = '<div class="card"><p class="err">Charges illisibles : ' + esc(x.message) + "</p></div>"; }
   };
   /** Liste + aperçu. L'aperçu est à droite s'il y a la place, sinon dans une fenêtre. o : { cols, L, tableau (options), cle(x), titre(x), panneau(x) → html, ouvrir(zone pdf, x), brancher(zone, x) } */
   A.compta.listeApercu = (box, o) => {
@@ -121,7 +123,7 @@
   async function ventes(z, P, ici, force) {
     const [R, B, AR] = await Promise.all([A.comptaSource.recettes(P.du, P.au), bq.charger(force).then((b) => (b && b.commandes) || [], () => []), Promise.all([...new Set([P.du.slice(0, 4), P.au.slice(0, 4)])].map((a) => A.admin("compta.archives", { an: Number(a) }).then((j) => Object.values(j.pieces || {}).flat().map((x) => x.chemin), (e) => { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) throw e; return []; })))]); if (!ici()) return 0;
     const chemins = AR.flat(), L = R.L.slice().sort((x, y) => y.jour.localeCompare(x.jour)).map((x, i) => Object.assign({ i, compte: x.m === true || (x.m == null && /marchandise/i.test(x.nature)) ? 707 : 706, chemin: chemins.find((c) => x.ref && c.endsWith("-" + x.ref + ".pdf")) }, (({ facture_pdf: web, session } = {}) => ({ web, session }))(B.find((c) => c.facture_numero && c.facture_numero === x.ref)), x)), etat = (x) => (x.v < 0 ? "avoir" : "payée");
-    z.innerHTML = '<div id="caV"></div><p class="mut tiny">Les factures clients sont faites par Stripe. <a href="#factures">Voir la page Factures clients</a></p>';
+    z.innerHTML = '<div id="caV"></div>';
     const lien = async (x) => (x.chemin ? (await A.admin("compta.archive.lien", { chemin: x.chemin })).url : /^https:\/\/(pay|invoice)\.stripe\.com\//.test(x.web || "") ? x.web : null);
     A.compta.listeApercu($("caV"), { L, cle: (x) => x.i, titre: (x) => (x.v < 0 ? "Avoir " : "Facture ") + (x.ref || "sans numéro"), tableau: { chercher: "Trouver une vente", texte: (x) => x.ref + " " + x.client + " " + x.nature, vide: "Aucune vente sur la période.", cases: [{ t: "Compte", v: (x) => F.nomCompte(x.compte) }, { t: "État", v: etat }] },
       cols: [{ t: "Date", k: "jour", r: (x) => esc(A.fmtD(x.jour)) }, { t: "Client", k: "client", r: (x) => '<b data-cle="' + x.i + '">' + esc(x.client || "Client inconnu") + '</b><br><small class="mut">' + esc(x.ref + " · " + x.compte + " " + x.nature) + "</small>" }, { t: "État", k: etat, r: (x) => badge(etat(x), x.v < 0 ? "orange" : "green") }, { t: "Montant", k: "v", cl: "num right", r: (x) => esc(eur(x.v)) }],
@@ -130,5 +132,6 @@
       ouvrir: async (zz, x) => { if (!x.chemin && !x.web) { zz.innerHTML = '<p class="vide">Le PDF arrive dans les archives au début du mois suivant.</p>'; return; } try { await A.compta.pdfDans(zz, x.chemin ? await lien(x) : (await A.lirePdf("boutique.facture", { session: x.session })).octets); } catch (e) { zz.innerHTML = '<p class="vide">Aperçu impossible ici : ' + esc(e.message) + "</p>"; } } });
     return L.length;
   }
+  A.compta.ventesDans = ventes;   // page Factures clients, vue « Toutes »
   A.compta.fichePiece = (L) => '<dl class="cx-dd">' + L.filter((x) => x[1]).map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join("") + "</dl>";
 });

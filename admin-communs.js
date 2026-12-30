@@ -52,6 +52,11 @@ window.RT_COMMUNS = (function () {
   /** Bloc replié par défaut. o : { titre, resume (le résultat, visible plié), corps, ouvert, cle }. L'état ouvert est gardé tant que l'admin reste ouvert. */
   const ouverts = new Map();
   const replier = (o) => { const cle = o.cle || o.titre; return '<details class="repli" data-repli="' + esc(cle) + '"' + ((ouverts.has(cle) ? ouverts.get(cle) : o.ouvert) ? " open" : "") + "><summary><b>" + esc(o.titre) + "</b>" + (o.resume ? '<span class="repli-r">' + esc(o.resume) + "</span>" : "") + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="repli-c">' + (o.corps || "") + "</div></details>"; };
+  /** Un guide montré une étape à la fois. L : HTML déjà sûr de chaque étape. L'étape en cours est gardée dans ce navigateur. */
+  const etapes = (cle, L) => { let n = 0; try { n = Math.min(L.length - 1, Math.max(0, Number(localStorage.getItem("rt-etape-" + cle)) || 0)); } catch (e) { /* navigation privée */ }
+    return '<div class="etapes" data-etapes="' + esc(cle) + '">' + L.map((h, i) => '<div class="et-1"' + (i === n ? "" : " hidden") + "><b>Étape " + (i + 1) + " sur " + L.length + "</b><p>" + h + '</p><div class="row">' + (i ? '<button type="button" class="btn" data-etape="' + (i - 1) + '">Étape d\'avant</button>' : "") + (i < L.length - 1 ? '<button type="button" class="btn pri" data-etape="' + (i + 1) + '">C\'est fait, étape suivante</button>' : "") + "</div></div>").join("") + "</div>"; };
+  if (typeof document !== "undefined") document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-etape]"); if (!b) return; const z = b.closest("[data-etapes]"), n = Number(b.dataset.etape);
+    [...z.children].forEach((x, i) => (x.hidden = i !== n)); try { localStorage.setItem("rt-etape-" + z.dataset.etapes, n); } catch (err) { /* navigation privée */ } const s = z.children[n].querySelector(".btn.pri") || z.children[n].querySelector(".btn"); if (s) s.focus({ preventScroll: true }); });
   if (typeof document !== "undefined") document.addEventListener("toggle", (e) => { const d = e.target; if (d && d.dataset && d.dataset.repli) ouverts.set(d.dataset.repli, d.open); }, true);
 
   // ---------- tableau ----------
@@ -202,5 +207,5 @@ window.RT_COMMUNS = (function () {
     const revoir = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; document.querySelectorAll(".sec.active .gr, .drawer .gr").forEach(tracer); document.querySelectorAll(".sec.active :is(.tile small, .vz-s)").forEach(raccourcir); document.querySelectorAll(".sec.active table, .drawer table, dialog table").forEach(mettreEnFiches); vigie.takeRecords(); }); };   // takeRecords : nos propres changements ne relancent rien
     const vigie = new MutationObserver(revoir); vigie.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "open"] }); window.addEventListener("resize", revoir); }
 
-  return { graphe, graduer, initiales, rond, source, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, tableau, tableaux: vus };
+  return { graphe, graduer, initiales, rond, source, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, etapes, tableau, tableaux: vus };
 })();

@@ -1627,7 +1627,7 @@ document.addEventListener("focusout", () => { if (state._renderDiffere) { state.
    Même logique de filtre que renderAlertes()/paiementEnRetard() pour rester
    cohérent avec le contenu réel des onglets ; masqué (hidden) si le
    compteur est à 0 pour ne pas alourdir la barre de navigation inutile. */
-/* b74 — « Clément REBHOLZ » depuis le profil : prénom tel que saisi, NOM officiel en capitales (sans le prénom). */
+/* b74 — « MARTIN Alex » depuis le profil : prénom tel que saisi, NOM officiel en capitales (sans le prénom). */
 function nomAffiche_() {
   const p = (typeof Profil !== "undefined" && Profil.config && Profil.config.profil) || {};
   const sans = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
@@ -1636,14 +1636,14 @@ function nomAffiche_() {
   if (!nom) return prenom;
   if (prenom) nom = nom.split(/\s+/).filter(w => sans(w) !== sans(prenom)).join(" ");
   const pr = prenom || String(p.nom_ffbb || "").trim().split(/\s+/).slice(-1)[0].toLowerCase().replace(/(^|[-\s])\S/g, c => c.toUpperCase());
-  return (pr + " " + nom.toUpperCase()).trim();
+  return (nom.toUpperCase() + " " + pr).trim();   // b302 : NOM Prénom
 }
 function renderTabBadges_() {
   try { alertesSync_(); } catch (e) {}
   const rows = (state.allRows || []).filter(r => r._season === getCurrentSeason());   // b67 : saison courante, quel que soit le filtre de la page
   const sessEl = document.querySelector(".tabs-foot span:last-child");
   if (sessEl && typeof Session !== "undefined" && Session && Session.email) {
-    // b74 — « Prénom NOM » à la place de l'e-mail (et plus de point vert) ; l'e-mail reste en info-bulle.
+    // b74 — « NOM Prénom » à la place de l'e-mail (et plus de point vert) ; l'e-mail reste en info-bulle.
     sessEl.textContent = nomAffiche_() || Session.email;
     sessEl.title = "Connecté avec " + Session.email + ". La session reste ouverte tant que tu utilises le site (30 jours d'inactivité maximum).";
     const dot = document.querySelector(".tabs-foot-dot"); if (dot) dot.hidden = true;
@@ -1830,6 +1830,7 @@ document.addEventListener("click", async e => {
   const dec = rtDecouverte.actif;   // b239
   const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
   ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
+    <p><strong>Plus jamais à la main</strong> : <button type="button" class="small-btn" data-transfert>Régler le transfert automatique</button></p>
     <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" ${dec && officielUtilisateur_() !== "otm" ? `data-dec="ajout">Saisir le match</button> ${rtDecouverte.pastille("essentiel")}` : "data-match-club>Saisir le match</button>"}</p>
     ${dec ? "" : `<p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>`}
     ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
@@ -2440,7 +2441,7 @@ function accSilence_(actifs) {
   const j = Math.floor((auj - dernier) / 86400000);
   if (j < 30) return "";
   return `<div class="acc-alerte-silence" role="status"><strong>Aucune convocation depuis ${j} jours</strong>
-    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse ${MARQUE.nom} (règle de transfert de ta boîte mail).</span></div>`;
+    <span>Pas de match à venir dans l'app. Si tu as été désigné entre-temps, vérifie que tes convocations sont toujours transférées vers ton adresse ${MARQUE.nom}.</span><button type="button" class="small-btn secondary" style="margin-top:8px" data-transfert>Vérifier le transfert</button></div>`;
 }
 
 /* b88 — checklist de début de saison (15 juillet → 31 octobre), cochée sur l'appareil, masquable. */
@@ -7390,6 +7391,7 @@ function estAlerte_(r) {
   return warningsAlerte_(r).length > 0 || statut === "À vérifier";
 }
 const ALERTE_TYPES_ = [
+  [/^(Transfert Gmail à confirmer|Gmail demande de confirmer|Code de confirmation Gmail)/i, "regler", "Transfert automatique à finir", "Ouvre le guide : il reste à confirmer l'adresse, puis à créer le filtre."],
   // [test, section, titre, quoi faire]
   [/arbitre non trouv|mon nom absent/i, "regler", "Arbitre non trouvé dans la convocation", "Vérifie que la convocation te concerne ; corrige la mission ou ignore l'alerte."],
   [/trop-per|montant reçu supérieur/i, "regler", "Trop-perçu", "Le montant reçu dépasse l'indemnité due : contrôle le paiement et corrige le montant."],
@@ -7480,6 +7482,7 @@ function renderAlertes() {
         ${c.warnings.length && (estLigneAlerte || c.titre !== c.warnings[0]) ? `<div class="al-detail">${escapeHtml(c.warnings[0])}${autres.length ? " · " + escapeHtml(autres.join(" · ")) : ""}</div>` : (autres.length ? `<div class="al-detail">${escapeHtml(autres.join(" · "))}</div>` : "")}
       </div>
       <div class="al-btns">
+        ${/^TRANSFERT_/.test(uid) && !traite ? `<button type="button" class="small-btn" data-transfert>Finir le transfert</button>` : ""}
         ${!estLigneAlerte ? `<button type="button" class="small-btn" data-al-ouvrir="${escapeHtml(uid)}">Ouvrir le match</button>` : ""}
         <button type="button" class="small-btn secondary" data-al-${traite ? "retablir" : "traitee"}="${escapeHtml(ids.join("\u001f"))}">${traite ? "Rétablir" : "Marquer traité"}</button>
         ${estLigneAlerte && !traite ? `<button type="button" class="small-btn secondary alerte-danger" data-al-ignorer="${escapeHtml(g.rows.map(x => get(x, "UID")).join("\u001f"))}" title="Mail hors sujet : sort définitivement de l'app (rien n'est supprimé du Sheet)">Ignorer${n > 1 ? " les " + n : ""}</button>` : ""}
@@ -8704,7 +8707,7 @@ function warningsReels(row) {
     .join(" | ")
     .split("|")
     .map(w => w.trim())
-    .filter(w => w && WARNINGS_IGNORES.indexOf(w) === -1);
+    .filter(w => w && !/^https:/.test(w) && WARNINGS_IGNORES.indexOf(w) === -1);   // b302 : le lien de confirmation Gmail s'ouvre par un bouton, il ne se lit pas
 }
 
 function hasWarningReel(row) { return warningsReels(row).length > 0; }

@@ -53,7 +53,7 @@
     return String((p && p.nom_ffbb) || "").trim().split(/\s+/).filter((w) => !sansAcc_(w).split("-").filter(Boolean).every((x) => pre.has(x))).join(" "); };
   const nomSansDoublon = (t) => { const vus = new Set(); return String(t || "").trim().split(/\s+/).filter((w) => {
     const parts = sansAcc_(w).split("-").filter(Boolean), neuf = parts.some((x) => !vus.has(x)); parts.forEach((x) => vus.add(x)); return neuf; }).join(" "); };
-  const nomDe = (p, email) => (p && (p.prenom || p.nom_ffbb)) ? [p && p.prenom, nomFamille(p)].filter(Boolean).join(" ") : (email || "—");
+  const nomDe = (p, email) => (p && (p.prenom || p.nom_ffbb)) ? [nomFamille(p).toUpperCase(), p && p.prenom].filter(Boolean).join(" ") : (email || "—");
   // b163 (audit sécurité) — une cellule qui commence par = + - @ (sauf un vrai nombre) est lue comme une formule par Excel :
   // on la neutralise avec une apostrophe. Un arbitre choisit son prénom, ses contacts, ses messages : ils finissent dans ces exports.
   const csvCel = (c) => { let v = String(c == null ? "" : c); if (/^[=+\-@\t\r]/.test(v) && !/^[+-]?\d[\d\s.,]*$/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };

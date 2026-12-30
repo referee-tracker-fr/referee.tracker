@@ -6637,3 +6637,11 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 }
 .vir2 .vir-champ { grid-template-columns: minmax(0, 1fr); }
 .vir-seg { flex-wrap: wrap; }
+/* b302 — guide du transfert automatique */
+.rt-tr-ordi { display: grid; gap: 6px; padding: 12px 14px; margin: 0 0 12px; border-radius: 14px; border: 1px solid var(--line, #DCE3EF); background: var(--surface-2, #F6F8FC); }
+.rt-tr-ordi span { font-size: 14px; color: var(--muted); }
+.rt-tr-ordi .rt-btn { justify-self: start; }
+.rt-onb-etapes .rt-onb-ouvrir { margin: 8px 0 4px; }
+.rt-tr-conf { margin-top: 6px; }
+.rt-tr-attente { color: var(--muted); font-size: 13.5px; }
+.rt-tr-code { font-size: 1.15rem; letter-spacing: .04em; user-select: all; }

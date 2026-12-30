@@ -17,7 +17,8 @@ createServer(async (req, res) => {
   try {
     if (chemin === "/banc.html") {
       const html = (await readFile(resolve(racine, "index.html"), "utf8"))
-        .replace('<script src="./rt-garde.js', '<script src="/__test/faux-serveur.js"></script>\n  <script src="./rt-garde.js');
+        .replace('<script src="./rt-garde.js', '<script src="/__test/faux-serveur.js"></script>\n  <script src="./rt-garde.js')
+        .replace(/;?\s*upgrade-insecure-requests/, "");   // Safari l'applique aussi à localhost (essai sur iPhone simulé)
       res.setHeader("Content-Type", TYPES[".html"]); return res.end(html);
     }
     const f = chemin.startsWith("/__test/") ? resolve(banc, chemin.slice(8)) : resolve(racine, chemin.replace(/^\/+/, ""));

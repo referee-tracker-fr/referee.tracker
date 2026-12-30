@@ -97,6 +97,9 @@
     });
   }
   A.finance.prevision = prevision;
+  /** Ce que Stripe garde encore avant virement (compte 517), sur les écritures données. null : pas mesurable. */
+  const chezStripe = (E, V) => (V.erreur || !E.length ? null : (balance(partieDouble(E, V.L)).find((b) => b.compte === 517) || { solde: 0 }).solde);
+  A.finance.chezStripe = chezStripe;
 
   // ---------- b236 : rapprochement banque ↔ virements Stripe ----------
   // Relevé bancaire en CSV (export de la banque) → lignes { le: "AAAA-MM-JJ", lib, v (centimes, + = crédit) }. Séparateur ; , ou tabulation,
@@ -128,6 +131,7 @@
   // Virements de Stripe vers la banque, une année à la fois, gardés jusqu'à « Actualiser ». { L, erreur } : une panne se dit, elle ne vide pas la page.
   async function versementsDe(an, force) {
     const K = (A.cache.versements = A.cache.versements || {}), auj = A.jourIso(), du = an + "-01-01", au = auj < an + "-12-31" ? auj : an + "-12-31"; if (K[an] && !force) return K[an]; if (du > auj) return { L: [] };
+    if (await A.stripeEssai()) return (K[an] = { L: [] });   // virements d'essai
     try { const r = await fetch(A.SB_URL + "/functions/v1/paiement", { method: "POST", headers: { apikey: A.SB_KEY, Authorization: "Bearer " + (await A.jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ action: "admin_versements", du, au }) });
       const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error === "PAIEMENT_FERME" ? "le paiement n'est pas branché" : j.error === "ACTION" || r.status === 400 && !j.error ? "la fonction « paiement » doit être mise à jour" : j.error || "Erreur " + r.status);
       return (K[an] = { L: j.versements || [], plus: !!j.plus }); }
@@ -244,7 +248,7 @@
     if (A.courant() !== "finance" || voulu !== an) return;
     const V = await A.finance.versements(Number(voulu) - 1 + "-01-01", voulu + "-12-31", force); if (A.courant() !== "finance" || voulu !== an) return;
     const res = E.reduce((t, e) => t + e.v, 0), T = Eprec.concat(E), il3 = new Date(d.getFullYear(), d.getMonth() - 3, 1).toLocaleDateString("sv-SE"), connu = T.some((e) => e.le >= il3 && e.le < A.jourIso().slice(0, 7) + "-01"), P = cette && connu ? prevision(T, Date.now()) : null, creux = P && P.find((x) => x.reste < 0);
-    const chez = !cette || V.erreur || !T.length ? null : (balance(partieDouble(T, V.L)).find((b) => b.compte === 517) || { solde: 0 }).solde;
+    const chez = cette ? chezStripe(T, V) : null;
     el.innerHTML = '<div class="ct-tete"><label class="chk">Année <select id="fiAn" aria-label="Année">' + [String(d.getFullYear()), String(d.getFullYear() - 1)].map((a) => "<option" + (a === an ? " selected" : "") + ">" + a + '</option>').join("") + '</select></label><span class="sp"></span><button class="btn" id="fiXlsx">Dossier Excel pour le comptable</button></div>' +
       (creux ? '<p class="ct-dit ct-att"><b>Attention à ' + esc(creux.mois) + "</b> : il sortirait " + esc(eur(-creux.reste)) + " de plus qu'il n'en rentre.</p>" : "") +
       A.compta.chiffres([{ l: "Compte bancaire", v: "À relier", d: '<a href="#connexions">Voir les connexions</a>' }, { l: "Encore chez Stripe", v: chez == null ? "Pas mesuré" : eur(chez), d: chez == null ? (V.erreur ? "virements non lus" : "") : "estimé, avant virement" }, { l: "Entrées moins sorties " + voulu, v: E.length ? eur(res) : "Pas mesuré", d: "avant cotisations et impôt" }, { l: "Par mois en ce moment", v: P ? eur(P[0].flux) : "Pas mesuré", d: "moyenne des 3 derniers mois" }]) +

@@ -6630,3 +6630,18 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 :root[data-theme="dark"] .fz-vieux { color: #fbbf24; }
 .fz-lien { border: 0; background: none; padding: 0; min-height: 40px; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 .fz [data-fz-proposer] { margin-top: 10px; }
+/* b301 — vu sur iPhone : Safari donne aux champs date et heure leur propre largeur, ils sortaient du cadre. À 320 px (affichage agrandi), les payeurs passent à la ligne. */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+  input::-webkit-date-and-time-value { min-height: 1.3em; text-align: left; }
+}
+.vir2 .vir-champ { grid-template-columns: minmax(0, 1fr); }
+.vir-seg { flex-wrap: wrap; }
+/* b302 — guide du transfert automatique */
+.rt-tr-ordi { display: grid; gap: 6px; padding: 12px 14px; margin: 0 0 12px; border-radius: 14px; border: 1px solid var(--line, #DCE3EF); background: var(--surface-2, #F6F8FC); }
+.rt-tr-ordi span { font-size: 14px; color: var(--muted); }
+.rt-tr-ordi .rt-btn { justify-self: start; }
+.rt-onb-etapes .rt-onb-ouvrir { margin: 8px 0 4px; }
+.rt-tr-conf { margin-top: 6px; }
+.rt-tr-attente { color: var(--muted); font-size: 13.5px; }
+.rt-tr-code { font-size: 1.15rem; letter-spacing: .04em; user-select: all; }

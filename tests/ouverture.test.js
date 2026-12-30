@@ -27,5 +27,15 @@ const session = s => JSON.stringify({ access_token: jeton(s), refresh_token: "r"
   assert.strictEqual(sans.c.rtMatchsGardes_(), null, "aucune copie : rien à montrer");
   sans.c._cacheEcrire(sans.c._cacheKey("matchs", {}), { success: true, data: [{ UID: "1" }] });
   assert.strictEqual(sans.c.rtMatchsGardes_().data[0].UID, "1", "la copie de l'appareil est relue");
+  // b301 — lecture commune : une seule demande pour plusieurs lecteurs, relue après une écriture, un échec ou un changement de compte.
+  const q = { rt_sb_session: session("s5") }, u = app(q, []).c, vus = []; let code = 200;
+  u.fetch = async (url, o) => { vus.push((o.method || "GET") + " " + url.split("/rest/v1/")[1].split("?")[0]); return new Response(JSON.stringify([{ cle: "pub.app", valeur: { a: 1 }, prenom: "Alex" }]), { status: code }); };
+  const [f1, f2] = await Promise.all([u.SB.profil(), u.SB.profil()]); f1[0].prenom = "modifié";
+  assert.deepStrictEqual(vus, ["GET profils"], "une seule demande"); assert.strictEqual(f2[0].prenom, "Alex", "chacun sa copie");
+  assert.strictEqual((await u.SB.reglage("pub.app")).a, 1); assert.strictEqual(JSON.stringify(await u.SB.reglage("pub.textes")), "{}", "réglage absent : vide");
+  vus.length = 0; await u.SB.write("POST", "rpc/rt_usage", {}); await u.SB.profil(); assert.deepStrictEqual(vus, ["POST rpc/rt_usage"], "la mesure d'usage ne fait rien relire");
+  vus.length = 0; await u.SB.write("POST", "rpc/rt_fiche_maj", {}); await u.SB.profil(); assert.strictEqual(vus[1], "GET profils", "après une écriture : relu");
+  q.rt_sb_session = session("s6"); vus.length = 0; code = 403; await assert.rejects(u.SB.profil()); code = 200; await u.SB.profil();
+  assert.strictEqual(vus.length, 2, "autre connexion : relu, et un échec n'est pas gardé");
   console.log("ouverture : OK");
 })().catch(e => { console.error(e.message); process.exit(1); });

@@ -39,3 +39,5 @@ e01718b80e60ab054db22ba2f3ee9f6b35806f3b:confidentialite.html:rt-email:132
 01ae06749a5c650eb7c80e5557d29b410749b661:admin-mobile.js:rt-id-google:13
 01ae06749a5c650eb7c80e5557d29b410749b661:admin.js:rt-id-google:267
 e7ed7cd2cbee2acb60d96fd7a1537aabb8a20dfd:admin-abonnes.js:rt-email:86
+# 30/12 : adresse publique qui envoie les convocations, utilisée par le guide du transfert. Accord de Clément.
+58dcf28b508df85634b45832f2b132f6410149c9:rt-auth.js:rt-email:2248

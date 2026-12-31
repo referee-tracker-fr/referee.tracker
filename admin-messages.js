@@ -111,6 +111,8 @@
     const filtres = () => Object.fromEntries(ZONES.map(([k]) => [k, [...M[k]]]).filter((x) => x[1].length));
     const corpsDe = () => ({ cible: M.cible, sujet: $("msSujet").value.trim(), texte: $("msTxt").value.trim(), canal: M.canal, type: M.type, filtres: filtres() });
     const destinataires = (tousAccords) => l.filter((a) => (M.cible === "tous" ? (a.profil || {}).statut !== "suspendu" : M.cible === "actifs" ? (a.profil || {}).statut === "actif" : a.id === M.cible) && (tousAccords === true || M.type !== "promo" || comm(a).offres === true) && ZONES.every(([k]) => !M[k].size || M[k].has(zone(a, k))));
+    // b307 — une notification n'arrive que chez ceux qui les ont activées : on le dit avant l'envoi.
+    const nNotif = () => { const D = destinataires(), n = D.filter((a) => (a.push || {}).n > 0).length; return D.length ? n + " sur " + D.length + (n > 1 ? " ont" : " a") + " activé les notifications." : ""; };
     const aQui = () => { const un = l.find((a) => a.id === M.cible), z = ZONES.flatMap(([k]) => [...M[k]]).join(", "); return un ? "à " + nomA(un) : (M.cible === "tous" ? "à tous les comptes" : "aux arbitres actifs") + (z ? " (" + z + ")" : ""); };
     const apercu = () => { const su = $("msSujet").value.trim(), tx = $("msTxt").value.trim(), c = M.canal;
       $("msPrev").innerHTML = (c !== "mail" && c !== "wa" ? '<div class="rz-notif"><img src="./apple-touch-icon.png" alt=""><div><b>' + esc(su || "Sujet") + "</b><p>" + esc((tx || "Ton message").replace(/\s+/g, " ").slice(0, 160)) + "</p></div></div>" : "") +
@@ -121,7 +123,7 @@
       if (!M.cible) { z.innerHTML = encadre("urg", "À qui veux-tu écrire ?", (M.doute.length ? esc(M.doute.join(". ")) + ". " : "") + "Choisis au point 1."); return; }
       const sansAccord = destinataires(true).length - destinataires().length, n = M.canal === "wa" ? destinataires().filter(telDe).length : nb && (nb.total ?? nb.destinataires), noms = nb && M.canal !== "wa" ? (nb.noms || []).slice(0, 6).join(", ") + (nb.total > 6 ? "…" : "") : "";
       z.innerHTML = nb && nb.erreur ? encadre("urg", esc(nb.erreur), "Change les destinataires au point 1.")
-        : encadre("info", (n == null ? "Comptage en cours" : n + (n > 1 ? " personnes" : " personne")) + " : " + esc(aQui()) + ", " + PAR[M.canal] + ".", (M.type === "promo" ? "Offre : " + (sansAccord ? sansAccord + (sansAccord > 1 ? " personnes n'ont pas" : " personne n'a pas") + " donné leur accord, elles ne reçoivent rien. " : "tous ont donné leur accord. ") : "") + (nb && nb.total > nb.limite && M.canal !== "wa" ? "Trop de monde : " + nb.limite + " au plus par envoi. Choisis un comité, une ligue ou un niveau." : M.canal === "wa" ? "" : esc(noms))) +
+        : encadre("info", (n == null ? "Comptage en cours" : n + (n > 1 ? " personnes" : " personne")) + " : " + esc(aQui()) + ", " + PAR[M.canal] + ".", (M.type === "promo" ? "Offre : " + (sansAccord ? sansAccord + (sansAccord > 1 ? " personnes n'ont pas" : " personne n'a pas") + " donné leur accord, elles ne reçoivent rien. " : "tous ont donné leur accord. ") : "") + (nb && nb.total > nb.limite && M.canal !== "wa" ? "Trop de monde : " + nb.limite + " au plus par envoi. Choisis un comité, une ligue ou un niveau." : M.canal === "wa" ? "" : esc(noms)) + (M.canal !== "wa" && M.canal !== "mail" && nNotif() ? "<br>" + nNotif() : "")) +
         (M.quand ? dit("Tu as demandé un envoi pour « " + esc(M.quand) + " » : choisis la date au point 4.", "mal") : "");
     }
     // Le nombre affiché vient du serveur (compter : rien ne part). WhatsApp n'est pas envoyé par le serveur : compté ici.
@@ -183,7 +185,7 @@
         if (A.seuils && A.seuils.envoi(n.destinataires)) {   // validation renforcée : remplace la confirmation simple
           const v = await A.valider({ titre: "Envoyer le message", lignes: ["« " + esc(sujet) + " » " + PAR[canal], "<b>" + n.destinataires + " destinataire(s)</b> : " + esc(aQui()) + promo, esc(texte.slice(0, 300)), "Un envoi ne se rattrape pas"] });
           if (!v) return; corps.motif = v;
-        } else if (!(await confirmer("Envoyer le message", "<b>" + n.destinataires + " destinataire(s)</b> : " + esc(aQui()) + promo + ", " + PAR[canal] + ".<br><br><b>" + esc(sujet) + "</b><br>" + esc(texte.slice(0, 300)) + (texte.length > 300 ? "…" : "") + "<br><br>Chacun reçoit son propre message. Un envoi ne se rattrape pas.", "Envoyer"))) return;
+        } else if (!(await confirmer("Envoyer le message", "<b>" + n.destinataires + " destinataire(s)</b> : " + esc(aQui()) + promo + ", " + PAR[canal] + ".<br><br><b>" + esc(sujet) + "</b><br>" + esc(texte.slice(0, 300)) + (texte.length > 300 ? "…" : "") + (canal !== "mail" && nNotif() ? "<br><br><b>Notifications :</b> " + nNotif() : "") + "<br><br>Chacun reçoit son propre message. Un envoi ne se rattrape pas.", "Envoyer"))) return;
         bt.textContent = "Envoi en cours…"; const j = await admin("message.envoyer", corps);
         garde = null; try { localStorage.removeItem("rt-msg-brouillon"); } catch (e) { /* navigation privée */ }
         toast(j.destinataires + " destinataire(s) · " + j.mails + " mail(s) · " + j.pushs + " notification(s)", "ok"); A.cache.journal = null; await A.rendus.messages(false);

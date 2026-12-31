@@ -120,5 +120,6 @@ const uniques = (liste, quoi) => { const vus = new Set(); liste.forEach(x => { a
     nEmplacements += c.champs.length + c.cases.length + c.zones.reduce((t, z) => t + z.rows.length, 0);
   }
   if (sautes.length) console.log("formulaires : PDF officiels absents (non versionnés), emplacements non contrôlés pour : " + sautes.join(", "));
-  console.log("formulaires : OK (" + ids.length + " formulaires, " + nEmplacements + " emplacements contrôlés)");
+  console.log(nEmplacements ? "formulaires : OK (" + (ids.length - sautes.length) + " formulaires sur " + ids.length + ", " + nEmplacements + " emplacements contrôlés)"
+    : "formulaires : descriptions et app vérifiées, AUCUN emplacement contrôlé dans un PDF (à lancer en local avec les PDF officiels)");
 })().catch(e => { console.error("formulaires : ÉCHEC — " + String(e.message).split("\n")[0]); process.exit(1); });

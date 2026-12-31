@@ -34,7 +34,7 @@
     if (A.courant() !== "site") return;
     // b259 (retour de Clément : « comme un mode admin du site ») — la liste des pages du site avec leur état, façon « Boutique en ligne › Pages » de Shopify.
     const chemin = (u) => String(u || "").replace(/^https?:\/\/[^/]+/i, "") || "/", prep = si.preparation || { pages: DEPART, exclues: [] };
-    const voilee = (u) => !JAMAIS.includes(u) && ((prep.pages || []).includes("*") ? !(prep.exclues || []).some((p) => (p.endsWith("/") ? u.startsWith(p) : u === p)) : (prep.pages || []).some((p) => (p.endsWith("/") ? u.startsWith(p) : u === p)));
+    const voilee = (u) => voileeSelon(prep, u);
     const PL = PAGES.map((p) => ({ u: chemin(p.url), t: String(p.titre || p.url).split(/ — | : | \| /)[0], d: String(p.description || ""), pb: Array.isArray(p.problemes) ? p.problemes.length : 0 })).filter((p) => !/404/.test(p.u));
     const ligneP = (p) => "<tr><td><b>" + esc(p.t) + '</b><br><span class="mut tiny">' + esc(p.u) + "</span></td><td>" + (voilee(p.u) ? badge("voilée", "orange") : JAMAIS.includes(p.u) ? badge("toujours visible", "gray") : badge("visible", "green")) + "</td><td>" + (p.d ? (p.d.length < 70 || p.d.length > 160 ? badge("description " + p.d.length + " car.", "orange") : badge("ok", "green")) : badge("sans description", "red")) + (p.pb ? " " + badge(p.pb + " point(s)", "orange") : "") + '</td><td class="right"><a class="btn sm pri" href="#sitetxt/' + encodeURIComponent(p.u) + '">Modifier</a><a class="btn sm" target="_blank" rel="noopener" href="' + esc(SITE + p.u) + '">Ouvrir</a></td></tr>';
     const FR = PL.filter((p) => !p.u.startsWith("/en/")), EN = PL.filter((p) => p.u.startsWith("/en/"));
@@ -58,12 +58,14 @@
   // Un chemin qui finit par « / » couvre tout le dossier. Textes EN facultatifs : le site reprend le FR s'ils manquent.
   // Liste des pages : la fiche /seo-etat.json du site (déjà lue par l'admin), jamais une liste à tenir à jour à la main.
   const SITE_V = "https://www.referee-tracker.fr", LIEN_OK = /^(\/(?![\/\\])|https:\/\/(www\.)?referee-tracker\.fr\/)/;
+  // b307 — même règle que le site (worker.js, estFloue) : tout ce qui COMMENCE par l'adresse cochée est voilé. Cocher l'accueil « / » voile donc tout le site.
+  const voileeSelon = (P, u) => !JAMAIS.includes(u) && !(P.exclues || []).some((m) => u.startsWith(m)) && (P.pages || []).some((m) => m === "*" || u.startsWith(m));
   // Jamais floutables (refusées aussi par la fonction admin et par le site) : même liste partout.
   const JAMAIS = ["/mon-compte.html", "/en/my-account.html", "/supprimer-mon-compte.html", "/en/delete-account.html", "/aide.html", "/cgv.html", "/en/terms-of-sale.html", "/resiliation.html", "/en/cancel-subscription.html"];
   const DEPART = ["/tarifs.html", "/boutique/", "/en/pricing.html", "/en/shop/"];   // ce qui est flouté aujourd'hui, si rien n'est encore enregistré
   const RUBRIQUES = [["/en/", "Version anglaise"], ["/guides/", "Guides"], ["/clips/", "REF CLIPS"], ["/otm/", "OTM Tracker"], ["/boutique/", "Boutique"], ["", "Pages principales"]];
   const pagesDe = (si) => { const p = si && si.preparation; return p ? p.pages || [] : DEPART; };
-  A.prep = { nombre: (si) => { const L = pagesDe(si); return L.includes("*") ? "tout le site" : L.length ? L.length + " page(s)" : ""; }, JAMAIS, DEPART };
+  A.prep = { nombre: (si) => { const L = pagesDe(si); return L.includes("*") ? "tout le site" : L.length ? L.length + " page(s)" : ""; }, JAMAIS, DEPART, voileeSelon };
   if (A.reglages) A.reglages.ajouter({ id: "site_preparation", rub: "general", ic: "◌", coul: "#0F766E", titre: "Pages en préparation", desc: "Flouter une page du site vitrine, ou tout le site, avec un message", mots: "site vitrine flou préparation bientôt maintenance page cacher masquer",
     rendre: async (box) => {
       const c = A.cache.config || (A.cache.config = await A.admin("config.get")), cur = ((c.data || []).find((r) => r.cle === "pub.site") || {}).valeur || {}, p = cur.preparation || { pages: DEPART };
@@ -97,9 +99,12 @@
         A.cache.config = null; A.toast(quoi, "ok");
       };
       const textes = () => ({ titre: q("ppT").value.trim(), message: q("ppM").value.trim(), bouton_texte: q("ppB").value.trim(), bouton_lien: q("ppL").value.trim(), titre_en: q("ppTe").value.trim(), message_en: q("ppMe").value.trim(), bouton_texte_en: q("ppBe").value.trim() });
-      q("ppOk").onclick = () => { const choix = [...box.querySelectorAll("[data-pp]:checked")].map((x) => x.dataset.pp), t = q("ppTout").checked;
+      q("ppOk").onclick = async () => { const choix = [...box.querySelectorAll("[data-pp]:checked")].map((x) => x.dataset.pp), t = q("ppTout").checked;
         if (!t && !choix.length) return A.toast("Coche au moins une page, ou « Tout le site »", "err");
-        enregistrer(Object.assign({ pages: t ? ["*"] : choix, exclues: t ? choix : [] }, textes()), t ? "Tout le site est en préparation" + (choix.length ? " (sauf " + choix.length + " page(s))" : "") : choix.length + " page(s) en préparation"); };
+        const P = { pages: t ? ["*"] : choix, exclues: t ? choix : [] }, V = L.filter((p) => voileeSelon(P, p.url));
+        if (!V.length) return A.toast("Avec ces choix, aucune page ne serait voilée", "err");
+        if (!(await A.confirmer("Voiler " + V.length + (V.length > 1 ? " pages" : " page"), (V.length > choix.length && !t ? "<b>C'est plus que ce que tu as coché</b> : une adresse comme l'accueil « / » entraîne tout ce qui se trouve dessous.<br><br>" : "") + "Les visiteurs ne pourront plus lire : " + esc(V.slice(0, 12).map((p) => p.titre).join(", ")) + (V.length > 12 ? " et " + (V.length - 12) + " autres" : "") + ". La version dans l'autre langue est voilée aussi.", "Voiler", true))) return;
+        enregistrer(Object.assign(P, textes()), t ? "Tout le site est en préparation" + (choix.length ? " (sauf " + choix.length + " page(s))" : "") : choix.length + " page(s) en préparation"); };
       q("ppRien").onclick = async () => { if (await A.confirmer("Plus rien en préparation", "Toutes les pages du site redeviennent visibles, Tarifs et Boutique compris.", "Tout rendre visible")) enregistrer(Object.assign({ pages: [], exclues: [] }, textes()), "Toutes les pages sont visibles"); };
     } });
 

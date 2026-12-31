@@ -1261,7 +1261,7 @@
     BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
     const SAV = d.sav || [];
-    compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut !== "resolu").length + C.filter(retractationATraiter).length);
+    compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut === "ouvert").length + C.filter(retractationATraiter).length);
     el.innerHTML = (d.essais ? '<div class="row" data-bq="boutique"><span class="mut">Commandes d\'essai : ' + d.essais + (essaisVus() ? ". Tu ne vois qu\'elles ici ; elles ne comptent dans aucun autre chiffre" : ", hors des chiffres") + '</span><button class="btn sm" id="bqEssais">' + (essaisVus() ? "Revenir aux vraies commandes" : "Voir") + "</button></div>" : "") +
       '<div id="bqCmd" data-bq="boutique"></div><div id="bqDem" data-bq="bqsav"></div>' +   // 27/12 : Commandes et Demandes sont dessinées par admin-parcours.js et admin-retours.js
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">le site les applique dès que la boutique est ouverte</span></div><div id="bqCfg"></div></div>' +
@@ -1597,12 +1597,12 @@
   const fraisStripe = (t) => Math.round(t * regle("admin.compta").stripe_pct / 100 + regle("admin.compta").stripe_fixe * 100);
   const coutsCmd = (c) => {
     let mat = 0, manque = 0; (c.lignes || []).forEach((l) => { const a = (ficheBq(l.id) || {}).atelier || {}; if (a.cout == null) manque++; mat += ((a.cout || 0) + (a.cout_marquage || 0)) * (l.qte || 1); });
-    const t = Number(c.total) || 0, stripe = fraisStripe(t), urssaf = Math.round(t * OUTILS.compta.taux("m") / 100);
-    return { mat, stripe, urssaf, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: t - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
+    const t = Number(c.total) || 0, rendu = Math.min(t, Number(c.rembourse) || 0), net = t - rendu, stripe = fraisStripe(t), urssaf = Math.round(net * OUTILS.compta.taux("m") / 100);
+    return { mat, stripe, urssaf, rendu, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: net - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
   };
   const margeHtml = (c) => {
     const k = coutsCmd(c);
-    return '<p class="tiny">Marge estimée : <b>' + esc(eurC(k.marge)) + "</b> = payé " + esc(eurC(c.total)) + " − articles vierges et marquage " + esc(eurC(k.mat)) +
+    return '<p class="tiny">Marge estimée : <b>' + esc(eurC(k.marge)) + "</b> = payé " + esc(eurC(c.total)) + (k.rendu ? " − remboursé " + esc(eurC(k.rendu)) : "") + " − articles vierges et marquage " + esc(eurC(k.mat)) +
       " − Stripe " + esc(eurC(k.stripe)) + " − URSSAF " + esc(eurC(k.urssaf)) + " − étiquette " + (k.envoi == null ? "(pas encore saisie)" : esc(eurC(k.envoi))) +
       (k.manque ? '<br><span class="mut">' + k.manque + " article(s) sans coût dans le catalogue : marge surestimée.</span>" : "") + "</p>";
   };
@@ -1939,8 +1939,8 @@
       ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></details>" : "";
     // b251 (D39, retours de Clément) — Catalogue lisible d'un coup : 4 tuiles, « + Ajouter un article », pastilles de filtre ; plus de paragraphe d'explication.
     const enVente = P.filter((p) => p.fiche.drop > 0 && p.fiche.visible !== false), masques = P.filter((p) => p.fiche.visible === false), bientot = P.filter((p) => !(p.fiche.drop > 0) && p.fiche.visible !== false);
-    el.innerHTML = '<div class="ensuite' + (bientot.length ? "" : " ok") + '"><div><b>' + (bientot.length ? "Et maintenant : " + bientot.length + " article(s) affiché(s) mais pas encore en vente." : "Tous les articles affichés sont en vente.") + "</b><span>Un article a trois états : masqué (toi seul le vois), affiché sans vente (« bientôt »), en vente. Une modification est en ligne dans la minute.</span></div></div>" +
-      '<div class="tiles"><div class="tile green"><b>' + enVente.length + '</b><span>En vente</span></div><div class="tile gold"><b>' + bientot.length + '</b><span>Affichés, pas en vente</span></div><div class="tile"><b>' + masques.length + '</b><span>Masqués</span></div><div class="tile navy"><b>' + P.length + '</b><span>Articles</span><small>' + new Set(P.map((p) => p.fiche.cat)).size + " rayon(s)</small></div></div>" +
+    el.innerHTML = '<div class="ensuite' + (bientot.length ? "" : " ok") + '"><div><b>' + (bientot.length ? "Et maintenant : " + bientot.length + " article(s) prêt(s) mais pas encore en vente." : "Tous les articles non masqués sont en vente.") + "</b><span>Un article a trois états : masqué, pas encore en vente (caché du site lui aussi, il manque le stock ou la date), en vente. Seuls les articles en vente sont visibles des clients. Une modification est en ligne dans la minute.</span></div></div>" +
+      '<div class="tiles"><div class="tile green"><b>' + enVente.length + '</b><span>En vente</span></div><div class="tile gold"><b>' + bientot.length + '</b><span>Pas encore en vente</span><small>cachés du site</small></div><div class="tile"><b>' + masques.length + '</b><span>Masqués</span></div><div class="tile navy"><b>' + P.length + '</b><span>Articles</span><small>' + new Set(P.map((p) => p.fiche.cat)).size + " rayon(s)</small></div></div>" +
       '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' +
       (P.length ? '<div class="card"><div id="catT"></div></div>' + carteTc : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
     if (!P.length) return;
@@ -2898,6 +2898,7 @@
     const sur = async (f) => { try { return await f(); } catch (e) { return null; } };
     // b200 — les 4 chargements partent ensemble (avant : l'un après l'autre, ~6 allers-retours avant d'afficher) ;
     // les chiffres d'usage et des arbitres sont partagés avec les pages Utilisation et Tableau des arbitres (plus chargés deux fois).
+    if (force || !cache.appstats || !cache.acLu) cache.acLu = new Date();
     const tout = Promise.all([
       force || !cache.cockpit || !cache.cockpitAL ? sur(() => rendus.cockpit(force)) : null,   // calcule le moniteur d'alertes (section cachée)
       force || !cache.appstats ? sur(async () => { cache.appstats = await rpcAdmin("rt_stats_app"); }) : null,
@@ -2959,7 +2960,7 @@
     const v30p = CB ? somme(CB.filter((c) => vendue(c) && dans(c.cree_le, 60) && !dans(c.cree_le, 30))) : 0, trV = CB && v30p ? Math.round(((somme(V30) - v30p) * 100) / v30p) : null;
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
-      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(etatDit) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
+      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(etatDit) + '</p></div><p class="mut tiny ac-maj">Chiffres lus à ' + (cache.acLu || new Date()).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
       VZ.kpis([
         CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes 30 jours", v: manque, pied: fini ? "boutique indisponible" : "chargement", lien: "#boutique" },
         { l: "Arbitres actifs 7 jours", v: ou(S.kpi, VZ.n(K.actifs_7j)), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: ou(S.kpi, "sur " + VZ.n(K.comptes) + " comptes"), lien: "#apps" },

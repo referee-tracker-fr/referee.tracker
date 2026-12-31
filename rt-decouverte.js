@@ -97,7 +97,7 @@
     if (document.querySelector(".dec-fin")) return;
     const t = essaiFini ? "Ton essai est terminé" : "Ton abonnement est terminé";
     feuille("dec-fin", t, `<h1>${t}</h1><p>Tu es maintenant en Découverte. C'est gratuit, sans limite de durée${essaiFini ? ", et rien n'a été prélevé" : ""}.</p>
-      <p><strong>Ce que tu gardes</strong></p><ul><li>Tes matchs 5x5 s'ajoutent tout seuls</li><li>Ton prochain match en entier, et la date des suivants</li><li>Le récap du mois</li><li>Mon espace : ta licence, tes contacts et tes procédures</li><li>Les matchs reçus pendant ton ${essaiFini ? "essai" : "abonnement"}</li></ul>
+      <p><strong>Ce que tu gardes</strong></p><ul><li>Tes matchs 5x5 s'ajoutent tout seuls</li>${typeof officielUtilisateur_ === "function" && officielUtilisateur_() === "otm" ? "<li>Tu peux ajouter toi-même un match de club, sans convocation</li>" : ""}<li>Ton prochain match en entier, et la date des suivants</li><li>Le récap du mois</li><li>Mon espace : ta licence, tes contacts et tes procédures</li><li>Les matchs reçus pendant ton ${essaiFini ? "essai" : "abonnement"}</li></ul>
       <p>Les autres fonctions portent le nom de leur formule. Rien n'est effacé.</p><button type="button">Continuer</button>${store ? "" : '<p class="dec-note">Tu peux changer quand tu veux, dans Mon profil.</p>'}`,
       () => { try { localStorage.setItem(cle, "1"); } catch (e) {} });
   }

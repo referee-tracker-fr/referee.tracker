@@ -128,7 +128,7 @@ const Session = {
     try {
       [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt-fiches-zone", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
-        /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
+        /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_plus_tard|rt-cgu:|rt_conv_vues)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
     } catch (e) {}
   }
@@ -1125,7 +1125,7 @@ function hideLogin() {
   if (el) el.classList.remove("is-visible");
 }
 
-async function logout() {
+async function logout(tout) {
   // b47 (A14) — 1) Apps Script oublie le jeton, 2) Supabase révoque la session, 3) purge locale, 4) rechargement.
   const token = Session.token;
   try { await Promise.race([apiCall("logout", { token }, true), new Promise(ok => setTimeout(ok, 4000))]); } catch (e) {}   // b163 : au moteur de l'arbitre (avant : au moteur par défaut, qui n'avait rien à oublier)
@@ -1133,6 +1133,11 @@ async function logout() {
   try { if (typeof PUSH !== "undefined" && PUSH.supporte()) await Promise.race([PUSH.desactiver(), new Promise(ok => setTimeout(ok, 4000))]); } catch (e) {}
   try { await SB.signOut(); } catch (e) {}
   Session.clear();
+  if (tout === true) {   // b307 — « Effacer cet appareil » : réglages, notes et fichiers gardés compris
+    try { localStorage.clear(); } catch (e) {}
+    try { indexedDB.deleteDatabase("rt-formulaires"); } catch (e) {}
+    try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (e) {}
+  }
   location.reload();
 }
 
@@ -1404,6 +1409,8 @@ function renderProfile() {
         <summary>Mes données (export, suppression)</summary>
         <p class="rt-help">Télécharge tout ce que ${rtMarque_().nom} conserve sur toi (fichier JSON), ou supprime ton compte : matchs, évaluations, fichiers, adresse de réception et identifiants sont effacés immédiatement. Le moteur de traitement rattaché à ton compte est retiré sous 30 jours.</p>
         <p><button type="button" class="rt-btn-ghost" id="pfExport">Exporter mes données</button></p>
+        <p class="rt-help">Appareil prêté ou partagé ? Ce bouton te déconnecte et efface tout ce que l'app garde ici : matchs enregistrés, brouillons, réglages d'affichage. Ton compte ne change pas.</p>
+        <p><button type="button" class="rt-btn-ghost" id="pfEffacer">Effacer cet appareil</button></p>
         <div class="rt-field"><label for="pfSupprConf">Pour supprimer, écris SUPPRIMER</label><input id="pfSupprConf" type="text" autocomplete="off" placeholder="SUPPRIMER"></div>
         <button type="button" class="rt-btn-danger" id="pfSuppr" disabled>Supprimer définitivement mon compte</button>
       </details>
@@ -1460,6 +1467,10 @@ function renderProfile() {
       setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast("Export téléchargé");
     } catch (e) { toast("Export : " + e.message, true); }
     b.disabled = false;
+  });
+  document.getElementById("pfEffacer").addEventListener("click", async () => {
+    if (!confirm("Effacer ce que l'app garde sur cet appareil et te déconnecter ? Les brouillons de rapport non terminés seront perdus.")) return;
+    await logout(true);
   });
   const conf = document.getElementById("pfSupprConf"), btnS = document.getElementById("pfSuppr");
   conf.addEventListener("input", () => { btnS.disabled = conf.value.trim().toUpperCase() !== "SUPPRIMER"; });

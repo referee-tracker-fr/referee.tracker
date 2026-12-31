@@ -681,6 +681,7 @@ function loadData() {
     .then(res => {
       if (!res.success) throw new Error(res.error || "Erreur API");
       const lignes = normalizeRows(res.data || []);
+      try { convSuivre_(lignes); } catch (e) { console.warn("Suivi des convocations :", e); }
       // Garde anti-perte : une réponse vide alors qu'on affiche déjà des
       // lignes = hoquet serveur. On conserve l'affichage courant, on ne
       // réécrit rien et on ne re-rend pas à vide.
@@ -1274,22 +1275,22 @@ function reglDocsModal_() {
     const docs = (d && d.docs ? d.docs : []).filter(x => est3(x.nom) === cat3);
     ov.innerHTML = `<div class="rtm regl-docs-m" role="dialog" aria-modal="true" aria-label="Documents du règlement">
       <div class="rtm-head"><h3>Documents lus par l'IA</h3><button type="button" class="rtm-x" aria-label="Fermer">×</button></div>
-      ${state._reglDocsEnCours && !docs.length ? `<p class="card-sub">Chargement…</p>` : !d ? `<p class="card-sub">Dossier corpus introuvable (Drive « Referee Tracker - Corpus »).</p>` : `
+      ${state._reglDocsEnCours && !docs.length ? `<p class="card-sub">Chargement…</p>` : !d ? `<p class="card-sub">Les documents du règlement sont introuvables pour le moment.</p>` : `
       <ul class="regl-doc-list">${docs.length ? docs.map(x => `
         <li class="regl-doc${x.lisible ? "" : " regl-doc--off"}">
           <div class="regl-doc-i">
             <div class="regl-doc-n">${x.url ? `<a href="${escapeHtml(safeUrl_(x.url))}" target="_blank" rel="noopener" title="${escapeHtml(x.nom)}">${escapeHtml(reglNomJoli_(x.nom))}</a>` : escapeHtml(reglNomJoli_(x.nom))}</div>
             <div class="regl-doc-s">${escapeHtml(x.type)} · ${escapeHtml(reglTaille_(x.taille))} · mis à jour le ${escapeHtml(x.maj)}${x.lisible ? "" : " · <b>non lu</b> (archive)"}</div>
           </div>
-          <button type="button" class="small-btn secondary regl-doc-del" data-id="${escapeHtml(x.id)}" data-nom="${escapeHtml(x.nom)}" title="Retirer (corbeille Drive)">Retirer</button>
+          <button type="button" class="small-btn secondary regl-doc-del" data-id="${escapeHtml(x.id)}" data-nom="${escapeHtml(x.nom)}" title="Retirer ce document">Retirer</button>
         </li>`).join("") : `<li class="card-sub">Aucun document : dépose le règlement, les interprétations et le manuel technique.</li>`}</ul>
       <div class="regl-doc-cache">${d.cache ? `Cache : ${d.cache.docs} document(s), ${d.cache.passages} passages, ${Math.round(d.cache.chars / 1000)} k caractères` : "Cache froid : la première question prendra quelques secondes de plus."}</div>
       <div class="regl-doc-add">
         <label class="small-btn regl-doc-up"><input type="file" id="reglDocFile" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" multiple hidden /><span>+ Ajouter des documents</span></label>
         <button type="button" class="small-btn secondary" id="reglDocReload">Recharger le corpus</button>
-        ${d.dossierUrl ? `<a class="small-btn secondary" href="${escapeHtml(safeUrl_(d.dossierUrl))}" target="_blank" rel="noopener">Ouvrir le dossier Drive</a>` : ""}
+        ${/^https:\/\/drive\.google\./.test(d.dossierUrl || "") ? `<a class="small-btn secondary" href="${escapeHtml(safeUrl_(d.dossierUrl))}" target="_blank" rel="noopener">Ouvrir le dossier Drive</a>` : ""}
       </div>
-      <p class="card-sub regl-doc-help">Formats : .txt, .md ou .pdf (le PDF est converti en texte). Un fichier de même nom remplace l'ancien. Le retrait envoie le fichier à la corbeille Drive (récupérable 30 jours). Pris en compte dès la question suivante.</p>
+      <p class="card-sub regl-doc-help">Formats : .txt, .md ou .pdf (le PDF est converti en texte). Un fichier de même nom remplace l'ancien. Un document retiré est effacé pour de bon : garde ton fichier. Pris en compte dès la question suivante.</p>
       <div class="regl-status" id="reglDocStatus" role="status"></div>`}
     </div>`;
     ov.querySelector(".rtm-x").addEventListener("click", fermer);
@@ -1325,7 +1326,7 @@ function reglDocsModal_() {
       } catch (e) { rl.disabled = false; statut("Échec : " + (e.message || e), true); }
     });
     ov.querySelectorAll(".regl-doc-del").forEach(b => b.addEventListener("click", async () => {
-      if (!confirm(`Retirer « ${b.dataset.nom} » du corpus ? (il part à la corbeille Drive)`)) return;
+      if (!confirm(`Retirer « ${b.dataset.nom} » ? Il est effacé pour de bon.`)) return;
       statut("Retrait…"); b.disabled = true;
       try {
         const res = await jsonp("reglement.doc.trash", { id: b.dataset.id });
@@ -2395,7 +2396,7 @@ function renderAccueil() {
         <span class="we-day-cal"><b>${escapeHtml(d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""))}</b><strong>${d.getDate()}</strong><i>${escapeHtml(d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""))}</i></span>
         <span class="we-day-t"><strong>${auj ? "Aujourd'hui" : escapeHtml(d.toLocaleDateString("fr-FR", { weekday: "long" }))}</strong><small>${rows.length} match${rows.length > 1 ? "s" : ""} · ${formatNumber(kmJ, " km")} · ${formatMoney(tot)}</small></span>
       </div>
-      <div class="we-list">${rows.map(ligne).join("")}</div>
+      <div class="we-list">${rows.map((r, i) => (i ? enchainementSerre_(rows[i - 1], r) : "") + ligne(r)).join("")}</div>
     </div>`;
   };
   const weReduits = rtDecouverte.ensuite("", start, end);   // b239 — Découverte : la date des autres matchs du week-end
@@ -2408,15 +2409,21 @@ function renderAccueil() {
   const attS = saison.reduce((t, r) => t + (r._reste || 0), 0);
   const dec = rtDecouverte.actif;   // b239 — Découverte : récap du mois à la place de la saison (sous les matchs sur téléphone)
   const saisonHtml = dec ? rtDecouverte.recap(true) : accSaisonCarte_(saison, aVenir, recuS, attS);
+  // b307 — match aujourd'hui ou demain : sur téléphone il passe avant la saison et la liste de préparation.
+  const demain = new Date(); demain.setHours(48, 0, 0, 0);
+  const proche = estTel_() && prochain && startDT_(prochain) < demain;
+  const heroHtml = `<div class="acc-grid${compteurs ? "" : " acc-grid--solo"}">
+      ${hero}
+      ${compteurs}
+    </div>`;
   root.innerHTML = `
     ${bienvenue}
+    ${accConv_(actifs)}
+    ${proche ? heroHtml : ""}
     ${accSilence_(actifs)}
     ${accChecklist_(actifs)}
     ${dec && estTel_() ? "" : saisonHtml}
-    <div class="acc-grid${compteurs ? "" : " acc-grid--solo"}">
-      ${hero}
-      ${compteurs}
-    </div>
+    ${proche ? "" : heroHtml}
     <section class="acc-bloc acc-we">
       <h2 class="section-title">Mes matchs du week-end${nb ? ` <span class="count">${nb}</span>` : ""}</h2>
       ${matchsHtml}${weReduits}
@@ -2430,6 +2437,56 @@ function renderAccueil() {
   if (window.rtPubApp) window.rtPubApp().then(c => { if (c.accueil_observations) { const z = document.createElement("div"); z.id = "accEvals"; root.appendChild(z); try { accEvals_(z); } catch (e) {} } });
 
   root.querySelectorAll(".acc-vers-match").forEach(b => b.addEventListener("click", () => ouvrirMatch(b.dataset.uid)));
+}
+
+/* b307 — « Ce qui a changé » sur une convocation. L'appareil garde la dernière version vue de chaque match à venir ;
+   si l'heure, la date, la salle ou le collègue change, on montre l'ancienne valeur et la nouvelle jusqu'à « J'ai vu ».
+   Une correction faite par l'arbitre lui-même n'est pas signalée.
+   shortcut: comparaison par appareil, sans notification ; à faire dans le moteur si on veut prévenir app fermée. */
+const CONV_CLE_ = "rt_conv_vues", CONV_CHAMPS_ = [["date", "Date"], ["heure", "Heure"], ["salle", "Salle"], ["ville", "Ville"], ["col", "Collègue"]];
+const convNorm_ = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+function convComparer_(vues, matchs) {
+  const suite = {};
+  matchs.forEach(({ uid, v, x }) => {
+    const p = vues[uid], c = {};
+    if (p && p.x === x) CONV_CHAMPS_.forEach(([k]) => {
+      const avant = p.c && p.c[k] ? p.c[k] : p.v[k];
+      if (avant && v[k] && convNorm_(avant) !== convNorm_(v[k])) c[k] = avant;
+    });
+    suite[uid] = Object.keys(c).length ? { v, x, c } : { v, x };
+  });
+  return suite;
+}
+function convLire_() { try { const o = JSON.parse(localStorage.getItem(CONV_CLE_) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+function convEcrire_(o) { try { localStorage.setItem(CONV_CLE_, JSON.stringify(o)); } catch (e) {} }
+function convSuivre_(rows) {
+  const matchs = rows.filter(r => r._isActive && !r._isPast && r._date && r._format !== "Alerte" && get(r, "UID")).map(r => ({ uid: get(r, "UID"), x: get(r, "Corrections") || "",
+    v: { date: formatDateShort(r._date), heure: fmtHeure(heureDe_(r)), salle: cleanText(get(r, "Salle")), ville: cleanText(get(r, "Ville")), col: cleanText(get(r, "Collègue nom")) } }));
+  if (matchs.length) convEcrire_(convComparer_(convLire_(), matchs));
+}
+function convHtml_(row, vues) {
+  const e = (vues || convLire_())[get(row, "UID")];
+  if (!e || !e.c || rtDecouverte.reduite(get(row, "UID"))) return "";
+  return `<div class="conv-chg" role="status"><strong>La convocation a changé</strong>
+    <ul>${CONV_CHAMPS_.filter(([k]) => e.c[k]).map(([k, l]) => `<li>${l} : <s>${escapeHtml(e.c[k])}</s> <b>${escapeHtml(e.v[k])}</b></li>`).join("")}</ul>
+    <button type="button" class="small-btn secondary" data-conv-vu="${escapeHtml(get(row, "UID"))}">J'ai vu</button></div>`;
+}
+document.addEventListener("click", ev => {
+  const b = ev.target && ev.target.closest && ev.target.closest("[data-conv-vu]"); if (!b) return;
+  const o = convLire_(), e = o[b.dataset.convVu]; if (e) { delete e.c; convEcrire_(o); } renderAllSoon_();
+});
+function accConv_(actifs) {
+  const vues = convLire_(), l = actifs.filter(r => !r._isPast && (vues[get(r, "UID")] || {}).c).sort(sortByDateAsc).map(r => [r, convHtml_(r, vues)]).filter(x => x[1]);
+  return l.length ? `<section class="acc-bloc">${l.map(([r, h]) => `<div class="table-card conv-carte"><h3>${escapeHtml(rencontreLabel(r))}</h3>${h}</div>`).join("")}</section>` : "";
+}
+
+/* b307 — deux salles le même jour : temps entre la fin estimée du premier match et l'heure de rendez-vous du suivant. */
+function enchainementSerre_(a, b) {
+  const x = startDT_(a), y = startDT_(b), lieu = r => convNorm_(cleanText(get(r, "Salle")) + " " + cleanText(get(r, "Ville")));
+  if (!x || !y || !parseHeure(heureDe_(a)) || !parseHeure(heureDe_(b)) || !lieu(a) || !lieu(b) || lieu(a) === lieu(b)) return "";
+  const min = Math.round((y - x) / 60000) - DUREE_MATCH_MIN_ - (rdvMinutes_(b) || 0);
+  if (min >= 45) return "";
+  return `<p class="we-serre">Enchaînement serré : ${min > 0 ? "environ " + min + " min" : "aucune marge"} entre la fin du premier match (2 h après le coup d'envoi) et ton rendez-vous suivant, dans une autre salle.</p>`;
 }
 
 /* b88 — alerte « plus de convocation » : en saison (septembre → mai), aucun match à venir et dernier match il y a plus de
@@ -2908,6 +2965,7 @@ function renderMatchCard(row) {
       </div>
       <div class="card-body">
         ${crayonModif_(row)}
+        ${convHtml_(row)}
         ${renderMoneyStrip(row._amount, cost, net)}
         ${creneau3x3Html_(row)}
         ${renderTransport_(row, uid)}
@@ -3031,6 +3089,7 @@ function renderMoneyStrip(gross, cost, net) {
       <div class="money-cell cost"><label>Carburant estimé</label><strong>${formatMoney(cost)}</strong></div>
       <div class="money-cell net"><label>Net estimé</label><strong>${formatMoney(net)}</strong></div>
     </div>
+    <p class="money-note">Net après carburant et frais de route notés. Hôtel et matériel non déduits.</p>
   `;
 }
 
@@ -3633,6 +3692,16 @@ function attachRelanceListeners_(root) {
     }
   }));
 }
+/* b307 — « Pourquoi cette date ? » : les règles sont celles du moteur (échéancier du comité et de la ligue, mois suivant pour la fédération, 30 jours pour les clubs). */
+function pourquoiDate_(regime) {
+  const cal = o => `Elle vient du calendrier de paiement ${o}, ou de la règle que tu as notée en bas de la page Argent.`;
+  const t = regime === "cd67" ? `${cal("de ton comité")} Sans l'un ni l'autre, l'app compte le 11 du mois qui suit le match.`
+    : regime === "region" ? `${cal("de ta ligue")} Sans l'un ni l'autre, l'app compte 35 jours après le match. Le virement peut prendre quelques jours : l'app attend une semaine de plus avant d'afficher « En retard ».`
+    : regime === "federation" ? "Les matchs d'un mois sont payés le mois suivant, à partir du 15. L'app attend la fin de ce mois-là avant d'afficher « En retard »."
+    : regime === "parts_egales" || regime === "recevante" ? "Les clubs n'annoncent pas de date. L'app compte 30 jours après le match : c'est une limite pour savoir quand relancer, pas une date promise."
+    : "";
+  return t ? `<details class="pay-pourquoi"><summary>Pourquoi cette date ?</summary><p>${escapeHtml(t)}</p></details>` : "";
+}
 function renderPaymentControl(row) {
   const uid = escapeHtml(get(row, "UID"));
   const status = get(row, "Statut paiement") || "À recevoir";
@@ -3661,6 +3730,7 @@ function renderPaymentControl(row) {
         <div><strong>Suivi du paiement</strong><span>${escapeHtml(due ? "Échéance : " + due : "Échéance à déterminer")}</span></div>
         <span class="payment-status ${paymentStatusClass_(status)}">${escapeHtml(status)}</span>
       </div>
+      ${due ? pourquoiDate_(regime) : ""}
       ${overdue ? `<div class="payment-warning">Échéance dépassée : paiement non soldé.${club ? " Relance du club en 1 clic ci-dessous." : " Vérifier le virement " + escapeHtml(paiementPayeur_(regime)) + "."}</div>` : ""}
       ${aTrancher ? `<div class="payment-decision">À trancher${raison ? " : " + escapeHtml(raison) : ""}</div>` : ""}
       ${institutionnel ? `
@@ -3919,8 +3989,26 @@ function renderArgentTel_(root, rows) {
     ${bloc("tel-retard", "En retard", retards, true, "is-retard")}
     ${bloc("tel-avenir", "À percevoir", aVenir, true)}
     ${bloc("tel-recus", "Reçus", recus, false)}
-    ${bloc("tel-benev", "Bénévole", benev, false)}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
+    ${bloc("tel-benev", "Bénévole", benev, false)}
+    ${releveTel_()}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root); attachLotsArgent_(root);
+  const an = root.querySelector("#relTelAn"); if (an) an.addEventListener("change", () => { state.exportYear = Number(an.value); PASSES_OUVERTS["tel-releve"] = true; an.blur(); renderPaiements(); });
+  const pdf = root.querySelector("#relTelPdf"); if (pdf) pdf.addEventListener("click", () => fiscalPdf_(dossierFiscal_(Number(state.exportYear))));
+}
+/* b307 — le dossier fiscal de l'année au téléphone (la page Export reste réservée à l'ordinateur) : même calcul, même PDF, mêmes formules. */
+function exportAnneeDefaut_() { const n = new Date(), y = n.getFullYear() - (n.getMonth() < 6 ? 1 : 0); return exportAnnees_().includes(y) ? y : n.getFullYear(); }   // de janvier à juin, l'année à déclarer est la précédente
+function releveTel_() {
+  if (window.rtAbonnement && !window.rtAbonnement.permis("export")) return "";
+  if (!state.exportYear) state.exportYear = exportAnneeDefaut_();
+  const D = dossierFiscal_(Number(state.exportYear));
+  return `<details class="past-block pay-bloc" data-panel="tel-releve"${PASSES_OUVERTS["tel-releve"] ? " open" : ""}>
+    <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Mon relevé de l'année</span></span></summary>
+    <div class="past-body"><section class="table-card">
+      <div class="field"><label for="relTelAn">Année civile</label><select id="relTelAn">${exportAnnees_().map(y => `<option value="${y}"${y === D.annee ? " selected" : ""}>${y}</option>`).join("")}</select></div>
+      <div class="fisc-total"><span>Reçu en ${D.annee}</span><strong>${formatMoney(D.recu)}</strong></div>
+      <p class="card-sub">Sommes reçues du 1er janvier au 31 décembre, par payeur puis une par une.</p>
+      <button type="button" class="small-btn" id="relTelPdf"${D.etat === "vide" ? " disabled" : ""}>Télécharger le PDF</button>
+    </section></div></details>`;
 }
 /* b299 — listes de la page Argent par paquets : 240 matchs faisaient 42 écrans et 1,3 s de dessin. */
 const LOT_ARGENT_ = 10, _lotsArgent = {};
@@ -5659,7 +5747,7 @@ function renderEvalCard_(ev) {
           ${ev.grille && ev.grille.length ? `<details class="ev-grille-det"><summary>Grille d'origine (${ev.grille.length} critères)</summary><table class="eval-grille"><tbody>${ev.grille.filter(g => !/observat|examinat|[ée]valuat(eur|rice)/i.test(g.critere || "")).map(g => `<tr><td>${escapeHtml(g.critere)}</td><td>${escapeHtml(g.valeur)}</td></tr>`).join("")}</tbody></table></details>` : ""}
           <div class="actions ev-actions">
             <button type="button" class="small-btn secondary" data-eval-reanalyse="${ev.id}">Ré-analyser le PDF</button>
-            <button type="button" class="action-link alerte-danger" data-del-eval-lien="${escapeHtml(ev.lien)}" data-del-eval-fichier="${escapeHtml(ev.fichier)}">Retirer du suivi (le PDF reste dans le Drive)</button>
+            <button type="button" class="action-link alerte-danger" data-del-eval-lien="${escapeHtml(ev.lien)}" data-del-eval-fichier="${escapeHtml(ev.fichier)}">Retirer du suivi (le PDF est gardé)</button>
           </div>
         </details>
         </div>
@@ -5813,7 +5901,7 @@ function renderProgression() {
       </div>
       <div id="evalProgress" class="eval-progress" hidden></div>
       <div class="actions" style="margin-top:10px">
-        <button class="small-btn secondary" type="button" id="importAllEvalsBtn">Importer les PDF déjà dans le Drive</button>
+        <button class="small-btn secondary" type="button" id="importAllEvalsBtn">Relire les PDF déjà déposés</button>
       </div>
     </div>
 
@@ -5916,7 +6004,7 @@ function renderProgression() {
   // Supprimer une évaluation importée (le PDF reste dans le Drive)
   root.querySelectorAll("[data-del-eval-lien]").forEach(btn => {
     btn.addEventListener("click", async () => {
-      if (!confirm("Retirer cette évaluation du suivi ? (le PDF reste dans le Drive)")) return;
+      if (!confirm("Retirer cette évaluation du suivi ? Le PDF est gardé dans ton espace.")) return;
       btn.disabled = true; btn.textContent = "Suppression…";
       try {
         const res = await jsonp("deleteEvaluation", { lien: btn.dataset.delEvalLien, fichier: btn.dataset.delEvalFichier });
@@ -5934,7 +6022,7 @@ function renderProgression() {
   const importAllBtn = root.querySelector("#importAllEvalsBtn");
   if (importAllBtn) importAllBtn.addEventListener("click", async () => {
     importAllBtn.disabled = true;
-    setStatus("Import des évaluations du Drive… (OCR + IA, patiente)", "");
+    setStatus("Lecture des évaluations déjà déposées, patiente un peu…", "");
     try {
       const res = await jsonp("importAllEvaluations");
       const r = res && res.result;
@@ -7956,8 +8044,7 @@ function renderExport() {
   if (!state.exportMode) state.exportMode = "season";
 
   const rng = state.exportMode === "range", annuel = state.exportMode === "year";
-  // De janvier à juin, l'année à déclarer est la précédente.
-  if (annuel && !state.exportYear) { const n = new Date(), y = n.getFullYear() - (n.getMonth() < 6 ? 1 : 0); state.exportYear = exportAnnees_().includes(y) ? y : n.getFullYear(); }
+  if (annuel && !state.exportYear) state.exportYear = exportAnneeDefaut_();
   const rows = exportRows();
   const t = exportTotals(rows);
   const entete = `
@@ -10499,7 +10586,7 @@ function renderHotel() {
       <div class="field"><label for="hotelNom">Hôtel</label><input id="hotelNom" type="text" placeholder="B&B, Ibis Budget…" /></div>
       <div class="field"><label for="hotelPrix">Prix payé (€ TTC)</label><input id="hotelPrix" type="text" inputmode="decimal" placeholder="58,00" required /></div>
       <div class="field"><label for="hotelRepas">Repas dépensés (€)</label><input id="hotelRepas" type="text" inputmode="decimal" placeholder="0" /></div>
-      <div class="field"><label for="hotelFacture">Facture (PDF/JPG/PNG, Drive)</label><input id="hotelFacture" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></div>
+      <div class="field"><label for="hotelFacture">Facture (PDF, JPG ou PNG)</label><input id="hotelFacture" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></div>
       <div class="field"><label for="hotelNotes">Notes</label><input id="hotelNotes" type="text" placeholder="Optionnel" /></div>
       <button class="small-btn secondary" type="submit">Enregistrer</button>
     </form>`, { open: !!pre.date })}
@@ -11047,7 +11134,7 @@ function renderRapportsPanel_() {
   if (vue === "officiels") return sous + renderRapportsOfficiels_(ms);
   return sous + `
     <div class="rapp-dossier">
-      <span>Dossier Drive : <strong>${escapeHtml(dos.nom || "non créé")}</strong>${dos.url ? ` · <a href="${escapeHtml(safeUrl_(dos.url))}" target="_blank" rel="noopener">ouvrir</a>` : ""}</span>
+      <span>Gardé dans ton espace, dossier : <strong>${escapeHtml(dos.nom || "non créé")}</strong>${/^https:\/\/drive\.google\./.test(dos.url || "") ? ` · <a href="${escapeHtml(safeUrl_(dos.url))}" target="_blank" rel="noopener">ouvrir</a>` : ""}</span>
       <form id="rappDossierForm" class="rapp-inline"><input id="rappDossierNom" type="text" placeholder="Renommer le dossier" /><button type="submit" class="small-btn secondary">Renommer</button></form>
     </div>
     <form id="rappForm" class="rapp-form">
@@ -11080,7 +11167,7 @@ function renderRapportsPanel_() {
    2. Il décrit ce qui s'est passé avec ses mots ; « Rédiger avec l'assistant » (Claude, poste « rapports »)
       met en forme la description, coche les cases claires et liste ce qui manque. Rien n'est inventé.
    3. Il relit, corrige, signe, puis « Générer le PDF » écrit tout aux emplacements prévus du formulaire officiel
-      (rt-formulaires.js + pdf-lib) : téléchargement + copie dans son Drive (dossier Rapports) + copie Supabase. */
+      (rt-formulaires.js + pdf-lib) : téléchargement + rangement par le moteur (espace privé) + copie Supabase. */
 const RF_ = { cartes: null, chargement: null };
 function rfCartes_() {
   if (RF_.cartes) return Promise.resolve(RF_.cartes);
@@ -11320,7 +11407,7 @@ function renderRapportsOfficiels_(ms) {
       <div class="rf-actions"><button type="button" class="small-btn secondary" id="rfApercu">Aperçu</button><button type="button" class="small-btn" id="rfGenerer">Générer le PDF officiel</button></div>
       <span class="card-sub" id="rfMsg"></span>
       <div id="rfApres">${rfApresHtml_(e)}</div>
-      <p class="card-sub">${c.acroform ? "Le PDF est téléchargé sur ton appareil et nulle part ailleurs : garde-le, l'application n'en a pas de copie. Ensuite :" : "Le PDF est téléchargé, rangé dans ton Drive et dans ton espace sécurisé. Ensuite :"} imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
+      <p class="card-sub">${c.acroform ? "Le PDF est téléchargé sur ton appareil et nulle part ailleurs : garde-le, l'application n'en a pas de copie. Ensuite :" : "Le PDF est téléchargé et gardé dans ton espace Referee Tracker. Ensuite :"} imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
     </div>
   </div>`;
 }
@@ -11336,7 +11423,7 @@ function rfApresHtml_(e) {
       <button type="button" class="small-btn secondary" data-rf-ap="imprimer">Imprimer</button>
       ${navigator.canShare ? `<button type="button" class="small-btn secondary" data-rf-ap="partager">Partager…</button>` : ""}
     </div>
-    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">${d.local ? "Pour l'envoyer à la commission : « Partager », ou joins le PDF téléchargé à ton mail." : "Envoi par mail indisponible (copie Drive non créée) : utilise « Partager » ou joins le PDF téléchargé."}</p>`}
+    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">${d.local ? "Pour l'envoyer à la commission : « Partager », ou joins le PDF téléchargé à ton mail." : "Le PDF est sur ton appareil, mais il n'est pas encore gardé dans ton espace : l'envoi par mail attend ce rangement."}</p>${d.ranger ? `<button type="button" class="small-btn" data-rf-ap="ranger">Réessayer le rangement</button>` : ""}`}
   </div>`;
 }
 function attachRfApres_(root) {
@@ -11353,6 +11440,12 @@ function attachRfApres_(root) {
     if (quoi === "partager") {
       try { const file = new File([d.blob], d.nom, { type: "application/pdf" }); if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: d.nom }); }
       catch (x) { if (x && x.name !== "AbortError") setStatus("Partage impossible : " + x.message, "error"); }
+      return;
+    }
+    if (quoi === "ranger") {   // b307 — seule l'étape manquante est reprise : ni nouveau PDF, ni double copie
+      b.disabled = true; b.textContent = "Rangement…";
+      try { d.id = await d.ranger(); d.ranger = null; z.innerHTML = rfApresHtml_(e); attachRfApres_(root); setStatus("Rapport gardé dans ton espace", "ok"); }
+      catch (x) { b.disabled = false; b.textContent = "Réessayer le rangement"; setStatus("Pas encore rangé : " + x.message, "error"); }
       return;
     }
     if (quoi === "mail") {
@@ -11414,7 +11507,7 @@ async function rfGenererSuite_(root, enregistrer, fen) {
   if (!enregistrer) { if (fen) fen.location.href = URL.createObjectURL(blob); dire(fen ? "Aperçu ouvert dans un nouvel onglet." : "Aperçu bloqué par le navigateur : génère le PDF pour le voir."); return; }
   // 1. téléchargement immédiat
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-  const pret = (id) => { e.dernier = { id, nom, blob, url: URL.createObjectURL(blob), local: !!c.acroform }; const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); } };
+  const pret = (id, ranger) => { e.dernier = { id, nom, blob, url: URL.createObjectURL(blob), local: !!c.acroform, ranger }; const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); } };
   // b307 — protocole commotion : la santé d'un joueur, donc aucune copie en ligne (politique de confidentialité, section 3)
   if (c.acroform) { pret(""); dire("PDF téléchargé sur ton appareil."); setStatus("Protocole commotion prêt", "ok"); return; }
   // 2. copie Supabase (bucket privé « rapports », dossier = ton identifiant)
@@ -11426,16 +11519,20 @@ async function rfGenererSuite_(root, enregistrer, fen) {
       okSb = rep.ok;
     }
   } catch (err) { okSb = false; }
-  // 3. copie Drive via ton moteur (même circuit que « Sauvegarde »)
-  dire("Rangement dans ton Drive…");
+  // 3. rangement par le moteur (même circuit que « Sauvegarde »). En cas d'échec, le PDF reste utilisable et ce rangement seul se relance.
+  dire("Rangement dans ton espace…");
   let bin = ""; const u8 = new Uint8Array(res.octets);
   for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-  const out = await jsonp("rapport.add", { matchUid: e.uid, match: r ? hotelMatchLabel_(r) : (e.champs.equipe_a || ""), role: c.titre, notes: "Formulaire officiel rempli dans l'app", fNom: nom, fMime: "application/pdf", fData: btoa(bin) });
-  if (!out || out.success === false) throw new Error("ton PDF est téléchargé, mais pas rangé dans ton Drive. " + ((out && out.error) || "Réessaie plus tard."));
-  state.rapports = undefined;
-  const o = out.result || out.data || {};
-  pret(o.id || "");
-  dire("PDF téléchargé, rangé dans ton Drive" + (okSb ? " et dans ton espace sécurisé." : ". (Copie sécurisée indisponible, réessaie plus tard.)"));
+  const envoi = { matchUid: e.uid, match: r ? hotelMatchLabel_(r) : (e.champs.equipe_a || ""), role: c.titre, notes: "Formulaire officiel rempli dans l'app", fNom: nom, fMime: "application/pdf", fData: btoa(bin) };
+  const ranger = async () => {
+    const out = await jsonp("rapport.add", envoi);
+    if (!out || out.success === false) throw new Error((out && out.error) || "réessaie dans un instant.");
+    state.rapports = undefined; return (out.result || out.data || {}).id || "";
+  };
+  let id = "";
+  try { id = await ranger(); } catch (err) { pret("", ranger); dire("PDF téléchargé sur ton appareil. Il n'est pas encore gardé dans ton espace : « Réessayer le rangement »."); setStatus("PDF prêt, rangement à réessayer", "error"); return; }
+  pret(id);
+  dire("PDF téléchargé et gardé dans ton espace" + (okSb ? "." : ". La deuxième copie de sécurité a échoué, ce n'est pas grave."));
   setStatus("Rapport officiel enregistré", "ok");
 }
 function attachRapportsOfficiels_(root) {
@@ -11844,7 +11941,7 @@ function attachPersoListeners_(root) {
     } catch (err) { setStatus("Erreur : " + err.message, "error"); }
   }));
   clic("[data-rapp-del]", async e => {
-    if (!window.confirm("Supprimer cette ligne de suivi ? (le fichier reste dans Drive)")) return;
+    if (!window.confirm("Supprimer cette ligne de suivi ? Le fichier est gardé dans ton espace.")) return;
     try { const res = await jsonp("rapport.delete", { id: e.currentTarget.getAttribute("data-rapp-del") }); if (!res || res.success === false) throw new Error((res && res.error) || "suppression refusée"); state.rapports = undefined; loadRapports(); rerenderPerso_(); }
     catch (err) { setStatus("Erreur : " + err.message, "error"); }
   });

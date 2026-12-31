@@ -90,6 +90,11 @@ var echJour_ = fn("echJour_");
   assert.strictEqual(echPlage_(L), "7 matchs, du 3 oct. au 14 nov."); assert.strictEqual(echPlage_([L[0]]), "1 match, le 3 oct."); assert.strictEqual(echPlage_([{}]), "1 match");
   assert.deepStrictEqual(["cd", "ligue", "ffbb", "cfj", "club"].map(echMot_), ["", "", "à partir du ", "d'ici le ", "d'ici le "]); }
 
+// b307 — regroupement : les retards en premier, puis un groupe par mois, avec le total de chacun.
+{ const G = fn("echGroupes_")([["2027-02-10", 121.2], ["2026-12-15", 106.4, 1], ["2027-01-11", 216.4], ["2026-11-25", 448.6, 1], ["2027-01-05", 103.2]].map(([d, v, r]) => ({ t: +new Date(d + "T00:00:00"), v, ret: !!r })));
+  assert.deepStrictEqual(G.map(g => [g.nom, Math.round(g.v * 100) / 100, g.l.length]), [["En retard", 555, 2], ["janvier 2027", 319.6, 2], ["février 2027", 121.2, 1]]);
+  assert.deepStrictEqual(G[0].l.map(x => x.v), [448.6, 106.4]); assert.deepStrictEqual(G[1].l.map(x => x.v), [103.2, 216.4]); }
+
 // b306 — Fédération : virement à partir du 15 du mois suivant (relevé réel : matchs de novembre, 106,40 €, « virement à partir du 15/12/2026 »),
 // pas à la fin du mois. En retard seulement après la fin de ce mois. Les autres payeurs gardent leur date.
 var payeurAffiche_ = fn("payeurAffiche_"), paVersements_ = () => [];

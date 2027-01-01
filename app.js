@@ -3970,7 +3970,7 @@ function echeancesTel_(note) {
     return `<details class="ech-pay" data-panel="${id}"${PASSES_OUVERTS[id] ? " open" : ""}><summary><i class="ech-c ech-c--${p.cle}"></i><span><b>${p.nom}</b>${sous}</span><strong>${formatMoney(p.du)}</strong></summary>
       <ul class="ech-l">${p.l.map(virement).join("")}${p.sans > 0.004 ? `<li class="ech-sans"><span>Sans date prévue</span><strong>${formatMoney(p.sans)}</strong></li>` : ""}</ul></details>`;
   };
-  return `<div class="ech-tel">${blocGros}${blocRet}<h3 class="ech-h"><span>Par payeur</span><span><b>${formatMoney(P.reduce((s, p) => s + p.du, 0))}</b> à recevoir</span></h3>${note || ""}${P.map(menu).join("")}</div>`.replace(/\u202f/g, "\u00a0");   // l'espace fine des milliers disparaît dans cette police
+  return `<div class="ech-tel">${blocGros}${blocRet}</div><div class="ech-tel"><h3 class="ech-h"><span>Par payeur</span><span><b>${formatMoney(P.reduce((s, p) => s + p.du, 0))}</b> à recevoir</span></h3>${note || ""}${P.map(menu).join("")}</div>`.replace(/\u202f/g, "\u00a0");   // l'espace fine des milliers disparaît dans cette police
 }
 /* b19 — Haut de la page Paiements.
    « À recevoir ce mois-ci » = reste dû des missions dont l'ÉCHÉANCE (colonne
@@ -4579,7 +4579,7 @@ function virementZone_(root) {
       <div id="virL" class="vir-l"></div>
       <div id="virH" class="vir-h"></div>
     </div>`;
-  // b238 (retour de Clément) : sur téléphone, le bouton « J'ai reçu un virement » vient après les chiffres et les virements attendus.
+  // b307 (retour de Clément) : sur téléphone, « J'ai reçu un virement » vient juste sous les deux blocs, avant les menus par payeur (premier .ech-tel).
   const tete = (estTel_() && (root.querySelector(":scope > .ech-tel") || root.querySelector(":scope > .pay-mois-l--tel"))) || root.querySelector(":scope > h2, :scope > .section-title, :scope > .page-head, :scope > header");   // b98 — le titre de la page reste en haut
   if (tete) tete.after(z); else root.prepend(z);
   if (state._virOuvert) z.open = true;

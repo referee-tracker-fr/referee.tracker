@@ -202,10 +202,14 @@ window.RT_COMMUNS = (function () {
     // b299 — un tableau trop large se resserre, puis cache ses colonnes secondaires, puis défile. Les fiches sont pour les petits écrans : sur ordinateur, quelques pixels de trop cassaient toute la liste.
     for (const c of ["serre", "sans-l", "sans-m"]) if (trop()) t.classList.add(c);
     if (trop()) { const petit = place < 640; if (petit) t.classList.remove("serre", "sans-l", "sans-m"); t.classList.add(petit ? "fiches" : "defile"); }
+    const z = t.closest(".tbl"); if (z) { if (t.classList.contains("defile")) { z.tabIndex = 0; z.setAttribute("role", "region"); z.setAttribute("aria-label", "Tableau à faire défiler"); } else if (z.getAttribute("role") === "region") ["tabindex", "role", "aria-label"].forEach((k) => z.removeAttribute(k)); }
   }
   if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") { let prevu = 0;
     const revoir = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; document.querySelectorAll(".sec.active .gr, .drawer .gr").forEach(tracer); document.querySelectorAll(".sec.active :is(.tile small, .vz-s)").forEach(raccourcir); document.querySelectorAll(".sec.active table, .drawer table, dialog table").forEach(mettreEnFiches); vigie.takeRecords(); }); };   // takeRecords : nos propres changements ne relancent rien
     const vigie = new MutationObserver(revoir); vigie.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "open"] }); window.addEventListener("resize", revoir); }
 
-  return { graphe, graduer, initiales, rond, source, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, etapes, tableau, tableaux: vus };
+  /** Fin de saison proposée pour un accès offert : le 31 août. Dès le 1er juillet, celle de la saison qui vient (même règle que les paiements). */
+  const finSaison = (d = new Date()) => (d.getMonth() >= 6 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31";
+
+  return { finSaison, graphe, graduer, initiales, rond, source, net, fautes, correspond, etiquettes, encadre, dit, mesure, evolution, replier, etapes, tableau, tableaux: vus };
 })();

@@ -1261,7 +1261,7 @@
     BQ_PAGES.forEach((p) => { if (p !== page) $("sec-" + p).innerHTML = ""; });   // les onglets partagent les mêmes identifiants de champs
     const d = cache.boutique, C = d.commandes || [], promos = d.promos || [], cfg = d.config || {};
     const SAV = d.sav || [];
-    compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut !== "resolu").length + C.filter(retractationATraiter).length);
+    compter("boutique", C.filter((x) => x.statut === "payee").length); compter("bqsav", SAV.filter((s) => s.statut === "ouvert").length + C.filter(retractationATraiter).length);
     el.innerHTML = (d.essais ? '<div class="row" data-bq="boutique"><span class="mut">Commandes d\'essai : ' + d.essais + (essaisVus() ? ". Tu ne vois qu\'elles ici ; elles ne comptent dans aucun autre chiffre" : ", hors des chiffres") + '</span><button class="btn sm" id="bqEssais">' + (essaisVus() ? "Revenir aux vraies commandes" : "Voir") + "</button></div>" : "") +
       '<div id="bqCmd" data-bq="boutique"></div><div id="bqDem" data-bq="bqsav"></div>' +   // 27/12 : Commandes et Demandes sont dessinées par admin-parcours.js et admin-retours.js
       '<div class="card" data-bq="bqreglages"><div class="card-head"><h3>Réglages de la boutique</h3><span class="sub">le site les applique dès que la boutique est ouverte</span></div><div id="bqCfg"></div></div>' +
@@ -1510,9 +1510,11 @@
       { t: "Période", k: "debut", cl: "pm-per", r: (x) => esc((x.debut ? "du " + fmtD(x.debut) : "") + (x.fin ? " au " + fmtD(x.fin) : x.debut ? "" : "sans limite")) },
       { t: "Usages", k: "usages", cl: "num right", r: (x) => esc(x.usages + (x.max_usages ? " / " + x.max_usages : "")) },
       { t: "État", k: "actif", r: (x) => badge(...etatP(x)) },
-      { t: "", cl: "actions", r: (x) => (x.lot ? '<button class="btn sm" data-act="csv">Fichier des codes</button> ' : "") + '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + "</button>" + (x.lot || x.usages ? "" : ' <button class="btn sm danger" data-act="suppr">Supprimer</button>') },   // un code déjà servi se désactive : le recréer remettrait ses usages à zéro
+      { t: "", cl: "actions", r: (x) => (x.lot ? '<button class="btn sm" data-act="csv">Fichier des codes</button> ' : "") + (etatP(x)[0] === "actif" ? '<button class="btn sm" data-act="mail">Envoyer</button> ' : "") + '<button class="btn sm" data-act="bascule">' + (x.actif ? "Désactiver" : "Activer") + "</button>" + (x.lot || x.usages ? "" : ' <button class="btn sm danger" data-act="suppr">Supprimer</button>') },   // un code déjà servi se désactive : le recréer remettrait ses usages à zéro
     ], lignesP, { vide: "Aucun code promo", action: async (act, x) => {
       try {
+        if (act === "mail") return OUTILS.offres.envoyer({ source: "boutique", code: x.code, lot: !!x.lot, pour: [], titre: "Envoyer le code " + x.code, sujet: "Une réduction pour la boutique",
+          texte: "Salut {prenom}, voici " + (x.type === "pourcent" ? x.valeur + " %" : eurC(x.valeur)) + " de réduction sur la boutique Third Team" + (x.min_panier ? ", dès " + eurC(x.min_panier) + " d'articles" : "") + ". Ton code : " + (x.lot ? "{code}" : x.code) + ", à taper dans le panier." + (x.fin ? " Il est valable jusqu'au " + fmtD(x.fin) + "." : "") });
         if (act === "csv") return csv([["code", "remise", "des", "jusqu_au", "deja_utilise"]].concat(x.L.map((p) => [p.code, p.type === "pourcent" ? p.valeur + " %" : (p.valeur / 100).toFixed(2) + " €", p.min_panier ? (p.min_panier / 100).toFixed(2) + " €" : "", p.fin || "", p.usages ? "oui" : "non"])), "codes-" + x.lot.toLowerCase() + ".csv");
         if (act === "bascule" && x.lot) { await admin("boutique.promo.lot.actif", { lot: x.lot, actif: !x.actif }); toast(x.actif ? "Lot désactivé" : "Lot activé", "ok"); }
         else if (act === "bascule") { await admin("boutique.promo.set", { code: x.code, type: x.type, valeur: x.valeur, debut: x.debut, fin: x.fin, max_usages: x.max_usages, min_panier: x.min_panier, note: x.note, actif: !x.actif }); toast(x.actif ? "Code désactivé" : "Code activé", "ok"); }
@@ -1597,12 +1599,12 @@
   const fraisStripe = (t) => Math.round(t * regle("admin.compta").stripe_pct / 100 + regle("admin.compta").stripe_fixe * 100);
   const coutsCmd = (c) => {
     let mat = 0, manque = 0; (c.lignes || []).forEach((l) => { const a = (ficheBq(l.id) || {}).atelier || {}; if (a.cout == null) manque++; mat += ((a.cout || 0) + (a.cout_marquage || 0)) * (l.qte || 1); });
-    const t = Number(c.total) || 0, stripe = fraisStripe(t), urssaf = Math.round(t * OUTILS.compta.taux("m") / 100);
-    return { mat, stripe, urssaf, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: t - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
+    const t = Number(c.total) || 0, rendu = Math.min(t, Number(c.rembourse) || 0), net = t - rendu, stripe = fraisStripe(t), urssaf = Math.round(net * OUTILS.compta.taux("m") / 100);
+    return { mat, stripe, urssaf, rendu, envoi: c.cout_envoi == null ? null : Number(c.cout_envoi), manque, marge: net - mat - stripe - urssaf - (Number(c.cout_envoi) || 0) };
   };
   const margeHtml = (c) => {
     const k = coutsCmd(c);
-    return '<p class="tiny">Marge estimée : <b>' + esc(eurC(k.marge)) + "</b> = payé " + esc(eurC(c.total)) + " − articles vierges et marquage " + esc(eurC(k.mat)) +
+    return '<p class="tiny">Marge estimée : <b>' + esc(eurC(k.marge)) + "</b> = payé " + esc(eurC(c.total)) + (k.rendu ? " − remboursé " + esc(eurC(k.rendu)) : "") + " − articles vierges et marquage " + esc(eurC(k.mat)) +
       " − Stripe " + esc(eurC(k.stripe)) + " − URSSAF " + esc(eurC(k.urssaf)) + " − étiquette " + (k.envoi == null ? "(pas encore saisie)" : esc(eurC(k.envoi))) +
       (k.manque ? '<br><span class="mut">' + k.manque + " article(s) sans coût dans le catalogue : marge surestimée.</span>" : "") + "</p>";
   };
@@ -1939,8 +1941,8 @@
       ". Case décochée : toute la collection disparaît de la boutique (page Table Crew vide, plus de bouton pour y aller). Le prix et la mise en vente de chaque fiche ne changent pas.</p></details>" : "";
     // b251 (D39, retours de Clément) — Catalogue lisible d'un coup : 4 tuiles, « + Ajouter un article », pastilles de filtre ; plus de paragraphe d'explication.
     const enVente = P.filter((p) => p.fiche.drop > 0 && p.fiche.visible !== false), masques = P.filter((p) => p.fiche.visible === false), bientot = P.filter((p) => !(p.fiche.drop > 0) && p.fiche.visible !== false);
-    el.innerHTML = '<div class="ensuite' + (bientot.length ? "" : " ok") + '"><div><b>' + (bientot.length ? "Et maintenant : " + bientot.length + " article(s) affiché(s) mais pas encore en vente." : "Tous les articles affichés sont en vente.") + "</b><span>Un article a trois états : masqué (toi seul le vois), affiché sans vente (« bientôt »), en vente. Une modification est en ligne dans la minute.</span></div></div>" +
-      '<div class="tiles"><div class="tile green"><b>' + enVente.length + '</b><span>En vente</span></div><div class="tile gold"><b>' + bientot.length + '</b><span>Affichés, pas en vente</span></div><div class="tile"><b>' + masques.length + '</b><span>Masqués</span></div><div class="tile navy"><b>' + P.length + '</b><span>Articles</span><small>' + new Set(P.map((p) => p.fiche.cat)).size + " rayon(s)</small></div></div>" +
+    el.innerHTML = '<div class="ensuite' + (bientot.length ? "" : " ok") + '"><div><b>' + (bientot.length ? "Et maintenant : " + bientot.length + " article(s) prêt(s) mais pas encore en vente." : "Tous les articles non masqués sont en vente.") + "</b><span>Un article a trois états : masqué, pas encore en vente (caché du site lui aussi, il manque le stock ou la date), en vente. Seuls les articles en vente sont visibles des clients. Une modification est en ligne dans la minute.</span></div></div>" +
+      '<div class="tiles"><div class="tile green"><b>' + enVente.length + '</b><span>En vente</span></div><div class="tile gold"><b>' + bientot.length + '</b><span>Pas encore en vente</span><small>cachés du site</small></div><div class="tile"><b>' + masques.length + '</b><span>Masqués</span></div><div class="tile navy"><b>' + P.length + '</b><span>Articles</span><small>' + new Set(P.map((p) => p.fiche.cat)).size + " rayon(s)</small></div></div>" +
       '<div class="row" style="margin:12px 0"><a class="btn pri" href="#catalogue/nouveau">+ Nouveau produit</a></div>' +
       (P.length ? '<div class="card"><div id="catT"></div></div>' + carteTc : '<div class="card"><p class="vide">Catalogue vide : le catalogue de départ (44 produits, fichier boutique_produits_depart.sql) n\'est pas encore importé dans la base. Tu peux aussi créer un produit.</p></div>');
     if (!P.length) return;
@@ -2898,14 +2900,23 @@
     const sur = async (f) => { try { return await f(); } catch (e) { return null; } };
     // b200 — les 4 chargements partent ensemble (avant : l'un après l'autre, ~6 allers-retours avant d'afficher) ;
     // les chiffres d'usage et des arbitres sont partagés avec les pages Utilisation et Tableau des arbitres (plus chargés deux fois).
-    await Promise.all([
+    if (force || !cache.appstats || !cache.acLu) cache.acLu = new Date();
+    const tout = Promise.all([
       force || !cache.cockpit || !cache.cockpitAL ? sur(() => rendus.cockpit(force)) : null,   // calcule le moniteur d'alertes (section cachée)
       force || !cache.appstats ? sur(async () => { cache.appstats = await rpcAdmin("rt_stats_app"); }) : null,
       force || !cache.userstats ? sur(async () => { cache.userstats = await rpcAdmin("rt_stats_users"); }) : null,
       force || !cache.acSynth ? sur(async () => { cache.acSynth = (await synthLire(2)) || []; }) : null,
       sur(async () => { cache.acBq = await chargerBoutique(false); }),   // b246 : commandes de la boutique dans les cases de chiffres (null si boutique absente)
-    ]);
+    ]).then(() => true);
+    // b307 — une réponse lente ne bloque plus la page : elle s'affiche au bout de 0,7 s avec « … » à la place de ce qui manque, puis se complète.
+    const fini = await Promise.race([tout, new Promise((r) => setTimeout(r, 700, false))]);
     if (courant !== "accueil") return;   // on a changé de page pendant le chargement
+    accueilDessiner(force, fini);
+    if (!fini) tout.then(() => { if (courant === "accueil") accueilDessiner(false, true, $("acAFaire")); }).catch(erreur);
+  };
+  /** fini : toutes les réponses sont là. aFaire : la liste des tâches déjà affichée, gardée telle quelle quand la page se complète. */
+  function accueilDessiner(force, fini, aFaire) {
+    const el = $("sec-accueil"), manque = fini ? "—" : "…", ou = (ok, v) => (ok ? v : manque);   // un chiffre absent n'est jamais montré comme un zéro
     el.dataset.pret = "1";
     const C = cache.cockpit || {}, AL = cache.cockpitAL || [], E = cache.cockpitEtat || ["—", "gray"], S = cache.appstats || {}, K = S.kpi || {}, J = (S.jours || []).slice(-30);
     const U = (cache.userstats || {}).arbitres || [], som = (k) => U.reduce((t, u) => t + (Number(u[k]) || 0), 0), eur = (v) => Math.round(v || 0).toLocaleString("fr-FR") + "\u00a0€";
@@ -2923,6 +2934,7 @@
       carteSy = '<div class="card ac-sy" style="--c:' + n[1] + '"><div class="ac-sy-h"><span class="badge" style="background:' + n[1] + ';color:#fff">' + n[0] + '</span><b>' + esc(o.meteo.titre || "Synthèse IA du jour") + '</b><span class="mut tiny">' + (SY.jour === jourIso() ? "aujourd'hui" : "hier soir") + '</span><a class="btn sm" href="#synthese">Poser une question ›</a></div><p class="mut">' + esc(o.meteo.resume || "") + "</p>" +
         ((o.a_faire || []).length ? '<ol class="ac-sy-t">' + o.a_faire.slice(0, 3).map((a) => "<li><b>" + esc(a.titre) + "</b> <span class=\"mut\">" + esc(a.pourquoi || "") + "</span></li>").join("") + "</ol>" : "") +
         (Dl.length ? '<div class="ac-sy-d">' + Dl.slice(0, 6).map((x) => '<span class="sy-' + x.sens + '">' + esc(x.l) + " " + (x.d > 0 ? "+" : "") + x.d.toLocaleString("fr-FR") + "</span>").join("") + "</div>" : "") + "</div>"; }
+    else if (!fini && !cache.acSynth) carteSy = '<div class="card ac-sy" style="--c:#64748B"><p class="mut">Lecture de la synthèse…</p></div>';
     else if (synthEnCours) carteSy = '<div class="card ac-sy ac-sy-att" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>En préparation…</b></div><p class="mut">L\'assistant lit les indicateurs et les compare à hier (30 s à 1 min 30). La page se met à jour toute seule.</p></div>';
     else carteSy = '<div class="card ac-sy" style="--c:#64748B"><div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Elle se fait toute seule cette nuit</b><button class="btn sm" id="acSyGo">Refaire maintenant</button></div></div>';
     // b258 (D39) — accueil sur le modèle des grands outils de gestion (Business Central « Role Center », SAP My Home, Shopify Home) :
@@ -2932,15 +2944,16 @@
     const dans = (d, n) => d && Date.now() - Date.parse(d) < n * 864e5, vendue = (c) => !["remboursee", "contestee"].includes(c.statut);
     const V7 = CB ? CB.filter((c) => dans(c.cree_le, 7) && vendue(c)) : [], V30 = CB ? CB.filter((c) => dans(c.cree_le, 30) && vendue(c)) : [], somme = (L) => L.reduce((t, c) => t + (Number(c.total) || 0), 0);
     const urgents = AL.filter((a) => a.s <= 2).length;
-    const etatDit = (urgents ? urgents + (urgents > 1 ? " points urgents" : " point urgent") : "Rien d'urgent") + ", " + enLigne + " moteur" + (enLigne > 1 ? "s" : "") + " sur " + M.length + " en marche.";
+    const etatDit = !cache.cockpit ? (fini ? "État des moteurs indisponible pour le moment." : "Vérification en cours…") : (urgents ? urgents + (urgents > 1 ? " points urgents" : " point urgent") : "Rien d'urgent") + ", " + enLigne + " moteur" + (enLigne > 1 ? "s" : "") + " sur " + M.length + " en marche.";
     const cue = (n, l, lien, urg) => '<a class="cue' + (n ? " on" : "") + (n && urg ? " urg" : "") + '" href="' + lien + '"><b>' + VZ.n(n) + "</b><span>" + esc(l) + "</span></a>";
+    const cueSi = (ok, n, ...r) => (ok ? cue(n, ...r) : cue(0, ...r).replace(">0</b>", ">" + manque + "</b>"));
     // Ces trois nombres arrivent après la page : « … » en attendant, jamais un faux zéro (majCompteurs les pose).
     const cueC = (k, l) => cue(Number(compteurs[k]) || 0, l, "#" + k).replace("<b>", '<b data-cue="' + k + '">').replace(">0</b>", k in compteurs ? ">0</b>" : ">…</b>");
     const groupes = [
       CB ? ["Boutique", cue(CB.filter((c) => c.statut === "payee").length, "À commander", "#boutique") + cue(CB.filter((c) => c.statut === "fournisseur").length, "Chez le fournisseur", "#bons") +
         cue(CB.filter((c) => c.statut === "marquage").length, "Au flocage", "#of") + cue(SAVL.filter((x) => x.statut === "ouvert").length, "SAV à traiter", "#bqsav", true) + cue(CB.filter((c) => retractationATraiter(c)).length, "Rétractations", "#retours", true)] : null,
-      ["Arbitres", cueC("inscriptions", "Inscriptions") + cueC("tickets", "Tickets ouverts") + cue(M.length - enLigne, "Moteurs en retard", "#moteurs", true) +
-        cue(som("en_retard"), "Paiements en retard", "#paiements") + cueC("suivi", "À relancer")],
+      ["Arbitres", cueC("inscriptions", "Inscriptions") + cueC("tickets", "Tickets ouverts") + cueSi(cache.cockpit, M.length - enLigne, "Moteurs en retard", "#moteurs", true) +
+        cueSi(cache.userstats, som("en_retard"), "Paiements en retard", "#paiements") + cueC("suivi", "À relancer")],
     ].filter(Boolean);
     const etapes = CB ? [["À commander", ["payee"]], ["En préparation", ["fournisseur", "marquage"]], ["En route ou livrées", ["expediee", "livree"]], ["Le reste", null]].map(([l, S], k, T) => ({ l, v: CB.filter((c) => (S ? S.includes(c.statut) : !T.slice(0, 3).some((x) => x[1].includes(c.statut)))).length })) : [];
     const J2 = J.slice(-14), s7 = (k, a, b) => J2.slice(a, b).reduce((t, d) => t + (d[k] || 0), 0), tr = (k) => (s7(k, 0, 7) ? Math.round(((s7(k, 7, 14) - s7(k, 0, 7)) * 100) / s7(k, 0, 7)) : null);
@@ -2949,28 +2962,29 @@
     const v30p = CB ? somme(CB.filter((c) => vendue(c) && dans(c.cree_le, 60) && !dans(c.cree_le, 30))) : 0, trV = CB && v30p ? Math.round(((somme(V30) - v30p) * 100) / v30p) : null;
     el.innerHTML =
       '<div class="ac-hero"><div><p class="ac-date">' + esc(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) + '</p><h2>' + salut + ' Clément</h2>' +
-      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(etatDit) + '</p></div><p class="mut tiny ac-maj">Mis à jour à ' + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
+      '<p class="ac-titre" id="acTitre"><i style="background:' + coulEtat + '"></i>' + esc(etatDit) + '</p></div><p class="mut tiny ac-maj">Chiffres lus à ' + (cache.acLu || new Date()).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</p></div>" +
       VZ.kpis([
-        CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes", v: "—", pied: "boutique pas encore installée", lien: "#boutique" },
-        { l: "Arbitres actifs 7 jours", v: VZ.n(K.actifs_7j), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: "sur " + VZ.n(K.comptes) + " comptes", lien: "#apps" },
-        { l: "Matchs importés 7 jours", v: VZ.n(K.matchs_importes_7j), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: VZ.n(som("a_venir")) + " à venir", lien: "#agenda" },
-        { l: "Reste à recevoir (arbitres)", v: eur(som("reste_a_recevoir")), c: "#16A34A", pied: som("en_retard") + " paiement(s) en retard", lien: "#paiements" }]) +
+        CB ? { l: "Ventes 30 jours", v: eurC(somme(V30)), serie: parJour, c: "#f47230", tr: trV, pied: V30.length + " commande(s)", lien: "#ca" } : { l: "Ventes 30 jours", v: manque, pied: fini ? "boutique indisponible" : "chargement", lien: "#boutique" },
+        { l: "Arbitres actifs 7 jours", v: ou(S.kpi, VZ.n(K.actifs_7j)), serie: J.map((d) => d.actifs || 0), c: "#257de0", tr: tr("actifs"), pied: ou(S.kpi, "sur " + VZ.n(K.comptes) + " comptes"), lien: "#apps" },
+        { l: "Matchs importés 7 jours", v: ou(S.kpi, VZ.n(K.matchs_importes_7j)), serie: J.map((d) => d.matchs || 0), c: "#7C3AED", tr: tr("matchs"), pied: ou(cache.userstats, VZ.n(som("a_venir")) + " à venir"), lien: "#agenda" },
+        { l: "Reste à recevoir (arbitres)", v: ou(cache.userstats, eur(som("reste_a_recevoir"))), c: "#16A34A", pied: ou(cache.userstats, som("en_retard") + " paiement(s) en retard"), lien: "#paiements" }]) +
       '<div class="ac-act">' + groupes.map(([t, h]) => "<section><h3>" + esc(t) + '</h3><div class="cues">' + h + "</div></section>").join("") + "</div>" +
       '<div class="ac-gr">' + VZ.carte("Arbitres actifs chaque jour", "30 derniers jours", VZ.aire([{ nom: "Arbitres actifs", v: J.map((d) => d.actifs || 0) }], J.map((d) => jj(d.jour)), { type: "lignes", h: 216 }), "l") +
       VZ.carte("État de marche", "touche une jauge pour ouvrir la page", VZ.jauges([
-        { l: "Moteurs", s: enLigne + " sur " + M.length + " à l'heure", v: enLigne, max: M.length, lien: "#moteurs", urg: enLigne < M.length },
-        { l: "Arbitres actifs", s: VZ.n(K.actifs_7j) + " sur " + VZ.n(K.comptes) + " cette semaine", v: Number(K.actifs_7j) || 0, max: Number(K.comptes) || 0, lien: "#apps" },
-        { l: "Argent reçu", s: eur(som("reste_a_recevoir")) + " à venir", v: som("recu_saison"), max: som("indemnites_saison"), lien: "#paiements" }])) +
+        { l: "Moteurs", s: ou(cache.cockpit, enLigne + " sur " + M.length + " à l'heure"), v: enLigne, max: M.length, lien: "#moteurs", urg: enLigne < M.length },
+        { l: "Arbitres actifs", s: ou(S.kpi, VZ.n(K.actifs_7j) + " sur " + VZ.n(K.comptes) + " cette semaine"), v: Number(K.actifs_7j) || 0, max: Number(K.comptes) || 0, lien: "#apps" },
+        { l: "Argent reçu", s: ou(cache.userstats, eur(som("reste_a_recevoir")) + " à venir"), v: som("recu_saison"), max: som("indemnites_saison"), lien: "#paiements" }])) +
       (CB ? VZ.carte("Ventes par jour", "30 jours, en euros", VZ.aire([{ nom: "Ventes", v: parJour.map((v) => Math.round(v)) }], jours30.map(jj), { type: "barres", u: "\u00a0€", h: 190 })) + VZ.carte("Où en sont les commandes", CB.length + " au total", CB.length ? VZ.anneau(etapes, String(CB.length), "commandes") : '<p class="vide">Aucune commande.</p>') : "") + "</div>" +
       '<div class="ac-duo">' +
       (OUTILS.aFaire ? '<div class="card vz-card af" id="acAFaire"></div>' : VZ.carte("À faire maintenant", AL.length + " point(s) relevés par le moniteur", AL.length ? '<ul class="ac-todo">' + AL.slice(0, 8).map((a) => '<li data-lien="' + esc(a.l) + '"><i style="background:' + (SEVC[a.s] || "#64748B") + '"></i><div><b>' + esc(a.m) + "</b></div></li>").join("") + "</ul>" : '<p class="vide">Rien à signaler.</p>')) +
       "<div>" + carteSy + "</div>" +
       "</div>";
     el.querySelectorAll(".ac-todo li").forEach((li) => li.addEventListener("click", () => (location.hash = li.dataset.lien)));
-    if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
+    if (aFaire && $("acAFaire")) $("acAFaire").replaceWith(aFaire);
+    else if (OUTILS.aFaire) OUTILS.aFaire.monter($("acAFaire"), force).catch(() => {});   // se complète pendant que la page est déjà affichée
     const lancer = () => synthProduire().then(() => { if (courant === "accueil") rendus.accueil(false).catch(erreur); }, (e) => { if (courant === "accueil") { const z = el.querySelector(".ac-sy"); if (z) z.innerHTML = '<div class="ac-sy-h"><span class="badge" style="background:#64748B;color:#fff">Synthèse IA</span><b>Indisponible : ' + esc(e.message) + '</b></div>'; } });
     const go = $("acSyGo"); if (go) go.onclick = () => { go.disabled = true; go.textContent = "En préparation…"; lancer(); };
-  };
+  }
 
   // b170 — rapports DMARC : qui envoie des mails au nom de referee-tracker.fr, et sont-ils authentifiés ?
   // b215 — noms affichés des formules : ceux de la liste officielle (ETUDES-2026-12-12/liste-officielle-packs.json, D14 corrigée : « Élite »). Les codes restent ceux de la base.
@@ -2999,7 +3013,6 @@
         (a.user_id ? '<tr class="abo-form" data-abo-form="' + esc(a.user_id) + '" hidden><td colspan="5">' + aboFormHtml(a, P.actif) + "</td></tr>" : "")).join("") + "</tbody></table></div>") + "</div>";
   };
   // 09/12 — formulaire « Modifier » d'une ligne de la carte Abonnements. Fin de saison proposée par défaut (31 août qui suit).
-  const aboFinSaison = (d = new Date()) => (d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31";
   // Chaque action ne montre que ses champs et sa ligne d'explication (data-pour = les actions concernées).
   const ABO_ACTIONS = { offrir: ["Offrir une formule", "Gratuit pour lui jusqu'à la date choisie. Aucun prélèvement."], essai: ["Prolonger l'essai", "Toutes les fonctions jusqu'à la date choisie, puis Découverte s'il ne choisit rien."], a_decider: ["Redonner l'accès complet", "Accès complet gratuit, sans date de fin."],
     resilier: ["Arrêter son abonnement au mois", "Plus aucun prélèvement. Il garde l'accès jusqu'à la fin déjà payée et reçoit un mail."], rembourser: ["Rembourser", "L'argent retourne sur sa carte, avec un avoir Stripe. Son accès ne change pas."] };
@@ -3009,7 +3022,7 @@
       '<label class="f ab-large">Action<select name="quoi">' + K.map((k) => '<option value="' + k + '">' + esc(ABO_ACTIONS[k][0]) + "</option>").join("") + "</select></label>" +
       '<p class="mut ab-large" data-abo-dit>' + esc(ABO_ACTIONS.offrir[1]) + "</p>" +
       '<label class="f" data-pour="offrir">Formule<select name="formule"><option value="elite">Élite</option><option value="pro">Pro</option><option value="essentiel">Essentiel</option><option value="clips">REF CLIPS seul</option></select></label>' +
-      '<label class="f" data-pour="offrir essai">Jusqu\'au<input type="date" name="jusqu_au" value="' + aboFinSaison(auj) + '" min="' + iso(auj) + '"></label>' +
+      '<label class="f" data-pour="offrir essai">Jusqu\'au<input type="date" name="jusqu_au" value="' + RT_COMMUNS.finSaison(auj) + '" min="' + iso(auj) + '"></label>' +
       '<label class="chk ab-large" data-pour="clips" hidden><input type="checkbox" name="clips"><span>Ajouter REF CLIPS</span></label>' +
       '<label class="f" data-pour="rembourser" hidden>Montant en euros<input name="montant" inputmode="decimal" maxlength="8" placeholder="3,99"></label>' +
       '<label class="f" data-pour="rembourser" hidden>Motif<input name="motif" maxlength="200" placeholder="demande par mail"></label>' +

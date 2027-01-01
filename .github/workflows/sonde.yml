@@ -1,8 +1,10 @@
-# b237 (20/12/2026) — Sonde extérieure, gratuite, indépendante de Supabase : toutes les 15 minutes, vérifie que les fonctions
+# b237 (20/12/2026) — Sonde extérieure, gratuite, indépendante de Supabase : vérifie que les fonctions
 # « paiement » et « boutique » répondent et que la surveillance (tâche planifiée rt-surveillance) est passée il y a moins de 20 min.
 # Sinon : le contrôle échoue (GitHub prévient par mail l'auteur du dernier changement de ce fichier) + mail Resend et notification
 # admin si les secrets existent (RESEND_API_KEY, ALERTE_MAIL = destinataire, ALERTE_DE = expéditeur d'un domaine validé chez Resend ; PUSH_SECRET, ADMIN_USER_ID). Seule la clé PUBLIQUE de Supabase est écrite ici.
-# Limite connue : GitHub suspend les contrôles planifiés d'un dépôt sans activité depuis 60 jours (un clic « Enable » les relance).
+# Limite connue : demandée toutes les 15 minutes, GitHub ne la lance en réalité que toutes les 7 heures environ (mesure du 31/12/2026). La surveillance
+# rapide est rt-surveillance (toutes les 5 min, dans Supabase) ; celle-ci ne sert qu'à voir une panne complète de Supabase.
+# Autre limite : GitHub suspend les contrôles planifiés d'un dépôt sans activité depuis 60 jours (un clic « Enable » les relance).
 name: Sonde extérieure
 on:
   schedule:

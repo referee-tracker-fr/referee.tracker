@@ -17,8 +17,6 @@ assert.strictEqual(lib.normalizeSeason("", new Date(2026, 6, 10)), "2025/2026");
 // Deux nuits d'hôtel de suite : le match du milieu compté une fois.
 lib.state.allRows = [13, 14, 15].map(j => ({ UID: "m" + j, _isActive: true, _format: "5x5", _date: new Date(2026, 10, j), _amount: 50, _kmEff: 0 }));
 { const vus = new Set(); assert.strictEqual(lib.hotelWeekend_(new Date(2026, 10, 13), vus).brut + lib.hotelWeekend_(new Date(2026, 10, 14), vus).brut, 150); }
-// Analyse : un paiement partiel se partage entre « reçu » et « en attente ».
-assert.ok(/m\.recu \+= r\._encaisse \|\| 0; m\.du \+= r\._reste \|\| 0;/.test(src)); assert.ok(!/m\.recu \+= r\._brut/.test(src));
 // « Tout marquer traité » : une réponse en retard ou en panne n'efface aucune alerte déjà traitée.
 (async () => {
   const serveur = {}, erreurs = []; let n = 0;

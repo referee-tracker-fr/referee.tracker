@@ -86,7 +86,7 @@
     if (!(await confirmer(titre, phrase + " <strong>" + esc(email) + "</strong>.", libelle))) return;
     try { await admin(action, { email }); toast(fait, "ok"); A.invalider(false); await A.naviguer(true); } catch (e) { toast(e.message, "err"); }
   }
-  const finSaison = (d = new Date()) => (d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear()) + "-08-31";
+  const finSaison = () => window.RT_COMMUNS.finSaison();
   async function grouper(quoi) {
     const L = [...choisis]; let faire = (id) => admin({ code: "code.regenerer", suspendre: "user.suspendre", reactiver: "user.reactiver" }[quoi], { user_id: id }), titre = { code: "Envoyer le code de première connexion", suspendre: "Suspendre", reactiver: "Réactiver" }[quoi];
     if (quoi === "offrir") {
@@ -232,11 +232,11 @@
       aTraiter($("abF"), F, (x) => '<span class="sp"><strong>' + esc(nomL(x.a)) + "</strong> " + badge(x.t, x.c) + '<br><span class="mut">' + esc(x.d) + '</span></span><button type="button" class="btn sm" data-act="regler">Régler</button><button type="button" class="btn sm" data-act="fiche">Fiche</button>', (act, x) => (act === "fiche" ? A.ouvrirFiche(x.a.user_id) : regler(x.a, x))); }
     A.bascule.carte($("abB"), D).catch(A.erreur);
     let V = {};
-    A.tableau($("abT"), [{ t: "Arbitre", r: (x) => "<strong>" + esc(nomL(x)) + "</strong>" }, { t: "Formule", r: (x) => { const a = parId.get(x.id) || {}; return esc(nomFormule(x.formule)) + (a.option_clips ? " + REF CLIPS" : "") + (a.periode ? '<br><span class="mut">' + (a.periode === "mois" ? "au mois" : "à la saison") + (a.formule_suivante ? ", puis " + esc(nomFormule(a.formule_suivante)) : "") + "</span>" : ""); } },
+    A.tableau($("abT"), [{ t: "Arbitre", r: (x) => "<strong>" + esc(nomL(x)) + "</strong>" + (x.email && x.email !== nomL(x) ? '<br><span class="mut tiny">' + esc(x.email) + "</span>" : "") }, { t: "Formule", r: (x) => { const a = parId.get(x.id) || {}; return esc(nomFormule(x.formule)) + (a.option_clips ? " + REF CLIPS" : "") + (a.periode ? '<br><span class="mut">' + (a.periode === "mois" ? "au mois" : "à la saison") + (a.formule_suivante ? ", puis " + esc(nomFormule(a.formule_suivante)) : "") + "</span>" : ""); } },
       { t: "État", r: (x) => { const a = parId.get(x.id) || {}; return esc(ETAT_ABO[x.etat_abo] || "—") + (a.resilie_le ? '<br><span class="mut">le ' + esc(jour(a.resilie_le)) + "</span>" : ""); } }, { t: "Jusqu'au", r: (x) => esc(jour(x.payee_jusqu_au || x.essai_fin) || "—") }, { t: "", cl: "actions", r: (x) => (parId.has(x.id) ? '<button type="button" class="btn sm" data-act="regler">Modifier</button>' : "") }],
     [], { titre: "Tous les abonnements", resume: (l, t) => pl(t, "compte"), chercher: "Trouver l'abonnement de quelqu'un", tri: "Arbitre", cases: [{ t: "Formule", valeurs: () => V.formule || [], nom: nomFormule }, { t: "État", valeurs: () => V.etat_abo || [], nom: (v) => ETAT_ABO[v] || "Aucun" }], clic: (x) => A.ouvrirFiche(x.id), action: (act, x) => regler(parId.get(x.id)),
       serveur: A.serveur("arbitres", { tris: { "Arbitre": "prenom", "Formule": "formule", "État": "etat_abo", "Jusqu'au": "payee_jusqu_au" }, cases: ["formule", "etat_abo"], recu: (j) => { V = j.valeurs || V; } }) });
   };
   /** Les gestes sur un abonnement (offrir, prolonger, accès complet, résilier, rembourser) : le formulaire commun avec la fiche de l'arbitre (A.aboCarteHtml). */
-  const regler = (a, x) => dialogue("Abonnement de " + nomL(a), (x ? "<p>" + badge(x.t, x.c) + " " + esc(x.d) + "</p>" : "") + A.aboCarteHtml(Object.assign({}, cache.abos, { liste: [a] }), true), (b) => { const f = b.querySelector(".abo-form"), m = b.querySelector("[data-abo-modif]"); if (f) f.hidden = false; if (m) m.hidden = true; });
+  const regler = (a, x) => dialogue("Abonnement de " + nomL(a), (a.email && a.email !== nomL(a) ? '<p class="mut">' + esc(a.email) + "</p>" : "") + (x ? "<p>" + badge(x.t, x.c) + " " + esc(x.d) + "</p>" : "") + A.aboCarteHtml(Object.assign({}, cache.abos, { liste: [a] }), true), (b) => { const f = b.querySelector(".abo-form"), m = b.querySelector("[data-abo-modif]"); if (f) f.hidden = false; if (m) m.hidden = true; });
 });

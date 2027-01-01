@@ -87,11 +87,17 @@
       <p>${lectureSeule() ? "Tes matchs, tes paiements et tes exports restent visibles." + (store() ? "" : " Pour retrouver cette page, choisis une formule sur referee-tracker.fr.") : "Cette page fait partie de la formule " + NOMS[besoin] + (besoin === "elite" ? "" : " et Élite") + "." + (store() ? "" : " Tu peux changer de formule sur referee-tracker.fr.")}</p>
       ${lienCompte("Voir les formules")}`;
   }
+  /** Jours du calendrier à Paris, pas des tranches de 24 h. Une fin à minuit appartient au jour qui s'achève. */
+  function finEssaiDit(iso, maintenant) {
+    const P = { timeZone: "Europe/Paris" }, f = new Date(Date.parse(iso) - 60000), jour = (d) => Date.parse(new Date(d).toLocaleDateString("sv-SE", P));
+    const jours = Math.round((jour(f) - jour(maintenant || Date.now())) / 86400000), h = new Date(iso).toLocaleTimeString("fr-FR", { ...P, hour: "2-digit", minute: "2-digit" });
+    return { jours, dit: (jours <= 0 ? "aujourd'hui" : jours === 1 ? "demain" : "dans " + jours + " jours") + ", " + f.toLocaleDateString("fr-FR", { ...P, weekday: "long", day: "numeric", month: "long" }) + " à " + (/^(00:00|23:59)$/.test(h) ? "minuit" : h.replace(":", " h ")) };
+  }
   function bandeau() {
     let b = document.getElementById("rtAboBandeau");
-    const jours = A.essai && A.essai_fin ? Math.ceil((Date.parse(A.essai_fin) - Date.now()) / 86400000) : 99;
+    const fin = A.essai && A.essai_fin ? finEssaiDit(A.essai_fin) : null;
     const texte = !A.paiement_actif ? "" : lectureSeule() ? "Ton compte est en lecture seule : tes données restent visibles, mais les nouvelles convocations ne sont plus lues."
-      : jours <= 5 ? "Ton essai gratuit se termine " + (jours <= 1 ? "demain" : "dans " + jours + " jours") + "." + (A.decouverte_ouverte ? " Ensuite, tu passes en Découverte : gratuit, sans limite de durée, avec moins de fonctions." : "") : "";
+      : fin && fin.jours <= 5 ? "Ton essai gratuit se termine " + fin.dit + "." + (A.decouverte_ouverte ? " Ensuite, tu passes en Découverte : gratuit, sans limite de durée, avec moins de fonctions." : "") : "";
     if (!texte) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement("div"); b.id = "rtAboBandeau"; b.className = "rt-abo-bandeau"; b.setAttribute("role", "status"); const m = document.querySelector("main.content") || document.body; m.prepend(b); }
     b.innerHTML = `<span>${esc(texte)}</span>${lienCompte("Choisir ma formule", CHOIX)}`;
@@ -146,5 +152,5 @@
       ${store() ? "" : `<div class="rt-abo-actions">${aChoisir(A) ? lienCompte("Choisir ma formule", CHOIX) : lienCompte("Gérer mon abonnement sur le site")}</div>`}`;
   }
 
-  window.rtAbonnement = { charger, permis, verrou, lectureSeule, refusEcriture, refusServeur, reprendre, profil, permisFonction, verrouFonction, _poser: (x, d) => { poser(x, d); appliquer(); }, _badges: badges, _resume: (a) => { A = Object.assign({}, a); return resume(); }, _aChoisir: aChoisir };
+  window.rtAbonnement = { charger, permis, verrou, lectureSeule, refusEcriture, refusServeur, reprendre, profil, permisFonction, verrouFonction, _poser: (x, d) => { poser(x, d); appliquer(); }, _badges: badges, _finEssai: finEssaiDit, _resume: (a) => { A = Object.assign({}, a); return resume(); }, _aChoisir: aChoisir };
 })();

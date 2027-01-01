@@ -60,7 +60,7 @@ let state = {
   agendaSelectedDate: null,   // jour sélectionné dans le calendrier ("YYYY-MM-DD")
   contacts: null,             // MODIFICATION 19/09/2026 — onglet Contacts & Procédures
   procedures: null,
-  contactsSubView: "procedures", // "contacts" ou "procedures"
+  contactsSubView: "procedures", // "contacts", "procedures" ou "convocations"
   contactsSearch: "",
   filterNiveau: "",   // MODIFICATION 19/09/2026 — filtres rapides toolbar
   filterStatut: "",
@@ -345,7 +345,7 @@ function setupMoreMenu_() {
 /* b19 — « Mon espace » regroupe e-Licence, Rapports, Procédures, Contacts
    (sous-onglets, comme Stats). Indispos supprimé. */
 // b70 — Rapports devient une page à part entière (barre gauche PC, menu « Plus » téléphone).
-const MON_ESPACE_ = [["elicence", "e-Licence"], ["procedures", "Procédures"], ["contacts", "Contacts"]];
+const MON_ESPACE_ = [["elicence", "e-Licence"], ["procedures", "Procédures"], ["contacts", "Contacts"], ["convocations", "Convocations PDF"]];
 const ONGLETS_MON_ESPACE_ = ["elicence", "contacts"];
 /* b80 — fonctions activées par l'admin (profil.fonctions, sinon config pub.fonctions_defaut, sinon activé). */
 window.RT_FONCTIONS = window.RT_FONCTIONS || {};
@@ -372,14 +372,14 @@ function chargerFonctions_() {
   });
 }
 function monEspaceBar_(actif) {
-  return `<h2 class="section-title">Mon espace</h2><div class="tabs-mini me-tabs">${MON_ESPACE_.filter(([k]) => k !== "elicence" || fonctionActive_("elicence")).map(([k, l]) =>
+  return `<h2 class="section-title">Mon espace</h2><div class="tabs-mini me-tabs">${MON_ESPACE_.filter(([k]) => k === "elicence" ? fonctionActive_("elicence") : k !== "convocations" || convPdfOk_()).map(([k, l]) =>
     `<button type="button" class="tabs-mini-btn${k === actif ? " active" : ""}" data-me="${k}">${l}</button>`).join("")}</div>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-me]");
   if (!b) return;
   const k = b.dataset.me;
-  if (k === "procedures" || k === "contacts") { state.contactsSubView = k; state.meLast = k; setActiveTab("contacts"); }
+  if (k === "procedures" || k === "contacts" || k === "convocations") { state.contactsSubView = k; state.meLast = k; setActiveTab("contacts"); }
   else { state.meLast = k; setActiveTab(k); }
 });
 /* b20 — infobulle sur les onglets (utile en mode rail d'icônes sur iPad). */
@@ -513,7 +513,7 @@ function setActiveTab(tab) {
   try { if (window.rtUsage && tab !== state.activeTab) window.rtUsage.visite(tab); } catch (e) {}
   if (tab === "monespace") {
     const d = (state.meLast && state.meLast !== "rapports" && (state.meLast !== "elicence" || fonctionActive_("elicence"))) ? state.meLast : (fonctionActive_("elicence") ? "elicence" : "contacts");
-    if (d === "procedures" || d === "contacts") { state.contactsSubView = d; tab = "contacts"; } else tab = d;
+    if (d === "procedures" || d === "contacts" || d === "convocations") { state.contactsSubView = d; tab = "contacts"; } else tab = d;
   }
   if (tab === "indispos") tab = "accueil";
   if (estTel_() && (tab === "equipement" || tab === "alertes" || tab === "export")) tab = "accueil";   // b100 — pages réservées au PC
@@ -681,6 +681,7 @@ function loadData() {
     .then(res => {
       if (!res.success) throw new Error(res.error || "Erreur API");
       const lignes = normalizeRows(res.data || []);
+      try { convSuivre_(lignes); } catch (e) { console.warn("Suivi des convocations :", e); }
       // Garde anti-perte : une réponse vide alors qu'on affiche déjà des
       // lignes = hoquet serveur. On conserve l'affichage courant, on ne
       // réécrit rien et on ne re-rend pas à vide.
@@ -1274,22 +1275,22 @@ function reglDocsModal_() {
     const docs = (d && d.docs ? d.docs : []).filter(x => est3(x.nom) === cat3);
     ov.innerHTML = `<div class="rtm regl-docs-m" role="dialog" aria-modal="true" aria-label="Documents du règlement">
       <div class="rtm-head"><h3>Documents lus par l'IA</h3><button type="button" class="rtm-x" aria-label="Fermer">×</button></div>
-      ${state._reglDocsEnCours && !docs.length ? `<p class="card-sub">Chargement…</p>` : !d ? `<p class="card-sub">Dossier corpus introuvable (Drive « Referee Tracker - Corpus »).</p>` : `
+      ${state._reglDocsEnCours && !docs.length ? `<p class="card-sub">Chargement…</p>` : !d ? `<p class="card-sub">Les documents du règlement sont introuvables pour le moment.</p>` : `
       <ul class="regl-doc-list">${docs.length ? docs.map(x => `
         <li class="regl-doc${x.lisible ? "" : " regl-doc--off"}">
           <div class="regl-doc-i">
             <div class="regl-doc-n">${x.url ? `<a href="${escapeHtml(safeUrl_(x.url))}" target="_blank" rel="noopener" title="${escapeHtml(x.nom)}">${escapeHtml(reglNomJoli_(x.nom))}</a>` : escapeHtml(reglNomJoli_(x.nom))}</div>
             <div class="regl-doc-s">${escapeHtml(x.type)} · ${escapeHtml(reglTaille_(x.taille))} · mis à jour le ${escapeHtml(x.maj)}${x.lisible ? "" : " · <b>non lu</b> (archive)"}</div>
           </div>
-          <button type="button" class="small-btn secondary regl-doc-del" data-id="${escapeHtml(x.id)}" data-nom="${escapeHtml(x.nom)}" title="Retirer (corbeille Drive)">Retirer</button>
+          <button type="button" class="small-btn secondary regl-doc-del" data-id="${escapeHtml(x.id)}" data-nom="${escapeHtml(x.nom)}" title="Retirer ce document">Retirer</button>
         </li>`).join("") : `<li class="card-sub">Aucun document : dépose le règlement, les interprétations et le manuel technique.</li>`}</ul>
       <div class="regl-doc-cache">${d.cache ? `Cache : ${d.cache.docs} document(s), ${d.cache.passages} passages, ${Math.round(d.cache.chars / 1000)} k caractères` : "Cache froid : la première question prendra quelques secondes de plus."}</div>
       <div class="regl-doc-add">
         <label class="small-btn regl-doc-up"><input type="file" id="reglDocFile" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" multiple hidden /><span>+ Ajouter des documents</span></label>
         <button type="button" class="small-btn secondary" id="reglDocReload">Recharger le corpus</button>
-        ${d.dossierUrl ? `<a class="small-btn secondary" href="${escapeHtml(safeUrl_(d.dossierUrl))}" target="_blank" rel="noopener">Ouvrir le dossier Drive</a>` : ""}
+        ${/^https:\/\/drive\.google\./.test(d.dossierUrl || "") ? `<a class="small-btn secondary" href="${escapeHtml(safeUrl_(d.dossierUrl))}" target="_blank" rel="noopener">Ouvrir le dossier Drive</a>` : ""}
       </div>
-      <p class="card-sub regl-doc-help">Formats : .txt, .md ou .pdf (le PDF est converti en texte). Un fichier de même nom remplace l'ancien. Le retrait envoie le fichier à la corbeille Drive (récupérable 30 jours). Pris en compte dès la question suivante.</p>
+      <p class="card-sub regl-doc-help">Formats : .txt, .md ou .pdf (le PDF est converti en texte). Un fichier de même nom remplace l'ancien. Un document retiré est effacé pour de bon : garde ton fichier. Pris en compte dès la question suivante.</p>
       <div class="regl-status" id="reglDocStatus" role="status"></div>`}
     </div>`;
     ov.querySelector(".rtm-x").addEventListener("click", fermer);
@@ -1325,7 +1326,7 @@ function reglDocsModal_() {
       } catch (e) { rl.disabled = false; statut("Échec : " + (e.message || e), true); }
     });
     ov.querySelectorAll(".regl-doc-del").forEach(b => b.addEventListener("click", async () => {
-      if (!confirm(`Retirer « ${b.dataset.nom} » du corpus ? (il part à la corbeille Drive)`)) return;
+      if (!confirm(`Retirer « ${b.dataset.nom} » ? Il est effacé pour de bon.`)) return;
       statut("Retrait…"); b.disabled = true;
       try {
         const res = await jsonp("reglement.doc.trash", { id: b.dataset.id });
@@ -1828,12 +1829,14 @@ document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
   const dec = rtDecouverte.actif;   // b239
-  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
-  ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
-    <p><strong>Plus jamais à la main</strong> : <button type="button" class="small-btn" data-transfert>Régler le transfert automatique</button></p>
-    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" ${dec && officielUtilisateur_() !== "otm" ? `data-dec="ajout">Saisir le match</button> ${rtDecouverte.pastille("essentiel")}` : "data-match-club>Saisir le match</button>"}</p>
-    ${dec ? "" : `<p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>`}
-    ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
+  const bloc = (titre, texte, bouton) => `<section class="ajout-l"><h4>${titre}</h4><p>${texte}</p>${bouton || ""}</section>`;
+  ouvrirInfo_("Ajouter un match",
+    bloc("Nouvelle convocation", adr ? `Transfère le mail de convocation à cette adresse. Le match apparaît en quelques minutes.</p><p class="ajout-adr">${escapeHtml(adr).replace("@", "@<wbr>")}` : `Transfère le mail de convocation à ton adresse ${MARQUE.nom} (dans Mon profil).`,
+      `<div class="ajout-b">${adr ? `<button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button>` : ""}<button type="button" class="small-btn" data-transfert>Régler le transfert automatique</button></div>`) +
+    bloc("Match de club sans convocation", "Tournoi, amical, table de marque pour un club.",
+      `<div class="ajout-b"><button type="button" class="small-btn secondary" ${dec && officielUtilisateur_() !== "otm" ? `data-dec="ajout">Saisir le match</button> ${rtDecouverte.pastille("essentiel")}` : "data-match-club>Saisir le match</button>"}</div>`) +
+    (dec ? "" : bloc("Anciennes convocations en PDF", estTel_() ? "Sur ordinateur, dans Mon espace › Convocations PDF." : "Dépose-les toutes d'un coup dans Mon espace.",
+      estTel_() ? "" : `<div class="ajout-b"><button type="button" class="small-btn secondary" data-imp-histo>Déposer mes PDF</button></div>`)));
 });
 /* b235 (audit 20/12) — match de club sans convocation : date, heure, salle, ville, poste, montant, payeur, club.
    Le moteur (action « match.ajouter », ZB235.gs) contrôle tout et crée le match comme une convocation. */
@@ -1905,8 +1908,9 @@ function renderMatchsTel_() {
     ${upcoming.length ? renderWeekendGroups(upcoming, false) : suite ? "" : empty("Aucun match à venir pour cette saison.")}${suite}
     ${past.length ? `<details class="past-block" data-panel="matchs"${ouvert ? " open" : ""}>
         <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Passés</span><span class="count">${past.length}</span></span></summary>
-        <div class="past-body">${(tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}${rtDecouverte.anciens()}`;
+        <div class="past-body">${!ouvert ? "" : (tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}${rtDecouverte.anciens()}`;
   root.querySelectorAll("[data-passes-tous]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); state.telTousPasses = !tousPasses; PASSES_OUVERTS.matchs = true; renderMatchsTel_(); }));
+  if (!ouvert) { const bloc = root.querySelector('.past-block[data-panel="matchs"]'); if (bloc) bloc.addEventListener("toggle", () => { PASSES_OUVERTS.matchs = true; renderMatchsTel_(); }, { once: true }); }   // b307 — dessinés seulement quand on ouvre
   root.querySelectorAll("[data-tel-format]").forEach(b => b.addEventListener("click", () => { state.telFormat = b.dataset.telFormat; renderMatchsTel_(); }));
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root);
 }
@@ -2395,7 +2399,7 @@ function renderAccueil() {
         <span class="we-day-cal"><b>${escapeHtml(d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""))}</b><strong>${d.getDate()}</strong><i>${escapeHtml(d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""))}</i></span>
         <span class="we-day-t"><strong>${auj ? "Aujourd'hui" : escapeHtml(d.toLocaleDateString("fr-FR", { weekday: "long" }))}</strong><small>${rows.length} match${rows.length > 1 ? "s" : ""} · ${formatNumber(kmJ, " km")} · ${formatMoney(tot)}</small></span>
       </div>
-      <div class="we-list">${rows.map(ligne).join("")}</div>
+      <div class="we-list">${rows.map((r, i) => (i ? enchainementSerre_(rows[i - 1], r) : "") + ligne(r)).join("")}</div>
     </div>`;
   };
   const weReduits = rtDecouverte.ensuite("", start, end);   // b239 — Découverte : la date des autres matchs du week-end
@@ -2408,15 +2412,21 @@ function renderAccueil() {
   const attS = saison.reduce((t, r) => t + (r._reste || 0), 0);
   const dec = rtDecouverte.actif;   // b239 — Découverte : récap du mois à la place de la saison (sous les matchs sur téléphone)
   const saisonHtml = dec ? rtDecouverte.recap(true) : accSaisonCarte_(saison, aVenir, recuS, attS);
+  // b307 — match aujourd'hui ou demain : sur téléphone il passe avant la saison et la liste de préparation.
+  const demain = new Date(); demain.setHours(48, 0, 0, 0);
+  const proche = estTel_() && prochain && startDT_(prochain) < demain;
+  const heroHtml = `<div class="acc-grid${compteurs ? "" : " acc-grid--solo"}">
+      ${hero}
+      ${compteurs}
+    </div>`;
   root.innerHTML = `
     ${bienvenue}
+    ${accConv_(actifs)}
+    ${proche ? heroHtml : ""}
     ${accSilence_(actifs)}
     ${accChecklist_(actifs)}
     ${dec && estTel_() ? "" : saisonHtml}
-    <div class="acc-grid${compteurs ? "" : " acc-grid--solo"}">
-      ${hero}
-      ${compteurs}
-    </div>
+    ${proche ? "" : heroHtml}
     <section class="acc-bloc acc-we">
       <h2 class="section-title">Mes matchs du week-end${nb ? ` <span class="count">${nb}</span>` : ""}</h2>
       ${matchsHtml}${weReduits}
@@ -2430,6 +2440,56 @@ function renderAccueil() {
   if (window.rtPubApp) window.rtPubApp().then(c => { if (c.accueil_observations) { const z = document.createElement("div"); z.id = "accEvals"; root.appendChild(z); try { accEvals_(z); } catch (e) {} } });
 
   root.querySelectorAll(".acc-vers-match").forEach(b => b.addEventListener("click", () => ouvrirMatch(b.dataset.uid)));
+}
+
+/* b307 — « Ce qui a changé » sur une convocation. L'appareil garde la dernière version vue de chaque match à venir ;
+   si l'heure, la date, la salle ou le collègue change, on montre l'ancienne valeur et la nouvelle jusqu'à « J'ai vu ».
+   Une correction faite par l'arbitre lui-même n'est pas signalée.
+   shortcut: comparaison par appareil, sans notification ; à faire dans le moteur si on veut prévenir app fermée. */
+const CONV_CLE_ = "rt_conv_vues", CONV_CHAMPS_ = [["date", "Date"], ["heure", "Heure"], ["salle", "Salle"], ["ville", "Ville"], ["col", "Collègue"]];
+const convNorm_ = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+function convComparer_(vues, matchs) {
+  const suite = {};
+  matchs.forEach(({ uid, v, x }) => {
+    const p = vues[uid], c = {};
+    if (p && p.x === x) CONV_CHAMPS_.forEach(([k]) => {
+      const avant = p.c && p.c[k] ? p.c[k] : p.v[k];
+      if (avant && v[k] && convNorm_(avant) !== convNorm_(v[k])) c[k] = avant;
+    });
+    suite[uid] = Object.keys(c).length ? { v, x, c } : { v, x };
+  });
+  return suite;
+}
+function convLire_() { try { const o = JSON.parse(localStorage.getItem(CONV_CLE_) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+function convEcrire_(o) { try { localStorage.setItem(CONV_CLE_, JSON.stringify(o)); } catch (e) {} }
+function convSuivre_(rows) {
+  const matchs = rows.filter(r => r._isActive && !r._isPast && r._date && r._format !== "Alerte" && get(r, "UID")).map(r => ({ uid: get(r, "UID"), x: get(r, "Corrections") || "",
+    v: { date: formatDateShort(r._date), heure: fmtHeure(heureDe_(r)), salle: cleanText(get(r, "Salle")), ville: cleanText(get(r, "Ville")), col: cleanText(get(r, "Collègue nom")) } }));
+  if (matchs.length) convEcrire_(convComparer_(convLire_(), matchs));
+}
+function convHtml_(row, vues) {
+  const e = (vues || convLire_())[get(row, "UID")];
+  if (!e || !e.c || rtDecouverte.reduite(get(row, "UID"))) return "";
+  return `<div class="conv-chg" role="status"><strong>La convocation a changé</strong>
+    <ul>${CONV_CHAMPS_.filter(([k]) => e.c[k]).map(([k, l]) => `<li>${l} : <s>${escapeHtml(e.c[k])}</s> <b>${escapeHtml(e.v[k])}</b></li>`).join("")}</ul>
+    <button type="button" class="small-btn secondary" data-conv-vu="${escapeHtml(get(row, "UID"))}">J'ai vu</button></div>`;
+}
+document.addEventListener("click", ev => {
+  const b = ev.target && ev.target.closest && ev.target.closest("[data-conv-vu]"); if (!b) return;
+  const o = convLire_(), e = o[b.dataset.convVu]; if (e) { delete e.c; convEcrire_(o); } renderAllSoon_();
+});
+function accConv_(actifs) {
+  const vues = convLire_(), l = actifs.filter(r => !r._isPast && (vues[get(r, "UID")] || {}).c).sort(sortByDateAsc).map(r => [r, convHtml_(r, vues)]).filter(x => x[1]);
+  return l.length ? `<section class="acc-bloc">${l.map(([r, h]) => `<div class="table-card conv-carte"><h3>${escapeHtml(rencontreLabel(r))}</h3>${h}</div>`).join("")}</section>` : "";
+}
+
+/* b307 — deux salles le même jour : temps entre la fin estimée du premier match et l'heure de rendez-vous du suivant. */
+function enchainementSerre_(a, b) {
+  const x = startDT_(a), y = startDT_(b), lieu = r => convNorm_(cleanText(get(r, "Salle")) + " " + cleanText(get(r, "Ville")));
+  if (!x || !y || !parseHeure(heureDe_(a)) || !parseHeure(heureDe_(b)) || !lieu(a) || !lieu(b) || lieu(a) === lieu(b)) return "";
+  const min = Math.round((y - x) / 60000) - DUREE_MATCH_MIN_ - (rdvMinutes_(b) || 0);
+  if (min >= 45) return "";
+  return `<p class="we-serre">Enchaînement serré : ${min > 0 ? "environ " + min + " min" : "aucune marge"} entre la fin du premier match (2 h après le coup d'envoi) et ton rendez-vous suivant, dans une autre salle.</p>`;
 }
 
 /* b88 — alerte « plus de convocation » : en saison (septembre → mai), aucun match à venir et dernier match il y a plus de
@@ -2582,51 +2642,69 @@ function accImport_(z, actifs) {
   }).catch(() => {});
 }
 
-/* b97 — « Importer mon historique » : l'arbitre dépose ses anciennes convocations (PDF) depuis l'app.
-   Envoi dans le Storage privé « import/<son id>/ » ; son moteur les rapatrie seul (toutes les 30 min) et les lit.
+/* b97, b307 — MON ESPACE › CONVOCATIONS PDF (ordinateur) : l'arbitre dépose ses convocations en PDF. Tous les boutons
+   « importer » de l'app mènent ici. Envoi dans le Storage privé « import/<son id>/ » ; le moteur les lit toutes les 5 minutes.
    Aucun doublon : un match déjà présent (même saison + même n° de rencontre) est simplement mis à jour. */
-async function rtImportHistorique_() {
-  if (estTel_()) { toast("L'import de tes anciennes convocations se fait depuis un ordinateur."); return; }   // b100 — PC seulement
-  if (document.getElementById("rtImpH")) return;
-  const cfgApp = window.rtPubApp ? await window.rtPubApp() : {};
-  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse " + MARQUE.nom + "."); return; }
-  const maxPdf = Math.max(1, Number(cfgApp.import_max) || 400);
-  const d = document.createElement("div"); d.id = "rtImpH"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-  d.innerHTML = `<div class="rt-consent-box">
-    <h2>Importer mon historique</h2>
-    <p class="rt-help">Sélectionne tes anciennes convocations en PDF (plusieurs d'un coup possible). Elles apparaissent dans l'app dans l'heure, avec les km et les indemnités. Un match déjà présent n'est jamais dupliqué.</p>
-    <label class="imp-zone"><input type="file" id="impFichiers" accept="application/pdf,.pdf" multiple><span>Choisir mes PDF</span><small id="impSel">Aucun fichier choisi</small></label>
-    <div class="imp-barre" hidden><i id="impBarre"></i></div>
-    <p class="rt-consent-msg" id="impMsg" role="status"></p>
-    <div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="impFermer">Fermer</button><button type="button" class="rt-btn" id="impGo" disabled>Envoyer</button></div></div>`;
-  document.body.appendChild(d);
-  const $ = id => d.querySelector("#" + id), inp = $("impFichiers");
-  const fermer = () => d.remove();
-  $("impFermer").addEventListener("click", fermer);
-  inp.addEventListener("change", () => {
-    const f = [...inp.files].filter(x => /\.pdf$/i.test(x.name) && x.size <= 20 * 1024 * 1024);
-    $("impSel").textContent = f.length ? f.length + " PDF prêt" + (f.length > 1 ? "s" : "") + " à envoyer" + (f.length < inp.files.length ? " (" + (inp.files.length - f.length) + " ignoré(s) : PDF de 20 Mo max)" : "") : "Aucun PDF valide";
-    $("impGo").disabled = !f.length;
-  });
-  $("impGo").addEventListener("click", async () => {
-    const f = [...inp.files].filter(x => /\.pdf$/i.test(x.name) && x.size <= 20 * 1024 * 1024).slice(0, maxPdf);
+const IMP_MAX_ = 6 * 1024 * 1024;   // au-delà, le moteur met le PDF de côté sans le lire
+const impValide_ = f => /\.pdf$/i.test(f.name) && f.size <= IMP_MAX_;
+const convPdfOk_ = () => !estTel_() && !rtDecouverte.actif;
+function rtImportHistorique_() {
+  if (estTel_()) { toast("Le dépôt de tes convocations en PDF se fait depuis un ordinateur."); return; }   // b100 — PC seulement
+  const x = document.querySelector(".rt-modal.is-visible #rtProfileClose"); if (x) { x.click(); if (document.querySelector(".rt-modal.is-visible #rtProfileClose")) return; }   // il garde son profil ouvert
+  const i = document.getElementById("rtInfoOv"); if (i) i.remove();
+  state.contactsSubView = state.meLast = "convocations"; setActiveTab("contacts"); window.scrollTo(0, 0);
+}
+function renderConvocationsPdf_() {
+  return `<div class="conv-pdf"><div>
+      ${dropZone_("impFichiers", "application/pdf,.pdf", "Dépose tes convocations en PDF", "Plusieurs à la fois · glisse-les ici ou clique pour choisir").replace("<input ", "<input multiple ")}
+      <div class="imp-barre" hidden><i id="impBarre"></i></div>
+      <p class="conv-msg" id="impMsg" role="status"></p>
+      <div id="impSuivi"></div></div>
+    <section class="pa-card conv-aide"><h3>Comment ça marche</h3><ol>
+      <li>Retrouve tes convocations reçues par mail et enregistre les PDF.</li>
+      <li>Dépose-les ici, toutes saisons mélangées.</li>
+      <li>Les matchs arrivent en quelques minutes, avec les kilomètres et les indemnités. S'il y en a beaucoup, compte plus longtemps.</li></ol>
+      <p class="card-sub">Un match déjà présent n'est jamais en double. Un PDF scanné ou photographié ne peut pas être lu.</p></section></div>`;
+}
+async function impSuivi_() {
+  const z = document.getElementById("impSuivi"), sub = rtSubDuJeton_(); if (!z || !sub) return;
+  const lister = async d => { const r = await fetch(SB_URL + "/storage/v1/object/list/import", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + await SB.token(), "Content-Type": "application/json" }, body: JSON.stringify({ prefix: sub + d, limit: 1000 }) });
+    const l = r.ok ? await r.json() : []; return Array.isArray(l) ? l.filter(f => /\.pdf$/i.test(f.name)) : []; };
+  let att, ko; try { [att, ko] = await Promise.all([lister("/"), lister("/illisibles/")]); } catch (e) { return; }
+  const nom = f => escapeHtml(f.name.replace(/^[a-z0-9]{7,9}_/, ""));
+  z.innerHTML = (att.length ? `<div class="conv-etat"><strong>${att.length} PDF en attente de lecture</strong><button type="button" class="small-btn secondary" id="impActu">Actualiser</button></div>` : "") +
+    (ko.length ? `<details class="conv-etat conv-ko" open><summary><strong>${ko.length} PDF non ${ko.length > 1 ? "lus" : "lu"}</strong></summary><ul>${ko.map(f => `<li>${nom(f)}</li>`).join("")}</ul><p class="card-sub">Ce sont souvent des scans, des photos ou des fichiers abîmés. Transfère plutôt le mail d'origine de la convocation à ton adresse ${MARQUE.nom}.</p></details>` : "");
+  const b = z.querySelector("#impActu"); if (b) b.addEventListener("click", async () => { b.disabled = true; try { await loadData(); } catch (e) {} impSuivi_(); });
+}
+function attachConvocationsPdf_(root) {
+  const inp = root.querySelector("#impFichiers"); if (!inp) return;
+  impSuivi_();
+  inp.addEventListener("change", async () => {
+    const $ = id => document.getElementById(id), dire = t => { const m = $("impMsg"); if (m) m.textContent = t; };
+    const choisis = [...inp.files]; if (!choisis.length || inp.disabled) return;
+    inp.disabled = true;   // un envoi à la fois
+    const cfgApp = window.rtPubApp ? await window.rtPubApp().catch(() => ({})) : {};
+    if (cfgApp.import_historique === false) { dire("Le dépôt est momentanément fermé. Transfère tes convocations par mail à ton adresse " + MARQUE.nom + "."); inp.disabled = false; return; }
+    const bons = choisis.filter(impValide_), f = bons.slice(0, Math.max(1, Number(cfgApp.import_max) || 400)), nb = (n, s) => n + " " + s + (n > 1 ? "s" : "");
+    const refus = (choisis.length - bons.length ? " " + nb(choisis.length - bons.length, "fichier") + " ignoré" + (choisis.length - bons.length > 1 ? "s" : "") + " : PDF de 6 Mo maximum." : "") + (bons.length - f.length ? " Limite de " + f.length + " PDF à la fois : dépose le reste ensuite." : "");
     const sub = rtSubDuJeton_(); let t = ""; try { t = await SB.token(); } catch (e) {}
-    if (!sub || !t) { $("impMsg").textContent = "Session expirée : reconnecte-toi puis recommence."; return; }
-    $("impGo").disabled = true; $("impFermer").disabled = true; d.querySelector(".imp-barre").hidden = false;
-    let ok = 0, deja = 0, ko = 0;
+    if (!f.length || !sub || !t) { dire(f.length ? "Session expirée : reconnecte-toi puis recommence." : "Aucun PDF à envoyer." + refus); inp.value = ""; inp.disabled = false; return; }
+    const barre = root.querySelector(".imp-barre"); if (barre) barre.hidden = false;
+    let ok = 0, ko = 0;
     for (let i = 0; i < f.length; i++) {
-      const nom = Date.now().toString(36) + "_" + f[i].name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-140);
+      const nom = Date.now().toString(36) + "_" + f[i].name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-140);
       try {
+        if (i && i % 50 === 0) t = await SB.token();   // un long envoi ne doit pas finir avec une session périmée
         const r = await fetch(SB_URL + "/storage/v1/object/import/" + encodeURIComponent(sub) + "/" + encodeURIComponent(nom), { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/pdf" }, body: f[i] });
-        if (r.ok) ok++; else if (r.status === 409) deja++; else ko++;
+        if (r.ok || r.status === 409) ok++; else ko++;
       } catch (e) { ko++; }
-      $("impBarre").style.width = Math.round((i + 1) / f.length * 100) + "%";
-      $("impMsg").textContent = "Envoi " + (i + 1) + " / " + f.length + "…";
+      const b = $("impBarre"); if (b) b.style.width = Math.round((i + 1) / f.length * 100) + "%";
+      dire("Envoi " + (i + 1) + " / " + f.length + "…");
     }
     try { await SB.write("POST", "rpc/rt_import_demande", { n: ok }); } catch (e) {}
     try { window.rtUsage && window.rtUsage.action("import_historique"); } catch (e) {}
-    $("impMsg").textContent = ok ? ok + " convocation" + (ok > 1 ? "s envoyées" : " envoyée") + ". Elles apparaîtront dans l'app d'ici une heure." + (ko ? " " + ko + " échec(s) : réessaie pour ceux-là." : "") : "Aucun fichier envoyé" + (ko ? " (" + ko + " échec(s)). Vérifie ta connexion et réessaie." : ".");
-    $("impFermer").disabled = false; $("impFermer").textContent = "Terminé";
+    dire((ok ? nb(ok, "convocation") + (ok > 1 ? " envoyées" : " envoyée") + ". Les matchs arrivent en quelques minutes." : "Aucun PDF envoyé.") + (ko ? " " + nb(ko, "échec") + " : vérifie ta connexion et réessaie." : "") + refus);
+    inp.value = ""; inp.disabled = false; impSuivi_();
   });
 }
 window.rtImportHistorique_ = rtImportHistorique_;
@@ -2908,6 +2986,7 @@ function renderMatchCard(row) {
       </div>
       <div class="card-body">
         ${crayonModif_(row)}
+        ${convHtml_(row)}
         ${renderMoneyStrip(row._amount, cost, net)}
         ${creneau3x3Html_(row)}
         ${renderTransport_(row, uid)}
@@ -3031,6 +3110,7 @@ function renderMoneyStrip(gross, cost, net) {
       <div class="money-cell cost"><label>Carburant estimé</label><strong>${formatMoney(cost)}</strong></div>
       <div class="money-cell net"><label>Net estimé</label><strong>${formatMoney(net)}</strong></div>
     </div>
+    <p class="money-note">Net après carburant et frais de route notés. Hôtel et matériel non déduits.</p>
   `;
 }
 
@@ -3633,6 +3713,16 @@ function attachRelanceListeners_(root) {
     }
   }));
 }
+/* b307 — « Pourquoi cette date ? » : les règles sont celles du moteur (échéancier du comité et de la ligue, mois suivant pour la fédération, 30 jours pour les clubs). */
+function pourquoiDate_(regime) {
+  const cal = o => `Elle vient du calendrier de paiement ${o}, ou de la règle que tu as notée en bas de la page Argent.`;
+  const t = regime === "cd67" ? `${cal("de ton comité")} Sans l'un ni l'autre, l'app compte le 11 du mois qui suit le match.`
+    : regime === "region" ? `${cal("de ta ligue")} Sans l'un ni l'autre, l'app compte 35 jours après le match. Le virement peut prendre quelques jours : l'app attend une semaine de plus avant d'afficher « En retard ».`
+    : regime === "federation" ? "Les matchs d'un mois sont payés le mois suivant, à partir du 15. L'app attend la fin de ce mois-là avant d'afficher « En retard »."
+    : regime === "parts_egales" || regime === "recevante" ? "Les clubs n'annoncent pas de date. L'app compte 30 jours après le match : c'est une limite pour savoir quand relancer, pas une date promise."
+    : "";
+  return t ? `<details class="pay-pourquoi"><summary>Pourquoi cette date ?</summary><p>${escapeHtml(t)}</p></details>` : "";
+}
 function renderPaymentControl(row) {
   const uid = escapeHtml(get(row, "UID"));
   const status = get(row, "Statut paiement") || "À recevoir";
@@ -3661,6 +3751,7 @@ function renderPaymentControl(row) {
         <div><strong>Suivi du paiement</strong><span>${escapeHtml(due ? "Échéance : " + due : "Échéance à déterminer")}</span></div>
         <span class="payment-status ${paymentStatusClass_(status)}">${escapeHtml(status)}</span>
       </div>
+      ${due ? pourquoiDate_(regime) : ""}
       ${overdue ? `<div class="payment-warning">Échéance dépassée : paiement non soldé.${club ? " Relance du club en 1 clic ci-dessous." : " Vérifier le virement " + escapeHtml(paiementPayeur_(regime)) + "."}</div>` : ""}
       ${aTrancher ? `<div class="payment-decision">À trancher${raison ? " : " + escapeHtml(raison) : ""}</div>` : ""}
       ${institutionnel ? `
@@ -3822,7 +3913,7 @@ function echJour_(t) { return new Date(Number(t)).toLocaleDateString("fr-FR", { 
 function echeancesChips_(c, m) {
   const dates = Object.keys(c.ech).map(Number).sort((a, b) => a - b), vus = dates.slice(0, 3), reste = dates.slice(3).reduce((t, k) => t + c.ech[k], 0);
   return vus.map(k => {
-    const mois = k >= m.d0 && k < m.d1, passe = k < m.auj, retard = passe && (c.cle !== "ffbb" || c.echM[k].some(paiementEnRetard)), j = escapeHtml(echJour_(k));
+    const mois = k >= m.d0 && k < m.d1, passe = k < m.auj, retard = passe && c.echM[k].some(paiementEnRetard), j = escapeHtml(echJour_(k));
     const txt = (mois ? "Ce mois-ci : " : "") + formatMoney(c.ech[k]) + (echMot_(c.cle) ? " · " + echMot_(c.cle) : mois ? " · le " : " · prévu le ") + j + (passe ? ", pas encore noté" : "");
     return `<span class="mp-chip${retard ? " mp-chip--ret" : mois ? " mp-chip--mois" : " mp-chip--plus"}">${txt}</span>`;
   }).join("")
@@ -3840,22 +3931,67 @@ function echPrevue_(row) {
   const a = parseFrDate(get(row, "Date attendue") || get(row, "Date paiement"));
   return a && paiementRegime_(row) === "federation" ? new Date(a.getFullYear(), a.getMonth(), 15) : a;
 }
-/* Comité et ligue : jour connu. Fédération : à partir du 15. Clubs : aucune date publiée, donc une limite. */
-function echMot_(k) { return k === "ffbb" ? "à partir du " : k === "cfj" || k === "club" ? "d'ici le " : ""; }
-/* « 7 matchs, du 3 oct. au 14 nov. » : les matchs que ce virement doit couvrir, pour comparer avec le relevé reçu. */
-function echPlage_(rows) {
-  const d = rows.map(r => r._date).filter(Boolean).sort((a, b) => a - b), a = d.length ? echJour_(d[0]) : "", z = d.length ? echJour_(d[d.length - 1]) : "";
-  return rows.length + (rows.length > 1 ? " matchs" : " match") + (!a ? "" : a === z ? ", le " + a : ", du " + a + " au " + z);
+/* Comité : jour connu. Ligue et fédération : « à partir du » (mot de leur calendrier). Clubs : aucune date publiée, donc une limite. */
+function echMot_(k) { return k === "ffbb" || k === "ligue" ? "à partir du " : k === "cfj" || k === "club" ? "d'ici le " : ""; }
+/* b307 — la période officielle que ce virement paie, et non les dates du premier et du dernier match : c'est elle qui figure sur le relevé.
+   P = pub.periodes_paiement { saison: { cd67: [[début, fin, payé le]] } }, zone = clé du comité ou de la ligue. Période inconnue : le nombre de matchs seulement. */
+let periodesPaie_ = null;
+function echPeriode_(k, t, rows, P, zone) {
+  const n = rows.length + (rows.length > 1 ? " matchs" : " match"), d = rows.map(r => r._date).filter(Boolean);
+  const j = x => x.getDate() === 1 ? "1er " + x.toLocaleDateString("fr-FR", { month: "short" }) : echJour_(x);
+  if (!d.length) return n;
+  if (k === "ffbb") { const mois = d[0].toLocaleDateString("fr-FR", { month: "long" }); return n + (/^[ao]/.test(mois) ? " d'" : " de ") + mois; }
+  if (k === "cfj" || k === "club") return n + (d.every(x => echJour_(x) === echJour_(d[0])) ? ", le " + j(d[0]) : "");
+  for (const s of Object.values(P || {})) for (const p of (s && Array.isArray(s[zone]) ? s[zone] : [])) {
+    const [a, z, v] = p.map(parseFrDate);
+    if (a && z && v && v.getTime() === t && d.every(x => x >= a && x < z.getTime() + 86400000)) return n + ", période du " + j(a) + " au " + j(z);
+  }
+  return n;
 }
-/* Téléphone : la liste des virements attendus, par date puis par payeur. Toucher une ligne montre ses matchs. */
-function echeancesTel_() {
-  const m = moisPaiementsData_(), l = [];
-  PAYEURS_ORDRE_.forEach(k => Object.keys(m.par[k].ech).forEach(t => l.push({ t: Number(t), k, v: m.par[k].ech[t], M: m.par[k].echM[t].slice().sort((a, b) => (a._date || 0) - (b._date || 0)) })));
-  if (!l.length) return "";
-  l.sort((a, b) => a.t - b.t);
-  const nom = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération", cfj: "Clubs (CF Jeunes)", club: "Clubs" };
-  return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3><ul class="ech-l">${l.slice(0, 8).map(x => { const ret = x.M.some(paiementEnRetard);
-    return `<li class="${ret ? "is-ret" : ""}"><details><summary><span class="ech-d">${echMot_(x.k) ? "<small>" + echMot_(x.k) + "</small>" : ""}${escapeHtml(echJour_(x.t))}</span><span class="ech-p">${escapeHtml(nom[x.k] || PAYEURS_LIB_[x.k])}${ret ? " · pas reçu" : ""}<small>${escapeHtml(echPlage_(x.M))}</small></span><strong>${formatMoney(x.v)}</strong></summary><ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul>${x.t <= m.auj ? `<button type="button" class="small-btn ech-recu" data-p="${x.k === "cfj" ? "club" : x.k}" data-m="${x.v.toFixed(2).replace(".", ",")}" data-d="${isoLocal_(new Date(x.t))}">Je l'ai reçu</button>` : ""}</details></li>`; }).join("")}</ul>${l.length > 8 ? `<p class="card-sub">+ ${l.length - 8} autre(s) plus tard</p>` : ""}</div>`;
+/* b307 — « prochain gros virement » : le premier jour à venir dont le total atteint au moins la moitié du plus gros jour attendu.
+   Un petit virement de club qui tombe avant ne prend donc pas la place. l = [{ t, k, v, ret }], auj = aujourd'hui à minuit. */
+function echGros_(l, auj) {
+  const J = {};
+  l.forEach(x => { if (!x.ret && x.t >= auj) (J[x.t] = J[x.t] || { t: x.t, v: 0, l: [] }).l.push(x), J[x.t].v += x.v; });
+  const d = Object.values(J).sort((a, b) => a.t - b.t), max = Math.max(0, ...d.map(x => x.v));
+  return d.find(x => x.v >= max / 2) || null;
+}
+function echLong_(t, sem) { return new Date(t).toLocaleDateString("fr-FR", { weekday: sem ? "long" : undefined, day: "numeric", month: "long" }).replace(/(^|\s)1 /, "$11er "); }
+/* Téléphone : deux blocs (prochain gros virement, en retard), puis un menu déroulant par payeur. Toucher un virement montre ses matchs. */
+const ECH_PAYEURS_ = [["ligue", "Ligue", ["ligue"]], ["ffbb", "Fédération", ["ffbb"]], ["cd", "Comité", ["cd"]], ["club", "Clubs", ["cfj", "club"]]], ECH_RETARDS_ = 4;
+function echeancesTel_(note) {
+  const m = moisPaiementsData_();
+  const P = ECH_PAYEURS_.map(([cle, nom, ks]) => {
+    const l = [], du = ks.reduce((s, k) => { const c = m.par[k]; return s + c.ret + c.mois + c.suiv + c.plus + c.sans; }, 0);
+    ks.forEach(k => Object.keys(m.par[k].ech).forEach(t => { const M = m.par[k].echM[t].slice().sort((a, b) => (a._date || 0) - (b._date || 0)); l.push({ t: Number(t), k, cle, nom, v: m.par[k].ech[t], M, ret: M.some(paiementEnRetard) }); }));
+    l.sort((a, b) => (b.ret - a.ret) || a.t - b.t);
+    return { cle, nom, l, du, sans: du - l.reduce((s, x) => s + x.v, 0) };
+  }).filter(p => p.du > 0.004);
+  const tous = P.flatMap(p => p.l);
+  if (!tous.length) return "";
+  const dette = x => x.cle === "ffbb" || x.cle === "ligue", mois = t => new Date(t).toLocaleDateString("fr-FR", { month: "long" });
+  const attendu = x => x.cle === "ffbb" ? "attendu en " + mois(x.t) : x.cle === "club" ? "attendu avant le " + echLong_(x.t) : "attendu le " + echLong_(x.t);
+  const quand = x => (x.t < m.auj ? (dette(x) ? "Depuis le " : "Prévu le ") : dette(x) ? "Dès le " : x.cle === "club" ? "D'ici le " : "Le ") + echLong_(x.t);
+  const recu = (x, txt) => `<button type="button" class="small-btn ech-recu" data-p="${x.cle}" data-m="${x.v.toFixed(2).replace(".", ",")}" data-d="${isoLocal_(new Date(x.t))}" aria-label="J'ai reçu ${formatMoney(x.v)}, ${x.nom}">${txt}</button>`;
+  const periode = x => echPeriode_(x.k, x.t, x.M, periodesPaie_, zonesUser_()[x.k === "ligue" ? "ligue" : "cd"].toLowerCase()).replace(/(\d|1er) /g, "$1\u00a0");
+
+  const gros = echGros_(tous, m.auj), R = tous.filter(x => x.ret).sort((a, b) => a.t - b.t);
+  const jours = gros && Math.round((gros.t - m.auj) / 86400000);
+  const blocGros = gros ? `<section class="ech-gros"><h3>Prochain gros virement</h3><strong>${formatMoney(gros.v)}</strong>
+    <p><b>${gros.l.some(dette) ? "À partir du " + echLong_(gros.t, 1) : gros.l.every(x => x.cle === "club") ? "D'ici le " + echLong_(gros.t, 1) : "Le " + echLong_(gros.t, 1)}</b><span>${jours < 1 ? "aujourd'hui" : jours === 1 ? "demain" : "dans " + jours + " jours"}</span></p>
+    <ul>${gros.l.map(x => `<li><i class="ech-c ech-c--${x.cle}"></i>${x.nom}${gros.l.length > 1 ? " <b>" + formatMoney(x.v) + "</b>" : ""}</li>`).join("")}</ul></section>` : "";
+  const blocRet = R.length ? `<section class="ech-ret"><h3><span>En retard</span><b>${formatMoney(R.reduce((s, x) => s + x.v, 0))}</b></h3>
+    ${R.slice(0, ECH_RETARDS_).map(x => `<div><p><b>${x.nom}, ${formatMoney(x.v)}</b><small>${attendu(x)}${x.cle === "club" && x.M[0]._date ? ", match du " + echJour_(x.M[0]._date) : ""}</small></p>${recu(x, "Reçu")}</div>`).join("")}
+    ${R.length > ECH_RETARDS_ ? `<p class="card-sub">Et ${R.length - ECH_RETARDS_} de plus, dans les menus ci-dessous.</p>` : ""}</section>` : "";
+  const virement = x => `<li${x.ret ? ' class="is-ret"' : ""}><details data-panel="ech-${x.k}-${x.t}"${PASSES_OUVERTS["ech-" + x.k + "-" + x.t] ? " open" : ""}><summary><span><b>${x.ret ? "En retard" : quand(x)}</b><small>${x.ret ? attendu(x) + "<br>" : ""}${escapeHtml(periode(x))}</small></span><strong>${formatMoney(x.v)}</strong></summary>
+    <ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul></details>${x.ret || x.t <= m.auj ? recu(x, "J'ai reçu les " + formatMoney(x.v)) : ""}</li>`;
+  const menu = p => {
+    const ret = p.l.filter(x => x.ret), id = "ech-" + p.cle;
+    const sous = ret.length ? `<small class="is-ret">${formatMoney(ret.reduce((s, x) => s + x.v, 0))} en retard</small>` : `<small>${p.l.length > 1 ? p.l.length + " virements" : p.l.length ? quand(p.l[0]) : "Sans date prévue"}</small>`;
+    return `<details class="ech-pay" data-panel="${id}"${PASSES_OUVERTS[id] ? " open" : ""}><summary><i class="ech-c ech-c--${p.cle}"></i><span><b>${p.nom}</b>${sous}</span><strong>${formatMoney(p.du)}</strong></summary>
+      <ul class="ech-l">${p.l.map(virement).join("")}${p.sans > 0.004 ? `<li class="ech-sans"><span>Sans date prévue</span><strong>${formatMoney(p.sans)}</strong></li>` : ""}</ul></details>`;
+  };
+  return `<div class="ech-tel">${blocGros}${blocRet}</div><div class="ech-tel"><h3 class="ech-h"><span>Par payeur</span><span><b>${formatMoney(P.reduce((s, p) => s + p.du, 0))}</b> à recevoir</span></h3>${note || ""}${P.map(menu).join("")}</div>`.replace(/\u202f/g, "\u00a0");   // l'espace fine des milliers disparaît dans cette police
 }
 /* b19 — Haut de la page Paiements.
    « À recevoir ce mois-ci » = reste dû des missions dont l'ÉCHÉANCE (colonne
@@ -3899,28 +4035,48 @@ function renderArgentTel_(root, rows) {
   const recus = rows.filter(r => statutDe(r) === "Reçu").sort(sortByDateDesc);
   const benev = rows.filter(r => statutDe(r) === BENEVOLE).sort(sortByDateDesc);
   const sum = (l, k) => l.reduce((t, r) => t + (r[k] || 0), 0);
-  const bloc = (id, titre, liste, ouvertDef, cls) => {
+  const bloc = (id, titre, liste, ouvertDef, cls, tot) => {
     if (!liste.length) return "";
     const ouvert = PASSES_OUVERTS[id] !== undefined ? PASSES_OUVERTS[id] : ouvertDef;
     return `<details class="past-block pay-bloc ${cls || ""}" data-panel="${id}"${ouvert ? " open" : ""}>
-      <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">${titre}</span><span class="count">${liste.length}</span></span></summary>
+      <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">${titre}</span><span class="count">${liste.length}</span>${tot ? `<span class="pay-bloc-tot">${formatMoney(tot)}</span>` : ""}</span></summary>
       <div class="past-body">${lotArgent_(id, liste)}</div></details>`;
   };
+  const otm = dontOtm_(rows), ech = echeancesTel_(otm);   // b307 — les deux blocs et les menus remplacent les trois chiffres ; les listes de matchs restent en dessous, repliées
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
-    <div class="tel-kpis">
+    ${ech || `<div class="tel-kpis">
       <div class="tel-kpi ${retards.length ? "tel-kpi--ko" : ""}"><strong>${formatMoney(sum(retards, "_reste"))}</strong><span>en retard${retards.length ? " · " + retards.length : ""}</span></div>
       <div class="tel-kpi tel-kpi--att"><strong>${formatMoney(sum(aVenir, "_reste"))}</strong><span>à venir</span></div>
       <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
     </div>
     <p class="pay-mois-l pay-mois-l--tel">${moisEtSuivant_()}</p>
-    ${dontOtm_(rows)}
-    ${echeancesTel_()}
-    ${bloc("tel-retard", "En retard", retards, true, "is-retard")}
-    ${bloc("tel-avenir", "À percevoir", aVenir, true)}
-    ${bloc("tel-recus", "Reçus", recus, false)}
-    ${bloc("tel-benev", "Bénévole", benev, false)}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
+    ${otm}`}
+    ${ech ? '<h3 class="ech-h">Match par match</h3>' : ""}
+    ${bloc("tel-retard", "En retard", retards, !ech, "is-retard", sum(retards, "_reste"))}
+    ${bloc("tel-avenir", "À percevoir", aVenir, !ech, "", sum(aVenir, "_reste"))}
+    ${bloc("tel-recus", "Reçus", recus, false, "", sum(rows, "_encaisse"))}
+    ${bloc("tel-benev", "Bénévole", benev, false)}
+    ${releveTel_()}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root); attachLotsArgent_(root);
+  root.querySelectorAll(".ech-ms .acc-vers-match").forEach(b => b.addEventListener("click", () => ouvrirMatch(b.dataset.uid)));
+  const an = root.querySelector("#relTelAn"); if (an) an.addEventListener("change", () => { state.exportYear = Number(an.value); PASSES_OUVERTS["tel-releve"] = true; an.blur(); renderPaiements(); });
+  const pdf = root.querySelector("#relTelPdf"); if (pdf) pdf.addEventListener("click", () => fiscalPdf_(dossierFiscal_(Number(state.exportYear))));
+}
+/* b307 — le dossier fiscal de l'année au téléphone (la page Export reste réservée à l'ordinateur) : même calcul, même PDF, mêmes formules. */
+function exportAnneeDefaut_() { const n = new Date(), y = n.getFullYear() - (n.getMonth() < 6 ? 1 : 0); return exportAnnees_().includes(y) ? y : n.getFullYear(); }   // de janvier à juin, l'année à déclarer est la précédente
+function releveTel_() {
+  if (window.rtAbonnement && !window.rtAbonnement.permis("export")) return "";
+  if (!state.exportYear) state.exportYear = exportAnneeDefaut_();
+  const D = dossierFiscal_(Number(state.exportYear));
+  return `<details class="past-block pay-bloc" data-panel="tel-releve"${PASSES_OUVERTS["tel-releve"] ? " open" : ""}>
+    <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Mon relevé de l'année</span></span></summary>
+    <div class="past-body"><section class="table-card">
+      <div class="field"><label for="relTelAn">Année civile</label><select id="relTelAn">${exportAnnees_().map(y => `<option value="${y}"${y === D.annee ? " selected" : ""}>${y}</option>`).join("")}</select></div>
+      <div class="fisc-total"><span>Reçu en ${D.annee}</span><strong>${formatMoney(D.recu)}</strong></div>
+      <p class="card-sub">Sommes reçues du 1er janvier au 31 décembre, par payeur puis une par une.</p>
+      <button type="button" class="small-btn" id="relTelPdf"${D.etat === "vide" ? " disabled" : ""}>Télécharger le PDF</button>
+    </section></div></details>`;
 }
 /* b299 — listes de la page Argent par paquets : 240 matchs faisaient 42 écrans et 1,3 s de dessin. */
 const LOT_ARGENT_ = 10, _lotsArgent = {};
@@ -3945,7 +4101,9 @@ function renderPaiements() {
   const root = document.getElementById("paiements");
   const rows = state.filteredRows.filter(r => r._format !== "Alerte" && r._isActive).sort(sortByPaymentThenDate);
   if (!rows.length) { root.innerHTML = empty("Aucun paiement pour cette saison."); baremeZone_(root); return; }
-  if (estTel_()) { renderArgentTel_(root, rows); virementZone_(root); baremeZone_(root); return; }
+  if (estTel_()) {
+    if (!periodesPaie_ && SB.actif) { periodesPaie_ = {}; SB.lu("config_globale?select=valeur&cle=eq.pub.periodes_paiement").then(l => { periodesPaie_ = (l && l[0] && l[0].valeur) || {}; if (document.querySelector(".ech-tel")) renderPaiements(); }).catch(() => { periodesPaie_ = null; }); }
+    renderArgentTel_(root, rows); virementZone_(root); baremeZone_(root); return; }
 
   // Les dossiers en retard figurent déjà dans le bloc « Warnings » : pas de doublon dessous.
   const dejaRelance = new Set(rows.filter(paiementEnRetard).map(r => get(r, "UID")));
@@ -3982,7 +4140,7 @@ function renderPaiements() {
       <div class="kpi"><label>Déjà reçu</label><strong>${formatMoneyC(totalRecu)}</strong><span class="sub">${rows.filter(r => (r._encaisse || 0) > 0).length} paiement(s) encaissé(s)${benevoles.length ? " · " + benevoles.length + " bénévole(s)" : ""}</span></div>
     </div>
     <div id="moisZone">${renderMoisPaiements_()}</div>
-    <div class="rb-pc-only pay-vers-analyse"><button type="button" class="small-btn secondary" data-goto-analyse="export">Export annuel → page Export</button></div>
+    <div class="rb-pc-only pay-vers-analyse"><button type="button" class="small-btn secondary" data-goto-analyse="export" data-mode="year">Préparer mes impôts</button></div>
     <div id="paieAnaZone">${renderAnalysePaiements_(rows)}</div>
     <h2 class="section-title">Missions par statut</h2>
     ${retards.length ? bloc("En retard (échéance dépassée)", retards, false) : ""}
@@ -3992,7 +4150,7 @@ function renderPaiements() {
   attachPaymentListeners(root);
   attachContactListeners(root);
   attachPastToggle(root); attachLotsArgent_(root);
-  root.querySelectorAll("[data-goto-analyse]").forEach(b => b.addEventListener("click", () => setActiveTab(b.dataset.gotoAnalyse)));
+  root.querySelectorAll("[data-goto-analyse]").forEach(b => b.addEventListener("click", () => { if (b.dataset.mode) state.exportMode = b.dataset.mode; setActiveTab(b.dataset.gotoAnalyse); }));
   attachAnalysePaiements_(root, rows);
   virementZone_(root); baremeZone_(root);   // b78f
 }
@@ -4123,20 +4281,17 @@ function renderAnalysePaiements_(rows) {
   const grille = vide ? "" : [4, 3, 2, 1].map(i => `<span class="pa-grid-l" style="bottom:${(i / 4 * 100).toFixed(1)}%"><i>${escapeHtml(kEur(max * i / 4))}</i></span>`).join("");
   const legende = PA_ORDRE_.map(c => `<span class="pa-leg"><i class="pa-c-${c}"></i>${escapeHtml(PAYEURS_LIB_[c])}</span>`).join("") + `<span class="pa-leg"><i class="pa-ret"></i>En retard</span><span class="pa-leg"><i class="pa-att"></i>Encore attendu</span>`;
   const cats = paCategories_(valides, axe);
-  const maxDu = Math.max(1, ...cats.map(c => c.du));
   const lignes = cats.map(c => {
     const pct = c.du > 0 ? Math.round(c.recu / c.du * 100) : 0;
     const dl = c.delais.length ? Math.round(c.delais.reduce((a, b) => a + b, 0) / c.delais.length) + " j" : "—";
     return `<tr><td><strong>${escapeHtml(c.c)}</strong></td><td class="num">${c.n}</td><td class="num">${formatMoney(c.du)}</td><td class="num pa-ok">${formatMoney(c.recu)}</td><td class="num${c.reste > 0 ? " pa-reste" : ""}">${c.reste > 0 ? formatMoney(c.reste) : "—"}</td>
-      <td class="pa-taux"><span class="pa-jauge"><span style="width:${pct}%"></span></span><b>${pct} %</b></td><td class="num">${dl}</td></tr>
-      <tr class="pa-part"><td colspan="7"><span style="width:${(c.du / maxDu * 100).toFixed(1)}%"></span></td></tr>`;
+      <td><span class="pa-taux"><span class="pa-jauge"><span style="width:${pct}%"></span></span><b>${pct} %</b></span></td><td class="num">${dl}</td></tr>`;
   }).join("");
   return `
     <section class="pa-wrap">
       <h2 class="section-title">Analyse des paiements</h2>
       <div class="pa-kpis">
-        <div class="pa-kpi"><label>Reçu sur la saison</label><strong>${formatMoneyC(D.recuTot)}</strong><span>${D.meilleur ? "meilleur mois : " + escapeHtml(monthLabelOf(D.meilleur.k)) + " (" + escapeHtml(formatMoney(D.meilleur.total)) + ")" : "aucun versement daté"}</span></div>
-        <div class="pa-kpi"><label>Reste à percevoir</label><strong>${formatMoneyC(D.resteTot)}</strong><span>missions jouées ou à venir, non soldées</span></div>
+        <div class="pa-kpi"><label>Meilleur mois</label><strong>${D.meilleur ? formatMoneyC(D.meilleur.total) : "—"}</strong><span>${D.meilleur ? escapeHtml(monthLabelOf(D.meilleur.k)) : "aucun versement daté"}</span></div>
         <div class="pa-kpi"><label>Délai moyen de paiement</label><strong>${D.moyDelai === null ? "—" : D.moyDelai + " j"}</strong><span>du match au versement</span></div>
         <div class="pa-kpi"><label>Taux d'encaissement</label><strong>${D.taux === null ? "—" : Math.round(D.taux * 100) + " %"}</strong><span>sur les échéances déjà passées</span></div>
       </div>
@@ -4150,7 +4305,7 @@ function renderAnalysePaiements_(rows) {
       </div>
       <div class="pa-card">
         <div class="pa-card-head"><h3>Analyse par catégorie</h3>
-          <div class="pa-axes" role="tablist">${Object.keys(PA_AXES_).map(a => `<button type="button" class="pa-axe${a === axe ? " active" : ""}" data-pa-axe="${a}">${escapeHtml(PA_AXES_[a])}</button>`).join("")}</div></div>
+          <div class="pa-axes" role="group" aria-label="Classer par">${Object.keys(PA_AXES_).map(a => `<button type="button" class="pa-axe${a === axe ? " active" : ""}" aria-pressed="${a === axe}" data-pa-axe="${a}">${escapeHtml(PA_AXES_[a])}</button>`).join("")}</div></div>
         <div class="table-wrap"><table class="pa-table">
           <thead><tr><th>${escapeHtml(PA_AXES_[axe])}</th><th class="num">Missions</th><th class="num">Dû</th><th class="num">Reçu</th><th class="num">Reste</th><th>Encaissé</th><th class="num">Délai</th></tr></thead>
           <tbody>${lignes}</tbody></table></div>
@@ -4442,7 +4597,7 @@ function virementZone_(root) {
       <div id="virL" class="vir-l"></div>
       <div id="virH" class="vir-h"></div>
     </div>`;
-  // b238 (retour de Clément) : sur téléphone, le bouton « J'ai reçu un virement » vient après les chiffres et les virements attendus.
+  // b307 (retour de Clément) : sur téléphone, « J'ai reçu un virement » vient juste sous les deux blocs, avant les menus par payeur (premier .ech-tel).
   const tete = (estTel_() && (root.querySelector(":scope > .ech-tel") || root.querySelector(":scope > .pay-mois-l--tel"))) || root.querySelector(":scope > h2, :scope > .section-title, :scope > .page-head, :scope > header");   // b98 — le titre de la page reste en haut
   if (tete) tete.after(z); else root.prepend(z);
   if (state._virOuvert) z.open = true;
@@ -4611,7 +4766,7 @@ function bpPaieHtml_(qui, question, regle, delai) {
       <div class="bp-modes" role="group" aria-label="${question}">${b("jours", "Quelques jours après le match")}${b("mois", "Une fois par mois")}${b("periodes", "À des dates précises")}</div>
       <div class="bp-m" data-bp-m="jours"${mode === "jours" ? "" : " hidden"}><label class="field"><span>Combien de jours après le match, en moyenne ?</span><input type="number" min="0" max="180" inputmode="numeric" data-bp-jours value="${delai != null ? escapeHtml(String(delai)) : ""}" placeholder="ex. 40"></label></div>
       <div class="bp-m" data-bp-m="mois"${mode === "mois" ? "" : " hidden"}><label class="field"><span>Quel jour du mois suivant ?</span><input type="number" min="1" max="31" inputmode="numeric" data-bp-jour value="${r && r.mode === "mois" ? r.jour : ""}" placeholder="ex. 10"></label><p class="card-sub">Exemple : un match d'octobre, payé le <span data-bp-ex>${r && r.mode === "mois" ? Math.min(r.jour, 30) : 10}</span> novembre.</p></div>
-      <div class="bp-m" data-bp-m="periodes"${mode === "periodes" ? "" : " hidden"}><p class="card-sub">Recopie le calendrier de paiement que tu as reçu : une ligne par période.</p><div class="bp-per">${lignes.map(bpLigne_).join("")}</div><button type="button" class="small-btn secondary" data-bp-addp>+ Ajouter une période</button></div>
+      <div class="bp-m" data-bp-m="periodes"${mode === "periodes" ? "" : " hidden"}>${lignes.length > 3 ? '<details class="bp-plus"><summary>Payé le ' + escapeHtml(lignes.map(p => p[2].slice(0, 5)).join(", ")) + ' <span class="card-sub">(voir ou corriger)</span></summary>' : ""}<p class="card-sub">Recopie le calendrier de paiement que tu as reçu : une ligne par période.</p><div class="bp-per">${lignes.map(bpLigne_).join("")}</div><button type="button" class="small-btn secondary" data-bp-addp>+ Ajouter une période</button>${lignes.length > 3 ? "</details>" : ""}</div>
     </div>`;
 }
 /* Lit un bloc « Quand … te paie ? ». Bloc absent : { absent: true } (on ne touche pas à ce qui est déjà enregistré). */
@@ -4647,16 +4802,19 @@ async function baremeZone_(root) {
     const lgConnue = lgK === "lrgeb" || !lgK || Object.values(per).some(x => x && Array.isArray(x[lgK]) && x[lgK].length) || (bar.delais && bar.delais[lgK] != null) || (bar.jours_mois && bar.jours_mois[lgK] != null);
     if (cdConnu && lgConnue) return;
     const l = await SB.get("baremes_proposes?select=*&limit=1"); const bp = (l && l[0]) || null;
-    const parts = (bp && bp.parts) || {}, plus = (parts._plus && typeof parts._plus === "object" ? parts._plus : {});
+    // b307 : barème publié par le comité (recopié de son document, source donnée) : il remplit la carte, l'arbitre vérifie et envoie. Jamais utilisé sans ce geste.
+    const pubC = !cdConnu && !bp ? (await fetch("./data/baremes-publics.json").then(x => x.ok ? x.json() : {}).catch(() => ({})))[Z.cd] || null : null;
+    const parts = (bp && bp.parts) || (pubC && pubC.parts) || {}, plus = (parts._plus && typeof parts._plus === "object" ? parts._plus : {});
     const nomLigue = (typeof rtNomLigue_ === "function" && rtNomLigue_(Z.ligue)) || Z.ligue;
     let z = root.querySelector("#payBareme"); if (!z) { z = document.createElement("div"); z.id = "payBareme"; const h = root.querySelector(".section-title"); if (h && h.nextSibling) h.parentNode.insertBefore(z, h.nextSibling); else root.prepend(z); }
     const etat = bp ? (bp.statut === "valide" ? "Validé par l'équipe ✓" : bp.statut === "rejete" ? "Refusé : vérifie les montants et renvoie" : "Envoyé · en cours de vérification (déjà utilisé pour tes calculs)") : "";
     const champ = (attr, c, o) => `<label class="field"><span>${c}</span><input type="number" min="0" max="300" step="0.5" inputmode="decimal" ${attr}="${c}" value="${o && o[c] != null && typeof o[c] !== "object" ? escapeHtml(String(o[c])) : ""}" placeholder="€"></label>`;
     const aPart = !!(plus.qr || plus.inter || plus.amicaux);
     z.innerHTML = `<div class="table-card bp-card">
-      <div class="bp-head"><div><h3>${cdConnu ? "Ta ligue : paiements à renseigner" : "Ton comité : montants à renseigner"}</h3>
-        <p class="card-sub">Nous ne connaissons pas encore ${!cdConnu ? "le barème du <b>" + escapeHtml(Z.cd) + "</b>" : ""}${!cdConnu && !lgConnue ? " ni " : ""}${!lgConnue ? "les dates de paiement de la ligue <b>" + escapeHtml(nomLigue) + "</b>" : ""}. ${!cdConnu ? "Tes kilomètres sont déjà comptés : il ne manque que le montant fixe du match." : "Tes montants ne changent pas : c'est seulement pour savoir quand tu seras payé."}</p></div>
+      <div class="bp-head"><div><h3>${cdConnu ? "Ta ligue : paiements à renseigner" : "Ton comité : montants à " + (pubC ? "vérifier" : "renseigner")}</h3>
+        <p class="card-sub">${pubC ? "Il reste à confirmer" : "Nous ne connaissons pas encore"} ${!cdConnu ? "le barème du <b>" + escapeHtml(Z.cd) + "</b>" : ""}${!cdConnu && !lgConnue ? (pubC ? " et " : " ni ") : ""}${!lgConnue ? "les dates de paiement de la ligue <b>" + escapeHtml(nomLigue) + "</b>" : ""}. ${!cdConnu ? "Tes kilomètres sont déjà comptés : il ne manque que le montant fixe du match." : "Tes montants ne changent pas : c'est seulement pour savoir quand tu seras payé."}</p></div>
         ${etat ? `<span class="bp-etat">${escapeHtml(etat)}</span>` : ""}</div>
+      ${pubC ? `<p class="bp-q">Montants ${escapeHtml(pubC.saison)} déjà remplis d'après <a href="${escapeHtml(pubC.source)}" target="_blank" rel="noopener noreferrer">ton comité</a>. Vérifie-les, puis envoie.${pubC.dates ? " Paiement : " + escapeHtml(pubC.dates) + "." : ""}${pubC.note ? "<br>" + escapeHtml(pubC.note) + "." : ""}</p>` : ""}
       ${!cdConnu ? `<div class="bp-q">Montant fixe d'un match, par catégorie</div>
         <div class="bp-grid">${BAREME_CATS_.map(c => champ("data-bp-cat", c, parts)).join("")}</div>
         <details class="bp-plus"${aPart ? " open" : ""}><summary>Des montants différents pour certains matchs ? <span class="card-sub">(facultatif)</span></summary>
@@ -4749,53 +4907,35 @@ function csvCellule_(v) {
    Consomment s.cash_flow et s.comparaison_saison_precedente.
    =================================================================== */
 
-function renderCashFlow_(cf) {
-  if (!cf) return "";
-  const h = cf.horizon || {};
-  const ret = cf.en_retard || { montant: 0, nb: 0 };
-  const proch = cf.prochaine;
-  const spark = cashFlowSparkline_(cf.echeances || []);
-  return `
-    <h2 class="section-title">Trésorerie prévisionnelle</h2>
-    <div class="kpi-grid">
-      <div class="kpi hero">
-        <label>Reste à percevoir</label>
-        <strong>${formatMoney(cf.a_percevoir_total)}</strong>
-        <span class="sub">${proch ? "prochaine échéance : " + escapeHtml(proch.date) + " · " + money(proch.montant) : "aucune échéance à venir"}</span>
-      </div>
-      <div class="kpi"><label>D'ici 30 jours</label><strong>${formatMoney(h.j30)}</strong></div>
-      <div class="kpi"><label>D'ici 60 jours</label><strong>${formatMoney(h.j60)}</strong></div>
-      <div class="kpi"><label>D'ici 90 jours</label><strong>${formatMoney(h.j90)}</strong></div>
-      <div class="kpi${ret.montant > 0 ? " kpi-alert" : ""}"><label>En retard</label><strong>${formatMoney(ret.montant)}</strong><span class="sub">${ret.nb} échéance(s) dépassée(s)</span></div>
-    </div>
-    <p class="card-sub cf-intro">Ce qui doit encore t'être versé, par date prévue (échéancier du comité, calendrier de la Ligue, 15 du mois suivant pour la fédération, 30 jours pour les clubs).</p>
-    ${spark}
-    ${cfTableau_()}
-        <div class="stat-note">${escapeHtml(cf.note || "")}</div>`;
-}
-
-/* b20 — tableau calculé côté site à partir des dates attendues : on voit
-   QUI paie, QUAND, et dans combien de jours. */
-function cfTableau_() {
+/* b307 — tuiles, courbe et liste partagent ce calcul, avec les dates de la page Paiements (avant : les statistiques donnaient une
+   date inventée aux paiements sans date, et la courbe contredisait la liste). */
+function cfEcheances_() {
   const auj = new Date(); auj.setHours(0, 0, 0, 0);
-  const groupes = {};
+  const groupes = {}; let sansDate = 0, cumul = 0;
   (state.filteredRows || []).forEach(r => {
     if (!r._isActive || r._format === "Alerte" || r._benevole || !(r._reste > 0)) return;
     const lim = parseFrDate(get(r, "Date attendue") || get(r, "Date paiement")), tot = echPrevue_(r), d = tot < auj ? lim : tot;
-    if (!d || d < auj) return;
-    const k = d.getTime();
-    const g = groupes[k] = groupes[k] || { d, nb: 0, montant: 0, payeurs: {} };
-    g.nb++; g.montant += r._reste;
-    const p = PAYEURS_LIB_[payeurAffiche_(r)] || "Autre"; g.payeurs[p] = (g.payeurs[p] || 0) + 1;
+    if (!d) { sansDate += r._reste; return; }
+    if (d < auj) return;
+    const g = groupes[d.getTime()] = groupes[d.getTime()] || { d, nb: 0, montant: 0, payeurs: {} };
+    g.nb++; g.montant += r._reste; g.payeurs[PAYEURS_LIB_[payeurAffiche_(r)] || "Autre"] = 1;
   });
   const l = Object.values(groupes).sort((a, b) => a.d - b.d);
+  l.forEach(g => { cumul += g.montant; g.cumul = round2(cumul); g.jours = Math.round((g.d - auj) / 86400000); g.date = g.d.toLocaleDateString("fr-FR"); });
+  return { l, sansDate: round2(sansDate) };
+}
+function renderCashFlow_() {
+  const { l, sansDate } = cfEcheances_();
   if (!l.length) return "";
-  let cumul = 0;
-  const dans = d => { const j = Math.round((d - auj) / 86400000); return j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans " + j + " jours"; };
-  /* b74 — une ligne simple par versement (date · payeur · montant), détail au clic : plus de grand tableau. */
-  return `<div class="cf-lignes">${l.map(g => { cumul += g.montant; return `<details class="cf-ligne">
-      <summary><span class="cf-l-date">${escapeHtml(g.d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }))}<small>${dans(g.d)}</small></span><span class="cf-l-pay">${escapeHtml(Object.keys(g.payeurs).join(", "))}</span><strong class="cf-l-mt">${money(g.montant)}</strong></summary>
-      <div class="cf-l-det">${g.nb} mission${g.nb > 1 ? "s" : ""} · total cumulé à cette date : ${money(cumul)}</div></details>`; }).join("")}</div>`;
+  const dans = j => j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans " + j + " jours", sous = n => formatMoney(l.filter(g => g.jours <= n).reduce((t, g) => t + g.montant, 0));
+  return `
+    <h2 class="section-title">Versements à venir</h2>
+    <div class="kpi-grid">${[30, 60, 90].map(n => kpi(`D'ici ${n} jours`, sous(n))).join("")}</div>
+    <p class="card-sub cf-intro">Par date prévue, retards non compris : ils sont dans Paiements.${sansDate ? ` ${formatMoney(sansDate)} n'ont pas encore de date prévue.` : ""}</p>
+    ${cashFlowSparkline_(l)}
+    <div class="cf-lignes">${l.map(g => `<details class="cf-ligne">
+      <summary><span class="cf-l-date">${escapeHtml(g.d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }))}<small>${dans(g.jours)}</small></span><span class="cf-l-pay">${escapeHtml(Object.keys(g.payeurs).join(", "))}</span><strong class="cf-l-mt">${money(g.montant)}</strong></summary>
+      <div class="cf-l-det">${g.nb} mission${g.nb > 1 ? "s" : ""} · total cumulé à cette date : ${money(g.cumul)}</div></details>`).join("")}</div>`;
 }
 
 /* Courbe cumulée des encaissements à venir — SVG maison, aucun canvas :
@@ -4823,7 +4963,7 @@ function cashFlowSparkline_(echeances) {
   const paliers = [0.5, 1].map(f => ({ y: py(maxCumul * f), t: money(maxCumul * f) }));
   return `
     <div class="cf-chart">
-      <div class="cf-chart-t"><strong>Ce que tu auras touché, date après date</strong><span>Chaque point est un versement prévu ; à droite, le total qui reste à percevoir.</span></div>
+      <div class="cf-chart-t"><strong>Ce que tu auras touché, date après date</strong><span>Chaque point est un versement prévu ; à droite, le total prévu, retards non compris.</span></div>
       <div class="cf-zone">
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Cumul des versements prévus dans le temps">
           <defs><linearGradient id="cfDeg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--green, #22C55E)" stop-opacity=".38"/><stop offset="1" stop-color="var(--green, #22C55E)" stop-opacity="0"/></linearGradient></defs>
@@ -4841,7 +4981,7 @@ function cashFlowSparkline_(echeances) {
 }
 
 function renderComparaisonN1_(c) {
-  if (!c || !c.disponible) return "";
+  if (!c || !c.disponible || !c.precedente.missions) return "";   // b307 : sans saison passée, rien à comparer
   const cur = c.courante, prev = c.precedente, d = c.delta;
   const fleche = v => v > 0 ? "▲" : (v < 0 ? "▼" : "＝");
   const cls = v => v > 0 ? "delta-up" : (v < 0 ? "delta-down" : "");
@@ -4869,7 +5009,6 @@ function renderAnalyseTel_() {
   if (!rows.length) { root.innerHTML = `<h2 class="section-title">Analyse</h2>${empty("Aucun match sur cette période.")}`; return; }
   const gross = rows.reduce((t, r) => t + (r._amount || 0), 0), cost = rows.reduce((t, r) => t + realFuelCostClient(r._kmEff, r._date), 0);
   const km = rows.reduce((t, r) => t + (r._kmEff || 0), 0), recu = rows.reduce((t, r) => t + (r._encaisse || 0), 0);
-  const retard = rows.filter(paiementEnRetard).reduce((t, r) => t + Math.max(0, (r._amount || 0) - (r._recu || 0)), 0);   // b211 — même règle qu'Argent (avant : seul le statut posé par le moteur, 24 retards sur 114)
   const fmt0 = v => Math.round(v).toLocaleString("fr-FR") + " €";
   // gains par mois (mois de la saison, dans l'ordre)
   const parMois = {}; rows.forEach(r => { if (!r._date) return; const k = r._date.getFullYear() * 100 + r._date.getMonth(); parMois[k] = (parMois[k] || 0) + (r._amount || 0); });
@@ -4877,11 +5016,9 @@ function renderAnalyseTel_() {
   const NOM_M = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   const barresMois = cles.length ? `<div class="ant-mois">${cles.map((k, i) => `<div class="ant-m"><b>${Math.round(vals[i])}</b><i style="height:${Math.max(4, vals[i] / mx * 78)}%"></i><span>${NOM_M[k % 100]}</span></div>`).join("")}</div>` : "";
   // qui paie quoi
-  const payeurs = {}; rows.forEach(r => { const p = (get(r, "Indemnisé par") || "Autre").trim() || "Autre"; const o = payeurs[p] = payeurs[p] || { du: 0, recu: 0, n: 0 }; o.du += r._amount || 0; o.recu += r._recu || 0; o.n++; });
-  const lp = Object.entries(payeurs).sort((a, b) => b[1].du - a[1].du).slice(0, 5);
-  const nomP = p => { const t = p.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-    return /LIGUE/.test(t) ? "Ligue" : /COMITE/.test(t) ? "Comité" : /FEDERATION|FFBB/.test(t) ? "Fédération" : /PARTS EGALES|ASSOCIATIONS|CLUB/.test(t) ? "Clubs (parts égales)" : p.charAt(0) + p.slice(1).toLowerCase(); };
-  const barreP = ([p, o]) => `<div class="ant-p"><div class="ant-p-h"><span>${escapeHtml(nomP(p))} <small class="ant-n">· ${o.n} match${o.n > 1 ? "s" : ""}</small></span><b>${fmt0(o.du)}</b></div><div class="evt-bar"><i style="width:${o.du ? Math.min(100, o.recu / o.du * 100) : 0}%;background:var(--green, #1F9D61)"></i></div><small class="ant-n">${fmt0(o.recu)} reçus · ${o.du ? Math.round(o.recu / o.du * 100) : 0} %</small></div>`;
+  const payeurs = {}; rows.forEach(r => { const p = PAYEURS_LIB_[payeurAffiche_(r)] || PAYEURS_LIB_.club, o = payeurs[p] = payeurs[p] || { du: 0, recu: 0, n: 0 }; o.du += r._amount || 0; o.recu += r._encaisse || 0; o.n++; });
+  const lp = Object.entries(payeurs).sort((a, b) => b[1].du - a[1].du);
+  const barreP = ([p, o]) => `<div class="ant-p"><div class="ant-p-h"><span>${escapeHtml(p)} <small class="ant-n">· ${o.n} match${o.n > 1 ? "s" : ""}</small></span><b>${fmt0(o.du)}</b></div><div class="evt-bar"><i style="width:${o.du ? Math.min(100, o.recu / o.du * 100) : 0}%;background:var(--green, #1F9D61)"></i></div><small class="ant-n">${fmt0(o.recu)} reçus · ${o.du ? Math.round(o.recu / o.du * 100) : 0} %</small></div>`;
   const n5 = rows.filter(r => r._format === "5x5").length, n3 = rows.length - n5;
   root.innerHTML = `
     <h2 class="section-title">Analyse <span class="count">${escapeHtml(periode)}</span></h2>
@@ -4890,7 +5027,7 @@ function renderAnalyseTel_() {
       <div class="evt-k"><span class="evt-v" style="color:var(--green, #1F9D61)">${fmt0(gross - cost)}</span><span class="evt-l">Net (indemnités − carburant)</span><span class="evt-s">${rows.length} matchs · ${n5} en 5×5 · ${n3} en 3×3</span></div>
       <div class="evt-k"><span class="evt-v">${fmt0(gross)}</span><span class="evt-l">Indemnités</span><span class="evt-s">dont ${fmt0(recu)} reçus</span></div>
       <div class="evt-k"><span class="evt-v">${Math.round(km).toLocaleString("fr-FR")}<small> km</small></span><span class="evt-l">Kilomètres A/R</span><span class="evt-s">carburant ${fmt0(cost)}</span></div>
-      <div class="evt-k"><span class="evt-v" style="color:${retard > 0 ? "var(--red, #E0313C)" : "inherit"}">${fmt0(retard)}</span><span class="evt-l">En retard</span><span class="evt-s">${km > 0 ? (gross / km).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " € par km" : ""}</span></div>
+      <div class="evt-k"><span class="evt-v">${km > 0 ? money(gross / km) : "—"}</span><span class="evt-l">Indemnité par km</span><span class="evt-s">${Math.round(km / rows.length)} km par match</span></div>
     </div>
     ${barresMois ? `<div class="table-card evt-card"><h3>Indemnités par mois</h3>${barresMois}</div>` : ""}
     <div class="table-card evt-card"><h3>Qui te paie</h3><p class="card-sub" style="margin:0 0 8px">Barre verte : part déjà reçue.</p>${lp.map(barreP).join("")}</div>`;   // b211 (audit G5)
@@ -4939,21 +5076,17 @@ function renderStatsInner_() {
     <h2 class="section-title">Bilan financier <span class="count">${escapeHtml(s.season)}</span></h2>
     <div class="kpi-grid">
       <div class="kpi hero">
-        <label>Revenu net réel (indemnités − carburant)</label>
+        <label>Net de la saison (joués et désignés, carburant déduit)</label>
         <strong>${formatMoney(t.net_reel)}</strong>
         <span class="sub">${t.missions} mission(s) · ${t.matchs5x5} en 5×5 · ${t.tournois3x3} en 3×3</span>
       </div>
       <div class="kpi"><label>Indemnités brutes</label><strong>${formatMoney(t.indemnite_brute)}</strong></div>
       <div class="kpi"><label>Coût carburant réel</label><strong>−${formatMoney(t.cout_reel_carburant)}</strong></div>
-      <div class="kpi"><label>Déjà reçu</label><strong>${formatMoney(t.recu_total)}</strong><span class="sub">${t.nb_recu} paiement(s)</span></div>
-      <div class="kpi"><label>Reste à percevoir</label><strong>${formatMoney(t.a_recevoir_total)}</strong><span class="sub">${t.nb_a_recevoir} en attente</span></div>
     </div>`;
   const efficacite = foldable_("Efficacité", `
     <div class="kpi-grid">
       <div class="kpi"><label>€ / km (indemnité)</label><strong>${money(m.eur_par_km)}</strong><span class="sub">0,40 €/km + match</span></div>
-      <div class="kpi"><label>€ / heure (net réel)</label><strong>${money(m.eur_par_heure_moyen)}</strong><span class="sub">trajet inclus</span></div>
-      <div class="kpi"><label>Coût réel / 100 km</label><strong>${money(m.cout_reel_par_100km)}</strong></div>
-      <div class="kpi"><label>KM total A/R</label><strong>${formatNumber(t.km_total_AR, " km")}</strong></div>
+      <div class="kpi"><label>Carburant aux 100 km</label><strong>${money(m.cout_reel_par_100km)}</strong></div>
       <div class="kpi"><label>Net moyen / mission</label><strong>${money(m.net_reel_par_mission)}</strong></div>
       <div class="kpi"><label>Indemnité moy. 5×5</label><strong>${money(m.indemnite_par_5x5)}</strong></div>
       <div class="kpi"><label>Indemnité moy. 3×3</label><strong>${money(m.indemnite_par_3x3)}</strong></div>
@@ -4964,7 +5097,7 @@ function renderStatsInner_() {
   const theme = THEMES.some(x => x[0] === state.statsTheme) ? state.statsTheme : "argent";
   const blocs = {
     argent: `${kpis}
-      ${renderCashFlow_(s.cash_flow)}
+      ${renderCashFlow_()}
       ${renderComparaisonN1_(s.comparaison_saison_precedente)}
       ${renderAggTable("Par saison", s.par_saison, "Saison")}
       ${renderAggTable("Par mois", s.par_mois, "Mois", "mois")}
@@ -5659,7 +5792,7 @@ function renderEvalCard_(ev) {
           ${ev.grille && ev.grille.length ? `<details class="ev-grille-det"><summary>Grille d'origine (${ev.grille.length} critères)</summary><table class="eval-grille"><tbody>${ev.grille.filter(g => !/observat|examinat|[ée]valuat(eur|rice)/i.test(g.critere || "")).map(g => `<tr><td>${escapeHtml(g.critere)}</td><td>${escapeHtml(g.valeur)}</td></tr>`).join("")}</tbody></table></details>` : ""}
           <div class="actions ev-actions">
             <button type="button" class="small-btn secondary" data-eval-reanalyse="${ev.id}">Ré-analyser le PDF</button>
-            <button type="button" class="action-link alerte-danger" data-del-eval-lien="${escapeHtml(ev.lien)}" data-del-eval-fichier="${escapeHtml(ev.fichier)}">Retirer du suivi (le PDF reste dans le Drive)</button>
+            <button type="button" class="action-link alerte-danger" data-del-eval-lien="${escapeHtml(ev.lien)}" data-del-eval-fichier="${escapeHtml(ev.fichier)}">Retirer du suivi (le PDF est gardé)</button>
           </div>
         </details>
         </div>
@@ -5813,7 +5946,7 @@ function renderProgression() {
       </div>
       <div id="evalProgress" class="eval-progress" hidden></div>
       <div class="actions" style="margin-top:10px">
-        <button class="small-btn secondary" type="button" id="importAllEvalsBtn">Importer les PDF déjà dans le Drive</button>
+        <button class="small-btn secondary" type="button" id="importAllEvalsBtn">Relire les PDF déjà déposés</button>
       </div>
     </div>
 
@@ -5916,7 +6049,7 @@ function renderProgression() {
   // Supprimer une évaluation importée (le PDF reste dans le Drive)
   root.querySelectorAll("[data-del-eval-lien]").forEach(btn => {
     btn.addEventListener("click", async () => {
-      if (!confirm("Retirer cette évaluation du suivi ? (le PDF reste dans le Drive)")) return;
+      if (!confirm("Retirer cette évaluation du suivi ? Le PDF est gardé dans ton espace.")) return;
       btn.disabled = true; btn.textContent = "Suppression…";
       try {
         const res = await jsonp("deleteEvaluation", { lien: btn.dataset.delEvalLien, fichier: btn.dataset.delEvalFichier });
@@ -5934,7 +6067,7 @@ function renderProgression() {
   const importAllBtn = root.querySelector("#importAllEvalsBtn");
   if (importAllBtn) importAllBtn.addEventListener("click", async () => {
     importAllBtn.disabled = true;
-    setStatus("Import des évaluations du Drive… (OCR + IA, patiente)", "");
+    setStatus("Lecture des évaluations déjà déposées, patiente un peu…", "");
     try {
       const res = await jsonp("importAllEvaluations");
       const r = res && res.result;
@@ -6095,6 +6228,13 @@ function loadProcedures() {
 function renderContacts() {
   const root = document.getElementById("contacts");
   if (!root) return;
+  if (state.contactsSubView === "convocations") {
+    if (convPdfOk_()) {
+      if (root.querySelector("#impFichiers")) return;   // un rafraîchissement des données ne doit pas couper un envoi en cours
+      root.innerHTML = monEspaceBar_("convocations") + renderConvocationsPdf_(); attachDropZones_(root); attachConvocationsPdf_(root); return;
+    }
+    state.contactsSubView = state.meLast = "procedures";
+  }
 
   if (state.contactsSubView === "contacts" && state.contacts === null) {
     if (state._contactsErreur) {
@@ -6606,10 +6746,8 @@ function renderDoublesStats_() {
 function renderRecords(rec) {
   if (!rec) return "";
   const items = [];
-  if (rec.plus_gros_deplacement) items.push(["Plus gros déplacement", `${rec.plus_gros_deplacement.km} km — ${rec.plus_gros_deplacement.lieu}`]);
   if (rec.plus_grosse_indemnite) items.push(["Plus grosse indemnité", `${formatMoney(rec.plus_grosse_indemnite.montant)} — ${rec.plus_grosse_indemnite.lieu}`]);
   if (rec.meilleur_net_reel) items.push(["Meilleur net réel", `${formatMoney(rec.meilleur_net_reel.net)} — ${rec.meilleur_net_reel.lieu}`]);
-  if (rec.pire_rentabilite_horaire) items.push(["Pire rentabilité horaire", `${money(rec.pire_rentabilite_horaire.eur_heure)}/h — ${rec.pire_rentabilite_horaire.lieu}`]);
   if (!items.length) return "";
   return foldable_("Records", `<div class="kpi-grid">${items.map(([l, v]) =>
     `<div class="kpi"><label>${escapeHtml(l)}</label><strong style="font-size:15px">${escapeHtml(v)}</strong></div>`).join("")}</div>`);
@@ -7846,7 +7984,7 @@ function fiscalPdf_(D) {
   ecrire("Indemnités reçues du 1er janvier au 31 décembre", M, 20.5, 9.5, false, gold);
   ecrire(MARQUE.nom, W - M, 13, 9.5, true, [255, 255, 255], { droite: true });
   ecrire(`Édité le ${new Date().toLocaleDateString("fr-FR")}`, W - M, 20.5, 8.5, false, [255, 255, 255], { droite: true });
-  ecrire("Nom et prénom : ______________________________", M, 38, 9.5, false, grey);
+  ecrire("Nom et prénom : " + (nomAffiche_() || "______________________________"), M, 38, 9.5, false, grey);
   ecrire(`Reçu en ${D.annee}`, M, 49, 9.5, false, grey);
   ecrire(formatMoney(D.recu), M, 58, 22, true, navy);
   let y = 64;
@@ -7956,15 +8094,14 @@ function renderExport() {
   if (!state.exportMode) state.exportMode = "season";
 
   const rng = state.exportMode === "range", annuel = state.exportMode === "year";
-  // De janvier à juin, l'année à déclarer est la précédente.
-  if (annuel && !state.exportYear) { const n = new Date(), y = n.getFullYear() - (n.getMonth() < 6 ? 1 : 0); state.exportYear = exportAnnees_().includes(y) ? y : n.getFullYear(); }
+  if (annuel && !state.exportYear) state.exportYear = exportAnneeDefaut_();
   const rows = exportRows();
   const t = exportTotals(rows);
   const entete = `
-    <h2 class="section-title">Export</h2>
+    <h2 class="section-title">${annuel ? "Préparer mes impôts" : "Export"}</h2>
     <div class="tabs-mini export-modes">
       <button type="button" class="tabs-mini-btn${!rng && !annuel ? " active" : ""}" data-export-mode="season">Saison / mois</button>
-      <button type="button" class="tabs-mini-btn${annuel ? " active" : ""}" data-export-mode="year">Dossier fiscal</button>
+      <button type="button" class="tabs-mini-btn${annuel ? " active" : ""}" data-export-mode="year">Impôts</button>
       <button type="button" class="tabs-mini-btn${rng ? " active" : ""}" data-export-mode="range">Plage de dates</button>
     </div>
 
@@ -8848,10 +8985,11 @@ const AN = {
   DUREE_3X3_H: 6,          // temps sur place, tournoi 3x3
   saison: "",              // saison choisie dans l'onglet Analyse ("" = auto)
   statsCache: {},          // cache des stats serveur par saison (délais, régularité, etc.)
-  COLORS: {
-    navy: "#0A1F44", navyMid: "#1E4E9C", navyLight: "#6C93D6",
-    red: "#E4002B", gold: "#F5B400", green: "#0E7B47", orange: "#B5590A",
-    grid: "#E3EAF4", muted: "#5B6884"
+  // b307 — en sombre, le bleu marine et le gris du thème clair étaient illisibles : chaque thème a ses couleurs.
+  get COLORS() {
+    return document.documentElement.getAttribute("data-theme") === "dark"
+      ? { navyMid: "#5B8FE8", navyLight: "#A9C4F5", red: "#FF5C74", gold: "#F5B400", green: "#34C77B", muted: "#A7B3CC" }
+      : { navyMid: "#1E4E9C", navyLight: "#6C93D6", red: "#E4002B", gold: "#F5B400", green: "#0E7B47", muted: "#5B6884" };
   }
 };
 
@@ -8888,7 +9026,6 @@ function renderAnalyse() {
   const sum = (k) => rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
 
   const brut = sum("_brut");
-  const carburant = sum("_carburant");
   const net = round2(sum("_net"));   // b122 — même net que les lignes (indemnités − carburant − frais de match : péage, parking…)
   const kmTotal = sum("_km");
   const heuresRoute = sum("_heuresRoute");
@@ -8899,37 +9036,20 @@ function renderAnalyse() {
   const three = rows.filter(r => r._format === "3x3");
 
   const eurHeureGlobal = heuresTotal > 0 ? net / heuresTotal : 0;
-  const eurKmGlobal = kmTotal > 0 ? brut / kmTotal : 0;
-  // b123 — reste dû réel (paiements partiels déduits), même calcul que la page Paiements
-  const nonPayes = rows.filter(r => (r._reste || 0) > 0);
-  const montantDu = nonPayes.reduce((t, r) => t + (r._reste || 0), 0);
-
+  const usure = round2(rows.reduce((t, r) => t + (r._kmEff || 0) * entretienKmClient_(r._date), 0));   // même calcul qu'Export et Estimation
   root.innerHTML = `
-    <div class="analysis-toolbar"><div class="toolbar-summary"><strong>${escapeHtml(AN.saison)}</strong> · ${rows.length} mission(s) · ${formatNumber(kmTotal, " km")} · ${formatHeures(heuresTotal)}</div></div>
+    <div class="analysis-toolbar"><div class="toolbar-summary"><strong>${escapeHtml(AN.saison)}</strong> · ${rows.length} mission(s) déjà jouée(s) · ${formatNumber(kmTotal, " km")} · ${formatHeures(heuresTotal)}</div></div>
 
-    ${renderAnalyseHero(brut, carburant, net, partGardee, rows.length, kmTotal, heuresTotal)}
     ${dontOtm_(rows)}
 
-    <div id="analyseAvancee">${empty("Chargement des analyses avancées…")}</div>
-
-    <h2 class="section-title">Indicateurs clés</h2>
+    <h2 class="section-title">Ce que valent tes matchs</h2>
     <div class="kpi-grid">
-      ${kpi("Net par mission", money(net / rows.length))}
       ${kpi("Net par heure", money(eurHeureGlobal), "trajet + temps sur place")}
-      ${kpi("Indemnité par km", money(eurKmGlobal))}
+      ${kpi("Net tout compris", formatMoney(net - usure), `carburant et entretien déduits (${formatMoney(usure)} d'entretien)`)}
+      ${kpi("Part des frais dans tes indemnités", brut > 0 ? (100 - partGardee).toFixed(1).replace(".", ",") + " %" : "—", "carburant, péage, parking")}
       ${kpi("Temps sur la route", formatHeures(heuresRoute), `sur ${formatHeures(heuresTotal)} au total`)}
-      ${kpi("Distance parcourue", formatNumber(kmTotal, " km"), `${formatNumber(kmTotal / rows.length, " km")} par mission`)}
-      ${kpi("Part absorbée par le carburant", brut > 0 ? (100 - partGardee).toFixed(1) + " %" : "—")}
-      ${kpi("Reste à percevoir", formatMoney(montantDu), `${nonPayes.length} mission(s)`)}
-      ${kpi("Litres consommés", formatNumber(litresTotal(rows), " L"))}
-    </div>
-
-    <h2 class="section-title">Évolution mensuelle</h2>
-    <div class="chart-card">
-      <h3>Ce que rapporte chaque mois</h3>
-      <p class="hint">Mois classés dans l'ordre de la saison sportive, de septembre à juillet. Barres empilées : la part nette conservée et la part partie en carburant. La ligne montre le nombre de missions.</p>
-      <div class="chart-box tall"><canvas id="chartMois"></canvas></div>
-      ${insightMois(rows)}
+      ${kpi("Distance d'équilibre", `<span id="anEquilibre">—</span>`, "au-delà, le trajet coûte plus qu'il ne rapporte en moyenne")}
+      ${kpi("CO₂ émis", formatNumber(litresTotal(rows) * 2.28, " kg"), `${formatNumber(litresTotal(rows), " L")} de carburant`)}
     </div>
 
     <div class="chart-grid two">
@@ -8940,25 +9060,16 @@ function renderAnalyse() {
         ${insightFormat(five, three)}
       </div>
       <div class="chart-card">
-        <h3>Net réel par niveau</h3>
-        <p class="hint">Où se concentre réellement le gain.</p>
-        <div class="chart-box small"><canvas id="chartNiveau"></canvas></div>
-      </div>
-    </div>
-
-    <h2 class="section-title">Public arbitré</h2>
-    <div class="chart-grid two">
-      <div class="chart-card">
         <h3>Masculin / Féminin / Mixte</h3>
-        <p class="hint">Répartition des missions selon le genre de la compétition.</p>
+        <p class="hint">Part de chaque public dans le revenu net. Entre parenthèses, le nombre de missions.</p>
         <div class="chart-box small"><canvas id="chartGenre"></canvas></div>
         ${insightGenre(rows)}
       </div>
-      <div class="chart-card">
-        <h3>Par catégorie d'âge</h3>
-        <p class="hint">Des U11 aux séniors : où se situe le gros de ton activité.</p>
-        <div class="chart-box small"><canvas id="chartCategorie"></canvas></div>
-      </div>
+    </div>
+    <div class="chart-card">
+      <h3>Par catégorie d'âge</h3>
+      <p class="hint">Net réel, des U11 aux séniors.</p>
+      <div class="chart-box small"><canvas id="chartCategorie"></canvas></div>
     </div>
 
     <h2 class="section-title">Rentabilité du déplacement</h2>
@@ -8976,32 +9087,24 @@ function renderAnalyse() {
       ${insightTranches(rows)}
     </div>
 
-    <h2 class="section-title">Où va l'argent</h2>
+    <h2 class="section-title">Où ça rapporte</h2>
     ${renderClassementRentabilite(rows)}
 
-    <div class="chart-card">
-      <h3>Suivi des encaissements</h3>
-      <p class="hint">Montants perçus et restant dus, mois par mois.</p>
-      <div class="chart-box"><canvas id="chartPaiements"></canvas></div>
-      ${insightPaiements(rows)}
-    </div>
+    <div id="analyseAvancee">${empty("Chargement…")}</div>
 
     <div class="stat-note">
       Temps estimé : ${AN.VITESSE_MOY_KMH} km/h de moyenne sur la route,
       ${AN.DUREE_5X5_H} h sur place en 5×5, ${AN.DUREE_3X3_H} h en 3×3.
-      Le coût carburant ne comprend ni l'usure, ni l'entretien, ni l'assurance.
+      Sauf « Net tout compris », les montants nets déduisent le carburant et les frais du match, pas l'entretien.
     </div>
   `;
 
   // Les graphiques se construisent après l'injection du HTML
-  buildChartMois(rows);
   buildChartFormat(five, three);
-  buildChartNiveau(rows);
   buildChartGenre(rows);
   buildChartCategorie(rows);
   buildChartNuage(rows);
   buildChartTranches(rows);
-  buildChartPaiements(rows);
 
   chargerStatsAvancees(AN.saison);
 }
@@ -9036,7 +9139,7 @@ function injecterStatsAvancees(stats) {
   const el = document.getElementById("analyseAvancee");
   if (!el) return;
   el.innerHTML = renderStatsAvancees(stats);
-  el.querySelectorAll("[data-goto-analyse]").forEach(b => b.addEventListener("click", () => setActiveTab(b.dataset.gotoAnalyse)));   // b70
+  const eq = document.getElementById("anEquilibre"), km = (stats.cout_complet || {}).km_equilibre; if (eq && km) eq.textContent = formatNumber(km, " km");
   buildChartJourSemaine(stats);
 }
 
@@ -9264,9 +9367,7 @@ function renderEstimation() {
     <div class="kpi-grid">
       <div class="kpi hero"><label>Net estimé fin de saison</label><strong>${F(e.netC)}</strong>
         <span class="sub">fourchette ${F(e.netB)} à ${F(e.netH)} · large exprès : le résultat réel y tombe 8 fois sur 10</span></div>
-      <div class="kpi"><label>Montants à toucher d'ici la fin</label><strong>${F(e.aToucherFin)}</strong><span class="sub">dont ${F(e.resteConnu)} déjà dus · jusqu'à ${F(e.aToucherHaut)}</span></div>
-      <div class="kpi"><label>Déjà encaissé cette saison</label><strong>${F(e.recuSaison)}</strong></div>
-      <div class="kpi"><label>Km prévus (saison)</label><strong>${N(e.totC.km)}</strong><span class="sub">${N(e.rA.km + e.rC.km)} restants</span></div>
+      <div class="kpi"><label>Montants à toucher d'ici la fin</label><strong>${F(e.aToucherFin)}</strong><span class="sub">dont ${F(e.resteConnu)} pour des matchs joués ou désignés · jusqu'à ${F(e.aToucherHaut)}</span></div>
       <div class="kpi"><label>Carburant + entretien prévus</label><strong>−${F(e.totC.carb + e.totC.ent)}</strong><span class="sub">carburant ${F(e.totC.carb)} · entretien ${F(e.totC.ent)}</span></div>
       <div class="kpi"><label>Matchs attendus</label><strong>${e.totC.n}</strong><span class="sub">${e.rF.n} faits · ${e.rA.n} désignés · ${e.rC.n} à prévoir${e.prevN ? " · saison N-1 : " + e.prevN : ""}</span></div>
     </div>
@@ -9332,23 +9433,11 @@ function hotelInfoHtml_() {   // b156 — version courte
 /* b84 — un écart négatif = payé AVANT la date prévue : on l'écrit en clair au lieu de « -8 j ». */
 function ecartJours_(j) { j = Number(j); if (!isFinite(j)) return "—"; if (j === 0) return "à la date prévue"; return j < 0 ? Math.abs(j) + " j d'avance" : j + " j de retard"; }
 function renderStatsAvancees(stats) {
-  const cc = stats.cout_complet || {};
-  const emp = stats.empreinte || {};
   const dp = stats.delais_paiement || {};
   const reg = stats.regularite || {};
   const fid = stats.fidelite_geographique || {};
-  const proj = stats.projection_saison || null;
 
   return `
-    <h2 class="section-title">Coût réel complet</h2>
-    <div class="kpi-grid">
-      ${kpi("Net réel (carburant seul)", formatMoney(stats.totaux ? stats.totaux.net_reel : 0))}
-      ${kpi("Usure & entretien estimés", "−" + formatMoney(cc.cout_usure_total), cc.cout_usure_par_km + " €/km")}
-      ${kpi("Net réel tout compris", formatMoney(cc.net_reel_tout_compris), "carburant + usure déduits")}
-      ${kpi("Distance d'équilibre", cc.km_equilibre ? formatNumber(cc.km_equilibre, " km") : "—", "au-delà, le trajet mange plus qu'il ne rapporte en moyenne")}
-    </div>
-    ${proj ? renderProjection(proj) : ""}
-
     <h2 class="section-title">Délais de paiement réels</h2>
     ${dp.par_type && dp.par_type.length ? `
       <div class="kpi-grid">
@@ -9366,13 +9455,6 @@ function renderStatsAvancees(stats) {
       </table></div></div>
       ${dp.note ? `<div class="insight warn">${escapeHtml(dp.note)}</div>` : ""}
     ` : `<div class="insight">Pas encore assez de paiements avec date de réception fiable pour calculer un délai. Ça s'affinera au fil des validations de paiement.</div>`}
-
-    <h2 class="section-title">Empreinte carbone</h2>
-    <div class="kpi-grid">
-      ${kpi("CO₂ émis", formatNumber(emp.co2_kg, " kg"))}
-      ${kpi("Carburant consommé", formatNumber(emp.litres_consommes, " L"))}
-      ${kpi("Équivalent pleins (50 L)", formatNumber(emp.equivalent_pleins_50l, ""))}
-    </div>
 
     <h2 class="section-title">Régularité</h2>
     ${reg.mois_analyses >= 2 ? `
@@ -9394,49 +9476,10 @@ function renderStatsAvancees(stats) {
         ${kpi("Salles distinctes (5×5)", fid.salles_distinctes)}
         ${kpi("Villes distinctes", fid.villes_distinctes)}
         ${kpi("Indice de concentration", fid.indice_concentration + " / 100", "bas = très dispersé, haut = toujours les mêmes salles")}
-        ${kpi("Salle principale", fid.salle_principale || "—", fid.part_salle_principale ? fid.part_salle_principale + " % des missions" : "")}
       </div>
     ` : `<div class="insight">Pas de match 5×5 sur cette saison.</div>`}
   `;
 }
-
-function renderProjection(proj) {
-  // b70 — une seule estimation de fin de saison dans toute l'app : celle de la page Estimation (même calcul, même chiffre).
-  try {
-    const e = calculerEstimation_();
-    if (e && e.verrou) return `
-    <div class="analysis-hero est-hero-verrou" style="margin-top:14px;padding:18px 20px">
-      <div class="eyebrow">Estimation fin de saison ${e.Y}/${e.Y + 1}</div>
-      <div class="big" style="font-size:22px">${ICONE_CADENAS_} Verrouillée</div>
-      <div class="breakdown">
-        <span>${e.verrou.nb < e.verrou.min ? `<b>${e.verrou.nb}</b> match${e.verrou.nb > 1 ? "s" : ""} sur <b>${e.verrou.min}</b> nécessaires` : "Encore trop peu de recul : un mois complet est nécessaire"}</span>
-        <span><button type="button" class="action-link" data-goto-analyse="estimation">Voir pourquoi →</button></span>
-      </div>
-    </div>`;
-    if (e && e.netC !== undefined) return `
-    <div class="analysis-hero" style="margin-top:14px;padding:18px 20px">
-      <div class="eyebrow">Estimation fin de saison ${e.Y}/${e.Y + 1}</div>
-      <div class="big" style="font-size:32px">${formatMoney(e.netC)}</div>
-      <div class="breakdown">
-        <span><b>${formatMoney(e.recuSaison)}</b> déjà encaissés</span>
-        <span><b>${formatMoney(e.aToucherFin)}</b> encore à toucher</span>
-        <span><button type="button" class="action-link" data-goto-analyse="estimation">Voir le détail →</button></span>
-      </div>
-    </div>`;
-  } catch (err) { /* repli : projection serveur */ }
-  return `
-    <div class="analysis-hero" style="margin-top:14px;padding:18px 20px">
-      <div class="eyebrow">Projection fin de saison ${escapeHtml(proj.saison)} · ${proj.pourcentage_saison_ecoule.toFixed(0)} % écoulés</div>
-      <div class="big" style="font-size:32px">${formatMoney(proj.net_reel_projete_fin_saison)}</div>
-      <div class="breakdown">
-        <span><b>${formatMoney(proj.net_reel_actuel)}</b> déjà net</span>
-        <span><b>${proj.missions_actuelles}</b> missions faites</span>
-        <span>~<b>${proj.missions_projetees_fin_saison}</b> missions projetées</span>
-      </div>
-    </div>
-  `;
-}
-
 
 function buildChartJourSemaine(stats) {
   const c = ctx("chartJourSemaine"); if (!c || typeof Chart === "undefined") return;
@@ -9451,22 +9494,15 @@ function buildChartJourSemaine(stats) {
 
   AN.charts.jourSemaine = new Chart(c, {
     data: {
-      labels: tries.map(j => j.label),
-      datasets: [
-        { type: "bar", label: "Missions", data: tries.map(j => j.count), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, yAxisID: "y" },
-        { type: "line", label: "Net réel", data: tries.map(j => j.net_reel), borderColor: AN.COLORS.gold, backgroundColor: AN.COLORS.gold, borderWidth: 2.5, tension: 0.3, pointRadius: 3, yAxisID: "y1" }
-      ]
+      labels: tries.map(j => [j.label, formatMoneyC(Math.round(j.net_reel))]),   // b307 : un seul axe, le net est écrit sous le jour (la courbe passait derrière les barres)
+      datasets: [{ type: "bar", label: "Missions", data: tries.map(j => j.count), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, maxBarThickness: 90 }]
     },
     options: {
       ...chartBase,
-      scales: {
-        x: chartBase.scales.x,
-        y: { ...chartBase.scales.y, precision: 0 },
-        y1: { position: "right", grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.gold } }
-      },
+      scales: { x: chartBase.scales.x, y: { ...chartBase.scales.y, beginAtZero: true, ticks: { ...chartBase.scales.y.ticks, precision: 0 } } },
       plugins: {
-        ...chartBase.plugins,
-        tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => i.dataset.label === "Missions" ? `${i.parsed.y} mission(s)` : money(i.parsed.y) } }
+        legend: { display: false },
+        tooltip: { ...chartBase.plugins.tooltip, callbacks: { title: (l) => tries[l[0].dataIndex].label, label: (i) => `${i.parsed.y} mission(s) · ${money(tries[i.dataIndex].net_reel)} nets` } }
       }
     }
   });
@@ -9582,31 +9618,6 @@ function resoudreSaison_(courante, rows) {
   return dispo[0] || "Toutes les saisons";
 }
 
-function renderAnalyseHero(brut, carburant, net, partGardee, nb, kmTotal, heuresTotal) {
-  const garde = Math.max(0, Math.min(100, partGardee)), partCarburant = 100 - garde;   // carburant plus cher que l'indemnité : barre pleine, jamais négative
-  return `
-    <div class="analysis-hero">
-      <div class="eyebrow">Ce que l'arbitrage rapporte vraiment · ${escapeHtml(AN.saison)}</div>
-      <div class="big">${formatMoney(net)}</div>
-      <div class="breakdown">
-        <span><b>${formatMoney(brut)}</b> d'indemnités acquises</span>
-        <span>−<b>${formatMoney(carburant)}</b> de carburant</span>
-        <span><b>${nb}</b> mission(s)</span>
-        <span><b>${formatNumber(kmTotal, " km")}</b> parcourus</span>
-        <span><b>${formatHeures(heuresTotal)}</b> mobilisées</span>
-      </div>
-      ${brut > 0 ? `<div class="margin-bar">
-        <div class="kept" style="width:${garde.toFixed(1)}%"></div>
-        <div class="burned" style="width:${partCarburant.toFixed(1)}%"></div>
-      </div>
-      <div class="margin-legend">
-        <span><i style="background:var(--gold)"></i>${garde.toFixed(1)} % conservés</span>
-        <span><i style="background:var(--red)"></i>${partCarburant.toFixed(1)} % au carburant</span>
-      </div>` : ""}
-    </div>
-  `;
-}
-
 function kpi(label, value, sub) {
   return `<div class="kpi"><label>${escapeHtml(label)}</label><strong>${value}</strong>${sub ? `<span class="sub">${escapeHtml(sub)}</span>` : ""}</div>`;
 }
@@ -9634,42 +9645,6 @@ const ORDRE_MOIS_SAISON = [9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8];
 function rangMoisSaison(moisIndex1a12) {
   const i = ORDRE_MOIS_SAISON.indexOf(moisIndex1a12);
   return i === -1 ? 99 : i;
-}
-
-/* Regroupe par mois. Trie dans l'ordre de la saison sportive
-   (sept, oct, nov, déc, janv, févr, mars, avr, mai, juin, juil),
-   et non par montant ni par année civile. */
-function groupMonths(rows, seasonFilter) {
-  const map = new Map();
-
-  rows.forEach(r => {
-    if (!r._date) return;
-    if (seasonFilter && seasonFilter !== "Toutes les saisons" && r._season !== seasonFilter) return;
-
-    const annee = r._date.getFullYear();
-    const mois = r._date.getMonth() + 1;
-    const key = annee + "-" + String(mois).padStart(2, "0");
-
-    if (!map.has(key)) {
-      map.set(key, {
-        key, annee, mois,
-        saison: r._season || "",
-        net: 0, carburant: 0, brut: 0, count: 0, recu: 0, du: 0, km: 0, heures: 0
-      });
-    }
-
-    const m = map.get(key);
-    m.net += r._net; m.carburant += r._carburant; m.brut += r._brut;
-    m.km += (r._kmEff != null ? r._kmEff : r._km); m.heures += r._heuresTotal; m.count++;
-    m.recu += r._encaisse || 0; m.du += r._reste || 0;   // b283 — paiements partiels compris
-  });
-
-  return [...map.values()].sort((a, b) => {
-    // D'abord par saison (ordre chronologique des saisons)
-    if (a.saison !== b.saison) return String(a.saison).localeCompare(String(b.saison));
-    // Puis dans l'ordre des mois de la saison sportive
-    return rangMoisSaison(a.mois) - rangMoisSaison(b.mois);
-  });
 }
 
 /* Liste des saisons réellement présentes dans les données affichées */
@@ -9713,62 +9688,19 @@ const chartBase = {
   responsive: true,
   maintainAspectRatio: false,
   interaction: { mode: "index", intersect: false },
-  plugins: {
+  // lus à chaque dessin : les couleurs suivent le thème
+  get plugins() { return {
     legend: { labels: { font: { size: 11.5, family: "Inter, sans-serif" }, color: AN.COLORS.muted, boxWidth: 12, padding: 12 } },
     tooltip: {
       backgroundColor: "#0A1F44", padding: 10, cornerRadius: 8,
       titleFont: { size: 12.5 }, bodyFont: { size: 12.5, family: "Inter, sans-serif" }
     }
-  },
-  scales: {
-    x: { grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } },
-    y: { grid: { color: grilleGraph_() }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } }
-  }
+  }; },
+  get scales() { return {
+    x: { grid: { display: false }, ticks: { font: { size: 12 }, color: AN.COLORS.muted } },
+    y: { grid: { color: grilleGraph_() }, ticks: { font: { size: 12 }, color: AN.COLORS.muted } }
+  }; }
 };
-
-function buildChartMois(rows) {
-  const c = ctx("chartMois"); if (!c || typeof Chart === "undefined") return;
-  const months = groupMonths(rows, AN.saison);
-
-  if (!months.length) {
-    AN.charts.mois = new Chart(c, {
-      type: "bar",
-      data: { labels: [], datasets: [] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-    });
-    return;
-  }
-
-  AN.charts.mois = new Chart(c, {
-    data: {
-      labels: months.map(m => labelMois(m.key)),
-      datasets: [
-        { type: "bar", label: "Net conservé", data: months.map(m => round2(m.net)), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, stack: "s", yAxisID: "y" },
-        { type: "bar", label: "Carburant", data: months.map(m => round2(m.carburant)), backgroundColor: AN.COLORS.red, borderRadius: 5, stack: "s", yAxisID: "y" },
-        { type: "line", label: "Missions", data: months.map(m => m.count), borderColor: AN.COLORS.gold, backgroundColor: AN.COLORS.gold, borderWidth: 2.5, tension: 0.3, pointRadius: 3, yAxisID: "y1" }
-      ]
-    },
-    options: {
-      ...chartBase,
-      scales: {
-        x: { ...chartBase.scales.x, stacked: true },
-        y: { ...chartBase.scales.y, stacked: true, title: { display: true, text: "€", font: { size: 11 }, color: AN.COLORS.muted } },
-        y1: { position: "right", grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.gold, precision: 0 }, title: { display: true, text: "missions", font: { size: 11 }, color: AN.COLORS.gold } }
-      },
-      plugins: {
-        ...chartBase.plugins,
-        tooltip: {
-          ...chartBase.plugins.tooltip,
-          callbacks: {
-            label: (i) => i.dataset.label === "Missions"
-              ? `${i.parsed.y} mission(s)`
-              : `${i.dataset.label} : ${money(i.parsed.y)}`
-          }
-        }
-      }
-    }
-  });
-}
 
 function buildChartFormat(five, three) {
   const c = ctx("chartFormat"); if (!c || typeof Chart === "undefined") return;
@@ -9786,37 +9718,6 @@ function buildChartFormat(five, three) {
       plugins: {
         legend: { position: "bottom", labels: { font: { size: 12 }, color: AN.COLORS.muted, boxWidth: 12, padding: 12 } },
         tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => `${i.label} : ${money(i.parsed)}` } }
-      }
-    }
-  });
-}
-
-function buildChartNiveau(rows) {
-  const c = ctx("chartNiveau"); if (!c || typeof Chart === "undefined") return;
-  const g = groupBySimple(rows, r => get(r, "Niveau administratif") || "Non renseigné")
-    .sort((a, b) => b.net - a.net);
-
-  AN.charts.niveau = new Chart(c, {
-    type: "bar",
-    data: {
-      labels: g.map(x => x.label),
-      datasets: [{
-        label: "Net réel",
-        data: g.map(x => round2(x.net)),
-        backgroundColor: g.map(x => x.label === "3x3" ? AN.COLORS.red : x.label === "Régional" ? AN.COLORS.navy : AN.COLORS.navyMid),
-        borderRadius: 5
-      }]
-    },
-    options: {
-      ...chartBase,
-      indexAxis: "y",
-      plugins: {
-        legend: { display: false },
-        tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => `${money(i.parsed.x)} — ${g[i.dataIndex].count} mission(s)` } }
-      },
-      scales: {
-        x: { grid: { color: grilleGraph_() }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } },
-        y: { grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } }
       }
     }
   });
@@ -9882,7 +9783,7 @@ function buildChartCategorie(rows) {
       datasets: [{
         label: "Net réel",
         data: g.map(x => round2(x.net)),
-        backgroundColor: g.map(x => x.label === "Séniors" ? AN.COLORS.navy : AN.COLORS.navyMid),
+        backgroundColor: AN.COLORS.navyMid,
         borderRadius: 5
       }]
     },
@@ -9959,52 +9860,21 @@ function buildChartTranches(rows) {
 
   AN.charts.tranches = new Chart(c, {
     data: {
-      labels: g.map(x => x.label),
-      datasets: [
-        { type: "bar", label: "Net par heure", data: g.map(x => x.heures > 0 ? round2(x.net / x.heures) : 0), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, yAxisID: "y" },
-        { type: "line", label: "Missions", data: g.map(x => x.count), borderColor: AN.COLORS.gold, backgroundColor: AN.COLORS.gold, borderWidth: 2.5, tension: 0.3, pointRadius: 3, yAxisID: "y1" }
-      ]
+      labels: g.map(x => [x.label, x.count + (x.count > 1 ? " missions" : " mission")]),   // b307 : plus de second axe, la courbe passait derrière les barres
+      datasets: [{ type: "bar", label: "Net par heure", data: g.map(x => x.heures > 0 ? round2(x.net / x.heures) : 0), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, maxBarThickness: 90 }]
     },
     options: {
       ...chartBase,
       scales: {
         x: chartBase.scales.x,
-        y: { ...chartBase.scales.y, title: { display: true, text: "€ / heure", font: { size: 11 }, color: AN.COLORS.muted } },
-        y1: { position: "right", grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.gold, precision: 0 } }
+        y: { ...chartBase.scales.y, title: { display: true, text: "€ / heure", font: { size: 12 }, color: AN.COLORS.muted } }
       },
       plugins: {
-        ...chartBase.plugins,
+        legend: { display: false },
         tooltip: {
           ...chartBase.plugins.tooltip,
-          callbacks: { label: (i) => i.dataset.label === "Missions" ? `${i.parsed.y} mission(s)` : `${money(i.parsed.y)} / heure` }
+          callbacks: { title: (l) => g[l[0].dataIndex].label, label: (i) => `${money(i.parsed.y)} / heure · ${g[i.dataIndex].count} mission(s)` }
         }
-      }
-    }
-  });
-}
-
-function buildChartPaiements(rows) {
-  const c = ctx("chartPaiements"); if (!c || typeof Chart === "undefined") return;
-  const months = groupMonths(rows);
-
-  AN.charts.paiements = new Chart(c, {
-    type: "bar",
-    data: {
-      labels: months.map(m => labelMois(m.key)),
-      datasets: [
-        { label: "Perçu", data: months.map(m => round2(m.recu)), backgroundColor: AN.COLORS.green, borderRadius: 5, stack: "p" },
-        { label: "En attente", data: months.map(m => round2(m.du)), backgroundColor: AN.COLORS.gold, borderRadius: 5, stack: "p" }
-      ]
-    },
-    options: {
-      ...chartBase,
-      scales: {
-        x: { ...chartBase.scales.x, stacked: true },
-        y: { ...chartBase.scales.y, stacked: true }
-      },
-      plugins: {
-        ...chartBase.plugins,
-        tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => `${i.dataset.label} : ${money(i.parsed.y)}` } }
       }
     }
   });
@@ -10076,17 +9946,6 @@ document.addEventListener("click", e => {
 
 /* ---------------- Lectures écrites sous les graphiques ---------------- */
 
-function insightMois(rows) {
-  const months = groupMonths(rows);
-  if (months.length < 2) return "";
-  const best = months.reduce((a, b) => b.net > a.net ? b : a);
-  const worst = months.reduce((a, b) => b.net < a.net ? b : a);
-  return `<div class="insight">
-    Mois le plus rentable : <b>${labelMois(best.key)}</b> avec ${formatMoney(best.net)} nets sur ${best.count} mission(s).
-    Le plus faible : <b>${labelMois(worst.key)}</b> à ${formatMoney(worst.net)}.
-  </div>`;
-}
-
 function insightFormat(five, three) {
   if (!five.length || !three.length) return "";
   const hFive = five.reduce((t, r) => t + r._heuresTotal, 0);
@@ -10149,24 +10008,6 @@ function insightTranches(rows) {
   return `<div class="insight good">
     Les missions <b>${escapeHtml(best.label)}</b> sont les plus rentables : ${money(best.eurH)}/h.
     Les <b>${escapeHtml(worst.label)}</b> tombent à ${money(worst.eurH)}/h.
-  </div>`;
-}
-
-function insightPaiements(rows) {
-  const nonPayes = rows.filter(r => (r._reste || 0) > 0);
-  if (!nonPayes.length) return `<div class="insight good">Tout est encaissé pour cette saison.</div>`;
-
-  const retard = nonPayes.filter(paiementEnRetard);   // même règle que la page Argent
-  const montantRetard = retard.reduce((t, r) => t + r._reste, 0);
-  const montantTotal = nonPayes.reduce((t, r) => t + r._reste, 0);
-
-  if (!retard.length) {
-    return `<div class="insight">${formatMoney(montantTotal)} restent à percevoir sur ${nonPayes.length} mission(s), aucune échéance dépassée.</div>`;
-  }
-
-  return `<div class="insight warn">
-    <b>${retard.length} paiement(s) en retard</b> pour ${formatMoney(montantRetard)} :
-    la date prévue est passée sans réception enregistrée. Total restant dû : ${formatMoney(montantTotal)}.
   </div>`;
 }
 
@@ -10403,7 +10244,7 @@ function ouvrirMatch(uid) {
   if (estTel_() && r && r._format === "3x3" && state.telFormat === "5x5") state.telFormat = "tous";
   // b67 — un match passé vit dans le bloc « Passés » replié, et la page cible peut filtrer une autre saison :
   // on déplie le bloc, on aligne les filtres de la page sur la saison du match et on mémorise la carte ouverte.
-  if (r && r._isPast) { PASSES_OUVERTS[tab] = true; PASSES_OUVERTS.matchs = true; }
+  if (r && r._isPast) { PASSES_OUVERTS[tab] = true; PASSES_OUVERTS.matchs = true; state.telTousPasses = true; }   // b307 — téléphone : seul le dernier mois est affiché, un match plus ancien ne s'ouvrait pas
   if (r) { const f = Object.assign(RECH.defaut(), { season: r._season || getCurrentSeason() }); RECH.parPage[tab] = f; if (state.activeTab === tab) RECH.appliquer(f); }
   state.cartesOuvertes.add(uid);
   setActiveTab(tab);
@@ -10499,7 +10340,7 @@ function renderHotel() {
       <div class="field"><label for="hotelNom">Hôtel</label><input id="hotelNom" type="text" placeholder="B&B, Ibis Budget…" /></div>
       <div class="field"><label for="hotelPrix">Prix payé (€ TTC)</label><input id="hotelPrix" type="text" inputmode="decimal" placeholder="58,00" required /></div>
       <div class="field"><label for="hotelRepas">Repas dépensés (€)</label><input id="hotelRepas" type="text" inputmode="decimal" placeholder="0" /></div>
-      <div class="field"><label for="hotelFacture">Facture (PDF/JPG/PNG, Drive)</label><input id="hotelFacture" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></div>
+      <div class="field"><label for="hotelFacture">Facture (PDF, JPG ou PNG)</label><input id="hotelFacture" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></div>
       <div class="field"><label for="hotelNotes">Notes</label><input id="hotelNotes" type="text" placeholder="Optionnel" /></div>
       <button class="small-btn secondary" type="submit">Enregistrer</button>
     </form>`, { open: !!pre.date })}
@@ -10865,9 +10706,9 @@ function attachDropZones_(root) {
     ["dragenter", "dragover"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add("is-over"); }));
     ["dragleave", "drop"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove("is-over"); }));
     z.addEventListener("drop", e => {
-      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      const l = [...((e.dataTransfer && e.dataTransfer.files) || [])], f = l[0];
       if (!f || !inp) return;
-      try { const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; } catch (err) { inp._fichier = f; }
+      try { const dt = new DataTransfer(); (inp.multiple ? l : [f]).forEach(x => dt.items.add(x)); inp.files = dt.files; } catch (err) { inp._fichier = f; }
       inp.dispatchEvent(new Event("change"));
     });
   });
@@ -11040,14 +10881,14 @@ function renderRapportsPanel_() {
   const anciens = L.filter(r => RAPP_MES_TYPES_.indexOf(r.role) < 0);
   const actions = r => `${r.fichier ? `<a class="action-link" href="${escapeHtml(safeUrl_(r.fichier))}" target="_blank" rel="noopener">Voir / imprimer</a> <button type="button" class="action-link" data-rapp-send="${escapeHtml(r.id)}">Envoyer par mail</button>` : `<label class="action-link" style="cursor:pointer">Ajouter le fichier<input type="file" hidden accept="application/pdf,image/*" data-rapp-file="${escapeHtml(r.id)}"></label>`} <button type="button" class="action-link" data-rapp-del="${escapeHtml(r.id)}">Supprimer</button>`;
   const vue = state.rappVue === "sauvegarde" ? "sauvegarde" : "officiels";   // b73 : formulaires officiels FFBB remplis dans l'app
-  const sous = `<div class="tabs-mini rapp-seg" role="tablist">
-    <button type="button" class="tabs-mini-btn${vue === "officiels" ? " active" : ""}" data-rapp-vue="officiels">Formulaires officiels</button>
-    <button type="button" class="tabs-mini-btn${vue === "sauvegarde" ? " active" : ""}" data-rapp-vue="sauvegarde">Sauvegarde${mes.length ? ` (${mes.length})` : ""}</button>
+  const sous = `<div class="tabs-mini rapp-seg" role="group" aria-label="Rapports">
+    <button type="button" class="tabs-mini-btn${vue === "officiels" ? " active" : ""}" aria-pressed="${vue === "officiels"}" data-rapp-vue="officiels">Formulaires officiels</button>
+    <button type="button" class="tabs-mini-btn${vue === "sauvegarde" ? " active" : ""}" aria-pressed="${vue === "sauvegarde"}" data-rapp-vue="sauvegarde">Sauvegarde${mes.length ? ` (${mes.length})` : ""}</button>
   </div>`;
   if (vue === "officiels") return sous + renderRapportsOfficiels_(ms);
   return sous + `
     <div class="rapp-dossier">
-      <span>Dossier Drive : <strong>${escapeHtml(dos.nom || "non créé")}</strong>${dos.url ? ` · <a href="${escapeHtml(safeUrl_(dos.url))}" target="_blank" rel="noopener">ouvrir</a>` : ""}</span>
+      <span>Gardé dans ton espace, dossier : <strong>${escapeHtml(dos.nom || "non créé")}</strong>${/^https:\/\/drive\.google\./.test(dos.url || "") ? ` · <a href="${escapeHtml(safeUrl_(dos.url))}" target="_blank" rel="noopener">ouvrir</a>` : ""}</span>
       <form id="rappDossierForm" class="rapp-inline"><input id="rappDossierNom" type="text" placeholder="Renommer le dossier" /><button type="submit" class="small-btn secondary">Renommer</button></form>
     </div>
     <form id="rappForm" class="rapp-form">
@@ -11080,7 +10921,7 @@ function renderRapportsPanel_() {
    2. Il décrit ce qui s'est passé avec ses mots ; « Rédiger avec l'assistant » (Claude, poste « rapports »)
       met en forme la description, coche les cases claires et liste ce qui manque. Rien n'est inventé.
    3. Il relit, corrige, signe, puis « Générer le PDF » écrit tout aux emplacements prévus du formulaire officiel
-      (rt-formulaires.js + pdf-lib) : téléchargement + copie dans son Drive (dossier Rapports) + copie Supabase. */
+      (rt-formulaires.js + pdf-lib) : téléchargement + rangement par le moteur (espace privé) + copie Supabase. */
 const RF_ = { cartes: null, chargement: null };
 function rfCartes_() {
   if (RF_.cartes) return Promise.resolve(RF_.cartes);
@@ -11300,9 +11141,9 @@ function renderRapportsOfficiels_(ms) {
       <div class="rf-grille">${groupe("moment", "Moment")}${groupe("periode", "Période")}${groupe("prolongation", "Prolongation")}
         ${rfChamp_("quart_temps", "Quart-temps", ch.quart_temps, { ph: "ex. 3e" })}${rfChamp_("temps_jeu", "Chrono affiché", ch.temps_jeu, { ph: "ex. 6:12" })}</div>`, false);
   const stFaits = etape("faits", ++n, "Ce qui s'est passé", e.description ? "rédigé" : "", `
-      <p class="card-sub">Avec tes mots, dans l'ordre : qui, quand, quoi (propos exacts entre guillemets), ta décision, la suite. L'assistant met en forme sans rien ajouter.</p>
+      <p class="card-sub">Avec tes mots, dans l'ordre : ${c.acroform ? "quand, comment, ce que tu as vu, ta décision, la suite. Ce texte parle de la santé d'un joueur : il reste sur ton appareil et l'assistant ne le lit pas." : "qui, quand, quoi (propos exacts entre guillemets), ta décision, la suite. L'assistant met en forme sans rien ajouter."}</p>
       <textarea id="rfNotes" class="rf-notes" rows="5" placeholder="Ex. : 3e QT, 6:12, 45-47. Le n°7 de l'équipe A (M. X) conteste une faute et me dit « … ». Faute technique, puis…">${escapeHtml(e.notes || "")}</textarea>
-      <div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>
+      ${c.acroform ? "" : `<div class="rf-actions"><button type="button" class="small-btn" id="rfIa">Rédiger avec l'assistant</button> <span class="card-sub" id="rfIaMsg"></span></div>`}
       ${e.manques && e.manques.length ? `<div class="rf-manques"><strong>À compléter ou vérifier :</strong><ul>${e.manques.map(m => `<li>${escapeHtml(m)}</li>`).join("")}</ul></div>` : ""}
       <label class="rf-lab" for="rfDesc">${c.acroform ? "Remarques complémentaires (texte du formulaire)" : "Texte qui sera écrit sur le formulaire"}</label>
       <textarea id="rfDesc" class="rf-notes" rows="7">${escapeHtml(e.description || "")}</textarea>`, true);
@@ -11320,7 +11161,7 @@ function renderRapportsOfficiels_(ms) {
       <div class="rf-actions"><button type="button" class="small-btn secondary" id="rfApercu">Aperçu</button><button type="button" class="small-btn" id="rfGenerer">Générer le PDF officiel</button></div>
       <span class="card-sub" id="rfMsg"></span>
       <div id="rfApres">${rfApresHtml_(e)}</div>
-      <p class="card-sub">Le PDF est téléchargé, rangé dans ton Drive et dans ton espace sécurisé. Ensuite : imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
+      <p class="card-sub">${c.acroform ? "Le PDF est téléchargé sur ton appareil et nulle part ailleurs : garde-le, l'application n'en a pas de copie. Ensuite :" : "Le PDF est téléchargé et gardé dans ton espace Referee Tracker. Ensuite :"} imprime-le ou envoie-le à la commission indiquée en bas du formulaire.</p>
     </div>
   </div>`;
 }
@@ -11336,7 +11177,7 @@ function rfApresHtml_(e) {
       <button type="button" class="small-btn secondary" data-rf-ap="imprimer">Imprimer</button>
       ${navigator.canShare ? `<button type="button" class="small-btn secondary" data-rf-ap="partager">Partager…</button>` : ""}
     </div>
-    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">Envoi par mail indisponible (copie Drive non créée) : utilise « Partager » ou joins le PDF téléchargé.</p>`}
+    ${d.id ? `<div class="rf-mail"><input type="email" id="rfMailDest" placeholder="Adresse de la commission" value="${escapeHtml(mail)}" autocomplete="email" /><button type="button" class="small-btn" data-rf-ap="mail">Envoyer par mail</button></div>` : `<p class="card-sub">${d.local ? "Pour l'envoyer à la commission : « Partager », ou joins le PDF téléchargé à ton mail." : "Le PDF est sur ton appareil, mais il n'est pas encore gardé dans ton espace : l'envoi par mail attend ce rangement."}</p>${d.ranger ? `<button type="button" class="small-btn" data-rf-ap="ranger">Réessayer le rangement</button>` : ""}`}
   </div>`;
 }
 function attachRfApres_(root) {
@@ -11353,6 +11194,12 @@ function attachRfApres_(root) {
     if (quoi === "partager") {
       try { const file = new File([d.blob], d.nom, { type: "application/pdf" }); if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: d.nom }); }
       catch (x) { if (x && x.name !== "AbortError") setStatus("Partage impossible : " + x.message, "error"); }
+      return;
+    }
+    if (quoi === "ranger") {   // b307 — seule l'étape manquante est reprise : ni nouveau PDF, ni double copie
+      b.disabled = true; b.textContent = "Rangement…";
+      try { d.id = await d.ranger(); d.ranger = null; z.innerHTML = rfApresHtml_(e); attachRfApres_(root); setStatus("Rapport gardé dans ton espace", "ok"); }
+      catch (x) { b.disabled = false; b.textContent = "Réessayer le rangement"; setStatus("Pas encore rangé : " + x.message, "error"); }
       return;
     }
     if (quoi === "mail") {
@@ -11414,6 +11261,9 @@ async function rfGenererSuite_(root, enregistrer, fen) {
   if (!enregistrer) { if (fen) fen.location.href = URL.createObjectURL(blob); dire(fen ? "Aperçu ouvert dans un nouvel onglet." : "Aperçu bloqué par le navigateur : génère le PDF pour le voir."); return; }
   // 1. téléchargement immédiat
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  const pret = (id, ranger) => { e.dernier = { id, nom, blob, url: URL.createObjectURL(blob), local: !!c.acroform, ranger }; const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); } };
+  // b307 — protocole commotion : la santé d'un joueur, donc aucune copie en ligne (politique de confidentialité, section 3)
+  if (c.acroform) { pret(""); dire("PDF téléchargé sur ton appareil."); setStatus("Protocole commotion prêt", "ok"); return; }
   // 2. copie Supabase (bucket privé « rapports », dossier = ton identifiant)
   let okSb = false;
   try {
@@ -11423,17 +11273,20 @@ async function rfGenererSuite_(root, enregistrer, fen) {
       okSb = rep.ok;
     }
   } catch (err) { okSb = false; }
-  // 3. copie Drive via ton moteur (même circuit que « Sauvegarde »)
-  dire("Rangement dans ton Drive…");
+  // 3. rangement par le moteur (même circuit que « Sauvegarde »). En cas d'échec, le PDF reste utilisable et ce rangement seul se relance.
+  dire("Rangement dans ton espace…");
   let bin = ""; const u8 = new Uint8Array(res.octets);
   for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-  const out = await jsonp("rapport.add", { matchUid: e.uid, match: r ? hotelMatchLabel_(r) : (e.champs.equipe_a || ""), role: c.titre, notes: "Formulaire officiel rempli dans l'app", fNom: nom, fMime: "application/pdf", fData: btoa(bin) });
-  if (!out || out.success === false) throw new Error("ton PDF est téléchargé, mais pas rangé dans ton Drive. " + ((out && out.error) || "Réessaie plus tard."));
-  state.rapports = undefined;
-  const o = out.result || out.data || {};
-  e.dernier = { id: o.id || "", nom, blob, url: URL.createObjectURL(blob) };
-  const z = root.querySelector("#rfApres"); if (z) { z.innerHTML = rfApresHtml_(e); attachRfApres_(root); }
-  dire("PDF téléchargé, rangé dans ton Drive" + (okSb ? " et dans ton espace sécurisé." : ". (Copie sécurisée indisponible, réessaie plus tard.)"));
+  const envoi = { matchUid: e.uid, match: r ? hotelMatchLabel_(r) : (e.champs.equipe_a || ""), role: c.titre, notes: "Formulaire officiel rempli dans l'app", fNom: nom, fMime: "application/pdf", fData: btoa(bin) };
+  const ranger = async () => {
+    const out = await jsonp("rapport.add", envoi);
+    if (!out || out.success === false) throw new Error((out && out.error) || "réessaie dans un instant.");
+    state.rapports = undefined; return (out.result || out.data || {}).id || "";
+  };
+  let id = "";
+  try { id = await ranger(); } catch (err) { pret("", ranger); dire("PDF téléchargé sur ton appareil. Il n'est pas encore gardé dans ton espace : « Réessayer le rangement »."); setStatus("PDF prêt, rangement à réessayer", "error"); return; }
+  pret(id);
+  dire("PDF téléchargé et gardé dans ton espace" + (okSb ? "." : ". La deuxième copie de sécurité a échoué, ce n'est pas grave."));
   setStatus("Rapport officiel enregistré", "ok");
 }
 function attachRapportsOfficiels_(root) {
@@ -11842,7 +11695,7 @@ function attachPersoListeners_(root) {
     } catch (err) { setStatus("Erreur : " + err.message, "error"); }
   }));
   clic("[data-rapp-del]", async e => {
-    if (!window.confirm("Supprimer cette ligne de suivi ? (le fichier reste dans Drive)")) return;
+    if (!window.confirm("Supprimer cette ligne de suivi ? Le fichier est gardé dans ton espace.")) return;
     try { const res = await jsonp("rapport.delete", { id: e.currentTarget.getAttribute("data-rapp-del") }); if (!res || res.success === false) throw new Error((res && res.error) || "suppression refusée"); state.rapports = undefined; loadRapports(); rerenderPerso_(); }
     catch (err) { setStatus("Erreur : " + err.message, "error"); }
   });
@@ -11968,7 +11821,7 @@ async function chargerResultatsFfbb_(force) {
   }
   if (!codes.length) { CLT.lignes = []; CLT.cache = {}; CLT.charge = false; return; }   // aucun championnat à venir : rien à télécharger
   try {
-    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&or=(" + encodeURIComponent(codes.map(c => "competition.ilike." + c + "*").join(",")) + ")&order=date.asc,id.asc");
+    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&or=(" + encodeURIComponent(codes.map(c => "competition.like." + c + "*").join(",")) + ")&order=date.asc,id.asc");
     let m = null; try { const meta = await SB.get("ffbb_meta?select=last_update&order=last_update.desc&limit=1"); m = meta && meta[0] ? meta[0].last_update : null; } catch (e) {}
     CLT.lignes = cltSansDoublons_(l).map(r => [String(r.date || "").slice(0, 10), String(r.competition || "").toUpperCase(), r.equipe1 || "", r.equipe2 || "", r.score1, r.score2, r.joue ? 1 : 0]);
     CLT.maj = m; CLT.cache = {};
@@ -12287,7 +12140,7 @@ try { appliquerConfigPrix_(JSON.parse(localStorage.getItem(CLE_CFG_PRIX_) || "nu
     if (d.scale && d.scale.grid) { d.scale.grid.color = "rgba(127, 140, 160, .2)"; d.scale.grid.drawTicks = false; }
     if (d.scale) { d.scale.border = Object.assign({}, d.scale.border, { display: false }); d.scale.ticks = Object.assign({}, d.scale.ticks, { padding: 8 }); }
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
+  document.addEventListener("rt-graphiques", go); go();
 })();
 
 /* b199 — au retour sur l'app (laissée ouverte), un match terminé passe dans « Passés » sans attendre un rechargement. */

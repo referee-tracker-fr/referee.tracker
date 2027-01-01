@@ -187,12 +187,12 @@
   const TYPEM = { reception: "Réception", fabrication: "Fabrication", expedition: "Expédition", retour_client: "Retour client", retour_fournisseur: "Retour fournisseur", rebut: "Rebut", inventaire: "Inventaire", ajustement: "Ajustement", reprise: "Reprise" };
   A.rendus.mouvements = async function () {
     const el = $("sec-mouvements"); el.innerHTML = '<p class="mut">Chargement…</p>';
-    let M; try { M = (await A.admin("erp.mouvements.liste", { limite: 300 })).data || []; } catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; return pasPret(el, x); }
+    let M; try { M = (await A.admin("erp.mouvements.liste", { limite: 1000 })).data || []; } catch (x) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(x.message)) throw x; return pasPret(el, x); }
     if (A.courant() !== "mouvements") return;
-    const lig = (m) => [A.fmtD(m.le), (m.erp_variantes || {}).code || "", nomV(m.erp_variantes || {}), m.qte, TYPEM[m.type] || m.type, m.doc || "", m.note || ""];
-    el.innerHTML = '<div class="toolbar"><span class="mut tiny">Les 300 derniers · chaque entrée et sortie, qui ne s\'efface pas (L12)</span><span class="sp"></span><button class="btn sm" id="mvCsv">Exporter CSV</button></div><div class="tbl"><table><thead><tr><th>Date</th><th>Code</th><th>Article</th><th class="num right">Qté</th><th>Type</th><th>Document</th><th>Note</th></tr></thead><tbody>' +
-      (M.length ? M.map((m) => { const x = lig(m); return "<tr><td>" + esc(x[0]) + '</td><td><span class="code">' + esc(x[1]) + "</span></td><td>" + esc(x[2]) + '</td><td class="num right"><b style="color:' + (m.qte > 0 ? "var(--green)" : "var(--danger)") + '">' + (m.qte > 0 ? "+" : "") + m.qte + "</b></td><td>" + esc(x[4]) + "</td><td>" + esc(x[5]) + '</td><td class="tiny">' + esc(x[6]) + "</td></tr>"; }).join("")
-        : '<tr><td colspan="7" class="mut">Aucun mouvement pour l\'instant.</td></tr>') + "</tbody></table></div>";
+    const lig = (m) => [A.fmtD(m.le), (m.erp_variantes || {}).code || "", nomV(m.erp_variantes || {}), m.qte, TYPEM[m.type] || m.type, m.doc || "", m.note || ""], col = (t, i, r) => ({ t, k: (m) => lig(m)[i], r: r || ((m) => esc(lig(m)[i])) });
+    el.innerHTML = '<div class="toolbar"><span class="mut tiny">' + (M.length < 1000 ? "Toutes les entrées et sorties" : "Les 1 000 dernières entrées et sorties") + ". Une ligne ne s'efface pas.</span><span class=\"sp\"></span><button class=\"btn sm\" id=\"mvCsv\">Exporter CSV</button></div><div id=\"mvT\"></div>";
+    A.tableau(el.querySelector("#mvT"), [{ t: "Date", k: "le", r: (m) => esc(A.fmtD(m.le)) }, col("Code", 1, (m) => '<span class="code">' + esc(lig(m)[1]) + "</span>"), col("Article", 2), { t: "Quantité", k: "qte", cl: "num right", r: (m) => '<b style="color:' + (m.qte > 0 ? "var(--green)" : "var(--danger)") + '">' + (m.qte > 0 ? "+" : "") + m.qte + "</b>" }, col("Type", 4), col("Document", 5), col("Note", 6)], M,
+      { chercher: "Trouver un article, un code ou un document", texte: (m) => lig(m).join(" "), tri: "Date", sens: -1, vide: "Aucun mouvement pour l'instant." });
     el.querySelector("#mvCsv").onclick = () => A.csv([["Date", "Code", "Article", "Quantité", "Type", "Document", "Note"]].concat(M.map(lig)), "mouvements-stock-" + A.jourIso() + ".csv");
   };
 

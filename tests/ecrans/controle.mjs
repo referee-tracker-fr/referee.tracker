@@ -47,6 +47,7 @@ async function largeur(cas) {
     if (admin && w >= 1440) { const d = await p.evaluate(g => { const z = document.getElementById("sec-" + g).getBoundingClientRect(), m = document.querySelector(".side").getBoundingClientRect().right; return { vide: Math.round(innerWidth - z.right), utile: Math.round(innerWidth - m), haut: Math.round(z.height / innerHeight * 10) / 10 }; }, g);
       if (d.vide > d.utile * 0.12) noter(g, { t: "vide à droite sur grand écran", el: "", txt: "", d: d.vide + " px vides", n: 1 });
       if (d.haut > 5) noter(g, { t: "page très longue", el: "", txt: "", d: d.haut + " écrans", n: 1 }); }
+    const large = await p.evaluate(() => innerWidth); if (large > w + 1) noter(g, { t: "page élargie", el: "", txt: "", d: large + " px", n: 1 });   // b307 : voir plus bas
     if (r.vide) noter(g, { t: "page vide", el: "", txt: "", d: "", n: 1 });
     if (r.fiches && w >= 1100) noter(g, { t: "tableau en fiches sur ordinateur", el: "", txt: "", d: r.fiches + " tableau(x)", n: 1 });
     if (images) await p.screenshot({ path: `${images}/${quoi}-${g}-${cas}.jpg`, type: "jpeg", quality: 60, fullPage: !admin }).catch(() => {});
@@ -54,6 +55,8 @@ async function largeur(cas) {
   // b304 : la fiche d'un arbitre (chaque onglet), son formulaire d'abonnement (chaque action) et les fenêtres à choix. Une page fermée ne les montre pas.
   if (admin) {
     const voir = async (page, nom) => { ou = page; await p.waitForTimeout(350); (await p.evaluate(() => __mesure(document.querySelector("dialog[open]") || document.querySelector(".drawer:not(.hidden)") || document.body))).forEach(x => noter(page + " (" + nom + ")", x)); vues++; if (await p.evaluate(() => /\b(undefined|NaN|\[object)/.test((document.querySelector("dialog[open]") || document.querySelector(".drawer:not(.hidden)") || document.body).innerText))) noter(page + " (" + nom + ")", { t: "mot de programme affiché", el: "", txt: "undefined, NaN ou [object]", d: "", n: 1 });
+      // b307 : au téléphone, un contenu trop large agrandit la page elle-même ; tout paraît alors tenir. On compare donc à la largeur demandée.
+      const large = await p.evaluate(() => innerWidth); if (large > w + 1) noter(page + " (" + nom + ")", { t: "page élargie", el: "", txt: "", d: large + " px", n: 1 });
       // La fiche et la fenêtre défilent : ce qui déborde sur le côté y devient une barre de défilement, que la mesure générale laisse passer.
       const cote = await p.evaluate(() => Math.max(0, ...[...document.querySelectorAll("#drawer:not(.hidden) .drawer-body, dialog[open], dialog[open] #dlgBody")].map(e => e.scrollWidth - e.clientWidth))); if (cote > 1) noter(page + " (" + nom + ")", { t: "défile sur le côté", el: "", txt: "", d: cote + " px", n: 1 });
       if (images) await p.screenshot({ path: `${images}/admin-${page}-${nom}-${cas}.jpg`, type: "jpeg", quality: 60 }).catch(() => {}); };

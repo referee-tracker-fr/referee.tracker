@@ -21,4 +21,6 @@ const L2 = A.clientsBoutique([
 const a = L2.find((x) => x.email === "a@example.com"), b = L2.find((x) => x.email === "b@example.com");
 assert.deepStrictEqual([a.premiere, a.moyen, a.entre, a.retours, a.abonne, a.avis], ["2027-01-01T10:00:00Z", 3000, 20, 2, true, true]);
 assert.deepStrictEqual([b.entre, b.retours, b.abonne], [null, 0, false], "une seule commande : délai pas encore mesuré");
+// b307 — le colis d'échange (cs_ech_…) n'est pas un achat de plus.
+assert.deepStrictEqual(A.clientsBoutique([{ email: "c@example.com", total: 4000, statut: "livree", cree_le: "2027-01-01", session: "cs_1" }, { email: "c@example.com", total: 0, statut: "livree", cree_le: "2027-01-20", session: "cs_ech_1" }]).map((x) => [x.n, x.net]), [[1, 4000]]);
 console.log("clients : OK (regroupement par client, analyses du lot 2)");

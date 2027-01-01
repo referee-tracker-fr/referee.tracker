@@ -15,7 +15,7 @@
 
 const APP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyi-iJfUyRyN39R9vknQTyvgLeCMA3QzLtsD5N4XVwpJTMtsXMsUSsrsrqDXLi8DI1t/exec";
 /* b211 — marque affichée (Referee Tracker / OTM Tracker) : rt-marque.js est chargé avant ; secours si absent. */
-const rtMarque_ = () => window.RT_MARQUE || { nom: "Referee Tracker", logo: "./img/logo-icon.png" };
+const rtMarque_ = () => window.RT_MARQUE || { nom: "Referee Tracker", logo: "./img/logo-156.webp" };
 /* b56 — MULTI-UTILISATEURS : chaque arbitre a SON moteur Apps Script (son Gmail, son classeur).
    L'adresse est lue dans la table Supabase « profils » (lecture de SA ligne uniquement, RLS),
    validée (uniquement script.google.com/macros/s/…/exec) et mémorisée par utilisateur.
@@ -128,7 +128,7 @@ const Session = {
     try {
       [TOKEN_KEY, EMAIL_KEY, SINCE_KEY, CFG_KEY, "rt-reglement-hist-v1", "rt_logos_v1", "rt-alertes-traitees-v2", "rt-fiches-zone", "rt_pay_ecarts", "rt_rb_payeurs_v1", "rt_last_matchs", "rt_seance", "rt_ia_accord_app", "rt_rep_tel", "rt_rep_mail"].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.indexOf("rt_c_") === 0 || k.indexOf("rt_rb_") === 0 || k.indexOf("rt_pay") === 0 ||
-        /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_plus_tard|rt-cgu:)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
+        /^(rt-sac-|rt-emq:|rt-rapp-brouillon:|rt-reglement-hist-|rt-rf-mail|rt_rech_hist|rt-checklist-|rt-pd-coches|rt_qcm_themes|rt_qcm_niveau|rt-import-masque|rt-histo-masque|rt-api-url:|rt-geo-v2|rt-rf-dest|rt-ffbb-res-|rt-cfg-prix|rt_push_endpoint|rt_push_plus_tard|rt-cgu:|rt_conv_vues)/.test(k)).forEach(k => localStorage.removeItem(k));   // b122 : brouillons et historiques perso aussi
       sessionStorage.clear();
     } catch (e) {}
   }
@@ -909,9 +909,12 @@ function _jsonpReseau(action, extra = {}) {
 // b123 — bibliothèques lourdes (PDF, QR code : 460 Ko) chargées après l'ouverture, quand le navigateur est au repos :
 // l'app s'affiche plus vite ; elles sont prêtes bien avant qu'on ouvre un export ou la double authentification.
 (function chargerOutilsDiffere_() {
-  const charger = () => ["./vendor/jspdf.umd.min.js", "./vendor/qrcode.js"].forEach((src, i) => {
+  const charger = () => ["./vendor/leaflet.js", "./vendor/chart.umd.min.js", "./vendor/france.js", "./vendor/jspdf.umd.min.js", "./vendor/qrcode.js"].forEach((src, i) => {
     const s = document.createElement("script"); s.src = src; s.async = false;
-    if (i === 0) s.addEventListener("load", () => { const a = document.createElement("script"); a.src = "./vendor/jspdf.plugin.autotable.min.js"; document.body.appendChild(a); });
+    // b307 — cartes et graphiques arrivés : on redessine ce qui les attendait.
+    if (i === 1) s.addEventListener("load", () => { document.dispatchEvent(new Event("rt-graphiques")); if (Array.isArray(state.allRows) && state.allRows.length) renderAllSoon_(); });
+    if (i === 2) s.addEventListener("load", () => { if (RT_CARTE.el && RT_CARTE.el.isConnected && !RT_CARTE.el.firstElementChild) RT_CARTE.monter(RT_CARTE.el, RT_CARTE.lire); });
+    if (i === 3) s.addEventListener("load", () => { const a = document.createElement("script"); a.src = "./vendor/jspdf.plugin.autotable.min.js"; document.body.appendChild(a); });
     document.body.appendChild(s);
   });
   const go = () => (window.requestIdleCallback ? requestIdleCallback(charger, { timeout: 4000 }) : setTimeout(charger, 2500));
@@ -931,7 +934,7 @@ function buildLoginOverlay() {
   el.className = "rt-login";
   el.innerHTML = `
     <form class="rt-login-card rt-login-main" id="rtLoginForm" autocomplete="on">
-      <div class="rt-login-brand"><img src="./img/logo-icon.png" alt="" width="52" height="47"><span>Referee<b>Tracker</b></span></div>
+      <div class="rt-login-brand"><img src="./img/logo-156.webp" alt="" width="52" height="47"><span>Referee<b>Tracker</b></span></div>
       <h1>Bon retour</h1>
       <p class="rt-login-sub">Tes matchs, tes indemnités et tes trajets, au même endroit.</p>
       <label for="rtEmail">E-mail</label>
@@ -1125,7 +1128,7 @@ function hideLogin() {
   if (el) el.classList.remove("is-visible");
 }
 
-async function logout() {
+async function logout(tout) {
   // b47 (A14) — 1) Apps Script oublie le jeton, 2) Supabase révoque la session, 3) purge locale, 4) rechargement.
   const token = Session.token;
   try { await Promise.race([apiCall("logout", { token }, true), new Promise(ok => setTimeout(ok, 4000))]); } catch (e) {}   // b163 : au moteur de l'arbitre (avant : au moteur par défaut, qui n'avait rien à oublier)
@@ -1133,6 +1136,11 @@ async function logout() {
   try { if (typeof PUSH !== "undefined" && PUSH.supporte()) await Promise.race([PUSH.desactiver(), new Promise(ok => setTimeout(ok, 4000))]); } catch (e) {}
   try { await SB.signOut(); } catch (e) {}
   Session.clear();
+  if (tout === true) {   // b307 — « Effacer cet appareil » : réglages, notes et fichiers gardés compris
+    try { localStorage.clear(); } catch (e) {}
+    try { indexedDB.deleteDatabase("rt-formulaires"); } catch (e) {}
+    try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (e) {}
+  }
   location.reload();
 }
 
@@ -1193,6 +1201,22 @@ function toast(message, erreur) {
 }
 
 function profilEnSaisie_() { const a = document.activeElement; return !!(a && a.closest && a.closest("#rtProfileBody") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || pfModifies_().length > 0; }   // b210 : une saisie pas encore enregistrée n'est jamais effacée par un rafraîchissement
+/* b307 — au téléphone, les réglages sont une liste : une rubrique par ligne avec sa valeur, une seule ouverte à la fois.
+   Les champs restent dans la page : « Enregistrer » prend aussi ceux d'une rubrique refermée. */
+function profilTel_(body) {
+  if (!matchMedia("(max-width: 767px)").matches) return;
+  const S = [...body.querySelectorAll(".rt-sect[data-resume]")];
+  const montrer = (s) => S.forEach(x => { const o = x === s; x.classList.toggle("pf-ferme", !o); x.querySelector("h3 > button").setAttribute("aria-expanded", o ? "true" : "false"); });
+  S.forEach(s => {
+    const h = s.querySelector("h3"), titre = h.textContent, b = document.createElement("button");
+    b.type = "button"; b.className = "pf-ligne"; b.innerHTML = "<span>" + esc(titre) + "</span><small>" + esc(s.dataset.resume) + "</small>"; h.replaceChildren(b);
+    b.addEventListener("click", () => { const o = s.classList.contains("pf-ferme"); Profil.rubrique = o ? titre : ""; montrer(o ? s : null); if (o) s.scrollIntoView({ block: "start" }); });
+    if (s.querySelector("details[open]")) Profil.rubrique = titre;   // arrivée par un lien (désabonnement)
+  });
+  montrer(S.find(s => s.querySelector("h3 span").textContent === Profil.rubrique) || null);
+  body.append(body.querySelector(".rt-sect-note"), body.querySelector(".rt-legal"), document.getElementById("rtLogoutBtn"));
+}
+
 function renderProfile() {
   const body = document.getElementById("rtProfileBody");
   if (!body) return;
@@ -1204,8 +1228,8 @@ function renderProfile() {
   const actuel = vs.length ? vs[vs.length - 1] : null;
 
   body.innerHTML = `
-    <section class="rt-sect">
-      <h3>Identité &amp; adresse</h3>
+    <section class="rt-sect" data-resume="${esc([p.nom_ffbb, p.ville].filter(Boolean).join(" · "))}">
+      <h3>Identité et adresse</h3>
       <p class="rt-help">Ton nom et ton e-mail te reconnaissent sur les convocations ; ton adresse est le départ de tes trajets.</p>
       <div class="rt-field"><label for="pfEmailC">Email de connexion</label>
         <input id="pfEmailC" type="email" value="${esc(p.email_connexion)}" disabled></div>
@@ -1227,7 +1251,10 @@ function renderProfile() {
         <div class="rt-field"><label for="pfVille">Ville</label>
           <input id="pfVille" type="text" value="${esc(p.ville)}"></div>
       </div>
-      <h4 class="rt-h4">Zones de paiement</h4>
+    </section>
+
+    <section class="rt-sect" data-resume="${esc([(p.zones && p.zones.cd) || "à choisir", p.zones && p.zones.ligue ? "ligue" : "", p.zones && p.zones.cf ? "Championnat de France" : ""].filter(Boolean).join(" · "))}">
+      <h3>Zones de paiement</h3>
       <p class="rt-help">Qui te paie, et donc quelles périodes de paiement s'appliquent à tes matchs.</p>
       <div class="rt-row">
         <div class="rt-field"><label for="pfZcd">Comité départemental</label>
@@ -1241,10 +1268,10 @@ function renderProfile() {
     <section class="rt-sect rt-pc-only">
       <h3>Mon historique</h3>
       <p class="rt-help">Tes anciennes convocations (PDF) reconstruisent tes saisons passées, tes kilomètres et tes comparaisons. Aucun doublon.</p>
-      <button type="button" class="rt-btn-ghost" data-imp-histo="1">Importer mes anciennes convocations</button>
+      <button type="button" class="rt-btn-ghost" data-imp-histo="1">Ouvrir Mon espace › Convocations PDF</button>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="${esc(actuel ? actuel.nom : "à ajouter")}">
       <h3>Véhicules</h3>
       <ul class="rt-veh-list">
         ${vs.map((v, i) => `
@@ -1330,18 +1357,18 @@ function renderProfile() {
       </div>
     </section>
 
-    <section class="rt-sect" id="pfFidelite" hidden>
+    <section class="rt-sect" id="pfFidelite" data-resume="Inviter un collègue, mes points" hidden>
       <h3>Parrainage et points</h3>
       <div id="pfFideliteC"></div>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Convocations difficiles, règlement, rapports">
       <h3>Intelligence artificielle</h3>
       <label class="rt-switch"><input type="checkbox" id="pfIaAccord"> <span>Utiliser l'IA Claude (Anthropic) <span class="rt-muted">pour les convocations difficiles, les fiches d'observation, le règlement et les rapports</span></span></label>
       <p class="rt-help" id="pfIaMsg">Seul le texte nécessaire est envoyé, sans les numéros de téléphone ni les adresses e-mail. Coupée : tes convocations restent lues sans l'IA (les plus difficiles seront à vérifier) ; le règlement et l'aide au rapport s'arrêtent.</p>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Notifications, rappel de la veille, thème">
       <h3>Cet appareil</h3>
       <div class="rt-kv">
         <div><b>Notifications</b><span class="rt-help" id="pfPushAide">Nouveau match, annulation, paiement en retard.</span></div>
@@ -1365,7 +1392,7 @@ function renderProfile() {
       </div>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Manuel, support">
       <h3>Aide</h3>
       <div class="rt-liens">
         <a class="rt-lien" href="./manuel.html" target="_blank" rel="noopener"><span>Manuel utilisateur</span><small>chaque écran expliqué</small></a>
@@ -1374,7 +1401,7 @@ function renderProfile() {
       </div>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Mot de passe, communications, mes données">
       <h3>Compte</h3>
       <details class="rt-details" id="pfAboD" hidden>
         <summary>Mon abonnement</summary>
@@ -1404,6 +1431,8 @@ function renderProfile() {
         <summary>Mes données (export, suppression)</summary>
         <p class="rt-help">Télécharge tout ce que ${rtMarque_().nom} conserve sur toi (fichier JSON), ou supprime ton compte : matchs, évaluations, fichiers, adresse de réception et identifiants sont effacés immédiatement. Le moteur de traitement rattaché à ton compte est retiré sous 30 jours.</p>
         <p><button type="button" class="rt-btn-ghost" id="pfExport">Exporter mes données</button></p>
+        <p class="rt-help">Appareil prêté ou partagé ? Ce bouton te déconnecte et efface tout ce que l'app garde ici : matchs enregistrés, brouillons, réglages d'affichage. Ton compte ne change pas.</p>
+        <p><button type="button" class="rt-btn-ghost" id="pfEffacer">Effacer cet appareil</button></p>
         <div class="rt-field"><label for="pfSupprConf">Pour supprimer, écris SUPPRIMER</label><input id="pfSupprConf" type="text" autocomplete="off" placeholder="SUPPRIMER"></div>
         <button type="button" class="rt-btn-danger" id="pfSuppr" disabled>Supprimer définitivement mon compte</button>
       </details>
@@ -1460,6 +1489,10 @@ function renderProfile() {
       setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast("Export téléchargé");
     } catch (e) { toast("Export : " + e.message, true); }
     b.disabled = false;
+  });
+  document.getElementById("pfEffacer").addEventListener("click", async () => {
+    if (!confirm("Effacer ce que l'app garde sur cet appareil et te déconnecter ? Les brouillons de rapport non terminés seront perdus.")) return;
+    await logout(true);
   });
   const conf = document.getElementById("pfSupprConf"), btnS = document.getElementById("pfSuppr");
   conf.addEventListener("input", () => { btnS.disabled = conf.value.trim().toUpperCase() !== "SUPPRIMER"; });
@@ -1558,6 +1591,7 @@ function renderProfile() {
   body.querySelectorAll("[data-del]").forEach(b =>
     b.addEventListener("click", () => delVehicule(Number(b.dataset.del))));
   pfMemoriser_();
+  profilTel_(body);
 }
 
 /* b210 — un seul bouton « Enregistrer » en bas de Mon profil (demande de Clément) : grisé tant que rien n'a changé ;
@@ -1783,6 +1817,7 @@ function changePassword() {
    On ne va chercher la config que si on ne l'a vraiment nulle part. */
 function showProfile() {
   buildProfilePanel();
+  Profil.rubrique = "";
 
   if (!Profil.config) {
     try {
@@ -2340,6 +2375,8 @@ const ONBOARD = {
   etape: 0, data: { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false }, sug: null, reception: "",
   TOUTES: [0, 1, 2, 3, 4, 5, 6],   // b77 : 0 identité · 1 adresse · 2 véhicule · 3 zones de paiement · 4 convocations · 5 historique · 6 notifications
   COURTES: [4, 6],   // b279 : tout le reste a été rempli sur le site, on ne le redemande pas
+  AVEC_VEHICULE: [2, 4, 6],   // b307 : le site ne demande plus le véhicule ; posé ici tant que c'est encore la voiture par défaut du moteur
+  sansVehicule() { const v = (typeof Profil !== "undefined" && Profil.config && Profil.config.vehicules) || []; return !v.length || (v.length === 1 && v[0].nom === "Voiture" && v[0].depuis === "01/01/2000"); },
   etapes: [0, 1, 2, 3, 4, 5, 6], profil: null,
   COMITES: RT_TERRITOIRES_.flatMap(([, , cds]) => cds.map(([n, d]) => ["CD" + n, n + " – " + d])),
   LIGUES: Object.entries(RT_NOM_LIGUE_),
@@ -2363,7 +2400,7 @@ const ONBOARD = {
   },
   ouvrir(court) {
     if (document.getElementById("rtOnb")) return;
-    this.etapes = court ? this.COURTES : this.TOUTES; this.etape = 0; this.profil = null;
+    this.etapes = !court ? this.TOUTES : this.sansVehicule() ? this.AVEC_VEHICULE : this.COURTES; this.etape = 0; this.profil = null;
     const d = document.createElement("div"); d.id = "rtOnb"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
     d.innerHTML = '<div class="rt-consent-box rt-onb"><div class="rt-onb-prog" id="rtOnbProg"></div><div id="rtOnbBody"></div><p class="rt-consent-msg" id="rtOnbMsg"></p><div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtOnbPrev">Retour</button><button type="button" class="rt-btn" id="rtOnbNext">Suivant</button></div></div>';
     document.body.appendChild(d);
@@ -2391,7 +2428,7 @@ const ONBOARD = {
     this.rendre();
   },
   rendre() {
-    const D = this.data, e = this.etape, L = this.etapes, court = L === this.COURTES, b = document.getElementById("rtOnbBody"); if (!b) return;
+    const D = this.data, e = this.etape, L = this.etapes, court = L !== this.TOUTES, b = document.getElementById("rtOnbBody"); if (!b) return;
     document.getElementById("rtOnbProg").innerHTML = L.map(i => '<span class="' + (i <= e ? "on" : "") + '"></span>').join("");
     document.getElementById("rtOnbMsg").textContent = "";
     document.getElementById("rtOnbPrev").style.visibility = e === L[0] ? "hidden" : "visible";
@@ -2490,7 +2527,15 @@ const ONBOARD = {
     if (err) { msg.textContent = err; return; }
     if (this.etape < this.etapes[this.etapes.length - 1]) return this.aller(this.etape + 1);
     const bt = document.getElementById("rtOnbNext"); bt.disabled = true; msg.textContent = "Enregistrement…";
-    if (this.etapes === this.COURTES) {
+    if (this.etapes !== this.TOUTES) {
+      if (this.etapes === this.AVEC_VEHICULE) {
+        const D = this.data;
+        try {
+          const rv = await jsonp("settings.vehicule.set", { index: 0, nom: D.vnom || "Ma voiture", carburant: D.carb, conso: String(D.conso).replace(",", "."), cv: D.cv });
+          if (!rv || rv.success === false) throw new Error((rv && rv.error) || "Véhicule non enregistré");
+          if (rv.vehicules && Profil.config) Profil.config.vehicules = rv.vehicules;
+        } catch (e) { bt.disabled = false; this.aller(2); document.getElementById("rtOnbMsg").textContent = "Véhicule non enregistré : " + e.message; return; }
+      }
       try { await this.validerFiche(); } catch (e) { if (this.profil && this.profil.officiel === "otm") { bt.disabled = false; msg.textContent = "Enregistrement impossible. Vérifie ta connexion, puis réessaie."; return; } /* la fenêtre « Mets ta fiche à jour » prendra le relais, comme avant */ }
       document.getElementById("rtOnb").remove(); setTimeout(() => { try { TOUR.ouvrir(); } catch (e) {} }, 400);
       return;
@@ -2926,7 +2971,8 @@ async function avisBeta_() {
   if (plusTard > Date.now()) return;
   let j = {};
   try { const r = await fetch(SB_URL + "/functions/v1/retours", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await SB.token()) }, body: JSON.stringify({ action: "statut" }) }); j = await r.json(); } catch (e) { return; }
-  if (!j.ok || j.repondu || !questionLibre_("beta")) return;
+  if (!j.ok || !questionLibre_("beta")) return;
+  if (j.repondu) return avisPhrase_();
   questionVue_("beta");
   const el = document.createElement("div");
   el.id = "rtAvis"; el.className = "rt-modal is-visible";
@@ -2939,6 +2985,34 @@ async function avisBeta_() {
   el.querySelector("#rtAvisX").addEventListener("click", fermer);
   el.querySelector("#rtAvisPlusTard").addEventListener("click", fermer);
   el.addEventListener("click", (ev) => { if (ev.target === el) fermer(); });
+}
+
+/* b307 — avis déjà donné, sans phrase autorisée : on montre à l'arbitre ce qu'il a écrit (« ce qui t'aide le plus ») et on lui demande, une seule fois,
+   s'il accepte de la voir sur le site. Il peut la corriger. Rien n'est publié sans ce oui ; les autres réponses repartent telles quelles. */
+async function avisPhrase_() {
+  try { if (localStorage.getItem("rt_avis_phrase") === rtSubDuJeton_()) return; } catch (e) {}
+  const appel = async (corps) => { const r = await fetch(SB_URL + "/functions/v1/retours", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await SB.token()) }, body: JSON.stringify(corps) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || "ERREUR"); return j; };
+  const j = await appel({ action: "lire" }).catch(() => null), R = j && j.reponses;
+  if (!R || j.temoignage_ok || !(R.note >= 4)) return;
+  questionVue_("beta");
+  const el = document.createElement("div"); el.id = "rtAvis"; el.className = "rt-modal is-visible";
+  el.innerHTML = '<div class="rt-modal-card" role="dialog" aria-modal="true" aria-labelledby="rtAvisT"><div class="rt-modal-head"><h2 id="rtAvisT">Ta phrase sur notre site ?</h2>' +
+    '<button type="button" class="rt-modal-close" id="rtAvisX" aria-label="Fermer">&times;</button></div>' +
+    '<p>Tu as mis ' + esc(R.note) + '/5, merci. On aimerait montrer une phrase de toi aux autres arbitres. Corrige-la comme tu veux.</p>' +
+    '<label class="rt-label" for="rtAvisP">Ta phrase</label><textarea id="rtAvisP" class="rt-input" rows="3" maxlength="300" placeholder="Ex. : ce que l\'app t\'évite de faire chaque semaine">' + esc(R.temoignage || R.utile || "") + '</textarea>' +
+    '<p class="rt-help">En acceptant, tu autorises sa publication sur referee-tracker.fr avec ton prénom et ton niveau. Tu peux changer d\'avis à tout moment : contact&#64;referee-tracker.fr.</p><p class="rt-help" id="rtAvisE" role="alert"></p>' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button type="button" class="rt-btn" id="rtAvisOui">J\'accepte</button><button type="button" class="rt-btn-ghost" id="rtAvisNon">Non merci</button></div></div>';
+  document.body.appendChild(el);
+  const fermer = () => { try { localStorage.setItem("rt_avis_phrase", rtSubDuJeton_()); } catch (e) {} el.remove(); };
+  el.querySelector("#rtAvisX").addEventListener("click", fermer);
+  el.querySelector("#rtAvisNon").addEventListener("click", fermer);
+  el.querySelector("#rtAvisOui").addEventListener("click", async (ev) => {
+    const t = el.querySelector("#rtAvisP").value.trim(), E = el.querySelector("#rtAvisE");
+    if (!t) { E.textContent = "Écris une phrase d'abord."; return; }
+    ev.target.disabled = true;
+    try { await appel({ action: "repondre", reponses: Object.assign({}, R, { temoignage: t, temoignage_ok: true }) }); fermer(); }
+    catch (x) { ev.target.disabled = false; E.textContent = "L'envoi n'a pas marché. Réessaie."; }
+  });
 }
 
 /* b304 — une seule question à la fois : pas de carte de satisfaction dans la semaine du questionnaire bêta, ni l'inverse. */

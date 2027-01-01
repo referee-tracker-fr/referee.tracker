@@ -15,7 +15,7 @@
   function retours(d) {
     const C = d.commandes || [], S = d.sav || [], parSession = new Map(C.map((c) => [c.session, c])), R = [];
     C.forEach((c) => (c.retractations || []).forEach((r) => { const s = S.find((x) => x.session === c.session && x.etiquette && x.etiquette.id), et = s && s.etiquette;
-      R.push({ type: "Rétractation" + (r.hors_delai ? " hors délai" : ""), c, s, le: r.le, etape: !A.bq.retractationATraiter(c) ? 3 : et && et.recu_le ? 2 : et ? 1 : 0, quoi: r.articles === "tout" ? "toute la commande" : (r.articles || []).length + " article(s)", montant: Number(c.rembourse) || 0 }); }));
+      R.push({ type: "Rétractation" + (r.hors_delai ? " hors délai" : ""), c, s, le: r.le, tard: !!r.hors_delai && !(Number(c.rembourse) > 0), etape: r.hors_delai && !(Number(c.rembourse) > 0) ? 0 : !A.bq.retractationATraiter(c) ? 3 : et && et.recu_le ? 2 : et ? 1 : 0, quoi: r.articles === "tout" ? "toute la commande" : (r.articles || []).length + " article(s)", montant: Number(c.rembourse) || 0 }); }));
     S.filter((s) => (s.etiquette && s.etiquette.id) || s.echange).forEach((s) => { const c = parSession.get(s.session); if (!c || R.some((r) => r.s === s)) return; const et = s.etiquette || {};
       R.push({ type: s.echange ? "Échange de taille" : "Retour (étiquette offerte)", c, s, le: s.cree_le, etape: s.echange || s.statut === "resolu" ? 3 : et.recu_le ? 2 : et.id ? 1 : 0, quoi: s.motif || "", montant: Number(c.rembourse) || 0 }); });
     C.filter((c) => (Number(c.rembourse) > 0 || c.statut === "remboursee") && !R.some((r) => r.c === c)).forEach((c) => R.push({ type: c.statut === "remboursee" ? "Remboursement" : "Remboursement partiel", c, s: null, le: ((c.remboursements || [])[0] || {}).le || c.cree_le, etape: 3, quoi: "", montant: Number(c.rembourse) || 0 }));
@@ -26,10 +26,10 @@
     const el = $("sec-retours"); if (!el.innerHTML) el.innerHTML = '<p class="mut">Chargement…</p>';
     let d; try { d = await bq.charger(force); } catch (e) { if (bq.absente(e)) return pasInstallee(el); throw e; }
     if (A.courant() !== "retours") return;
-    const R = retours(d), enCours = R.filter((r) => r.etape < 3), aFaire = R.filter((r) => r.etape === 0 && /Rétractation/.test(r.type));
+    const R = retours(d), enCours = R.filter((r) => r.etape < 3), aFaire = R.filter((r) => r.etape === 0 && !r.tard && /Rétractation/.test(r.type));
     A.compter("retours", aFaire.length);
     el.innerHTML = '<div class="tiles">' + tuile(aFaire.length, "Rétractations à traiter", aFaire.length ? "red" : "gray", aFaire.length ? "rembourser sous 14 jours" : "") + tuile(enCours.filter((r) => r.etape === 1).length, "Colis retour attendus", "gold") +
-      tuile(R.filter((r) => r.etape === 3 && /Échange/.test(r.type)).length, "Échanges faits", "green") + tuile(bq.eurC(R.reduce((t, r) => t + r.montant, 0)), "Remboursé au total", "gray") + "</div>" +
+      tuile(R.filter((r) => r.etape === 3 && /Échange/.test(r.type)).length, "Échanges faits", "green") + tuile(bq.eurC([...new Set(R.map((r) => r.c))].reduce((t, c) => t + (Number(c.rembourse) || 0), 0)), "Remboursé au total", "gray") + "</div>" +
       // b268 (question du 23/12 : « c'est quoi notre politique de retour ? ») — la règle appliquée, en trois lignes, sous les yeux au moment de traiter.
       '<details class="card pa-det" open><summary><b>Notre règle de retour</b> <span class="mut tiny">ce que dit la loi et ce que tu as décidé</span></summary><table class="dense"><tbody>' +
         "<tr><td><b>Le client change d'avis ou s'est trompé de taille</b><br><span class=\"mut tiny\">14 jours après la livraison pour le dire, puis 14 jours pour renvoyer</span></td><td>Retour à ses frais</td><td>Tu rembourses le prix et le port de départ sous 14 jours</td></tr>" +
@@ -37,7 +37,7 @@
         "<tr><td><b>Colis jamais arrivé</b></td><td>Rien à renvoyer</td><td>Réclamation au transporteur, puis renvoi ou remboursement</td></tr>" +
       '</tbody></table><p class="mut tiny">Chaque remboursement crée un avoir chez Stripe. Les gestes (rembourser, étiquette de retour, échange) se font depuis la commande ou la demande du client.</p></details>' +
       (R.length ? R.map((r) => '<div class="card rt-ret"><div class="card-head"><h3>' + esc(r.type) + " · " + esc(bq.refCmd(r.c.session)) + " · " + esc(r.c.nom || r.c.email || "") + '</h3><span class="sub">' + esc(fmtD(r.le)) + (r.quoi ? " · " + esc(r.quoi) : "") + (r.montant ? " · remboursé " + esc(bq.eurC(r.montant)) : "") + "</span></div>" +
-        fleches(ETR, r.etape) + '<div class="row"><button class="btn sm" data-s="' + esc(r.c.session) + '">Ouvrir la commande</button>' + (r.etape >= 2 ? '<button class="btn sm" data-rs="' + esc(r.c.session) + '">Remettre en stock…</button>' : "") + (r.s ? '<a class="btn sm" href="#bqsav">Ouvrir la demande SAV-' + esc(r.s.id) + "</a>" : "") + (r.etape === 0 ? '<span class="mut tiny">Et maintenant : ouvre la commande et clique « Rembourser » (ou envoie une étiquette retour depuis la demande).</span>' : r.etape === 1 ? '<span class="mut tiny">Et maintenant : attends le colis ; Boxtal préviendra à son arrivée.</span>' : r.etape === 2 ? '<span class="mut tiny">Et maintenant : vérifie l\'article puis rembourse ou lance l\'échange.</span>' : "") + "</div></div>").join("")
+        (r.tard ? '<p class="ct-dit ct-att">Demande arrivée après les 14 jours : rien ne t\'oblige à rembourser, mais le client attend une réponse par mail.</p>' : fleches(ETR, r.etape)) + '<div class="row"><button class="btn sm" data-s="' + esc(r.c.session) + '">Ouvrir la commande</button>' + (r.etape >= 2 ? '<button class="btn sm" data-rs="' + esc(r.c.session) + '">Remettre en stock…</button>' : "") + (r.s ? '<a class="btn sm" href="#bqsav">Ouvrir la demande SAV-' + esc(r.s.id) + "</a>" : "") + (r.etape === 0 && !r.tard ? '<span class="mut tiny">Et maintenant : ouvre la commande et clique « Rembourser » (ou envoie une étiquette retour depuis la demande).</span>' : r.etape === 1 ? '<span class="mut tiny">Et maintenant : attends le colis ; Boxtal préviendra à son arrivée.</span>' : r.etape === 2 ? '<span class="mut tiny">Et maintenant : vérifie l\'article puis rembourse ou lance l\'échange.</span>' : "") + "</div></div>").join("")
         : '<div class="card"><p class="mut">Aucun retour, aucune rétractation pour l\'instant.</p></div>');
     el.querySelectorAll("button[data-s]").forEach((b) => (b.onclick = () => { location.hash = "#boutique"; bq.ouvrir(b.dataset.s); }));
     // b274 — remise en stock d'un article revenu : jamais toute seule, il faut l'avoir regardé (demande de la session Automatismes, 24/12).
@@ -45,7 +45,7 @@
     // un textile vierge, elle n'y retourne donc pas. Un article déjà remis en stock pour cette commande n'est pas proposé deux fois.
     el.querySelectorAll("button[data-rs]").forEach((b) => (b.onclick = async () => {
       const c = (d.commandes || []).find((x) => x.session === b.dataset.rs), ref = bq.refCmd(b.dataset.rs); if (!c) return;
-      let V, M; try { [V, M] = await Promise.all([A.admin("erp.stock.liste").then((r) => r.data || []), A.admin("erp.mouvements.liste", { limite: 300 }).then((r) => r.data || [], () => [])]); }
+      let V, M; try { [V, M] = await Promise.all([A.admin("erp.stock.liste").then((r) => r.data || []), A.admin("erp.mouvements.liste", { limite: 1000 }).then((r) => r.data || [], () => [])]); }
       catch (e) { if (/AUTH_REQUIRED|MFA_REQUIRED/.test(e.message)) return A.erreur(e); return A.toast(/ERP|erp_|pas encore installé/i.test(e.message) ? "L'inventaire n'est pas encore installé sur le serveur." : e.message, "err"); }
       const L = (c.lignes || []).map((l, i) => { const v = V.find((x) => x.article_id === l.id && (x.couleur || "") === (l.couleur || "") && (x.taille || "") === (l.taille || "")) || V.find((x) => x.article_id === l.id && (x.couleur || "") === (l.couleur || "") && !x.taille);
         return { i, l, v, textile: !!v && (v.erp_articles || {}).type === "textile", deja: !!v && M.some((m) => m.type === "retour_client" && m.doc === ref && (m.erp_variantes || {}).code === v.code) }; });
@@ -72,10 +72,10 @@
     if (!el.innerHTML || force) el.innerHTML = '<p class="mut">Chargement…</p>';
     let d; try { d = await bq.charger(force); } catch (e) { if (bq.absente(e)) return pasInstallee(el); throw e; }
     if (A.courant() !== "factures") return;
-    const C = (d.commandes || []).slice().sort((a, b) => Date.parse(b.cree_le) - Date.parse(a.cree_le)), j30 = Date.now() - 30 * 864e5;
+    const C = (d.commandes || []).filter((c) => !/^cs_ech_/.test(c.session || "")).sort((a, b) => Date.parse(b.cree_le) - Date.parse(a.cree_le)), j30 = Date.now() - 30 * 864e5;
     const AV = C.flatMap((c) => (c.remboursements || []).map((r) => ({ c, le: r.le, montant: r.montant })));
     const payees = C.filter((c) => !["remboursee", "contestee"].includes(c.statut));
-    el.innerHTML = onglets + '<div class="tiles">' + tuile(bq.eurC(payees.filter((c) => Date.parse(c.cree_le) > j30).reduce((t, c) => t + (Number(c.total) || 0), 0)), "Facturé sur 30 jours", "navy") + tuile(C.filter((c) => c.facture_numero).length + " / " + C.length, "Factures numérotées", "green", "numéro Stripe, PDF joint") +
+    el.innerHTML = onglets + '<div class="tiles">' + tuile(bq.eurC(payees.filter((c) => Date.parse(c.cree_le) > j30).reduce((t, c) => t + (Number(c.total) || 0), 0)), "Facturé sur 30 jours", "navy", "avoirs non déduits") + tuile(C.filter((c) => c.facture_numero).length + " / " + C.length, "Factures numérotées", "green", "numéro Stripe, PDF joint") +
       tuile(AV.length, "Avoirs", AV.length ? "orange" : "gray", AV.length ? bq.eurC(AV.reduce((t, a) => t + (Number(a.montant) || 0), 0)) + " remboursés" : "créés tout seuls à chaque remboursement") + tuile(C.filter((c) => c.contestation && c.contestation.etat === "ouverte").length, "Contestations ouvertes", C.some((c) => c.contestation && c.contestation.etat === "ouverte") ? "red" : "gray") + "</div>" +
       '<div class="card"><div class="card-head"><h3>Factures des commandes</h3><span class="sub">le PDF affiché est celui que ton client a reçu</span><span class="sp"></span><button class="btn sm" id="fcCsv">Exporter (CSV)</button></div><div id="fcT"></div></div>' +
       '<div class="card"><div class="card-head"><h3>Avoirs</h3><span class="sub">une facture ne s\'efface jamais : un remboursement crée un avoir</span></div><div id="fcA"></div></div>' +

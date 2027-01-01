@@ -9,7 +9,7 @@
    *  sav : demandes du service client ; abonnes : identifiants des comptes abonnés à Referee Tracker (lot 2, 26/12). */
   const RETOURS = ["retour", "echange", "defaut", "colis"];
   const clients = (cmds, sav, abonnes) => { const M = new Map();
-    (cmds || []).forEach((c) => { const k = String(c.email || "").trim().toLowerCase(); if (!k) return;
+    (cmds || []).filter((c) => !/^cs_ech_/.test(c.session || "")).forEach((c) => { const k = String(c.email || "").trim().toLowerCase(); if (!k) return;
       const x = M.get(k) || { email: c.email, nom: c.nom || "", n: 0, net: 0, derniere: null, premiere: null, encours: 0, dates: [], retours: 0, avis: false, abonne: false }; M.set(k, x);
       if (!ANNULEES.includes(c.statut)) { x.n++; x.dates.push(String(c.cree_le)); }
       x.net += Math.max(0, (c.total || 0) - (c.rembourse || 0));

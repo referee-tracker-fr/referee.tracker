@@ -84,11 +84,24 @@ console.log("virement : OK (rapprochement sur le cas réel du 25/11, historique,
   assert.ok(g && g.total === 3760 && g.matchs[0].__cote === "recevant", "historique : 37,60 € du club recevant");
 }
 console.log("virement (clubs) : OK");
-// b304 — « Virements attendus » : les matchs couverts par chaque virement, et les mots devant la date.
+// b307 — « Virements attendus » : la période officielle payée par chaque virement (pas les dates du premier et du dernier match), et les mots devant la date.
 var echJour_ = fn("echJour_");
-{ const echMot_ = fn("echMot_"), echPlage_ = fn("echPlage_"), L = M.slice(0, 7).map(([, d]) => ({ _date: new Date(d + "T12:00:00") }));
-  assert.strictEqual(echPlage_(L), "7 matchs, du 3 oct. au 14 nov."); assert.strictEqual(echPlage_([L[0]]), "1 match, le 3 oct."); assert.strictEqual(echPlage_([{}]), "1 match");
-  assert.deepStrictEqual(["cd", "ligue", "ffbb", "cfj", "club"].map(echMot_), ["", "", "à partir du ", "d'ici le ", "d'ici le "]); }
+{ const echMot_ = fn("echMot_"), per = fn("echPeriode_"), J = d => new Date(d + "T12:00:00"), R = (...l) => l.map(d => ({ _date: J(d) })), t = d => new Date(d + "T00:00:00").getTime();
+  const P = { "2026/2027": { cd67: [["30/11/2026", "31/12/2026", "11/01/2027"]], lrgeb: [["01/09/2026", "15/11/2026", "25/11/2026"], ["16/11/2026", "20/12/2026", "11/01/2027"]], lrgeb_marge_jours: 7 } };
+  assert.strictEqual(per("ligue", t("2026-11-25"), R("2026-10-03", "2026-11-14"), P, "lrgeb"), "2 matchs, période du 1er sept. au 15 nov.");
+  assert.strictEqual(per("ligue", t("2027-01-11"), R("2026-11-21", "2026-12-20"), P, "lrgeb"), "2 matchs, période du 16 nov. au 20 déc.");   // dernier jour compris
+  assert.strictEqual(per("cd", t("2027-01-11"), R("2026-12-02"), P, "cd67"), "1 match, période du 30 nov. au 31 déc.");
+  assert.strictEqual(per("cd", t("2027-01-11"), R("2026-12-02"), P, "cd68"), "1 match", "comité sans calendrier : aucune période inventée");
+  assert.strictEqual(per("ligue", t("2027-01-12"), R("2026-12-05"), P, "lrgeb"), "1 match", "date modifiée à la main : aucune période inventée");
+  assert.strictEqual(per("ligue", t("2026-11-25"), R("2026-10-03"), null, "lrgeb"), "1 match"); assert.strictEqual(per("cd", 0, [{}], P, "cd67"), "1 match");
+  assert.strictEqual(per("ffbb", 0, R("2026-11-29"), P, ""), "1 match de novembre"); assert.strictEqual(per("ffbb", 0, R("2026-10-04"), P, ""), "1 match d'octobre");
+  assert.strictEqual(per("cfj", 0, R("2026-12-06"), P, ""), "1 match, le 6 déc.");
+  assert.deepStrictEqual(["cd", "ligue", "ffbb", "cfj", "club"].map(echMot_), ["", "à partir du ", "à partir du ", "d'ici le ", "d'ici le "]); }
+// b307 — « prochain gros virement » : ni un retard, ni un jour passé, ni un petit virement qui tombe avant ; les virements du même jour s'ajoutent.
+{ const T = d => +new Date(d + "T00:00:00"), L = [["2026-11-25", 448.6, 1], ["2026-12-15", 900], ["2027-01-05", 103.2], ["2027-01-11", 327.4], ["2027-01-11", 216.4], ["2027-02-10", 121.2]].map(([d, v, r]) => ({ t: T(d), v, ret: !!r })), gros = fn("echGros_");
+  const g = gros(L, T("2027-01-01")); assert.deepStrictEqual([g.t, Math.round(g.v * 100), g.l.length], [T("2027-01-11"), 54380, 2]);
+  assert.strictEqual(gros(L, T("2027-01-11")).t, T("2027-01-11"), "le jour même compte encore"); assert.strictEqual(gros(L, T("2027-01-12")).v, 121.2);
+  assert.strictEqual(gros(L, T("2027-03-01")), null); assert.strictEqual(gros([], 0), null); }
 
 // b306 — Fédération : virement à partir du 15 du mois suivant (relevé réel : matchs de novembre, 106,40 €, « virement à partir du 15/12/2026 »),
 // pas à la fin du mois. En retard seulement après la fin de ce mois. Les autres payeurs gardent leur date.

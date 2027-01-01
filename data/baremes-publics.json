@@ -15,7 +15,7 @@
    }
   },
   "source": "https://basket2607.com/public/7008/upload/files/faq/43/caisse-des-officiels-26-27.pdf",
-  "dates": "première quinzaine du mois suivant"
+  "dates": "par ton comité, dans la première quinzaine du mois suivant"
  },
  "CD11": {
   "saison": "2026-2027",
@@ -28,7 +28,8 @@
    "U13": 29,
    "U11": 29
   },
-  "source": "https://www.comitebasket1166.com/"
+  "source": "https://www.comitebasket1166.com/",
+  "dates": "par ton comité, date non publiée"
  },
  "CD13": {
   "saison": "2026-2027",
@@ -42,7 +43,7 @@
    "U11": 20
   },
   "source": "https://www.comite13basket.com/_files/ugd/76cb5b_1c8fa4bff28841b5bebe1f043f2afec4.pdf",
-  "dates": "tous les 15 jours"
+  "dates": "par ton comité, tous les 15 jours"
  },
  "CD16": {
   "saison": "2026-2027",
@@ -62,7 +63,7 @@
    }
   },
   "source": "https://charentebasketball.org/public/4507/upload/files/DISPOSITIONS%20FINANCIERES%202026-2027%20CD16%20VF.pdf",
-  "dates": "avant le match"
+  "dates": "avant le match, par les deux clubs"
  },
  "CD17": {
   "saison": "2026-2027",
@@ -79,7 +80,7 @@
    }
   },
   "source": "https://cdn.prod.website-files.com/654108e9ae414788478fba07/6a8c49cb0c9cd9cfad2cdf93_2026-06-13_C17_TR_dispos-financieres_divers_2026-27_p3.pdf",
-  "dates": "si possible au plus tard le 10 du mois"
+  "dates": "par ton comité, si possible au plus tard le 10 du mois"
  },
  "CD18": {
   "saison": "2026-2027",
@@ -91,7 +92,7 @@
    "U13": 24
   },
   "source": "http://cherbasketball.org/pdf/2025-2026/PV11_CD18_25-26_Annexe.pdf",
-  "dates": "cinq versements entre octobre et février pour la pré-région"
+  "dates": "en pré-région (phase 1), au plus tard les 24/10, 28/11, 26/12, 06/02 et 27/02 ; rien de publié pour le reste"
  },
  "CD19": {
   "saison": "2026-2027",
@@ -112,7 +113,9 @@
    "U15": 25,
    "U13": 25
   },
-  "source": "https://basket22.fr/public/3335/upload/files/faq/788/dispositions-financieres-cd22-2026-2027.pdf"
+  "source": "https://basket22.fr/public/3335/upload/files/faq/788/dispositions-financieres-cd22-2026-2027.pdf",
+  "dates": "par ton comité, date non publiée",
+  "note": "Deux matchs de suite : 26 € en seniors, 20 € en jeunes"
  },
  "CD26": {
   "saison": "2026-2027",
@@ -130,7 +133,7 @@
    }
   },
   "source": "https://basket2607.com/public/7008/upload/files/faq/43/caisse-des-officiels-26-27.pdf",
-  "dates": "première quinzaine du mois suivant"
+  "dates": "par ton comité, dans la première quinzaine du mois suivant"
  },
  "CD31": {
   "saison": "2026-2027",
@@ -142,7 +145,7 @@
    "U13": 31
   },
   "source": "https://files.ad-info31.cloud/basketcd31/6a1de45d6f0ee0cc4103fc1c71684e77.pdf",
-  "dates": "tous les 15 jours en pré-région, avant le match sinon"
+  "dates": "par ton comité tous les 15 jours en pré-région ; par les clubs avant le match ailleurs"
  },
  "CD32": {
   "saison": "2026-2027",
@@ -165,7 +168,9 @@
    "U15": 30,
    "U13": 30
   },
-  "source": "https://girondebasket.com"
+  "source": "https://girondebasket.com",
+  "dates": "par ton comité, date non publiée",
+  "note": "Le barème cite aussi un « forfait rencontre » de 30 € et 27 € : vérifie sur ta convocation"
  },
  "CD34": {
   "saison": "2026-2027",
@@ -184,7 +189,7 @@
    }
   },
   "source": "https://heraultbasketball.fr/wp-content/uploads/2026/09/dispositions-financieres-2026-2027-vc.pdf",
-  "dates": "deux jours après la journée"
+  "dates": "par ton comité, date non publiée"
  },
  "CD37": {
   "saison": "2026-2027",
@@ -197,7 +202,8 @@
    "U21": 25,
    "U20": 25
   },
-  "source": "https://indreetloirebasketball.org/wp-content/uploads/2026/06/2026-05-26_DispositionsFinancieres2026-2027_v0.pdf"
+  "source": "https://indreetloirebasketball.org/wp-content/uploads/2026/06/2026-05-26_DispositionsFinancieres2026-2027_v0.pdf",
+  "dates": "par ton comité en pré-région, date non publiée"
  },
  "CD38": {
   "saison": "2026-2027",
@@ -261,7 +267,7 @@
    }
   },
   "source": "https://iserebasketball.org/storage/2026/06/2026-06-03-C38-REGLEMENT-CAISSE-OFFICIELS.pdf",
-  "dates": "au plus tard le 15 du mois suivant"
+  "dates": "par ton comité, aux dates indicatives ci-dessous"
  },
  "CD41": {
   "saison": "2026-2027",
@@ -272,19 +278,20 @@
    "U15": 31,
    "U13": 31
   },
-  "source": "https://comitebasket41.fr/wp-content/uploads/2026/09/Disposition-financiere-2026-2027.pdf"
+  "source": "https://comitebasket41.fr/wp-content/uploads/2026/09/Disposition-financiere-2026-2027.pdf",
+  "dates": "par ton comité en championnat seniors, date non publiée ; par les clubs en coupe et en jeunes"
  },
  "CD42": {
   "saison": "2026-2027",
   "parts": {
-   "Séniors": 33,
    "U21": 32,
    "U18": 31,
    "U15": 30,
    "U13": 29
   },
   "source": "https://loirebasketball.org/wp-content/uploads/2026/06/2026-27_Dispos-financieres_VFIN.pdf",
-  "dates": "avant le match"
+  "dates": "avant le match, par les deux clubs (finales : ton comité)",
+  "note": "Seniors : 35 € en pré-région, 33 € en D2, D3 et D4. La case reste vide pour que l’app garde le montant de ta convocation"
  },
  "CD44": {
   "saison": "2026-2027",
@@ -295,7 +302,8 @@
    "U15": 30,
    "U13": 30
   },
-  "source": "https://loireatlantiquebasketball.org/public/6182/upload/files/bloc-lien/247/dispositions-financieres-2026-2027_1.pdf"
+  "source": "https://loireatlantiquebasketball.org/public/6182/upload/files/bloc-lien/247/dispositions-financieres-2026-2027_1.pdf",
+  "dates": "par ton comité, date non publiée"
  },
  "CD46": {
   "saison": "2026-2027",
@@ -318,7 +326,7 @@
    "U13": 30
   },
   "source": "https://maineetloirebasketball.org/public/6065/upload/files/bloc-lien/315/048-pf-dispositions-financieres_1.pdf",
-  "dates": "une fois par mois"
+  "dates": "par ton comité, une fois par mois, jour non publié"
  },
  "CD53": {
   "saison": "2026-2027",
@@ -330,7 +338,7 @@
    "U13": 30
   },
   "source": "https://basketmayenne.com/public/4608/upload/files/financier/annexe-3-3-dispositions-financieres-2026-2027.pdf",
-  "dates": "avant le match"
+  "dates": "par les clubs avant le match ; par ton comité en pré-région, date non publiée"
  },
  "CD56": {
   "saison": "2026-2027",
@@ -341,7 +349,8 @@
    "U15": 30,
    "U13": 30
   },
-  "source": "https://morbihanbasketball.org/public/3753/upload/files/faq/277/dispositions-financieres-cd56-2026-2027.pdf"
+  "source": "https://morbihanbasketball.org/public/3753/upload/files/faq/277/dispositions-financieres-cd56-2026-2027.pdf",
+  "dates": "par ton comité, date non publiée"
  },
  "CD58": {
   "saison": "2026-2027",
@@ -352,7 +361,8 @@
    "U15": 28,
    "U13": 28
   },
-  "source": "https://nievrebasketball.fr/documents/dispositions-financieres-2026-2027.pdf"
+  "source": "https://nievrebasketball.fr/documents/dispositions-financieres-2026-2027.pdf",
+  "dates": "par ton comité, date non publiée"
  },
  "CD59": {
   "saison": "2026-2027",
@@ -373,7 +383,7 @@
    }
   },
   "source": "https://www.nordbasketball.org/wp-content/uploads/2026/09/Dispositions-financieres-2026-2027-5x5-V2.pdf",
-  "dates": "le 15 du mois suivant"
+  "dates": "par ton comité, le 15 du mois suivant"
  },
  "CD63": {
   "saison": "2026-2027",
@@ -385,7 +395,8 @@
    "U13": 23,
    "U11": 23
   },
-  "source": "https://www.basket63.com/download/62/dispo-financieres/60191/2026-06-22-treso-dispositions-financieres-2026-2027-v2-jce"
+  "source": "https://www.basket63.com/download/62/dispo-financieres/60191/2026-06-22-treso-dispositions-financieres-2026-2027-v2-jce",
+  "dates": "par ton comité, date non publiée"
  },
  "CD64": {
   "saison": "2026-2027",
@@ -396,7 +407,8 @@
    "U15": 31,
    "U13": 31
   },
-  "source": "https://www.basket64.com/images/documents/Imprim%C3%A9s_G%C3%A9n%C3%A9raux/Dispositions_Financi%C3%A8res_2026_2027.pdf"
+  "source": "https://www.basket64.com/images/documents/Imprim%C3%A9s_G%C3%A9n%C3%A9raux/Dispositions_Financi%C3%A8res_2026_2027.pdf",
+  "dates": "avant le match, par les deux clubs, par virement"
  },
  "CD66": {
   "saison": "2026-2027",
@@ -409,7 +421,8 @@
    "U13": 29,
    "U11": 29
   },
-  "source": "https://www.comitebasket1166.com/"
+  "source": "https://www.comitebasket1166.com/",
+  "dates": "par ton comité, date non publiée"
  },
  "CD68": {
   "saison": "2026-2027",
@@ -463,7 +476,7 @@
    }
   },
   "source": "http://www.basket68.com/wp-content/uploads/2026/10/Reglement-financier.pdf",
-  "dates": "selon le calendrier du comité"
+  "dates": "par ton comité, aux dates ci-dessous"
  },
  "CD69": {
   "saison": "2026-2027",
@@ -475,7 +488,8 @@
    "U15": 28,
    "U13": 28
   },
-  "source": "https://www.basketrhone.com/download/112/general-26-27/6915/dispositions-financieres-26-27.pdf"
+  "source": "https://www.basketrhone.com/download/112/general-26-27/6915/dispositions-financieres-26-27.pdf",
+  "dates": "par ton comité en pré-région, date non publiée ; par les clubs avant le match ailleurs"
  },
  "CD71": {
   "saison": "2026-2027",
@@ -488,14 +502,16 @@
    "U21": 31,
    "U20": 31
   },
-  "source": "https://cdbasket71.com/wp-content/uploads/2026/07/DISPOSITIONS-FINANCIERES-2026-2027.pdf"
+  "source": "https://cdbasket71.com/wp-content/uploads/2026/07/DISPOSITIONS-FINANCIERES-2026-2027.pdf",
+  "dates": "par ton comité, date non publiée"
  },
  "CD72": {
   "saison": "2026-2027",
   "parts": {
    "Séniors": 35
   },
-  "source": "https://basketsarthe.org/public/4121/upload/files/faq/751/ag-dispositions-financieres-2026-2027.pdf"
+  "source": "https://basketsarthe.org/public/4121/upload/files/faq/751/ag-dispositions-financieres-2026-2027.pdf",
+  "dates": "par les deux clubs, moment non publié"
  },
  "CD73": {
   "saison": "2026-2027",
@@ -506,7 +522,8 @@
    "U15": 31,
    "U13": 31
   },
-  "source": "https://cdn.prod.website-files.com/6a34705ecc111677ec2f356d/6b224c108d7c7b71bfc2a5b8__Dispositions_Financieres_20262027_16122026.pdf"
+  "source": "https://cdn.prod.website-files.com/6a34705ecc111677ec2f356d/6b224c108d7c7b71bfc2a5b8__Dispositions_Financieres_20262027_16122026.pdf",
+  "dates": "par ton comité : du 10 au 15 du mois suivant en interdépartemental jeunes, date non publiée ailleurs"
  },
  "CD78": {
   "saison": "2026-2027",
@@ -520,7 +537,7 @@
    "U11": 31
   },
   "source": "https://basketyvelines.com/public/10753/upload/files/faq/406/memento-cd78-saison-26-27-v2.pdf",
-  "dates": "pendant les vacances scolaires pour la pré-région"
+  "dates": "par ton comité pendant les vacances scolaires en pré-région ; par les clubs ailleurs"
  },
  "CD79": {
   "saison": "2026-2027",
@@ -531,7 +548,7 @@
    "U13": 15
   },
   "source": "https://www.comite79basket.fr/dl/Root/grdt7-2026-09-18-Manuel-des-secre-taires-2026-2027-VFIN.pdf",
-  "dates": "avant le match"
+  "dates": "avant le match, par les deux clubs"
  },
  "CD82": {
   "saison": "2026-2027",
@@ -552,7 +569,8 @@
    "U18": 27,
    "U15": 25
   },
-  "source": "https://www.vauclusebasketball.com/documents/droits-fixes-saison-2026-2027-467569"
+  "source": "https://www.vauclusebasketball.com/documents/droits-fixes-saison-2026-2027-467569",
+  "dates": "par ton comité, date non publiée"
  },
  "CD85": {
   "saison": "2026-2027",
@@ -564,7 +582,7 @@
    "U13": 26
   },
   "source": "https://basket85.fr/public/4019/upload/files/faq/834/dispositions-financieres-saison-2026-2027.pdf",
-  "dates": "tous les quinze jours en péréquation, avant le match sinon"
+  "dates": "par ton comité tous les quinze jours en pré-région ; par les clubs avant le match en dessous"
  },
  "CD86": {
   "saison": "2026-2027",
@@ -577,7 +595,7 @@
    "U13": 24
   },
   "source": "https://viennebasketball.org/wp-content/uploads/2026/09/dispositions-financieres-et-tarifs.pdf",
-  "dates": "après encaissement des clubs"
+  "dates": "par ton comité, une fois les clubs encaissés ; le jour du match en interdépartemental"
  },
  "CD87": {
   "saison": "2026-2027",
@@ -591,7 +609,8 @@
    "U20": 31
   },
   "source": "https://basket87.com/wp-content/uploads/2026/10/Indemnites-arbitres.pdf",
-  "dates": "avant le match en coupe"
+  "dates": "par les deux clubs, avant le match en coupe",
+  "note": "15 € par match en phase qualificative des jeunes"
  },
  "CD88": {
   "saison": "2026-2027",
@@ -604,7 +623,8 @@
    "U21": 32,
    "U20": 32
   },
-  "source": "https://www.vosgesbasketball.fr/dl/Documents-club/gqkas-C88-baremes-financiers-26-27.pdf"
+  "source": "https://www.vosgesbasketball.fr/dl/Documents-club/gqkas-C88-baremes-financiers-26-27.pdf",
+  "dates": "par ton comité, date non publiée"
  },
  "CD89": {
   "saison": "2026-2027",
@@ -615,6 +635,7 @@
    "U15": 30,
    "U13": 30
   },
-  "source": "https://yonnebasketball.org"
+  "source": "https://yonnebasketball.org",
+  "dates": "par ton comité, date non publiée"
  }
 }

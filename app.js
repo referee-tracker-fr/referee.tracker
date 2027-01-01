@@ -4814,7 +4814,7 @@ async function baremeZone_(root) {
       <div class="bp-head"><div><h3>${cdConnu ? "Ta ligue : paiements à renseigner" : "Ton comité : montants à " + (pubC ? "vérifier" : "renseigner")}</h3>
         <p class="card-sub">${pubC ? "Il reste à confirmer" : "Nous ne connaissons pas encore"} ${!cdConnu ? "le barème du <b>" + escapeHtml(Z.cd) + "</b>" : ""}${!cdConnu && !lgConnue ? (pubC ? " et " : " ni ") : ""}${!lgConnue ? "les dates de paiement de la ligue <b>" + escapeHtml(nomLigue) + "</b>" : ""}. ${!cdConnu ? "Tes kilomètres sont déjà comptés : il ne manque que le montant fixe du match." : "Tes montants ne changent pas : c'est seulement pour savoir quand tu seras payé."}</p></div>
         ${etat ? `<span class="bp-etat">${escapeHtml(etat)}</span>` : ""}</div>
-      ${pubC ? `<p class="bp-q">Montants ${escapeHtml(pubC.saison)} déjà remplis d'après <a href="${escapeHtml(pubC.source)}" target="_blank" rel="noopener noreferrer">ton comité</a>. Vérifie-les, puis envoie.${pubC.dates ? " Paiement : " + escapeHtml(pubC.dates) + "." : ""}</p>` : ""}
+      ${pubC ? `<p class="bp-q">Montants ${escapeHtml(pubC.saison)} déjà remplis d'après <a href="${escapeHtml(pubC.source)}" target="_blank" rel="noopener noreferrer">ton comité</a>. Vérifie-les, puis envoie.${pubC.dates ? " Paiement : " + escapeHtml(pubC.dates) + "." : ""}${pubC.note ? "<br>" + escapeHtml(pubC.note) + "." : ""}</p>` : ""}
       ${!cdConnu ? `<div class="bp-q">Montant fixe d'un match, par catégorie</div>
         <div class="bp-grid">${BAREME_CATS_.map(c => champ("data-bp-cat", c, parts)).join("")}</div>
         <details class="bp-plus"${aPart ? " open" : ""}><summary>Des montants différents pour certains matchs ? <span class="card-sub">(facultatif)</span></summary>

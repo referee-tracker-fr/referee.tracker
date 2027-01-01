@@ -1,0 +1,620 @@
+{
+ "CD07": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31,
+   "_plus": {
+    "paie_cd": {
+     "mode": "mois",
+     "jour": 15
+    }
+   }
+  },
+  "source": "https://basket2607.com/public/7008/upload/files/faq/43/caisse-des-officiels-26-27.pdf",
+  "dates": "première quinzaine du mois suivant"
+ },
+ "CD11": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 33,
+   "U21": 33,
+   "U18": 29,
+   "U17": 29,
+   "U15": 29,
+   "U13": 29,
+   "U11": 29
+  },
+  "source": "https://www.comitebasket1166.com/"
+ },
+ "CD13": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 30,
+   "U20": 30,
+   "U18": 27,
+   "U17": 27,
+   "U15": 27,
+   "U13": 22,
+   "U11": 20
+  },
+  "source": "https://www.comite13basket.com/_files/ugd/76cb5b_1c8fa4bff28841b5bebe1f043f2afec4.pdf",
+  "dates": "tous les 15 jours"
+ },
+ "CD16": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31,
+   "U21": 31,
+   "U20": 31,
+   "_plus": {
+    "amicaux": {
+     "Séniors": 35,
+     "Jeunes": 31
+    }
+   }
+  },
+  "source": "https://charentebasketball.org/public/4507/upload/files/DISPOSITIONS%20FINANCIERES%202026-2027%20CD16%20VF.pdf",
+  "dates": "avant le match"
+ },
+ "CD17": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U15": 31,
+   "U13": 31,
+   "_plus": {
+    "paie_cd": {
+     "mode": "mois",
+     "jour": 10
+    }
+   }
+  },
+  "source": "https://cdn.prod.website-files.com/654108e9ae414788478fba07/6a8c49cb0c9cd9cfad2cdf93_2026-06-13_C17_TR_dispos-financieres_divers_2026-27_p3.pdf",
+  "dates": "si possible au plus tard le 10 du mois"
+ },
+ "CD18": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 31,
+   "U18": 24,
+   "U17": 24,
+   "U15": 24,
+   "U13": 24
+  },
+  "source": "http://cherbasketball.org/pdf/2025-2026/PV11_CD18_25-26_Annexe.pdf",
+  "dates": "cinq versements entre octobre et février pour la pré-région"
+ },
+ "CD19": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U15": 31,
+   "U13": 31
+  },
+  "source": "https://www.correzebasketball.org/wp-content/uploads/2026/10/2026_2027_dispositions_financieres.pdf"
+ },
+ "CD22": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 32,
+   "U18": 25,
+   "U17": 25,
+   "U15": 25,
+   "U13": 25
+  },
+  "source": "https://basket22.fr/public/3335/upload/files/faq/788/dispositions-financieres-cd22-2026-2027.pdf"
+ },
+ "CD26": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31,
+   "_plus": {
+    "paie_cd": {
+     "mode": "mois",
+     "jour": 15
+    }
+   }
+  },
+  "source": "https://basket2607.com/public/7008/upload/files/faq/43/caisse-des-officiels-26-27.pdf",
+  "dates": "première quinzaine du mois suivant"
+ },
+ "CD31": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31
+  },
+  "source": "https://files.ad-info31.cloud/basketcd31/6a1de45d6f0ee0cc4103fc1c71684e77.pdf",
+  "dates": "tous les 15 jours en pré-région, avant le match sinon"
+ },
+ "CD32": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31,
+   "U20": 31
+  },
+  "source": "https://www.gersbasketball.org/_files/ugd/aaff87_c877aac8804f47dbbb6ed3ed21a711ed.pdf"
+ },
+ "CD33": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 30,
+   "U17": 30,
+   "U15": 30,
+   "U13": 30
+  },
+  "source": "https://girondebasket.com"
+ },
+ "CD34": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 33,
+   "U18": 29,
+   "U17": 29,
+   "U15": 29,
+   "U13": 29,
+   "U11": 29,
+   "_plus": {
+    "amicaux": {
+     "Séniors": 25,
+     "Jeunes": 20
+    }
+   }
+  },
+  "source": "https://heraultbasketball.fr/wp-content/uploads/2026/09/dispositions-financieres-2026-2027-vc.pdf",
+  "dates": "deux jours après la journée"
+ },
+ "CD37": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 30,
+   "U18": 25,
+   "U17": 25,
+   "U15": 25,
+   "U13": 25,
+   "U21": 25,
+   "U20": 25
+  },
+  "source": "https://indreetloirebasketball.org/wp-content/uploads/2026/06/2026-05-26_DispositionsFinancieres2026-2027_v0.pdf"
+ },
+ "CD38": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 30,
+   "U17": 30,
+   "U15": 30,
+   "U13": 30,
+   "_plus": {
+    "paie_cd": {
+     "mode": "periodes",
+     "periodes": [
+      [
+       "01/09/2026",
+       "27/09/2026",
+       "13/10/2026"
+      ],
+      [
+       "28/09/2026",
+       "25/10/2026",
+       "10/11/2026"
+      ],
+      [
+       "26/10/2026",
+       "29/11/2026",
+       "15/12/2026"
+      ],
+      [
+       "30/11/2026",
+       "27/12/2026",
+       "12/01/2027"
+      ],
+      [
+       "28/12/2026",
+       "31/01/2027",
+       "16/02/2027"
+      ],
+      [
+       "01/02/2027",
+       "28/02/2027",
+       "16/03/2027"
+      ],
+      [
+       "01/03/2027",
+       "28/03/2027",
+       "13/04/2027"
+      ],
+      [
+       "29/03/2027",
+       "25/04/2027",
+       "11/05/2027"
+      ],
+      [
+       "26/04/2027",
+       "06/06/2027",
+       "22/06/2027"
+      ]
+     ]
+    }
+   }
+  },
+  "source": "https://iserebasketball.org/storage/2026/06/2026-06-03-C38-REGLEMENT-CAISSE-OFFICIELS.pdf",
+  "dates": "au plus tard le 15 du mois suivant"
+ },
+ "CD41": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31
+  },
+  "source": "https://comitebasket41.fr/wp-content/uploads/2026/09/Disposition-financiere-2026-2027.pdf"
+ },
+ "CD42": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 33,
+   "U21": 32,
+   "U18": 31,
+   "U15": 30,
+   "U13": 29
+  },
+  "source": "https://loirebasketball.org/wp-content/uploads/2026/06/2026-27_Dispos-financieres_VFIN.pdf",
+  "dates": "avant le match"
+ },
+ "CD44": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 30,
+   "U17": 30,
+   "U15": 30,
+   "U13": 30
+  },
+  "source": "https://loireatlantiquebasketball.org/public/6182/upload/files/bloc-lien/247/dispositions-financieres-2026-2027_1.pdf"
+ },
+ "CD46": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31
+  },
+  "source": "https://basket-qg.fr/"
+ },
+ "CD49": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 30,
+   "U17": 30,
+   "U15": 30,
+   "U13": 30
+  },
+  "source": "https://maineetloirebasketball.org/public/6065/upload/files/bloc-lien/315/048-pf-dispositions-financieres_1.pdf",
+  "dates": "une fois par mois"
+ },
+ "CD53": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 30,
+   "U17": 30,
+   "U15": 30,
+   "U13": 30
+  },
+  "source": "https://basketmayenne.com/public/4608/upload/files/financier/annexe-3-3-dispositions-financieres-2026-2027.pdf",
+  "dates": "avant le match"
+ },
+ "CD56": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 30,
+   "U17": 30,
+   "U15": 30,
+   "U13": 30
+  },
+  "source": "https://morbihanbasketball.org/public/3753/upload/files/faq/277/dispositions-financieres-cd56-2026-2027.pdf"
+ },
+ "CD58": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 32,
+   "U18": 28,
+   "U17": 28,
+   "U15": 28,
+   "U13": 28
+  },
+  "source": "https://nievrebasketball.fr/documents/dispositions-financieres-2026-2027.pdf"
+ },
+ "CD59": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 33,
+   "U18": 27,
+   "U17": 27,
+   "U15": 27,
+   "U13": 27,
+   "U11": 27,
+   "U21": 33,
+   "U20": 33,
+   "_plus": {
+    "paie_cd": {
+     "mode": "mois",
+     "jour": 15
+    }
+   }
+  },
+  "source": "https://www.nordbasketball.org/wp-content/uploads/2026/09/Dispositions-financieres-2026-2027-5x5-V2.pdf",
+  "dates": "le 15 du mois suivant"
+ },
+ "CD63": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 30,
+   "U18": 26,
+   "U17": 26,
+   "U15": 26,
+   "U13": 23,
+   "U11": 23
+  },
+  "source": "https://www.basket63.com/download/62/dispo-financieres/60191/2026-06-22-treso-dispositions-financieres-2026-2027-v2-jce"
+ },
+ "CD64": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31
+  },
+  "source": "https://www.basket64.com/images/documents/Imprim%C3%A9s_G%C3%A9n%C3%A9raux/Dispositions_Financi%C3%A8res_2026_2027.pdf"
+ },
+ "CD66": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 33,
+   "U21": 33,
+   "U18": 29,
+   "U17": 29,
+   "U15": 29,
+   "U13": 29,
+   "U11": 29
+  },
+  "source": "https://www.comitebasket1166.com/"
+ },
+ "CD68": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 32,
+   "U18": 28,
+   "U17": 28,
+   "U15": 28,
+   "U13": 28,
+   "_plus": {
+    "paie_cd": {
+     "mode": "periodes",
+     "periodes": [
+      [
+       "07/09/2026",
+       "18/10/2026",
+       "29/10/2026"
+      ],
+      [
+       "19/10/2026",
+       "29/11/2026",
+       "10/12/2026"
+      ],
+      [
+       "30/11/2026",
+       "17/01/2027",
+       "28/01/2027"
+      ],
+      [
+       "18/01/2027",
+       "28/02/2027",
+       "11/03/2027"
+      ],
+      [
+       "01/03/2027",
+       "11/04/2027",
+       "22/04/2027"
+      ],
+      [
+       "12/04/2027",
+       "23/05/2027",
+       "03/06/2027"
+      ],
+      [
+       "24/05/2027",
+       "30/06/2027",
+       "08/07/2027"
+      ]
+     ]
+    }
+   }
+  },
+  "source": "http://www.basket68.com/wp-content/uploads/2026/10/Reglement-financier.pdf",
+  "dates": "selon le calendrier du comité"
+ },
+ "CD69": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U21": 35,
+   "U18": 28,
+   "U17": 28,
+   "U15": 28,
+   "U13": 28
+  },
+  "source": "https://www.basketrhone.com/download/112/general-26-27/6915/dispositions-financieres-26-27.pdf"
+ },
+ "CD71": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 31,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31,
+   "U21": 31,
+   "U20": 31
+  },
+  "source": "https://cdbasket71.com/wp-content/uploads/2026/07/DISPOSITIONS-FINANCIERES-2026-2027.pdf"
+ },
+ "CD72": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35
+  },
+  "source": "https://basketsarthe.org/public/4121/upload/files/faq/751/ag-dispositions-financieres-2026-2027.pdf"
+ },
+ "CD73": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31
+  },
+  "source": "https://cdn.prod.website-files.com/6a34705ecc111677ec2f356d/6b224c108d7c7b71bfc2a5b8__Dispositions_Financieres_20262027_16122026.pdf"
+ },
+ "CD78": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U21": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31,
+   "U11": 31
+  },
+  "source": "https://basketyvelines.com/public/10753/upload/files/faq/406/memento-cd78-saison-26-27-v2.pdf",
+  "dates": "pendant les vacances scolaires pour la pré-région"
+ },
+ "CD79": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 30,
+   "U18": 25,
+   "U15": 20,
+   "U13": 15
+  },
+  "source": "https://www.comite79basket.fr/dl/Root/grdt7-2026-09-18-Manuel-des-secre-taires-2026-2027-VFIN.pdf",
+  "dates": "avant le match"
+ },
+ "CD82": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31
+  },
+  "source": "https://basket-qg.fr/"
+ },
+ "CD84": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 30,
+   "U20": 27,
+   "U18": 27,
+   "U15": 25
+  },
+  "source": "https://www.vauclusebasketball.com/documents/droits-fixes-saison-2026-2027-467569"
+ },
+ "CD85": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 30,
+   "U18": 26,
+   "U17": 26,
+   "U15": 26,
+   "U13": 26
+  },
+  "source": "https://basket85.fr/public/4019/upload/files/faq/834/dispositions-financieres-saison-2026-2027.pdf",
+  "dates": "tous les quinze jours en péréquation, avant le match sinon"
+ },
+ "CD86": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 30,
+   "U21": 30,
+   "U18": 24,
+   "U17": 24,
+   "U15": 24,
+   "U13": 24
+  },
+  "source": "https://viennebasketball.org/wp-content/uploads/2026/09/dispositions-financieres-et-tarifs.pdf",
+  "dates": "après encaissement des clubs"
+ },
+ "CD87": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 35,
+   "U18": 31,
+   "U17": 31,
+   "U15": 31,
+   "U13": 31,
+   "U21": 31,
+   "U20": 31
+  },
+  "source": "https://basket87.com/wp-content/uploads/2026/10/Indemnites-arbitres.pdf",
+  "dates": "avant le match en coupe"
+ },
+ "CD88": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 32,
+   "U18": 28,
+   "U17": 28,
+   "U15": 28,
+   "U13": 28,
+   "U21": 32,
+   "U20": 32
+  },
+  "source": "https://www.vosgesbasketball.fr/dl/Documents-club/gqkas-C88-baremes-financiers-26-27.pdf"
+ },
+ "CD89": {
+  "saison": "2026-2027",
+  "parts": {
+   "Séniors": 34,
+   "U18": 30,
+   "U17": 30,
+   "U15": 30,
+   "U13": 30
+  },
+  "source": "https://yonnebasketball.org"
+ }
+}

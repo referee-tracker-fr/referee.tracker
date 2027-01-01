@@ -4766,7 +4766,7 @@ function bpPaieHtml_(qui, question, regle, delai) {
       <div class="bp-modes" role="group" aria-label="${question}">${b("jours", "Quelques jours après le match")}${b("mois", "Une fois par mois")}${b("periodes", "À des dates précises")}</div>
       <div class="bp-m" data-bp-m="jours"${mode === "jours" ? "" : " hidden"}><label class="field"><span>Combien de jours après le match, en moyenne ?</span><input type="number" min="0" max="180" inputmode="numeric" data-bp-jours value="${delai != null ? escapeHtml(String(delai)) : ""}" placeholder="ex. 40"></label></div>
       <div class="bp-m" data-bp-m="mois"${mode === "mois" ? "" : " hidden"}><label class="field"><span>Quel jour du mois suivant ?</span><input type="number" min="1" max="31" inputmode="numeric" data-bp-jour value="${r && r.mode === "mois" ? r.jour : ""}" placeholder="ex. 10"></label><p class="card-sub">Exemple : un match d'octobre, payé le <span data-bp-ex>${r && r.mode === "mois" ? Math.min(r.jour, 30) : 10}</span> novembre.</p></div>
-      <div class="bp-m" data-bp-m="periodes"${mode === "periodes" ? "" : " hidden"}><p class="card-sub">Recopie le calendrier de paiement que tu as reçu : une ligne par période.</p><div class="bp-per">${lignes.map(bpLigne_).join("")}</div><button type="button" class="small-btn secondary" data-bp-addp>+ Ajouter une période</button></div>
+      <div class="bp-m" data-bp-m="periodes"${mode === "periodes" ? "" : " hidden"}>${lignes.length > 3 ? '<details class="bp-plus"><summary>Payé le ' + escapeHtml(lignes.map(p => p[2].slice(0, 5)).join(", ")) + ' <span class="card-sub">(voir ou corriger)</span></summary>' : ""}<p class="card-sub">Recopie le calendrier de paiement que tu as reçu : une ligne par période.</p><div class="bp-per">${lignes.map(bpLigne_).join("")}</div><button type="button" class="small-btn secondary" data-bp-addp>+ Ajouter une période</button>${lignes.length > 3 ? "</details>" : ""}</div>
     </div>`;
 }
 /* Lit un bloc « Quand … te paie ? ». Bloc absent : { absent: true } (on ne touche pas à ce qui est déjà enregistré). */
@@ -4802,16 +4802,19 @@ async function baremeZone_(root) {
     const lgConnue = lgK === "lrgeb" || !lgK || Object.values(per).some(x => x && Array.isArray(x[lgK]) && x[lgK].length) || (bar.delais && bar.delais[lgK] != null) || (bar.jours_mois && bar.jours_mois[lgK] != null);
     if (cdConnu && lgConnue) return;
     const l = await SB.get("baremes_proposes?select=*&limit=1"); const bp = (l && l[0]) || null;
-    const parts = (bp && bp.parts) || {}, plus = (parts._plus && typeof parts._plus === "object" ? parts._plus : {});
+    // b307 : barème publié par le comité (recopié de son document, source donnée) : il remplit la carte, l'arbitre vérifie et envoie. Jamais utilisé sans ce geste.
+    const pubC = !cdConnu && !bp ? (await fetch("./data/baremes-publics.json").then(x => x.ok ? x.json() : {}).catch(() => ({})))[Z.cd] || null : null;
+    const parts = (bp && bp.parts) || (pubC && pubC.parts) || {}, plus = (parts._plus && typeof parts._plus === "object" ? parts._plus : {});
     const nomLigue = (typeof rtNomLigue_ === "function" && rtNomLigue_(Z.ligue)) || Z.ligue;
     let z = root.querySelector("#payBareme"); if (!z) { z = document.createElement("div"); z.id = "payBareme"; const h = root.querySelector(".section-title"); if (h && h.nextSibling) h.parentNode.insertBefore(z, h.nextSibling); else root.prepend(z); }
     const etat = bp ? (bp.statut === "valide" ? "Validé par l'équipe ✓" : bp.statut === "rejete" ? "Refusé : vérifie les montants et renvoie" : "Envoyé · en cours de vérification (déjà utilisé pour tes calculs)") : "";
     const champ = (attr, c, o) => `<label class="field"><span>${c}</span><input type="number" min="0" max="300" step="0.5" inputmode="decimal" ${attr}="${c}" value="${o && o[c] != null && typeof o[c] !== "object" ? escapeHtml(String(o[c])) : ""}" placeholder="€"></label>`;
     const aPart = !!(plus.qr || plus.inter || plus.amicaux);
     z.innerHTML = `<div class="table-card bp-card">
-      <div class="bp-head"><div><h3>${cdConnu ? "Ta ligue : paiements à renseigner" : "Ton comité : montants à renseigner"}</h3>
-        <p class="card-sub">Nous ne connaissons pas encore ${!cdConnu ? "le barème du <b>" + escapeHtml(Z.cd) + "</b>" : ""}${!cdConnu && !lgConnue ? " ni " : ""}${!lgConnue ? "les dates de paiement de la ligue <b>" + escapeHtml(nomLigue) + "</b>" : ""}. ${!cdConnu ? "Tes kilomètres sont déjà comptés : il ne manque que le montant fixe du match." : "Tes montants ne changent pas : c'est seulement pour savoir quand tu seras payé."}</p></div>
+      <div class="bp-head"><div><h3>${cdConnu ? "Ta ligue : paiements à renseigner" : "Ton comité : montants à " + (pubC ? "vérifier" : "renseigner")}</h3>
+        <p class="card-sub">${pubC ? "Il reste à confirmer" : "Nous ne connaissons pas encore"} ${!cdConnu ? "le barème du <b>" + escapeHtml(Z.cd) + "</b>" : ""}${!cdConnu && !lgConnue ? (pubC ? " et " : " ni ") : ""}${!lgConnue ? "les dates de paiement de la ligue <b>" + escapeHtml(nomLigue) + "</b>" : ""}. ${!cdConnu ? "Tes kilomètres sont déjà comptés : il ne manque que le montant fixe du match." : "Tes montants ne changent pas : c'est seulement pour savoir quand tu seras payé."}</p></div>
         ${etat ? `<span class="bp-etat">${escapeHtml(etat)}</span>` : ""}</div>
+      ${pubC ? `<p class="bp-q">Montants ${escapeHtml(pubC.saison)} déjà remplis d'après <a href="${escapeHtml(pubC.source)}" target="_blank" rel="noopener noreferrer">ton comité</a>. Vérifie-les, puis envoie.${pubC.dates ? " Paiement : " + escapeHtml(pubC.dates) + "." : ""}</p>` : ""}
       ${!cdConnu ? `<div class="bp-q">Montant fixe d'un match, par catégorie</div>
         <div class="bp-grid">${BAREME_CATS_.map(c => champ("data-bp-cat", c, parts)).join("")}</div>
         <details class="bp-plus"${aPart ? " open" : ""}><summary>Des montants différents pour certains matchs ? <span class="card-sub">(facultatif)</span></summary>

@@ -97,10 +97,11 @@ var echJour_ = fn("echJour_");
   assert.strictEqual(per("ffbb", 0, R("2026-11-29"), P, ""), "1 match de novembre"); assert.strictEqual(per("ffbb", 0, R("2026-10-04"), P, ""), "1 match d'octobre");
   assert.strictEqual(per("cfj", 0, R("2026-12-06"), P, ""), "1 match, le 6 déc.");
   assert.deepStrictEqual(["cd", "ligue", "ffbb", "cfj", "club"].map(echMot_), ["", "à partir du ", "à partir du ", "d'ici le ", "d'ici le "]); }
-// b307 — regroupement : les retards en premier, puis un groupe par mois, avec le total de chacun.
-{ const G = fn("echGroupes_")([["2027-02-10", 121.2], ["2026-12-15", 106.4, 1], ["2027-01-11", 216.4], ["2026-11-25", 448.6, 1], ["2027-01-05", 103.2]].map(([d, v, r]) => ({ t: +new Date(d + "T00:00:00"), v, ret: !!r })));
-  assert.deepStrictEqual(G.map(g => [g.nom, Math.round(g.v * 100) / 100, g.l.length]), [["En retard", 555, 2], ["janvier 2027", 319.6, 2], ["février 2027", 121.2, 1]]);
-  assert.deepStrictEqual(G[0].l.map(x => x.v), [448.6, 106.4]); assert.deepStrictEqual(G[1].l.map(x => x.v), [103.2, 216.4]); }
+// b307 — « prochain gros virement » : ni un retard, ni un jour passé, ni un petit virement qui tombe avant ; les virements du même jour s'ajoutent.
+{ const T = d => +new Date(d + "T00:00:00"), L = [["2026-11-25", 448.6, 1], ["2026-12-15", 900], ["2027-01-05", 103.2], ["2027-01-11", 327.4], ["2027-01-11", 216.4], ["2027-02-10", 121.2]].map(([d, v, r]) => ({ t: T(d), v, ret: !!r })), gros = fn("echGros_");
+  const g = gros(L, T("2027-01-01")); assert.deepStrictEqual([g.t, Math.round(g.v * 100), g.l.length], [T("2027-01-11"), 54380, 2]);
+  assert.strictEqual(gros(L, T("2027-01-11")).t, T("2027-01-11"), "le jour même compte encore"); assert.strictEqual(gros(L, T("2027-01-12")).v, 121.2);
+  assert.strictEqual(gros(L, T("2027-03-01")), null); assert.strictEqual(gros([], 0), null); }
 
 // b306 — Fédération : virement à partir du 15 du mois suivant (relevé réel : matchs de novembre, 106,40 €, « virement à partir du 15/12/2026 »),
 // pas à la fin du mois. En retard seulement après la fin de ce mois. Les autres payeurs gardent leur date.

@@ -6124,18 +6124,27 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .vir-f label { min-width: 0; } .vir-f input { width: 100%; min-width: 0; box-sizing: border-box; }
 /* b165 — date prévue de chaque virement en attente */
 .mp-chip { max-width: 100%; border-radius: 12px; }   /* b166 : une bulle longue passe à la ligne au lieu de dépasser de la carte */
-.ech-tel { margin: 0 0 14px; }
-.ech-g { margin: 10px 0 0; } .ech-g + .ech-g { margin-top: 16px; }
-.ech-g h4 { display: flex; justify-content: space-between; gap: 12px; margin: 0 2px 6px; font: 700 13.5px/1.4 var(--body); color: var(--muted); } .ech-g h4 span::first-letter { text-transform: uppercase; } .ech-g h4 b { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ech-l { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
-.ech-l > li { border-top: 1px solid var(--line); } .ech-l > li:first-child { border-top: 0; }
-.ech-l summary { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto 10px; column-gap: 12px; row-gap: 2px; align-items: center; min-height: 48px; padding: 11px 14px 11px 10px; list-style: none; cursor: pointer; } .ech-l summary::-webkit-details-marker { display: none; }
-.ech-l summary::after { content: ""; grid-column: 4; grid-row: 1; align-self: end; width: 7px; height: 7px; margin-bottom: 9px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); } .ech-l details[open] > summary::after { margin-bottom: 5px; transform: rotate(225deg); }
-.ech-d { grid-row: 1 / 3; display: grid; justify-items: center; font-size: 12px; line-height: 1.25; color: var(--muted); } .ech-d small { font-size: inherit; white-space: nowrap; } .ech-d b { font-size: 21px; font-weight: 800; line-height: 1.1; color: var(--text); }
-.ech-p { align-self: end; min-width: 0; font-size: 15px; font-weight: 700; color: var(--text); } .ech-l summary strong { align-self: end; font-size: 16px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; } .ech-m { grid-column: 2 / 5; align-self: start; min-width: 0; font-size: 13px; color: var(--muted); }
-.ech-g.is-ret h4, .ech-g.is-ret .ech-d b { color: var(--red); } .ech-g.is-ret .ech-l { border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
-.ech-g.is-ret .ech-recu { margin: 0 12px 12px 74px; } .ech-l .small-btn.ech-recu { border: 1.5px solid var(--gold); background: none; color: var(--text); box-shadow: none; }
-.ech-ms { list-style: none; margin: 0; padding: 0 12px 8px; font-size: 13.5px; } .ech-ms button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .ech-ms span { min-width: 0; overflow-wrap: break-word; } .ech-ms b { white-space: nowrap; } .ech-recu { margin: 0 12px 12px; }
+/* b307 — Argent au téléphone : deux blocs, puis un menu par payeur */
+.ech-tel { margin: 0 0 14px; font-variant-numeric: tabular-nums; } .ech-tel h3, .ech-tel p { margin: 0; } .ech-tel strong, .ech-tel b { white-space: nowrap; } .ech-tel h3 b { font-weight: inherit; }
+.ech-c { flex: none; width: 5px; border-radius: 3px; background: #4C8DF0; } .ech-c--ffbb { background: var(--gold); } .ech-c--cd { background: #2BB583; } .ech-c--club { background: #9A86F2; }
+.ech-gros { padding: 20px; border-radius: 20px; background: linear-gradient(140deg, #1E4E9C, #0E2A5C); color: #fff; }
+.ech-gros h3 { font: 600 15px/1.4 var(--body); color: #C9D8F2; } .ech-gros > strong { display: block; margin: 2px 0 6px; font-size: clamp(34px, 11.5vw, 46px); font-weight: 800; line-height: 1.15; letter-spacing: -1px; }
+.ech-gros p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 15px; } .ech-gros p b { white-space: normal; } .ech-gros p span { color: #C9D8F2; }
+.ech-gros ul { display: flex; flex-wrap: wrap; gap: 6px 20px; list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid rgba(255,255,255,.18); font-size: 14.5px; color: #DCE6F8; } .ech-gros li { display: flex; align-items: center; gap: 8px; } .ech-gros .ech-c { height: 16px; } .ech-gros li b { color: #fff; }
+.ech-ret { margin-top: 12px; padding: 16px 16px 8px; border-radius: 20px; background: var(--red-soft); }
+.ech-ret h3 { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; font: 800 16px/1.4 var(--body); color: var(--red); } .ech-ret > div { display: flex; align-items: center; gap: 12px; padding: 8px 0; } .ech-ret > div p { flex: 1; min-width: 0; }
+.ech-ret p > b { display: block; font-size: 16px; color: var(--text); white-space: normal; } .ech-ret p > small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); } .ech-ret .card-sub { padding: 4px 0 8px; }
+.ech-tel .small-btn.ech-recu { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--gold); color: #0A1F44; font-size: 14px; font-weight: 800; box-shadow: none; }
+.ech-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 24px 2px 10px; font: 800 17px/1.3 var(--body); color: var(--text); } .ech-h span + span { font-size: 14px; font-weight: 500; color: var(--muted); } .ech-h span + span b { font-weight: 800; color: var(--text); } h3.ech-h { margin: 0; }
+.ech-pay { margin-top: 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden; }
+.ech-tel summary { display: flex; align-items: center; gap: 12px; list-style: none; cursor: pointer; } .ech-tel summary::-webkit-details-marker { display: none; } .ech-tel summary > span { flex: 1; min-width: 0; }
+.ech-tel summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 2px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); } .ech-tel details[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.ech-pay > summary { min-height: 68px; padding: 12px 14px; } .ech-pay > summary .ech-c { align-self: stretch; } .ech-pay > summary b { display: block; font-size: 17px; font-weight: 800; } .ech-pay > summary strong { font-size: 18px; font-weight: 800; }
+.ech-tel summary small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--muted); } .ech-tel summary small.is-ret { font-weight: 700; color: var(--red); }
+.ech-l, .ech-ms { list-style: none; margin: 0; padding: 0; } .ech-l { padding: 0 14px 6px; } .ech-l > li { border-top: 1px solid var(--line); } .ech-l summary { min-height: 56px; padding: 10px 0; } .ech-l summary b { font-size: 15px; font-weight: 700; white-space: normal; } .ech-l strong { font-size: 15.5px; font-weight: 800; }
+.ech-l > li.is-ret > details > summary :is(b, strong) { color: var(--red); } .ech-l .ech-recu { width: 100%; margin: 2px 0 14px; } .ech-sans { display: flex; justify-content: space-between; padding: 14px 21px 14px 0; font-size: 15px; color: var(--muted); }
+.ech-h ~ .pay-bloc { margin: 10px 0 0; }
+.ech-ms { padding-bottom: 8px; font-size: 13.5px; } .ech-ms button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .ech-ms span { min-width: 0; overflow-wrap: break-word; }
 .vir-tag { font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--green-soft); color: var(--green); white-space: nowrap; }
 /* b166 — « À percevoir » : attendu ce mois-ci et le mois suivant ; bulle du mois en cours par payeur */
 .pay-mois-l { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 2px 0 6px; font-size: 14px; }

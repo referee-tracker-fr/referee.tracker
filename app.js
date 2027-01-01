@@ -3927,29 +3927,50 @@ function echPeriode_(k, t, rows, P, zone) {
   }
   return n;
 }
-/* Les virements attendus, regroupés : les retards d'abord, puis mois par mois. */
-function echGroupes_(l) {
-  const G = [];
-  l.slice().sort((a, b) => (b.ret - a.ret) || a.t - b.t).forEach(x => {
-    const d = new Date(x.t), cle = x.ret ? "ret" : d.getFullYear() + "-" + d.getMonth();
-    let g = G.find(y => y.cle === cle);
-    if (!g) G.push(g = { cle, ret: x.ret, nom: x.ret ? "En retard" : d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), v: 0, l: [] });
-    g.v += x.v; g.l.push(x);
-  });
-  return G;
+/* b307 — « prochain gros virement » : le premier jour à venir dont le total atteint au moins la moitié du plus gros jour attendu.
+   Un petit virement de club qui tombe avant ne prend donc pas la place. l = [{ t, k, v, ret }], auj = aujourd'hui à minuit. */
+function echGros_(l, auj) {
+  const J = {};
+  l.forEach(x => { if (!x.ret && x.t >= auj) (J[x.t] = J[x.t] || { t: x.t, v: 0, l: [] }).l.push(x), J[x.t].v += x.v; });
+  const d = Object.values(J).sort((a, b) => a.t - b.t), max = Math.max(0, ...d.map(x => x.v));
+  return d.find(x => x.v >= max / 2) || null;
 }
-/* Téléphone : la liste des virements attendus. Toucher une ligne montre ses matchs ; « Je l'ai reçu » est visible sans ouvrir la ligne quand le virement est en retard. */
-function echeancesTel_() {
-  const m = moisPaiementsData_(), l = [];
-  PAYEURS_ORDRE_.forEach(k => Object.keys(m.par[k].ech).forEach(t => { const M = m.par[k].echM[t].slice().sort((a, b) => (a._date || 0) - (b._date || 0)); l.push({ t: Number(t), k, v: m.par[k].ech[t], M, ret: M.some(paiementEnRetard) }); }));
-  if (!l.length) return "";
-  const nom = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération", cfj: "Clubs (CF Jeunes)", club: "Clubs" };
-  const ligne = x => {
-    const j = new Date(x.t), recu = x.t <= m.auj ? `<button type="button" class="small-btn secondary ech-recu" data-p="${x.k === "cfj" ? "club" : x.k}" data-m="${x.v.toFixed(2).replace(".", ",")}" data-d="${isoLocal_(j)}">Je l'ai reçu</button>` : "";
-    return `<li><details><summary><span class="ech-d"><small>${{ ffbb: "dès le", ligue: "dès le", cfj: "d'ici le", club: "d'ici le" }[x.k] || "le"}</small><b>${j.getDate()}</b><small>${escapeHtml(j.toLocaleDateString("fr-FR", { month: "short" }))}</small></span><span class="ech-p">${escapeHtml(nom[x.k] || PAYEURS_LIB_[x.k])}</span><strong>${formatMoney(x.v)}</strong><small class="ech-m">${escapeHtml(echPeriode_(x.k, x.t, x.M, periodesPaie_, zonesUser_()[x.k === "ligue" ? "ligue" : "cd"].toLowerCase()).replace(/(\d|1er) /g, "$1\u00a0"))}</small></summary><ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul>${x.ret ? "" : recu}</details>${x.ret ? recu : ""}</li>`;
+function echLong_(t, sem) { return new Date(t).toLocaleDateString("fr-FR", { weekday: sem ? "long" : undefined, day: "numeric", month: "long" }).replace(/(^|\s)1 /, "$11er "); }
+/* Téléphone : deux blocs (prochain gros virement, en retard), puis un menu déroulant par payeur. Toucher un virement montre ses matchs. */
+const ECH_PAYEURS_ = [["ligue", "Ligue", ["ligue"]], ["ffbb", "Fédération", ["ffbb"]], ["cd", "Comité", ["cd"]], ["club", "Clubs", ["cfj", "club"]]], ECH_RETARDS_ = 4;
+function echeancesTel_(note) {
+  const m = moisPaiementsData_();
+  const P = ECH_PAYEURS_.map(([cle, nom, ks]) => {
+    const l = [], du = ks.reduce((s, k) => { const c = m.par[k]; return s + c.ret + c.mois + c.suiv + c.plus + c.sans; }, 0);
+    ks.forEach(k => Object.keys(m.par[k].ech).forEach(t => { const M = m.par[k].echM[t].slice().sort((a, b) => (a._date || 0) - (b._date || 0)); l.push({ t: Number(t), k, cle, nom, v: m.par[k].ech[t], M, ret: M.some(paiementEnRetard) }); }));
+    l.sort((a, b) => (b.ret - a.ret) || a.t - b.t);
+    return { cle, nom, l, du, sans: du - l.reduce((s, x) => s + x.v, 0) };
+  }).filter(p => p.du > 0.004);
+  const tous = P.flatMap(p => p.l);
+  if (!tous.length) return "";
+  const dette = x => x.cle === "ffbb" || x.cle === "ligue", mois = t => new Date(t).toLocaleDateString("fr-FR", { month: "long" });
+  const attendu = x => x.cle === "ffbb" ? "attendu en " + mois(x.t) : x.cle === "club" ? "attendu avant le " + echLong_(x.t) : "attendu le " + echLong_(x.t);
+  const quand = x => (x.t < m.auj ? (dette(x) ? "Depuis le " : "Prévu le ") : dette(x) ? "Dès le " : x.cle === "club" ? "D'ici le " : "Le ") + echLong_(x.t);
+  const recu = (x, txt) => `<button type="button" class="small-btn ech-recu" data-p="${x.cle}" data-m="${x.v.toFixed(2).replace(".", ",")}" data-d="${isoLocal_(new Date(x.t))}" aria-label="J'ai reçu ${formatMoney(x.v)}, ${x.nom}">${txt}</button>`;
+  const periode = x => echPeriode_(x.k, x.t, x.M, periodesPaie_, zonesUser_()[x.k === "ligue" ? "ligue" : "cd"].toLowerCase()).replace(/(\d|1er) /g, "$1\u00a0");
+
+  const gros = echGros_(tous, m.auj), R = tous.filter(x => x.ret).sort((a, b) => a.t - b.t);
+  const jours = gros && Math.round((gros.t - m.auj) / 86400000);
+  const blocGros = gros ? `<section class="ech-gros"><h3>Prochain gros virement</h3><strong>${formatMoney(gros.v)}</strong>
+    <p><b>${gros.l.some(dette) ? "À partir du " + echLong_(gros.t, 1) : gros.l.every(x => x.cle === "club") ? "D'ici le " + echLong_(gros.t, 1) : "Le " + echLong_(gros.t, 1)}</b><span>${jours < 1 ? "aujourd'hui" : jours === 1 ? "demain" : "dans " + jours + " jours"}</span></p>
+    <ul>${gros.l.map(x => `<li><i class="ech-c ech-c--${x.cle}"></i>${x.nom}${gros.l.length > 1 ? " <b>" + formatMoney(x.v) + "</b>" : ""}</li>`).join("")}</ul></section>` : "";
+  const blocRet = R.length ? `<section class="ech-ret"><h3><span>En retard</span><b>${formatMoney(R.reduce((s, x) => s + x.v, 0))}</b></h3>
+    ${R.slice(0, ECH_RETARDS_).map(x => `<div><p><b>${x.nom}, ${formatMoney(x.v)}</b><small>${attendu(x)}${x.cle === "club" && x.M[0]._date ? ", match du " + echJour_(x.M[0]._date) : ""}</small></p>${recu(x, "Reçu")}</div>`).join("")}
+    ${R.length > ECH_RETARDS_ ? `<p class="card-sub">Et ${R.length - ECH_RETARDS_} de plus, dans les menus ci-dessous.</p>` : ""}</section>` : "";
+  const virement = x => `<li${x.ret ? ' class="is-ret"' : ""}><details data-panel="ech-${x.k}-${x.t}"${PASSES_OUVERTS["ech-" + x.k + "-" + x.t] ? " open" : ""}><summary><span><b>${x.ret ? "En retard" : quand(x)}</b><small>${x.ret ? attendu(x) + "<br>" : ""}${escapeHtml(periode(x))}</small></span><strong>${formatMoney(x.v)}</strong></summary>
+    <ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul></details>${x.ret || x.t <= m.auj ? recu(x, "J'ai reçu les " + formatMoney(x.v)) : ""}</li>`;
+  const menu = p => {
+    const ret = p.l.filter(x => x.ret), id = "ech-" + p.cle;
+    const sous = ret.length ? `<small class="is-ret">${formatMoney(ret.reduce((s, x) => s + x.v, 0))} en retard</small>` : `<small>${p.l.length > 1 ? p.l.length + " virements" : p.l.length ? quand(p.l[0]) : "Sans date prévue"}</small>`;
+    return `<details class="ech-pay" data-panel="${id}"${PASSES_OUVERTS[id] ? " open" : ""}><summary><i class="ech-c ech-c--${p.cle}"></i><span><b>${p.nom}</b>${sous}</span><strong>${formatMoney(p.du)}</strong></summary>
+      <ul class="ech-l">${p.l.map(virement).join("")}${p.sans > 0.004 ? `<li class="ech-sans"><span>Sans date prévue</span><strong>${formatMoney(p.sans)}</strong></li>` : ""}</ul></details>`;
   };
-  let vus = 0; const G = echGroupes_(l), montres = G.filter(g => { const ok = vus < 8; if (ok) vus += g.l.length; return ok; }), reste = l.length - vus;
-  return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3>${montres.map(g => `<section class="ech-g${g.ret ? " is-ret" : ""}"><h4><span>${escapeHtml(g.nom)}</span><b>${formatMoney(g.v)}</b></h4><ul class="ech-l">${g.l.map(ligne).join("")}</ul></section>`).join("")}${reste ? `<p class="card-sub">+ ${reste} autre${reste > 1 ? "s" : ""} plus tard</p>` : ""}</div>`;
+  return `<div class="ech-tel">${blocGros}${blocRet}<h3 class="ech-h"><span>Par payeur</span><span><b>${formatMoney(P.reduce((s, p) => s + p.du, 0))}</b> à recevoir</span></h3>${note || ""}${P.map(menu).join("")}</div>`.replace(/\u202f/g, "\u00a0");   // l'espace fine des milliers disparaît dans cette police
 }
 /* b19 — Haut de la page Paiements.
    « À recevoir ce mois-ci » = reste dû des missions dont l'ÉCHÉANCE (colonne
@@ -3993,30 +4014,31 @@ function renderArgentTel_(root, rows) {
   const recus = rows.filter(r => statutDe(r) === "Reçu").sort(sortByDateDesc);
   const benev = rows.filter(r => statutDe(r) === BENEVOLE).sort(sortByDateDesc);
   const sum = (l, k) => l.reduce((t, r) => t + (r[k] || 0), 0);
-  const bloc = (id, titre, liste, ouvertDef, cls) => {
+  const bloc = (id, titre, liste, ouvertDef, cls, tot) => {
     if (!liste.length) return "";
     const ouvert = PASSES_OUVERTS[id] !== undefined ? PASSES_OUVERTS[id] : ouvertDef;
     return `<details class="past-block pay-bloc ${cls || ""}" data-panel="${id}"${ouvert ? " open" : ""}>
-      <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">${titre}</span><span class="count">${liste.length}</span></span></summary>
+      <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">${titre}</span><span class="count">${liste.length}</span>${tot ? `<span class="pay-bloc-tot">${formatMoney(tot)}</span>` : ""}</span></summary>
       <div class="past-body">${lotArgent_(id, liste)}</div></details>`;
   };
-  const ech = echeancesTel_();   // la liste donne déjà le total de chaque mois
+  const otm = dontOtm_(rows), ech = echeancesTel_(otm);   // b307 — les deux blocs et les menus remplacent les trois chiffres ; les listes de matchs restent en dessous, repliées
   root.innerHTML = `
     <h2 class="section-title">Argent</h2>
-    <div class="tel-kpis">
+    ${ech || `<div class="tel-kpis">
       <div class="tel-kpi ${retards.length ? "tel-kpi--ko" : ""}"><strong>${formatMoney(sum(retards, "_reste"))}</strong><span>en retard${retards.length ? " · " + retards.length : ""}</span></div>
       <div class="tel-kpi tel-kpi--att"><strong>${formatMoney(sum(aVenir, "_reste"))}</strong><span>à venir</span></div>
       <div class="tel-kpi tel-kpi--ok"><strong>${formatMoney(sum(rows, "_encaisse"))}</strong><span>reçu</span></div>
     </div>
-    ${ech ? "" : `<p class="pay-mois-l pay-mois-l--tel">${moisEtSuivant_()}</p>`}
-    ${dontOtm_(rows)}
-    ${ech}
-    ${bloc("tel-retard", "En retard", retards, true, "is-retard")}
-    ${bloc("tel-avenir", "À percevoir", aVenir, true)}
-    ${bloc("tel-recus", "Reçus", recus, false)}
+    <p class="pay-mois-l pay-mois-l--tel">${moisEtSuivant_()}</p>
+    ${otm}`}
+    ${ech ? '<h3 class="ech-h">Match par match</h3>' : ""}
+    ${bloc("tel-retard", "En retard", retards, !ech, "is-retard", sum(retards, "_reste"))}
+    ${bloc("tel-avenir", "À percevoir", aVenir, !ech, "", sum(aVenir, "_reste"))}
+    ${bloc("tel-recus", "Reçus", recus, false, "", sum(rows, "_encaisse"))}
     ${bloc("tel-benev", "Bénévole", benev, false)}
     ${releveTel_()}`;   // b211 (audit G5) : plus de renvoi « sur ordinateur »
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root); attachLotsArgent_(root);
+  root.querySelectorAll(".ech-ms .acc-vers-match").forEach(b => b.addEventListener("click", () => ouvrirMatch(b.dataset.uid)));
   const an = root.querySelector("#relTelAn"); if (an) an.addEventListener("change", () => { state.exportYear = Number(an.value); PASSES_OUVERTS["tel-releve"] = true; an.blur(); renderPaiements(); });
   const pdf = root.querySelector("#relTelPdf"); if (pdf) pdf.addEventListener("click", () => fiscalPdf_(dossierFiscal_(Number(state.exportYear))));
 }
@@ -10517,7 +10539,7 @@ function ouvrirMatch(uid) {
   if (estTel_() && r && r._format === "3x3" && state.telFormat === "5x5") state.telFormat = "tous";
   // b67 — un match passé vit dans le bloc « Passés » replié, et la page cible peut filtrer une autre saison :
   // on déplie le bloc, on aligne les filtres de la page sur la saison du match et on mémorise la carte ouverte.
-  if (r && r._isPast) { PASSES_OUVERTS[tab] = true; PASSES_OUVERTS.matchs = true; }
+  if (r && r._isPast) { PASSES_OUVERTS[tab] = true; PASSES_OUVERTS.matchs = true; state.telTousPasses = true; }   // b307 — téléphone : seul le dernier mois est affiché, un match plus ancien ne s'ouvrait pas
   if (r) { const f = Object.assign(RECH.defaut(), { season: r._season || getCurrentSeason() }); RECH.parPage[tab] = f; if (state.activeTab === tab) RECH.appliquer(f); }
   state.cartesOuvertes.add(uid);
   setActiveTab(tab);

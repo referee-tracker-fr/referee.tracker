@@ -5,9 +5,9 @@ const VERSION = "2026-12-31-b307";                  // même valeur que <meta na
 const CACHE = "rt-" + VERSION;
 const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./rt-marque.js?v=" + VERSION, "./app.js?v=" + VERSION, "./nouveautes.js?v=" + VERSION, "./rt-format.js?v=" + VERSION, "./rt-auth.js?v=" + VERSION, "./rt-decouverte.js?v=" + VERSION, "./rt-abonnement.js?v=" + VERSION, "./rt-fiches-zone.js?v=" + VERSION, "./rt-stats.js?v=" + VERSION, "./rt-xlsx.js?v=" + VERSION, "./rt-equipement.js?v=" + VERSION,
   "./style.css?v=" + VERSION, "./manifest.json?v=" + VERSION, "./favicon-32.png?v=" + VERSION, "./apple-touch-icon.png?v=" + VERSION,
-  "./img/logo-icon.png?v=" + VERSION, "./img/icon-192.png", "./img/icon-512.png",
+  "./img/logo-156.webp?v=" + VERSION,
   // b211 — habillage OTM Tracker, lisible hors ligne aussi
-  "./img/otm/logo-icon.png?v=" + VERSION, "./img/otm/favicon-32.png?v=" + VERSION, "./manifest-otm.json?v=" + VERSION,
+  "./img/otm/logo-156.webp?v=" + VERSION, "./img/otm/favicon-32.png?v=" + VERSION, "./manifest-otm.json?v=" + VERSION,
   // b70 — polices et bibliothèques auto-hébergées (plus aucune requête tierce)
   "./fonts/fonts.css?v=2026-12-31-b307", "./fonts/montserrat-latin-500-normal.woff2", "./fonts/montserrat-latin-600-normal.woff2", "./fonts/montserrat-latin-700-normal.woff2", "./fonts/montserrat-latin-800-normal.woff2",
   "./fonts/jetbrains-mono-latin-500-normal.woff2", "./fonts/jetbrains-mono-latin-700-normal.woff2", "./vendor/leaflet.css", "./vendor/leaflet.js", "./vendor/chart.umd.min.js"];
@@ -16,7 +16,7 @@ const COQUILLE = ["./", "./index.html", "./rt-garde.js?v=" + VERSION, "./rt-marq
 const bonneVersion = (r, v) => { const s = r.headers.get("X-RT-Version"); return !s || !/-b\d+$/.test(v || "") || s === v; };
 self.addEventListener("install", e => {
   // b283 — sans les fichiers vitaux, la nouvelle version ne remplace pas l'ancienne (réseau instable pendant une mise à jour).
-  const prendre = (c, u) => fetch(new Request(u, { cache: "reload" })).then(r => { if (!r.ok || !bonneVersion(r, VERSION)) throw new Error("pas prêt : " + u); return c.put(u, r); });
+  const prendre = (c, u) => fetch(new Request(u, { cache: "no-cache" })).then(r => { if (!r.ok || !bonneVersion(r, VERSION)) throw new Error("pas prêt : " + u); return c.put(u, r); });
   const vital = u => /index\.html|\.js\?|style\.css/.test(u);
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(COQUILLE.map(u => vital(u) ? prendre(c, u) : prendre(c, u).catch(() => {})))).then(() => self.skipWaiting()));
 });
@@ -49,8 +49,8 @@ self.addEventListener("fetch", e => {
     if (r && r.ok && sansSecret) { const copie = r.clone(); caches.open(CACHE).then(c => c.put(req, copie)); }
     return r;
   });
-  // b283 — gymnase mal couvert : au bout de 6 s sans réponse, la page gardée s'ouvre (s'il y en a une ; sinon on attend le réseau).
-  const tard = page ? new Promise(ok => setTimeout(ok, 6000)).then(secours).then(hit => hit || reseau) : reseau;
+  // b283 — gymnase mal couvert : au bout de 1,5 s sans réponse, la page gardée s'ouvre (s'il y en a une ; sinon on attend le réseau).
+  const tard = page ? new Promise(ok => setTimeout(ok, 1500)).then(secours).then(hit => hit || reseau) : reseau;
   e.respondWith(Promise.race([reseau, tard]).catch(secours));
 });
 self.addEventListener("push", e => {

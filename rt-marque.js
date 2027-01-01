@@ -25,7 +25,7 @@
         or: "#F5B400",                        // --gold de style.css
         produit: "#F5B400"                    // couleur du produit (décision du 06/12 : RT jaune, OTM turquoise)
       },
-      logo: "./img/logo-icon.png",            // logo du bandeau
+      logo: "./img/logo-156.webp",            // logo du bandeau
       icones: {
         favicon: "./favicon-32.png",
         apple: "./apple-touch-icon.png",
@@ -44,7 +44,7 @@
       fichier: "otm-tracker",
       signature: "L'équipe OTM Tracker",
       couleurs: { principale: "#0B1F3B", marine: "#0A1F44", accent: "#E4002B", or: "#F5B400", produit: "#22D3EE" },
-      logo: "./img/otm/logo-icon.png",
+      logo: "./img/otm/logo-156.webp",
       icones: { favicon: "./img/otm/favicon-32.png", apple: "./img/otm/apple-touch-icon.png", i192: "./img/otm/icon-192.png", i512: "./img/otm/icon-512.png" },
       manifeste: "./manifest-otm.json"
     }

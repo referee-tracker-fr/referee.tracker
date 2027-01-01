@@ -6698,3 +6698,23 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 }
 @media (min-width: 1200px) { .kpi-grid:has(> :nth-child(5):last-child):not(:has(> .hero)), .kpi-grid:has(> .hero:first-child):has(> :nth-child(6):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } }
 #exportMapImgBtn[hidden] { display: none; }
+/* b307 — Mon profil au téléphone : plein écran, en liste. */
+@media (max-width: 767px) {
+  #rtProfile { padding: 0; }
+  #rtProfile .rt-modal-card { max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); background: var(--bg, #E9EEF6) !important; }
+  #rtProfile .rt-modal-head { margin-bottom: 10px; }
+  #rtProfile .rt-profile-body { flex: 1 1 auto; overscroll-behavior: contain; }
+  #rtProfile .rt-profile-pied:has(> .rt-btn:disabled) { display: none; }
+  .rt-profile-body .rt-sect[data-resume] { background: var(--surface); padding: 0 14px 14px; margin-bottom: 8px; scroll-margin-top: 2px; }
+  .rt-profile-body .rt-sect[data-resume]:first-child { padding-top: 0; }
+  .rt-profile-body .rt-sect.pf-ferme { padding-bottom: 0; }
+  .rt-profile-body .rt-sect.pf-ferme > :not(h3) { display: none !important; }
+  .rt-profile-body .rt-sect[data-resume] h3 { margin: 0; text-transform: none; letter-spacing: 0; }
+  .pf-ligne { position: relative; display: block; width: 100%; min-height: 58px; padding: 10px 24px 10px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .pf-ligne span { display: block; font-size: 15.5px; font-weight: 700; }
+  .pf-ligne small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+  .pf-ligne[aria-expanded="true"] small { display: none; }
+  .pf-ligne::after { content: ""; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; margin-top: -5px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); }
+  .pf-ligne[aria-expanded="true"]::after { transform: rotate(45deg); }
+  .rt-profile-body > .rt-legal { margin: 14px 4px 12px; }
+}

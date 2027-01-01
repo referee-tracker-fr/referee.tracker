@@ -15,7 +15,7 @@
 
 const APP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyi-iJfUyRyN39R9vknQTyvgLeCMA3QzLtsD5N4XVwpJTMtsXMsUSsrsrqDXLi8DI1t/exec";
 /* b211 — marque affichée (Referee Tracker / OTM Tracker) : rt-marque.js est chargé avant ; secours si absent. */
-const rtMarque_ = () => window.RT_MARQUE || { nom: "Referee Tracker", logo: "./img/logo-icon.png" };
+const rtMarque_ = () => window.RT_MARQUE || { nom: "Referee Tracker", logo: "./img/logo-156.webp" };
 /* b56 — MULTI-UTILISATEURS : chaque arbitre a SON moteur Apps Script (son Gmail, son classeur).
    L'adresse est lue dans la table Supabase « profils » (lecture de SA ligne uniquement, RLS),
    validée (uniquement script.google.com/macros/s/…/exec) et mémorisée par utilisateur.
@@ -909,9 +909,12 @@ function _jsonpReseau(action, extra = {}) {
 // b123 — bibliothèques lourdes (PDF, QR code : 460 Ko) chargées après l'ouverture, quand le navigateur est au repos :
 // l'app s'affiche plus vite ; elles sont prêtes bien avant qu'on ouvre un export ou la double authentification.
 (function chargerOutilsDiffere_() {
-  const charger = () => ["./vendor/jspdf.umd.min.js", "./vendor/qrcode.js"].forEach((src, i) => {
+  const charger = () => ["./vendor/leaflet.js", "./vendor/chart.umd.min.js", "./vendor/france.js", "./vendor/jspdf.umd.min.js", "./vendor/qrcode.js"].forEach((src, i) => {
     const s = document.createElement("script"); s.src = src; s.async = false;
-    if (i === 0) s.addEventListener("load", () => { const a = document.createElement("script"); a.src = "./vendor/jspdf.plugin.autotable.min.js"; document.body.appendChild(a); });
+    // b307 — cartes et graphiques arrivés : on redessine ce qui les attendait.
+    if (i === 1) s.addEventListener("load", () => { document.dispatchEvent(new Event("rt-graphiques")); if (Array.isArray(state.allRows) && state.allRows.length) renderAllSoon_(); });
+    if (i === 2) s.addEventListener("load", () => { if (RT_CARTE.el && RT_CARTE.el.isConnected && !RT_CARTE.el.firstElementChild) RT_CARTE.monter(RT_CARTE.el, RT_CARTE.lire); });
+    if (i === 3) s.addEventListener("load", () => { const a = document.createElement("script"); a.src = "./vendor/jspdf.plugin.autotable.min.js"; document.body.appendChild(a); });
     document.body.appendChild(s);
   });
   const go = () => (window.requestIdleCallback ? requestIdleCallback(charger, { timeout: 4000 }) : setTimeout(charger, 2500));
@@ -931,7 +934,7 @@ function buildLoginOverlay() {
   el.className = "rt-login";
   el.innerHTML = `
     <form class="rt-login-card rt-login-main" id="rtLoginForm" autocomplete="on">
-      <div class="rt-login-brand"><img src="./img/logo-icon.png" alt="" width="52" height="47"><span>Referee<b>Tracker</b></span></div>
+      <div class="rt-login-brand"><img src="./img/logo-156.webp" alt="" width="52" height="47"><span>Referee<b>Tracker</b></span></div>
       <h1>Bon retour</h1>
       <p class="rt-login-sub">Tes matchs, tes indemnités et tes trajets, au même endroit.</p>
       <label for="rtEmail">E-mail</label>
@@ -1198,6 +1201,22 @@ function toast(message, erreur) {
 }
 
 function profilEnSaisie_() { const a = document.activeElement; return !!(a && a.closest && a.closest("#rtProfileBody") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || pfModifies_().length > 0; }   // b210 : une saisie pas encore enregistrée n'est jamais effacée par un rafraîchissement
+/* b307 — au téléphone, les réglages sont une liste : une rubrique par ligne avec sa valeur, une seule ouverte à la fois.
+   Les champs restent dans la page : « Enregistrer » prend aussi ceux d'une rubrique refermée. */
+function profilTel_(body) {
+  if (!matchMedia("(max-width: 767px)").matches) return;
+  const S = [...body.querySelectorAll(".rt-sect[data-resume]")];
+  const montrer = (s) => S.forEach(x => { const o = x === s; x.classList.toggle("pf-ferme", !o); x.querySelector("h3 > button").setAttribute("aria-expanded", o ? "true" : "false"); });
+  S.forEach(s => {
+    const h = s.querySelector("h3"), titre = h.textContent, b = document.createElement("button");
+    b.type = "button"; b.className = "pf-ligne"; b.innerHTML = "<span>" + esc(titre) + "</span><small>" + esc(s.dataset.resume) + "</small>"; h.replaceChildren(b);
+    b.addEventListener("click", () => { const o = s.classList.contains("pf-ferme"); Profil.rubrique = o ? titre : ""; montrer(o ? s : null); if (o) s.scrollIntoView({ block: "start" }); });
+    if (s.querySelector("details[open]")) Profil.rubrique = titre;   // arrivée par un lien (désabonnement)
+  });
+  montrer(S.find(s => s.querySelector("h3 span").textContent === Profil.rubrique) || null);
+  body.append(body.querySelector(".rt-sect-note"), body.querySelector(".rt-legal"), document.getElementById("rtLogoutBtn"));
+}
+
 function renderProfile() {
   const body = document.getElementById("rtProfileBody");
   if (!body) return;
@@ -1209,8 +1228,8 @@ function renderProfile() {
   const actuel = vs.length ? vs[vs.length - 1] : null;
 
   body.innerHTML = `
-    <section class="rt-sect">
-      <h3>Identité &amp; adresse</h3>
+    <section class="rt-sect" data-resume="${esc([p.nom_ffbb, p.ville].filter(Boolean).join(" · "))}">
+      <h3>Identité et adresse</h3>
       <p class="rt-help">Ton nom et ton e-mail te reconnaissent sur les convocations ; ton adresse est le départ de tes trajets.</p>
       <div class="rt-field"><label for="pfEmailC">Email de connexion</label>
         <input id="pfEmailC" type="email" value="${esc(p.email_connexion)}" disabled></div>
@@ -1232,7 +1251,10 @@ function renderProfile() {
         <div class="rt-field"><label for="pfVille">Ville</label>
           <input id="pfVille" type="text" value="${esc(p.ville)}"></div>
       </div>
-      <h4 class="rt-h4">Zones de paiement</h4>
+    </section>
+
+    <section class="rt-sect" data-resume="${esc([(p.zones && p.zones.cd) || "à choisir", p.zones && p.zones.ligue ? "ligue" : "", p.zones && p.zones.cf ? "Championnat de France" : ""].filter(Boolean).join(" · "))}">
+      <h3>Zones de paiement</h3>
       <p class="rt-help">Qui te paie, et donc quelles périodes de paiement s'appliquent à tes matchs.</p>
       <div class="rt-row">
         <div class="rt-field"><label for="pfZcd">Comité départemental</label>
@@ -1249,7 +1271,7 @@ function renderProfile() {
       <button type="button" class="rt-btn-ghost" data-imp-histo="1">Ouvrir Mon espace › Convocations PDF</button>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="${esc(actuel ? actuel.nom : "à ajouter")}">
       <h3>Véhicules</h3>
       <ul class="rt-veh-list">
         ${vs.map((v, i) => `
@@ -1335,18 +1357,18 @@ function renderProfile() {
       </div>
     </section>
 
-    <section class="rt-sect" id="pfFidelite" hidden>
+    <section class="rt-sect" id="pfFidelite" data-resume="Inviter un collègue, mes points" hidden>
       <h3>Parrainage et points</h3>
       <div id="pfFideliteC"></div>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Convocations difficiles, règlement, rapports">
       <h3>Intelligence artificielle</h3>
       <label class="rt-switch"><input type="checkbox" id="pfIaAccord"> <span>Utiliser l'IA Claude (Anthropic) <span class="rt-muted">pour les convocations difficiles, les fiches d'observation, le règlement et les rapports</span></span></label>
       <p class="rt-help" id="pfIaMsg">Seul le texte nécessaire est envoyé, sans les numéros de téléphone ni les adresses e-mail. Coupée : tes convocations restent lues sans l'IA (les plus difficiles seront à vérifier) ; le règlement et l'aide au rapport s'arrêtent.</p>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Notifications, rappel de la veille, thème">
       <h3>Cet appareil</h3>
       <div class="rt-kv">
         <div><b>Notifications</b><span class="rt-help" id="pfPushAide">Nouveau match, annulation, paiement en retard.</span></div>
@@ -1370,7 +1392,7 @@ function renderProfile() {
       </div>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Manuel, support">
       <h3>Aide</h3>
       <div class="rt-liens">
         <a class="rt-lien" href="./manuel.html" target="_blank" rel="noopener"><span>Manuel utilisateur</span><small>chaque écran expliqué</small></a>
@@ -1379,7 +1401,7 @@ function renderProfile() {
       </div>
     </section>
 
-    <section class="rt-sect">
+    <section class="rt-sect" data-resume="Mot de passe, communications, mes données">
       <h3>Compte</h3>
       <details class="rt-details" id="pfAboD" hidden>
         <summary>Mon abonnement</summary>
@@ -1569,6 +1591,7 @@ function renderProfile() {
   body.querySelectorAll("[data-del]").forEach(b =>
     b.addEventListener("click", () => delVehicule(Number(b.dataset.del))));
   pfMemoriser_();
+  profilTel_(body);
 }
 
 /* b210 — un seul bouton « Enregistrer » en bas de Mon profil (demande de Clément) : grisé tant que rien n'a changé ;
@@ -1794,6 +1817,7 @@ function changePassword() {
    On ne va chercher la config que si on ne l'a vraiment nulle part. */
 function showProfile() {
   buildProfilePanel();
+  Profil.rubrique = "";
 
   if (!Profil.config) {
     try {

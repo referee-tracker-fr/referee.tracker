@@ -1908,8 +1908,9 @@ function renderMatchsTel_() {
     ${upcoming.length ? renderWeekendGroups(upcoming, false) : suite ? "" : empty("Aucun match à venir pour cette saison.")}${suite}
     ${past.length ? `<details class="past-block" data-panel="matchs"${ouvert ? " open" : ""}>
         <summary class="past-summary"><span class="past-summary-inner"><span class="past-chevron" aria-hidden="true"></span><span class="past-title">Passés</span><span class="count">${past.length}</span></span></summary>
-        <div class="past-body">${(tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}${rtDecouverte.anciens()}`;
+        <div class="past-body">${!ouvert ? "" : (tousPasses ? past : recents).length ? renderWeekendGroups(tousPasses ? past : recents, true) : empty("Aucun match ce dernier mois.")}${anciens ? `<button type="button" class="rt-btn-ghost passes-tous" data-passes-tous="1">${tousPasses ? "Masquer les matchs de plus d'un mois" : "Voir tous les matchs (" + anciens + " de plus)"}</button>` : ""}</div></details>` : ""}${rtDecouverte.anciens()}`;
   root.querySelectorAll("[data-passes-tous]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); state.telTousPasses = !tousPasses; PASSES_OUVERTS.matchs = true; renderMatchsTel_(); }));
+  if (!ouvert) { const bloc = root.querySelector('.past-block[data-panel="matchs"]'); if (bloc) bloc.addEventListener("toggle", () => { PASSES_OUVERTS.matchs = true; renderMatchsTel_(); }, { once: true }); }   // b307 — dessinés seulement quand on ouvre
   root.querySelectorAll("[data-tel-format]").forEach(b => b.addEventListener("click", () => { state.telFormat = b.dataset.telFormat; renderMatchsTel_(); }));
   attachCardListeners(root); attachPaymentListeners(root); attachContactListeners(root); attachPastToggle(root);
 }
@@ -11817,7 +11818,7 @@ async function chargerResultatsFfbb_(force) {
   }
   if (!codes.length) { CLT.lignes = []; CLT.cache = {}; CLT.charge = false; return; }   // aucun championnat à venir : rien à télécharger
   try {
-    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&or=(" + encodeURIComponent(codes.map(c => "competition.ilike." + c + "*").join(",")) + ")&order=date.asc,id.asc");
+    const l = await SB.getTout("ffbb_rencontres?select=id,date,competition,equipe1,equipe2,score1,score2,joue,maj&or=(" + encodeURIComponent(codes.map(c => "competition.like." + c + "*").join(",")) + ")&order=date.asc,id.asc");
     let m = null; try { const meta = await SB.get("ffbb_meta?select=last_update&order=last_update.desc&limit=1"); m = meta && meta[0] ? meta[0].last_update : null; } catch (e) {}
     CLT.lignes = cltSansDoublons_(l).map(r => [String(r.date || "").slice(0, 10), String(r.competition || "").toUpperCase(), r.equipe1 || "", r.equipe2 || "", r.score1, r.score2, r.joue ? 1 : 0]);
     CLT.maj = m; CLT.cache = {};
@@ -12136,7 +12137,7 @@ try { appliquerConfigPrix_(JSON.parse(localStorage.getItem(CLE_CFG_PRIX_) || "nu
     if (d.scale && d.scale.grid) { d.scale.grid.color = "rgba(127, 140, 160, .2)"; d.scale.grid.drawTicks = false; }
     if (d.scale) { d.scale.border = Object.assign({}, d.scale.border, { display: false }); d.scale.ticks = Object.assign({}, d.scale.ticks, { padding: 8 }); }
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
+  document.addEventListener("rt-graphiques", go); go();
 })();
 
 /* b199 — au retour sur l'app (laissée ouverte), un match terminé passe dans « Passés » sans attendre un rechargement. */

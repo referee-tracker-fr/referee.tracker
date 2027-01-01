@@ -3892,7 +3892,7 @@ function echJour_(t) { return new Date(Number(t)).toLocaleDateString("fr-FR", { 
 function echeancesChips_(c, m) {
   const dates = Object.keys(c.ech).map(Number).sort((a, b) => a - b), vus = dates.slice(0, 3), reste = dates.slice(3).reduce((t, k) => t + c.ech[k], 0);
   return vus.map(k => {
-    const mois = k >= m.d0 && k < m.d1, passe = k < m.auj, retard = passe && (c.cle !== "ffbb" || c.echM[k].some(paiementEnRetard)), j = escapeHtml(echJour_(k));
+    const mois = k >= m.d0 && k < m.d1, passe = k < m.auj, retard = passe && c.echM[k].some(paiementEnRetard), j = escapeHtml(echJour_(k));
     const txt = (mois ? "Ce mois-ci : " : "") + formatMoney(c.ech[k]) + (echMot_(c.cle) ? " · " + echMot_(c.cle) : mois ? " · le " : " · prévu le ") + j + (passe ? ", pas encore noté" : "");
     return `<span class="mp-chip${retard ? " mp-chip--ret" : mois ? " mp-chip--mois" : " mp-chip--plus"}">${txt}</span>`;
   }).join("")
@@ -3910,12 +3910,22 @@ function echPrevue_(row) {
   const a = parseFrDate(get(row, "Date attendue") || get(row, "Date paiement"));
   return a && paiementRegime_(row) === "federation" ? new Date(a.getFullYear(), a.getMonth(), 15) : a;
 }
-/* Comité et ligue : jour connu. Fédération : à partir du 15. Clubs : aucune date publiée, donc une limite. */
-function echMot_(k) { return k === "ffbb" ? "à partir du " : k === "cfj" || k === "club" ? "d'ici le " : ""; }
-/* « 7 matchs, du 3 oct. au 14 nov. » : les matchs que ce virement doit couvrir, pour comparer avec le relevé reçu. */
-function echPlage_(rows) {
-  const d = rows.map(r => r._date).filter(Boolean).sort((a, b) => a - b), a = d.length ? echJour_(d[0]) : "", z = d.length ? echJour_(d[d.length - 1]) : "";
-  return rows.length + (rows.length > 1 ? " matchs" : " match") + (!a ? "" : a === z ? ", le " + a : ", du " + a + " au " + z);
+/* Comité : jour connu. Ligue et fédération : « à partir du » (mot de leur calendrier). Clubs : aucune date publiée, donc une limite. */
+function echMot_(k) { return k === "ffbb" || k === "ligue" ? "à partir du " : k === "cfj" || k === "club" ? "d'ici le " : ""; }
+/* b307 — la période officielle que ce virement paie, et non les dates du premier et du dernier match : c'est elle qui figure sur le relevé.
+   P = pub.periodes_paiement { saison: { cd67: [[début, fin, payé le]] } }, zone = clé du comité ou de la ligue. Période inconnue : le nombre de matchs seulement. */
+let periodesPaie_ = null;
+function echPeriode_(k, t, rows, P, zone) {
+  const n = rows.length + (rows.length > 1 ? " matchs" : " match"), d = rows.map(r => r._date).filter(Boolean);
+  const j = x => x.getDate() === 1 ? "1er " + x.toLocaleDateString("fr-FR", { month: "short" }) : echJour_(x);
+  if (!d.length) return n;
+  if (k === "ffbb") { const mois = d[0].toLocaleDateString("fr-FR", { month: "long" }); return n + (/^[ao]/.test(mois) ? " d'" : " de ") + mois; }
+  if (k === "cfj" || k === "club") return n + (d.every(x => echJour_(x) === echJour_(d[0])) ? ", le " + j(d[0]) : "");
+  for (const s of Object.values(P || {})) for (const p of (s && Array.isArray(s[zone]) ? s[zone] : [])) {
+    const [a, z, v] = p.map(parseFrDate);
+    if (a && z && v && v.getTime() === t && d.every(x => x >= a && x < z.getTime() + 86400000)) return n + ", période du " + j(a) + " au " + j(z);
+  }
+  return n;
 }
 /* Les virements attendus, regroupés : les retards d'abord, puis mois par mois. */
 function echGroupes_(l) {
@@ -3936,7 +3946,7 @@ function echeancesTel_() {
   const nom = { cd: "Comité", ligue: "Ligue", ffbb: "Fédération", cfj: "Clubs (CF Jeunes)", club: "Clubs" };
   const ligne = x => {
     const j = new Date(x.t), recu = x.t <= m.auj ? `<button type="button" class="small-btn secondary ech-recu" data-p="${x.k === "cfj" ? "club" : x.k}" data-m="${x.v.toFixed(2).replace(".", ",")}" data-d="${isoLocal_(j)}">Je l'ai reçu</button>` : "";
-    return `<li><details><summary><span class="ech-d"><small>${{ ffbb: "dès le", cfj: "d'ici le", club: "d'ici le" }[x.k] || "le"}</small><b>${j.getDate()}</b><small>${escapeHtml(j.toLocaleDateString("fr-FR", { month: "short" }))}</small></span><span class="ech-p">${escapeHtml(nom[x.k] || PAYEURS_LIB_[x.k])}</span><strong>${formatMoney(x.v)}</strong><small class="ech-m">${escapeHtml(echPlage_(x.M).replace(/(\d) /g, "$1\u00a0"))}</small></summary><ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul>${x.ret ? "" : recu}</details>${x.ret ? recu : ""}</li>`;
+    return `<li><details><summary><span class="ech-d"><small>${{ ffbb: "dès le", ligue: "dès le", cfj: "d'ici le", club: "d'ici le" }[x.k] || "le"}</small><b>${j.getDate()}</b><small>${escapeHtml(j.toLocaleDateString("fr-FR", { month: "short" }))}</small></span><span class="ech-p">${escapeHtml(nom[x.k] || PAYEURS_LIB_[x.k])}</span><strong>${formatMoney(x.v)}</strong><small class="ech-m">${escapeHtml(echPeriode_(x.k, x.t, x.M, periodesPaie_, zonesUser_()[x.k === "ligue" ? "ligue" : "cd"].toLowerCase()).replace(/(\d|1er) /g, "$1\u00a0"))}</small></summary><ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul>${x.ret ? "" : recu}</details>${x.ret ? recu : ""}</li>`;
   };
   let vus = 0; const G = echGroupes_(l), montres = G.filter(g => { const ok = vus < 8; if (ok) vus += g.l.length; return ok; }), reste = l.length - vus;
   return `<div class="ech-tel"><h3 class="mp-h">Virements attendus</h3>${montres.map(g => `<section class="ech-g${g.ret ? " is-ret" : ""}"><h4><span>${escapeHtml(g.nom)}</span><b>${formatMoney(g.v)}</b></h4><ul class="ech-l">${g.l.map(ligne).join("")}</ul></section>`).join("")}${reste ? `<p class="card-sub">+ ${reste} autre${reste > 1 ? "s" : ""} plus tard</p>` : ""}</div>`;
@@ -4048,7 +4058,9 @@ function renderPaiements() {
   const root = document.getElementById("paiements");
   const rows = state.filteredRows.filter(r => r._format !== "Alerte" && r._isActive).sort(sortByPaymentThenDate);
   if (!rows.length) { root.innerHTML = empty("Aucun paiement pour cette saison."); baremeZone_(root); return; }
-  if (estTel_()) { renderArgentTel_(root, rows); virementZone_(root); baremeZone_(root); return; }
+  if (estTel_()) {
+    if (!periodesPaie_ && SB.actif) { periodesPaie_ = {}; SB.lu("config_globale?select=valeur&cle=eq.pub.periodes_paiement").then(l => { periodesPaie_ = (l && l[0] && l[0].valeur) || {}; if (document.querySelector(".ech-tel")) renderPaiements(); }).catch(() => { periodesPaie_ = null; }); }
+    renderArgentTel_(root, rows); virementZone_(root); baremeZone_(root); return; }
 
   // Les dossiers en retard figurent déjà dans le bloc « Warnings » : pas de doublon dessous.
   const dejaRelance = new Set(rows.filter(paiementEnRetard).map(r => get(r, "UID")));

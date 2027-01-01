@@ -2971,7 +2971,8 @@ async function avisBeta_() {
   if (plusTard > Date.now()) return;
   let j = {};
   try { const r = await fetch(SB_URL + "/functions/v1/retours", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await SB.token()) }, body: JSON.stringify({ action: "statut" }) }); j = await r.json(); } catch (e) { return; }
-  if (!j.ok || j.repondu || !questionLibre_("beta")) return;
+  if (!j.ok || !questionLibre_("beta")) return;
+  if (j.repondu) return avisPhrase_();
   questionVue_("beta");
   const el = document.createElement("div");
   el.id = "rtAvis"; el.className = "rt-modal is-visible";
@@ -2984,6 +2985,34 @@ async function avisBeta_() {
   el.querySelector("#rtAvisX").addEventListener("click", fermer);
   el.querySelector("#rtAvisPlusTard").addEventListener("click", fermer);
   el.addEventListener("click", (ev) => { if (ev.target === el) fermer(); });
+}
+
+/* b307 — avis déjà donné, sans phrase autorisée : on montre à l'arbitre ce qu'il a écrit (« ce qui t'aide le plus ») et on lui demande, une seule fois,
+   s'il accepte de la voir sur le site. Il peut la corriger. Rien n'est publié sans ce oui ; les autres réponses repartent telles quelles. */
+async function avisPhrase_() {
+  try { if (localStorage.getItem("rt_avis_phrase") === rtSubDuJeton_()) return; } catch (e) {}
+  const appel = async (corps) => { const r = await fetch(SB_URL + "/functions/v1/retours", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await SB.token()) }, body: JSON.stringify(corps) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || "ERREUR"); return j; };
+  const j = await appel({ action: "lire" }).catch(() => null), R = j && j.reponses;
+  if (!R || j.temoignage_ok || !(R.note >= 4)) return;
+  questionVue_("beta");
+  const el = document.createElement("div"); el.id = "rtAvis"; el.className = "rt-modal is-visible";
+  el.innerHTML = '<div class="rt-modal-card" role="dialog" aria-modal="true" aria-labelledby="rtAvisT"><div class="rt-modal-head"><h2 id="rtAvisT">Ta phrase sur notre site ?</h2>' +
+    '<button type="button" class="rt-modal-close" id="rtAvisX" aria-label="Fermer">&times;</button></div>' +
+    '<p>Tu as mis ' + esc(R.note) + '/5, merci. On aimerait montrer une phrase de toi aux autres arbitres. Corrige-la comme tu veux.</p>' +
+    '<label class="rt-label" for="rtAvisP">Ta phrase</label><textarea id="rtAvisP" class="rt-input" rows="3" maxlength="300" placeholder="Ex. : ce que l\'app t\'évite de faire chaque semaine">' + esc(R.temoignage || R.utile || "") + '</textarea>' +
+    '<p class="rt-help">En acceptant, tu autorises sa publication sur referee-tracker.fr avec ton prénom et ton niveau. Tu peux changer d\'avis à tout moment : contact&#64;referee-tracker.fr.</p><p class="rt-help" id="rtAvisE" role="alert"></p>' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button type="button" class="rt-btn" id="rtAvisOui">J\'accepte</button><button type="button" class="rt-btn-ghost" id="rtAvisNon">Non merci</button></div></div>';
+  document.body.appendChild(el);
+  const fermer = () => { try { localStorage.setItem("rt_avis_phrase", rtSubDuJeton_()); } catch (e) {} el.remove(); };
+  el.querySelector("#rtAvisX").addEventListener("click", fermer);
+  el.querySelector("#rtAvisNon").addEventListener("click", fermer);
+  el.querySelector("#rtAvisOui").addEventListener("click", async (ev) => {
+    const t = el.querySelector("#rtAvisP").value.trim(), E = el.querySelector("#rtAvisE");
+    if (!t) { E.textContent = "Écris une phrase d'abord."; return; }
+    ev.target.disabled = true;
+    try { await appel({ action: "repondre", reponses: Object.assign({}, R, { temoignage: t, temoignage_ok: true }) }); fermer(); }
+    catch (x) { ev.target.disabled = false; E.textContent = "L'envoi n'a pas marché. Réessaie."; }
+  });
 }
 
 /* b304 — une seule question à la fois : pas de carte de satisfaction dans la semaine du questionnaire bêta, ni l'inverse. */

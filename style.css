@@ -2999,7 +2999,8 @@ img.brand-logo {
 .pa-axe.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(10,31,68,.12); }
 .pa-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pa-table th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.pa-table td { padding: 8px 8px 2px; vertical-align: middle; }
+.pa-table td { padding: 11px 8px; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.pa-table tr:last-child td { border-bottom: 0; }
 .pa-table .num { text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 12.5px; }
 .pa-table td.pa-ok { color: var(--green); }
 .pa-table td.pa-reste { color: var(--orange); font-weight: 700; }
@@ -3007,8 +3008,6 @@ img.brand-logo {
 .pa-taux b { font-family: var(--mono); font-size: 12px; min-width: 40px; text-align: right; }
 .pa-jauge { flex: 1; height: 7px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 .pa-jauge span { display: block; height: 100%; background: var(--green); border-radius: 99px; }
-.pa-part td { padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
-.pa-part span { display: block; height: 3px; border-radius: 99px; background: var(--navy-600); opacity: .35; }
 @media (max-width: 900px) { .pa-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
   .pa-chart { height: 170px; gap: 3px; }
@@ -3017,7 +3016,6 @@ img.brand-logo {
   .pa-kpi strong { font-size: 17px; }
   .pa-table { font-size: 12px; }
   .pa-table th:nth-child(2), .pa-table td:nth-child(2), .pa-table th:nth-child(3), .pa-table td:nth-child(3), .pa-table th:nth-child(4), .pa-table td:nth-child(4), .pa-table th:nth-child(7), .pa-table td:nth-child(7) { display: none; }
-  .pa-table .pa-part td { display: table-cell !important; }
   .pa-axes { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   .pa-axe { white-space: nowrap; padding: 6px 9px; font-size: 12px; }
   .pa-card { padding: 12px 12px 10px; }
@@ -4448,12 +4446,11 @@ html.rt-geste .tabs-mini-btn.active { animation: rtPop .25s ease both; }
   .match-card, button { transition: none !important; }
 }
 
-/* ===== b74 — blocs repliables « titre · montant · nombre » : montant au milieu, nombre dans la bulle à droite ===== */
+/* ===== b74, b307 — blocs repliables : titre et nombre ensemble à gauche, montant à droite (avant : montant perdu au milieu sur grand écran) ===== */
 .past-summary-inner:has(.pay-bloc-tot) { display: flex; align-items: center; gap: 10px; width: 100%; }
-.past-summary-inner:has(.pay-bloc-tot) .past-title { flex: 1 1 0; min-width: 0; }
-.past-summary-inner:has(.pay-bloc-tot) .pay-bloc-tot { order: 2; flex: 1 1 0; margin: 0; padding: 0; text-align: center; }
-.past-summary-inner:has(.pay-bloc-tot) .count { order: 3; margin-left: auto; flex: 0 0 auto; min-width: 30px; text-align: center; }
-@media (max-width: 520px) { .past-summary-inner:has(.pay-bloc-tot) .pay-bloc-tot { flex: 0 0 auto; text-align: right; } }
+.past-summary-inner:has(.pay-bloc-tot) .past-title { min-width: 0; }
+.past-summary-inner:has(.pay-bloc-tot) .count { margin: 0; flex: 0 0 auto; min-width: 30px; text-align: center; }
+.past-summary-inner:has(.pay-bloc-tot) .pay-bloc-tot { margin: 0 0 0 auto; padding: 0; flex: 0 0 auto; text-align: right; }
 
 /* ===== b74 — « Qui te doit quoi » : une carte par payeur au lieu du grand tableau ===== */
 .mp-h { margin: 18px 0 8px; font-size: 15px; font-weight: 800; color: var(--text); }
@@ -4962,11 +4959,6 @@ html.rt-geste .tabs-mini-btn.active { animation: rtPop .25s ease both; }
 #rtFiche .rt-btn { width: 100%; }
 /* b97 — import d'historique */
 #rtImpH { z-index: 6000; }
-.imp-zone { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 2px dashed var(--line); border-radius: 16px; padding: 22px 12px; margin: 12px 0; cursor: pointer; text-align: center; }
-.imp-zone input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.imp-zone span { font-weight: 800; color: var(--navy-700, #1E3A6B); }
-.imp-zone small { color: var(--muted); }
-.imp-zone:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
 .imp-barre { height: 8px; border-radius: 999px; background: var(--surface-2, #EEF1F6); overflow: hidden; margin: 6px 0; }
 .imp-barre i { display: block; height: 100%; width: 0; background: var(--gold, #F2B705); transition: width .2s; }
 /* b97b — filière arbitre en fenêtre (bouton dans « Niveau actuel ») */
@@ -6679,3 +6671,30 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .money-note { margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
 .we-serre { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--orange); background: var(--orange-soft); }
 .rt-login-card button.rt-link.rt-oubli { position: relative; } .rt-login-card button.rt-link.rt-oubli::after { content: ""; position: absolute; inset: -14px -10px; }
+
+/* b307 — captures de Clément (01/01) : question du trimestre à la taille de son contenu, graphique qui remplit sa carte,
+   clé e-Marque alignée sur la licence. */
+@media (min-width: 720px) { .satis { width: fit-content; max-width: 660px; } }
+.chart-grid.two > .chart-card { display: flex; flex-direction: column; }
+.chart-grid.two > .chart-card > .chart-box { flex: 1 1 auto; }
+@media (min-width: 1000px) { .elic-grid > .elic-zone { margin-top: 0; } .elic-grid > .emq { margin-top: 0; } }
+/* b307 — fenêtre « Ajouter un match » : un bloc par cas, l'adresse jamais coupée au milieu d'un mot */
+.ajout-l { padding: 12px 0; border-top: 1px solid var(--line); } .ajout-l:first-child { border-top: 0; padding-top: 4px; }
+.ajout-l h4 { margin: 0 0 3px; font-size: 14.5px; } .rt-info-ov .rt-info-txt .ajout-l p { margin: 0; font-size: 13.5px; }
+.rt-info-ov .rt-info-txt .ajout-l .ajout-adr { margin: 8px 0 0; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); font-size: 14px; font-weight: 700; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+.ajout-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 9px; }
+.rt-info-ov .rt-info-pop:has(.ajout-l) { width: min(440px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+/* b307 — Mon espace › Convocations PDF */
+.conv-pdf { display: grid; gap: 22px; align-items: start; grid-template-columns: minmax(0, 560px) minmax(0, 460px); }
+@media (max-width: 999px) { .conv-pdf { grid-template-columns: minmax(0, 1fr); } }
+.conv-pdf .dropz { min-height: 220px; } .conv-msg { margin: 10px 0 0; font-size: 14px; } .conv-msg:empty { display: none; }
+.conv-aide h3 { margin: 0 0 8px; font-size: 15px; } .conv-aide ol { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 7px; font-size: 14px; line-height: 1.5; }
+.conv-etat { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 14px; } .conv-etat:not(details) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.conv-ko summary { cursor: pointer; } .conv-ko ul { margin: 8px 0; padding-left: 20px; max-height: 200px; overflow-y: auto; overflow-wrap: anywhere; }
+/* b307 — chiffres clés : autant de colonnes que de tuiles, jamais une tuile seule ou un trou en bout de ligne */
+@media (min-width: 900px) {
+  .pa-kpis, .kpi-grid:has(> :nth-child(3):last-child), .kpi-grid:has(> :nth-child(6):last-child), .kpi-grid:has(> .hero:first-child):has(> :nth-child(4):last-child), .kpi-grid:has(> .hero:first-child):has(> :nth-child(7):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .kpi-grid:has(> .hero:first-child):has(> :nth-child(3):last-child), .kpi-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (min-width: 1200px) { .kpi-grid:has(> :nth-child(5):last-child):not(:has(> .hero)), .kpi-grid:has(> .hero:first-child):has(> :nth-child(6):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } }
+#exportMapImgBtn[hidden] { display: none; }

@@ -60,7 +60,7 @@ let state = {
   agendaSelectedDate: null,   // jour sélectionné dans le calendrier ("YYYY-MM-DD")
   contacts: null,             // MODIFICATION 19/09/2026 — onglet Contacts & Procédures
   procedures: null,
-  contactsSubView: "procedures", // "contacts" ou "procedures"
+  contactsSubView: "procedures", // "contacts", "procedures" ou "convocations"
   contactsSearch: "",
   filterNiveau: "",   // MODIFICATION 19/09/2026 — filtres rapides toolbar
   filterStatut: "",
@@ -345,7 +345,7 @@ function setupMoreMenu_() {
 /* b19 — « Mon espace » regroupe e-Licence, Rapports, Procédures, Contacts
    (sous-onglets, comme Stats). Indispos supprimé. */
 // b70 — Rapports devient une page à part entière (barre gauche PC, menu « Plus » téléphone).
-const MON_ESPACE_ = [["elicence", "e-Licence"], ["procedures", "Procédures"], ["contacts", "Contacts"]];
+const MON_ESPACE_ = [["elicence", "e-Licence"], ["procedures", "Procédures"], ["contacts", "Contacts"], ["convocations", "Convocations PDF"]];
 const ONGLETS_MON_ESPACE_ = ["elicence", "contacts"];
 /* b80 — fonctions activées par l'admin (profil.fonctions, sinon config pub.fonctions_defaut, sinon activé). */
 window.RT_FONCTIONS = window.RT_FONCTIONS || {};
@@ -372,14 +372,14 @@ function chargerFonctions_() {
   });
 }
 function monEspaceBar_(actif) {
-  return `<h2 class="section-title">Mon espace</h2><div class="tabs-mini me-tabs">${MON_ESPACE_.filter(([k]) => k !== "elicence" || fonctionActive_("elicence")).map(([k, l]) =>
+  return `<h2 class="section-title">Mon espace</h2><div class="tabs-mini me-tabs">${MON_ESPACE_.filter(([k]) => k === "elicence" ? fonctionActive_("elicence") : k !== "convocations" || convPdfOk_()).map(([k, l]) =>
     `<button type="button" class="tabs-mini-btn${k === actif ? " active" : ""}" data-me="${k}">${l}</button>`).join("")}</div>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-me]");
   if (!b) return;
   const k = b.dataset.me;
-  if (k === "procedures" || k === "contacts") { state.contactsSubView = k; state.meLast = k; setActiveTab("contacts"); }
+  if (k === "procedures" || k === "contacts" || k === "convocations") { state.contactsSubView = k; state.meLast = k; setActiveTab("contacts"); }
   else { state.meLast = k; setActiveTab(k); }
 });
 /* b20 — infobulle sur les onglets (utile en mode rail d'icônes sur iPad). */
@@ -513,7 +513,7 @@ function setActiveTab(tab) {
   try { if (window.rtUsage && tab !== state.activeTab) window.rtUsage.visite(tab); } catch (e) {}
   if (tab === "monespace") {
     const d = (state.meLast && state.meLast !== "rapports" && (state.meLast !== "elicence" || fonctionActive_("elicence"))) ? state.meLast : (fonctionActive_("elicence") ? "elicence" : "contacts");
-    if (d === "procedures" || d === "contacts") { state.contactsSubView = d; tab = "contacts"; } else tab = d;
+    if (d === "procedures" || d === "contacts" || d === "convocations") { state.contactsSubView = d; tab = "contacts"; } else tab = d;
   }
   if (tab === "indispos") tab = "accueil";
   if (estTel_() && (tab === "equipement" || tab === "alertes" || tab === "export")) tab = "accueil";   // b100 — pages réservées au PC
@@ -1829,12 +1829,14 @@ document.addEventListener("click", async e => {
   if (!e.target.closest || !e.target.closest("[data-ajout-match]")) return;
   let adr = ""; try { const l = await SB.get("profils?select=adresse_reception&limit=1"); adr = (l && l[0] && l[0].adresse_reception) || ""; } catch (err) {}
   const dec = rtDecouverte.actif;   // b239
-  const a = adr ? `<strong style="user-select:all;word-break:break-all">${escapeHtml(adr)}</strong>` : `ton adresse ${MARQUE.nom} (dans Mon profil)`;
-  ouvrirInfo_("Ajouter un match", `<p><strong>Nouvelle convocation</strong> : transfère le mail de convocation (no-reply) à ${a}. Le match apparaît ici en quelques minutes.</p>
-    <p><strong>Plus jamais à la main</strong> : <button type="button" class="small-btn" data-transfert>Régler le transfert automatique</button></p>
-    <p><strong>Match de club sans convocation</strong> (tournoi, amical, table pour un club) : <button type="button" class="small-btn secondary" ${dec && officielUtilisateur_() !== "otm" ? `data-dec="ajout">Saisir le match</button> ${rtDecouverte.pastille("essentiel")}` : "data-match-club>Saisir le match</button>"}</p>
-    ${dec ? "" : `<p><strong>Anciens matchs</strong> : ${estTel_() ? "sur ordinateur, " : ""}Profil › Mon historique › Importer mes anciens matchs (tes PDF de convocation).</p>`}
-    ${adr ? `<p><button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button></p>` : ""}`);
+  const bloc = (titre, texte, bouton) => `<section class="ajout-l"><h4>${titre}</h4><p>${texte}</p>${bouton || ""}</section>`;
+  ouvrirInfo_("Ajouter un match",
+    bloc("Nouvelle convocation", adr ? `Transfère le mail de convocation à cette adresse. Le match apparaît en quelques minutes.</p><p class="ajout-adr">${escapeHtml(adr).replace("@", "@<wbr>")}` : `Transfère le mail de convocation à ton adresse ${MARQUE.nom} (dans Mon profil).`,
+      `<div class="ajout-b">${adr ? `<button type="button" class="small-btn secondary" data-copier-adr="${escapeHtml(adr)}">Copier l'adresse</button>` : ""}<button type="button" class="small-btn" data-transfert>Régler le transfert automatique</button></div>`) +
+    bloc("Match de club sans convocation", "Tournoi, amical, table de marque pour un club.",
+      `<div class="ajout-b"><button type="button" class="small-btn secondary" ${dec && officielUtilisateur_() !== "otm" ? `data-dec="ajout">Saisir le match</button> ${rtDecouverte.pastille("essentiel")}` : "data-match-club>Saisir le match</button>"}</div>`) +
+    (dec ? "" : bloc("Anciennes convocations en PDF", estTel_() ? "Sur ordinateur, dans Mon espace › Convocations PDF." : "Dépose-les toutes d'un coup dans Mon espace.",
+      estTel_() ? "" : `<div class="ajout-b"><button type="button" class="small-btn secondary" data-imp-histo>Déposer mes PDF</button></div>`)));
 });
 /* b235 (audit 20/12) — match de club sans convocation : date, heure, salle, ville, poste, montant, payeur, club.
    Le moteur (action « match.ajouter », ZB235.gs) contrôle tout et crée le match comme une convocation. */
@@ -2639,51 +2641,69 @@ function accImport_(z, actifs) {
   }).catch(() => {});
 }
 
-/* b97 — « Importer mon historique » : l'arbitre dépose ses anciennes convocations (PDF) depuis l'app.
-   Envoi dans le Storage privé « import/<son id>/ » ; son moteur les rapatrie seul (toutes les 30 min) et les lit.
+/* b97, b307 — MON ESPACE › CONVOCATIONS PDF (ordinateur) : l'arbitre dépose ses convocations en PDF. Tous les boutons
+   « importer » de l'app mènent ici. Envoi dans le Storage privé « import/<son id>/ » ; le moteur les lit toutes les 5 minutes.
    Aucun doublon : un match déjà présent (même saison + même n° de rencontre) est simplement mis à jour. */
-async function rtImportHistorique_() {
-  if (estTel_()) { toast("L'import de tes anciennes convocations se fait depuis un ordinateur."); return; }   // b100 — PC seulement
-  if (document.getElementById("rtImpH")) return;
-  const cfgApp = window.rtPubApp ? await window.rtPubApp() : {};
-  if (cfgApp.import_historique === false) { toast("L'import d'historique est momentanément fermé. Transfère tes convocations par mail à ton adresse " + MARQUE.nom + "."); return; }
-  const maxPdf = Math.max(1, Number(cfgApp.import_max) || 400);
-  const d = document.createElement("div"); d.id = "rtImpH"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-  d.innerHTML = `<div class="rt-consent-box">
-    <h2>Importer mon historique</h2>
-    <p class="rt-help">Sélectionne tes anciennes convocations en PDF (plusieurs d'un coup possible). Elles apparaissent dans l'app dans l'heure, avec les km et les indemnités. Un match déjà présent n'est jamais dupliqué.</p>
-    <label class="imp-zone"><input type="file" id="impFichiers" accept="application/pdf,.pdf" multiple><span>Choisir mes PDF</span><small id="impSel">Aucun fichier choisi</small></label>
-    <div class="imp-barre" hidden><i id="impBarre"></i></div>
-    <p class="rt-consent-msg" id="impMsg" role="status"></p>
-    <div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="impFermer">Fermer</button><button type="button" class="rt-btn" id="impGo" disabled>Envoyer</button></div></div>`;
-  document.body.appendChild(d);
-  const $ = id => d.querySelector("#" + id), inp = $("impFichiers");
-  const fermer = () => d.remove();
-  $("impFermer").addEventListener("click", fermer);
-  inp.addEventListener("change", () => {
-    const f = [...inp.files].filter(x => /\.pdf$/i.test(x.name) && x.size <= 20 * 1024 * 1024);
-    $("impSel").textContent = f.length ? f.length + " PDF prêt" + (f.length > 1 ? "s" : "") + " à envoyer" + (f.length < inp.files.length ? " (" + (inp.files.length - f.length) + " ignoré(s) : PDF de 20 Mo max)" : "") : "Aucun PDF valide";
-    $("impGo").disabled = !f.length;
-  });
-  $("impGo").addEventListener("click", async () => {
-    const f = [...inp.files].filter(x => /\.pdf$/i.test(x.name) && x.size <= 20 * 1024 * 1024).slice(0, maxPdf);
+const IMP_MAX_ = 6 * 1024 * 1024;   // au-delà, le moteur met le PDF de côté sans le lire
+const impValide_ = f => /\.pdf$/i.test(f.name) && f.size <= IMP_MAX_;
+const convPdfOk_ = () => !estTel_() && !rtDecouverte.actif;
+function rtImportHistorique_() {
+  if (estTel_()) { toast("Le dépôt de tes convocations en PDF se fait depuis un ordinateur."); return; }   // b100 — PC seulement
+  const x = document.querySelector(".rt-modal.is-visible #rtProfileClose"); if (x) { x.click(); if (document.querySelector(".rt-modal.is-visible #rtProfileClose")) return; }   // il garde son profil ouvert
+  const i = document.getElementById("rtInfoOv"); if (i) i.remove();
+  state.contactsSubView = state.meLast = "convocations"; setActiveTab("contacts"); window.scrollTo(0, 0);
+}
+function renderConvocationsPdf_() {
+  return `<div class="conv-pdf"><div>
+      ${dropZone_("impFichiers", "application/pdf,.pdf", "Dépose tes convocations en PDF", "Plusieurs à la fois · glisse-les ici ou clique pour choisir").replace("<input ", "<input multiple ")}
+      <div class="imp-barre" hidden><i id="impBarre"></i></div>
+      <p class="conv-msg" id="impMsg" role="status"></p>
+      <div id="impSuivi"></div></div>
+    <section class="pa-card conv-aide"><h3>Comment ça marche</h3><ol>
+      <li>Retrouve tes convocations reçues par mail et enregistre les PDF.</li>
+      <li>Dépose-les ici, toutes saisons mélangées.</li>
+      <li>Les matchs arrivent en quelques minutes, avec les kilomètres et les indemnités. S'il y en a beaucoup, compte plus longtemps.</li></ol>
+      <p class="card-sub">Un match déjà présent n'est jamais en double. Un PDF scanné ou photographié ne peut pas être lu.</p></section></div>`;
+}
+async function impSuivi_() {
+  const z = document.getElementById("impSuivi"), sub = rtSubDuJeton_(); if (!z || !sub) return;
+  const lister = async d => { const r = await fetch(SB_URL + "/storage/v1/object/list/import", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + await SB.token(), "Content-Type": "application/json" }, body: JSON.stringify({ prefix: sub + d, limit: 1000 }) });
+    const l = r.ok ? await r.json() : []; return Array.isArray(l) ? l.filter(f => /\.pdf$/i.test(f.name)) : []; };
+  let att, ko; try { [att, ko] = await Promise.all([lister("/"), lister("/illisibles/")]); } catch (e) { return; }
+  const nom = f => escapeHtml(f.name.replace(/^[a-z0-9]{7,9}_/, ""));
+  z.innerHTML = (att.length ? `<div class="conv-etat"><strong>${att.length} PDF en attente de lecture</strong><button type="button" class="small-btn secondary" id="impActu">Actualiser</button></div>` : "") +
+    (ko.length ? `<details class="conv-etat conv-ko" open><summary><strong>${ko.length} PDF non ${ko.length > 1 ? "lus" : "lu"}</strong></summary><ul>${ko.map(f => `<li>${nom(f)}</li>`).join("")}</ul><p class="card-sub">Ce sont souvent des scans, des photos ou des fichiers abîmés. Transfère plutôt le mail d'origine de la convocation à ton adresse ${MARQUE.nom}.</p></details>` : "");
+  const b = z.querySelector("#impActu"); if (b) b.addEventListener("click", async () => { b.disabled = true; try { await loadData(); } catch (e) {} impSuivi_(); });
+}
+function attachConvocationsPdf_(root) {
+  const inp = root.querySelector("#impFichiers"); if (!inp) return;
+  impSuivi_();
+  inp.addEventListener("change", async () => {
+    const $ = id => document.getElementById(id), dire = t => { const m = $("impMsg"); if (m) m.textContent = t; };
+    const choisis = [...inp.files]; if (!choisis.length || inp.disabled) return;
+    inp.disabled = true;   // un envoi à la fois
+    const cfgApp = window.rtPubApp ? await window.rtPubApp().catch(() => ({})) : {};
+    if (cfgApp.import_historique === false) { dire("Le dépôt est momentanément fermé. Transfère tes convocations par mail à ton adresse " + MARQUE.nom + "."); inp.disabled = false; return; }
+    const bons = choisis.filter(impValide_), f = bons.slice(0, Math.max(1, Number(cfgApp.import_max) || 400)), nb = (n, s) => n + " " + s + (n > 1 ? "s" : "");
+    const refus = (choisis.length - bons.length ? " " + nb(choisis.length - bons.length, "fichier") + " ignoré" + (choisis.length - bons.length > 1 ? "s" : "") + " : PDF de 6 Mo maximum." : "") + (bons.length - f.length ? " Limite de " + f.length + " PDF à la fois : dépose le reste ensuite." : "");
     const sub = rtSubDuJeton_(); let t = ""; try { t = await SB.token(); } catch (e) {}
-    if (!sub || !t) { $("impMsg").textContent = "Session expirée : reconnecte-toi puis recommence."; return; }
-    $("impGo").disabled = true; $("impFermer").disabled = true; d.querySelector(".imp-barre").hidden = false;
-    let ok = 0, deja = 0, ko = 0;
+    if (!f.length || !sub || !t) { dire(f.length ? "Session expirée : reconnecte-toi puis recommence." : "Aucun PDF à envoyer." + refus); inp.value = ""; inp.disabled = false; return; }
+    const barre = root.querySelector(".imp-barre"); if (barre) barre.hidden = false;
+    let ok = 0, ko = 0;
     for (let i = 0; i < f.length; i++) {
-      const nom = Date.now().toString(36) + "_" + f[i].name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-140);
+      const nom = Date.now().toString(36) + "_" + f[i].name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-140);
       try {
+        if (i && i % 50 === 0) t = await SB.token();   // un long envoi ne doit pas finir avec une session périmée
         const r = await fetch(SB_URL + "/storage/v1/object/import/" + encodeURIComponent(sub) + "/" + encodeURIComponent(nom), { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t, "Content-Type": "application/pdf" }, body: f[i] });
-        if (r.ok) ok++; else if (r.status === 409) deja++; else ko++;
+        if (r.ok || r.status === 409) ok++; else ko++;
       } catch (e) { ko++; }
-      $("impBarre").style.width = Math.round((i + 1) / f.length * 100) + "%";
-      $("impMsg").textContent = "Envoi " + (i + 1) + " / " + f.length + "…";
+      const b = $("impBarre"); if (b) b.style.width = Math.round((i + 1) / f.length * 100) + "%";
+      dire("Envoi " + (i + 1) + " / " + f.length + "…");
     }
     try { await SB.write("POST", "rpc/rt_import_demande", { n: ok }); } catch (e) {}
     try { window.rtUsage && window.rtUsage.action("import_historique"); } catch (e) {}
-    $("impMsg").textContent = ok ? ok + " convocation" + (ok > 1 ? "s envoyées" : " envoyée") + ". Elles apparaîtront dans l'app d'ici une heure." + (ko ? " " + ko + " échec(s) : réessaie pour ceux-là." : "") : "Aucun fichier envoyé" + (ko ? " (" + ko + " échec(s)). Vérifie ta connexion et réessaie." : ".");
-    $("impFermer").disabled = false; $("impFermer").textContent = "Terminé";
+    dire((ok ? nb(ok, "convocation") + (ok > 1 ? " envoyées" : " envoyée") + ". Les matchs arrivent en quelques minutes." : "Aucun PDF envoyé.") + (ko ? " " + nb(ko, "échec") + " : vérifie ta connexion et réessaie." : "") + refus);
+    inp.value = ""; inp.disabled = false; impSuivi_();
   });
 }
 window.rtImportHistorique_ = rtImportHistorique_;
@@ -4119,7 +4139,7 @@ function renderPaiements() {
       <div class="kpi"><label>Déjà reçu</label><strong>${formatMoneyC(totalRecu)}</strong><span class="sub">${rows.filter(r => (r._encaisse || 0) > 0).length} paiement(s) encaissé(s)${benevoles.length ? " · " + benevoles.length + " bénévole(s)" : ""}</span></div>
     </div>
     <div id="moisZone">${renderMoisPaiements_()}</div>
-    <div class="rb-pc-only pay-vers-analyse"><button type="button" class="small-btn secondary" data-goto-analyse="export">Export annuel → page Export</button></div>
+    <div class="rb-pc-only pay-vers-analyse"><button type="button" class="small-btn secondary" data-goto-analyse="export" data-mode="year">Préparer mes impôts</button></div>
     <div id="paieAnaZone">${renderAnalysePaiements_(rows)}</div>
     <h2 class="section-title">Missions par statut</h2>
     ${retards.length ? bloc("En retard (échéance dépassée)", retards, false) : ""}
@@ -4129,7 +4149,7 @@ function renderPaiements() {
   attachPaymentListeners(root);
   attachContactListeners(root);
   attachPastToggle(root); attachLotsArgent_(root);
-  root.querySelectorAll("[data-goto-analyse]").forEach(b => b.addEventListener("click", () => setActiveTab(b.dataset.gotoAnalyse)));
+  root.querySelectorAll("[data-goto-analyse]").forEach(b => b.addEventListener("click", () => { if (b.dataset.mode) state.exportMode = b.dataset.mode; setActiveTab(b.dataset.gotoAnalyse); }));
   attachAnalysePaiements_(root, rows);
   virementZone_(root); baremeZone_(root);   // b78f
 }
@@ -4260,20 +4280,17 @@ function renderAnalysePaiements_(rows) {
   const grille = vide ? "" : [4, 3, 2, 1].map(i => `<span class="pa-grid-l" style="bottom:${(i / 4 * 100).toFixed(1)}%"><i>${escapeHtml(kEur(max * i / 4))}</i></span>`).join("");
   const legende = PA_ORDRE_.map(c => `<span class="pa-leg"><i class="pa-c-${c}"></i>${escapeHtml(PAYEURS_LIB_[c])}</span>`).join("") + `<span class="pa-leg"><i class="pa-ret"></i>En retard</span><span class="pa-leg"><i class="pa-att"></i>Encore attendu</span>`;
   const cats = paCategories_(valides, axe);
-  const maxDu = Math.max(1, ...cats.map(c => c.du));
   const lignes = cats.map(c => {
     const pct = c.du > 0 ? Math.round(c.recu / c.du * 100) : 0;
     const dl = c.delais.length ? Math.round(c.delais.reduce((a, b) => a + b, 0) / c.delais.length) + " j" : "—";
     return `<tr><td><strong>${escapeHtml(c.c)}</strong></td><td class="num">${c.n}</td><td class="num">${formatMoney(c.du)}</td><td class="num pa-ok">${formatMoney(c.recu)}</td><td class="num${c.reste > 0 ? " pa-reste" : ""}">${c.reste > 0 ? formatMoney(c.reste) : "—"}</td>
-      <td class="pa-taux"><span class="pa-jauge"><span style="width:${pct}%"></span></span><b>${pct} %</b></td><td class="num">${dl}</td></tr>
-      <tr class="pa-part"><td colspan="7"><span style="width:${(c.du / maxDu * 100).toFixed(1)}%"></span></td></tr>`;
+      <td><span class="pa-taux"><span class="pa-jauge"><span style="width:${pct}%"></span></span><b>${pct} %</b></span></td><td class="num">${dl}</td></tr>`;
   }).join("");
   return `
     <section class="pa-wrap">
       <h2 class="section-title">Analyse des paiements</h2>
       <div class="pa-kpis">
-        <div class="pa-kpi"><label>Reçu sur la saison</label><strong>${formatMoneyC(D.recuTot)}</strong><span>${D.meilleur ? "meilleur mois : " + escapeHtml(monthLabelOf(D.meilleur.k)) + " (" + escapeHtml(formatMoney(D.meilleur.total)) + ")" : "aucun versement daté"}</span></div>
-        <div class="pa-kpi"><label>Reste à percevoir</label><strong>${formatMoneyC(D.resteTot)}</strong><span>missions jouées ou à venir, non soldées</span></div>
+        <div class="pa-kpi"><label>Meilleur mois</label><strong>${D.meilleur ? formatMoneyC(D.meilleur.total) : "—"}</strong><span>${D.meilleur ? escapeHtml(monthLabelOf(D.meilleur.k)) : "aucun versement daté"}</span></div>
         <div class="pa-kpi"><label>Délai moyen de paiement</label><strong>${D.moyDelai === null ? "—" : D.moyDelai + " j"}</strong><span>du match au versement</span></div>
         <div class="pa-kpi"><label>Taux d'encaissement</label><strong>${D.taux === null ? "—" : Math.round(D.taux * 100) + " %"}</strong><span>sur les échéances déjà passées</span></div>
       </div>
@@ -4886,53 +4903,35 @@ function csvCellule_(v) {
    Consomment s.cash_flow et s.comparaison_saison_precedente.
    =================================================================== */
 
-function renderCashFlow_(cf) {
-  if (!cf) return "";
-  const h = cf.horizon || {};
-  const ret = cf.en_retard || { montant: 0, nb: 0 };
-  const proch = cf.prochaine;
-  const spark = cashFlowSparkline_(cf.echeances || []);
-  return `
-    <h2 class="section-title">Trésorerie prévisionnelle</h2>
-    <div class="kpi-grid">
-      <div class="kpi hero">
-        <label>Reste à percevoir</label>
-        <strong>${formatMoney(cf.a_percevoir_total)}</strong>
-        <span class="sub">${proch ? "prochaine échéance : " + escapeHtml(proch.date) + " · " + money(proch.montant) : "aucune échéance à venir"}</span>
-      </div>
-      <div class="kpi"><label>D'ici 30 jours</label><strong>${formatMoney(h.j30)}</strong></div>
-      <div class="kpi"><label>D'ici 60 jours</label><strong>${formatMoney(h.j60)}</strong></div>
-      <div class="kpi"><label>D'ici 90 jours</label><strong>${formatMoney(h.j90)}</strong></div>
-      <div class="kpi${ret.montant > 0 ? " kpi-alert" : ""}"><label>En retard</label><strong>${formatMoney(ret.montant)}</strong><span class="sub">${ret.nb} échéance(s) dépassée(s)</span></div>
-    </div>
-    <p class="card-sub cf-intro">Ce qui doit encore t'être versé, par date prévue (échéancier du comité, calendrier de la Ligue, 15 du mois suivant pour la fédération, 30 jours pour les clubs).</p>
-    ${spark}
-    ${cfTableau_()}
-        <div class="stat-note">${escapeHtml(cf.note || "")}</div>`;
-}
-
-/* b20 — tableau calculé côté site à partir des dates attendues : on voit
-   QUI paie, QUAND, et dans combien de jours. */
-function cfTableau_() {
+/* b307 — tuiles, courbe et liste partagent ce calcul, avec les dates de la page Paiements (avant : les statistiques donnaient une
+   date inventée aux paiements sans date, et la courbe contredisait la liste). */
+function cfEcheances_() {
   const auj = new Date(); auj.setHours(0, 0, 0, 0);
-  const groupes = {};
+  const groupes = {}; let sansDate = 0, cumul = 0;
   (state.filteredRows || []).forEach(r => {
     if (!r._isActive || r._format === "Alerte" || r._benevole || !(r._reste > 0)) return;
     const lim = parseFrDate(get(r, "Date attendue") || get(r, "Date paiement")), tot = echPrevue_(r), d = tot < auj ? lim : tot;
-    if (!d || d < auj) return;
-    const k = d.getTime();
-    const g = groupes[k] = groupes[k] || { d, nb: 0, montant: 0, payeurs: {} };
-    g.nb++; g.montant += r._reste;
-    const p = PAYEURS_LIB_[payeurAffiche_(r)] || "Autre"; g.payeurs[p] = (g.payeurs[p] || 0) + 1;
+    if (!d) { sansDate += r._reste; return; }
+    if (d < auj) return;
+    const g = groupes[d.getTime()] = groupes[d.getTime()] || { d, nb: 0, montant: 0, payeurs: {} };
+    g.nb++; g.montant += r._reste; g.payeurs[PAYEURS_LIB_[payeurAffiche_(r)] || "Autre"] = 1;
   });
   const l = Object.values(groupes).sort((a, b) => a.d - b.d);
+  l.forEach(g => { cumul += g.montant; g.cumul = round2(cumul); g.jours = Math.round((g.d - auj) / 86400000); g.date = g.d.toLocaleDateString("fr-FR"); });
+  return { l, sansDate: round2(sansDate) };
+}
+function renderCashFlow_() {
+  const { l, sansDate } = cfEcheances_();
   if (!l.length) return "";
-  let cumul = 0;
-  const dans = d => { const j = Math.round((d - auj) / 86400000); return j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans " + j + " jours"; };
-  /* b74 — une ligne simple par versement (date · payeur · montant), détail au clic : plus de grand tableau. */
-  return `<div class="cf-lignes">${l.map(g => { cumul += g.montant; return `<details class="cf-ligne">
-      <summary><span class="cf-l-date">${escapeHtml(g.d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }))}<small>${dans(g.d)}</small></span><span class="cf-l-pay">${escapeHtml(Object.keys(g.payeurs).join(", "))}</span><strong class="cf-l-mt">${money(g.montant)}</strong></summary>
-      <div class="cf-l-det">${g.nb} mission${g.nb > 1 ? "s" : ""} · total cumulé à cette date : ${money(cumul)}</div></details>`; }).join("")}</div>`;
+  const dans = j => j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans " + j + " jours", sous = n => formatMoney(l.filter(g => g.jours <= n).reduce((t, g) => t + g.montant, 0));
+  return `
+    <h2 class="section-title">Versements à venir</h2>
+    <div class="kpi-grid">${[30, 60, 90].map(n => kpi(`D'ici ${n} jours`, sous(n))).join("")}</div>
+    <p class="card-sub cf-intro">Par date prévue, retards non compris : ils sont dans Paiements.${sansDate ? ` ${formatMoney(sansDate)} n'ont pas encore de date prévue.` : ""}</p>
+    ${cashFlowSparkline_(l)}
+    <div class="cf-lignes">${l.map(g => `<details class="cf-ligne">
+      <summary><span class="cf-l-date">${escapeHtml(g.d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }))}<small>${dans(g.jours)}</small></span><span class="cf-l-pay">${escapeHtml(Object.keys(g.payeurs).join(", "))}</span><strong class="cf-l-mt">${money(g.montant)}</strong></summary>
+      <div class="cf-l-det">${g.nb} mission${g.nb > 1 ? "s" : ""} · total cumulé à cette date : ${money(g.cumul)}</div></details>`).join("")}</div>`;
 }
 
 /* Courbe cumulée des encaissements à venir — SVG maison, aucun canvas :
@@ -4960,7 +4959,7 @@ function cashFlowSparkline_(echeances) {
   const paliers = [0.5, 1].map(f => ({ y: py(maxCumul * f), t: money(maxCumul * f) }));
   return `
     <div class="cf-chart">
-      <div class="cf-chart-t"><strong>Ce que tu auras touché, date après date</strong><span>Chaque point est un versement prévu ; à droite, le total qui reste à percevoir.</span></div>
+      <div class="cf-chart-t"><strong>Ce que tu auras touché, date après date</strong><span>Chaque point est un versement prévu ; à droite, le total prévu, retards non compris.</span></div>
       <div class="cf-zone">
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Cumul des versements prévus dans le temps">
           <defs><linearGradient id="cfDeg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--green, #22C55E)" stop-opacity=".38"/><stop offset="1" stop-color="var(--green, #22C55E)" stop-opacity="0"/></linearGradient></defs>
@@ -4978,7 +4977,7 @@ function cashFlowSparkline_(echeances) {
 }
 
 function renderComparaisonN1_(c) {
-  if (!c || !c.disponible) return "";
+  if (!c || !c.disponible || !c.precedente.missions) return "";   // b307 : sans saison passée, rien à comparer
   const cur = c.courante, prev = c.precedente, d = c.delta;
   const fleche = v => v > 0 ? "▲" : (v < 0 ? "▼" : "＝");
   const cls = v => v > 0 ? "delta-up" : (v < 0 ? "delta-down" : "");
@@ -5006,7 +5005,6 @@ function renderAnalyseTel_() {
   if (!rows.length) { root.innerHTML = `<h2 class="section-title">Analyse</h2>${empty("Aucun match sur cette période.")}`; return; }
   const gross = rows.reduce((t, r) => t + (r._amount || 0), 0), cost = rows.reduce((t, r) => t + realFuelCostClient(r._kmEff, r._date), 0);
   const km = rows.reduce((t, r) => t + (r._kmEff || 0), 0), recu = rows.reduce((t, r) => t + (r._encaisse || 0), 0);
-  const retard = rows.filter(paiementEnRetard).reduce((t, r) => t + Math.max(0, (r._amount || 0) - (r._recu || 0)), 0);   // b211 — même règle qu'Argent (avant : seul le statut posé par le moteur, 24 retards sur 114)
   const fmt0 = v => Math.round(v).toLocaleString("fr-FR") + " €";
   // gains par mois (mois de la saison, dans l'ordre)
   const parMois = {}; rows.forEach(r => { if (!r._date) return; const k = r._date.getFullYear() * 100 + r._date.getMonth(); parMois[k] = (parMois[k] || 0) + (r._amount || 0); });
@@ -5014,11 +5012,9 @@ function renderAnalyseTel_() {
   const NOM_M = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   const barresMois = cles.length ? `<div class="ant-mois">${cles.map((k, i) => `<div class="ant-m"><b>${Math.round(vals[i])}</b><i style="height:${Math.max(4, vals[i] / mx * 78)}%"></i><span>${NOM_M[k % 100]}</span></div>`).join("")}</div>` : "";
   // qui paie quoi
-  const payeurs = {}; rows.forEach(r => { const p = (get(r, "Indemnisé par") || "Autre").trim() || "Autre"; const o = payeurs[p] = payeurs[p] || { du: 0, recu: 0, n: 0 }; o.du += r._amount || 0; o.recu += r._recu || 0; o.n++; });
-  const lp = Object.entries(payeurs).sort((a, b) => b[1].du - a[1].du).slice(0, 5);
-  const nomP = p => { const t = p.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-    return /LIGUE/.test(t) ? "Ligue" : /COMITE/.test(t) ? "Comité" : /FEDERATION|FFBB/.test(t) ? "Fédération" : /PARTS EGALES|ASSOCIATIONS|CLUB/.test(t) ? "Clubs (parts égales)" : p.charAt(0) + p.slice(1).toLowerCase(); };
-  const barreP = ([p, o]) => `<div class="ant-p"><div class="ant-p-h"><span>${escapeHtml(nomP(p))} <small class="ant-n">· ${o.n} match${o.n > 1 ? "s" : ""}</small></span><b>${fmt0(o.du)}</b></div><div class="evt-bar"><i style="width:${o.du ? Math.min(100, o.recu / o.du * 100) : 0}%;background:var(--green, #1F9D61)"></i></div><small class="ant-n">${fmt0(o.recu)} reçus · ${o.du ? Math.round(o.recu / o.du * 100) : 0} %</small></div>`;
+  const payeurs = {}; rows.forEach(r => { const p = PAYEURS_LIB_[payeurAffiche_(r)] || PAYEURS_LIB_.club, o = payeurs[p] = payeurs[p] || { du: 0, recu: 0, n: 0 }; o.du += r._amount || 0; o.recu += r._encaisse || 0; o.n++; });
+  const lp = Object.entries(payeurs).sort((a, b) => b[1].du - a[1].du);
+  const barreP = ([p, o]) => `<div class="ant-p"><div class="ant-p-h"><span>${escapeHtml(p)} <small class="ant-n">· ${o.n} match${o.n > 1 ? "s" : ""}</small></span><b>${fmt0(o.du)}</b></div><div class="evt-bar"><i style="width:${o.du ? Math.min(100, o.recu / o.du * 100) : 0}%;background:var(--green, #1F9D61)"></i></div><small class="ant-n">${fmt0(o.recu)} reçus · ${o.du ? Math.round(o.recu / o.du * 100) : 0} %</small></div>`;
   const n5 = rows.filter(r => r._format === "5x5").length, n3 = rows.length - n5;
   root.innerHTML = `
     <h2 class="section-title">Analyse <span class="count">${escapeHtml(periode)}</span></h2>
@@ -5027,7 +5023,7 @@ function renderAnalyseTel_() {
       <div class="evt-k"><span class="evt-v" style="color:var(--green, #1F9D61)">${fmt0(gross - cost)}</span><span class="evt-l">Net (indemnités − carburant)</span><span class="evt-s">${rows.length} matchs · ${n5} en 5×5 · ${n3} en 3×3</span></div>
       <div class="evt-k"><span class="evt-v">${fmt0(gross)}</span><span class="evt-l">Indemnités</span><span class="evt-s">dont ${fmt0(recu)} reçus</span></div>
       <div class="evt-k"><span class="evt-v">${Math.round(km).toLocaleString("fr-FR")}<small> km</small></span><span class="evt-l">Kilomètres A/R</span><span class="evt-s">carburant ${fmt0(cost)}</span></div>
-      <div class="evt-k"><span class="evt-v" style="color:${retard > 0 ? "var(--red, #E0313C)" : "inherit"}">${fmt0(retard)}</span><span class="evt-l">En retard</span><span class="evt-s">${km > 0 ? (gross / km).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " € par km" : ""}</span></div>
+      <div class="evt-k"><span class="evt-v">${km > 0 ? money(gross / km) : "—"}</span><span class="evt-l">Indemnité par km</span><span class="evt-s">${Math.round(km / rows.length)} km par match</span></div>
     </div>
     ${barresMois ? `<div class="table-card evt-card"><h3>Indemnités par mois</h3>${barresMois}</div>` : ""}
     <div class="table-card evt-card"><h3>Qui te paie</h3><p class="card-sub" style="margin:0 0 8px">Barre verte : part déjà reçue.</p>${lp.map(barreP).join("")}</div>`;   // b211 (audit G5)
@@ -5076,21 +5072,17 @@ function renderStatsInner_() {
     <h2 class="section-title">Bilan financier <span class="count">${escapeHtml(s.season)}</span></h2>
     <div class="kpi-grid">
       <div class="kpi hero">
-        <label>Revenu net réel (indemnités − carburant)</label>
+        <label>Net de la saison (joués et désignés, carburant déduit)</label>
         <strong>${formatMoney(t.net_reel)}</strong>
         <span class="sub">${t.missions} mission(s) · ${t.matchs5x5} en 5×5 · ${t.tournois3x3} en 3×3</span>
       </div>
       <div class="kpi"><label>Indemnités brutes</label><strong>${formatMoney(t.indemnite_brute)}</strong></div>
       <div class="kpi"><label>Coût carburant réel</label><strong>−${formatMoney(t.cout_reel_carburant)}</strong></div>
-      <div class="kpi"><label>Déjà reçu</label><strong>${formatMoney(t.recu_total)}</strong><span class="sub">${t.nb_recu} paiement(s)</span></div>
-      <div class="kpi"><label>Reste à percevoir</label><strong>${formatMoney(t.a_recevoir_total)}</strong><span class="sub">${t.nb_a_recevoir} en attente</span></div>
     </div>`;
   const efficacite = foldable_("Efficacité", `
     <div class="kpi-grid">
       <div class="kpi"><label>€ / km (indemnité)</label><strong>${money(m.eur_par_km)}</strong><span class="sub">0,40 €/km + match</span></div>
-      <div class="kpi"><label>€ / heure (net réel)</label><strong>${money(m.eur_par_heure_moyen)}</strong><span class="sub">trajet inclus</span></div>
-      <div class="kpi"><label>Coût réel / 100 km</label><strong>${money(m.cout_reel_par_100km)}</strong></div>
-      <div class="kpi"><label>KM total A/R</label><strong>${formatNumber(t.km_total_AR, " km")}</strong></div>
+      <div class="kpi"><label>Carburant aux 100 km</label><strong>${money(m.cout_reel_par_100km)}</strong></div>
       <div class="kpi"><label>Net moyen / mission</label><strong>${money(m.net_reel_par_mission)}</strong></div>
       <div class="kpi"><label>Indemnité moy. 5×5</label><strong>${money(m.indemnite_par_5x5)}</strong></div>
       <div class="kpi"><label>Indemnité moy. 3×3</label><strong>${money(m.indemnite_par_3x3)}</strong></div>
@@ -5101,7 +5093,7 @@ function renderStatsInner_() {
   const theme = THEMES.some(x => x[0] === state.statsTheme) ? state.statsTheme : "argent";
   const blocs = {
     argent: `${kpis}
-      ${renderCashFlow_(s.cash_flow)}
+      ${renderCashFlow_()}
       ${renderComparaisonN1_(s.comparaison_saison_precedente)}
       ${renderAggTable("Par saison", s.par_saison, "Saison")}
       ${renderAggTable("Par mois", s.par_mois, "Mois", "mois")}
@@ -6232,6 +6224,13 @@ function loadProcedures() {
 function renderContacts() {
   const root = document.getElementById("contacts");
   if (!root) return;
+  if (state.contactsSubView === "convocations") {
+    if (convPdfOk_()) {
+      if (root.querySelector("#impFichiers")) return;   // un rafraîchissement des données ne doit pas couper un envoi en cours
+      root.innerHTML = monEspaceBar_("convocations") + renderConvocationsPdf_(); attachDropZones_(root); attachConvocationsPdf_(root); return;
+    }
+    state.contactsSubView = state.meLast = "procedures";
+  }
 
   if (state.contactsSubView === "contacts" && state.contacts === null) {
     if (state._contactsErreur) {
@@ -6743,10 +6742,8 @@ function renderDoublesStats_() {
 function renderRecords(rec) {
   if (!rec) return "";
   const items = [];
-  if (rec.plus_gros_deplacement) items.push(["Plus gros déplacement", `${rec.plus_gros_deplacement.km} km — ${rec.plus_gros_deplacement.lieu}`]);
   if (rec.plus_grosse_indemnite) items.push(["Plus grosse indemnité", `${formatMoney(rec.plus_grosse_indemnite.montant)} — ${rec.plus_grosse_indemnite.lieu}`]);
   if (rec.meilleur_net_reel) items.push(["Meilleur net réel", `${formatMoney(rec.meilleur_net_reel.net)} — ${rec.meilleur_net_reel.lieu}`]);
-  if (rec.pire_rentabilite_horaire) items.push(["Pire rentabilité horaire", `${money(rec.pire_rentabilite_horaire.eur_heure)}/h — ${rec.pire_rentabilite_horaire.lieu}`]);
   if (!items.length) return "";
   return foldable_("Records", `<div class="kpi-grid">${items.map(([l, v]) =>
     `<div class="kpi"><label>${escapeHtml(l)}</label><strong style="font-size:15px">${escapeHtml(v)}</strong></div>`).join("")}</div>`);
@@ -7983,7 +7980,7 @@ function fiscalPdf_(D) {
   ecrire("Indemnités reçues du 1er janvier au 31 décembre", M, 20.5, 9.5, false, gold);
   ecrire(MARQUE.nom, W - M, 13, 9.5, true, [255, 255, 255], { droite: true });
   ecrire(`Édité le ${new Date().toLocaleDateString("fr-FR")}`, W - M, 20.5, 8.5, false, [255, 255, 255], { droite: true });
-  ecrire("Nom et prénom : ______________________________", M, 38, 9.5, false, grey);
+  ecrire("Nom et prénom : " + (nomAffiche_() || "______________________________"), M, 38, 9.5, false, grey);
   ecrire(`Reçu en ${D.annee}`, M, 49, 9.5, false, grey);
   ecrire(formatMoney(D.recu), M, 58, 22, true, navy);
   let y = 64;
@@ -8097,10 +8094,10 @@ function renderExport() {
   const rows = exportRows();
   const t = exportTotals(rows);
   const entete = `
-    <h2 class="section-title">Export</h2>
+    <h2 class="section-title">${annuel ? "Préparer mes impôts" : "Export"}</h2>
     <div class="tabs-mini export-modes">
       <button type="button" class="tabs-mini-btn${!rng && !annuel ? " active" : ""}" data-export-mode="season">Saison / mois</button>
-      <button type="button" class="tabs-mini-btn${annuel ? " active" : ""}" data-export-mode="year">Dossier fiscal</button>
+      <button type="button" class="tabs-mini-btn${annuel ? " active" : ""}" data-export-mode="year">Impôts</button>
       <button type="button" class="tabs-mini-btn${rng ? " active" : ""}" data-export-mode="range">Plage de dates</button>
     </div>
 
@@ -8984,10 +8981,11 @@ const AN = {
   DUREE_3X3_H: 6,          // temps sur place, tournoi 3x3
   saison: "",              // saison choisie dans l'onglet Analyse ("" = auto)
   statsCache: {},          // cache des stats serveur par saison (délais, régularité, etc.)
-  COLORS: {
-    navy: "#0A1F44", navyMid: "#1E4E9C", navyLight: "#6C93D6",
-    red: "#E4002B", gold: "#F5B400", green: "#0E7B47", orange: "#B5590A",
-    grid: "#E3EAF4", muted: "#5B6884"
+  // b307 — en sombre, le bleu marine et le gris du thème clair étaient illisibles : chaque thème a ses couleurs.
+  get COLORS() {
+    return document.documentElement.getAttribute("data-theme") === "dark"
+      ? { navyMid: "#5B8FE8", navyLight: "#A9C4F5", red: "#FF5C74", gold: "#F5B400", green: "#34C77B", muted: "#A7B3CC" }
+      : { navyMid: "#1E4E9C", navyLight: "#6C93D6", red: "#E4002B", gold: "#F5B400", green: "#0E7B47", muted: "#5B6884" };
   }
 };
 
@@ -9024,7 +9022,6 @@ function renderAnalyse() {
   const sum = (k) => rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
 
   const brut = sum("_brut");
-  const carburant = sum("_carburant");
   const net = round2(sum("_net"));   // b122 — même net que les lignes (indemnités − carburant − frais de match : péage, parking…)
   const kmTotal = sum("_km");
   const heuresRoute = sum("_heuresRoute");
@@ -9035,37 +9032,20 @@ function renderAnalyse() {
   const three = rows.filter(r => r._format === "3x3");
 
   const eurHeureGlobal = heuresTotal > 0 ? net / heuresTotal : 0;
-  const eurKmGlobal = kmTotal > 0 ? brut / kmTotal : 0;
-  // b123 — reste dû réel (paiements partiels déduits), même calcul que la page Paiements
-  const nonPayes = rows.filter(r => (r._reste || 0) > 0);
-  const montantDu = nonPayes.reduce((t, r) => t + (r._reste || 0), 0);
-
+  const usure = round2(rows.reduce((t, r) => t + (r._kmEff || 0) * entretienKmClient_(r._date), 0));   // même calcul qu'Export et Estimation
   root.innerHTML = `
-    <div class="analysis-toolbar"><div class="toolbar-summary"><strong>${escapeHtml(AN.saison)}</strong> · ${rows.length} mission(s) · ${formatNumber(kmTotal, " km")} · ${formatHeures(heuresTotal)}</div></div>
+    <div class="analysis-toolbar"><div class="toolbar-summary"><strong>${escapeHtml(AN.saison)}</strong> · ${rows.length} mission(s) déjà jouée(s) · ${formatNumber(kmTotal, " km")} · ${formatHeures(heuresTotal)}</div></div>
 
-    ${renderAnalyseHero(brut, carburant, net, partGardee, rows.length, kmTotal, heuresTotal)}
     ${dontOtm_(rows)}
 
-    <div id="analyseAvancee">${empty("Chargement des analyses avancées…")}</div>
-
-    <h2 class="section-title">Indicateurs clés</h2>
+    <h2 class="section-title">Ce que valent tes matchs</h2>
     <div class="kpi-grid">
-      ${kpi("Net par mission", money(net / rows.length))}
       ${kpi("Net par heure", money(eurHeureGlobal), "trajet + temps sur place")}
-      ${kpi("Indemnité par km", money(eurKmGlobal))}
+      ${kpi("Net tout compris", formatMoney(net - usure), `carburant et entretien déduits (${formatMoney(usure)} d'entretien)`)}
+      ${kpi("Part des frais dans tes indemnités", brut > 0 ? (100 - partGardee).toFixed(1).replace(".", ",") + " %" : "—", "carburant, péage, parking")}
       ${kpi("Temps sur la route", formatHeures(heuresRoute), `sur ${formatHeures(heuresTotal)} au total`)}
-      ${kpi("Distance parcourue", formatNumber(kmTotal, " km"), `${formatNumber(kmTotal / rows.length, " km")} par mission`)}
-      ${kpi("Part absorbée par le carburant", brut > 0 ? (100 - partGardee).toFixed(1) + " %" : "—")}
-      ${kpi("Reste à percevoir", formatMoney(montantDu), `${nonPayes.length} mission(s)`)}
-      ${kpi("Litres consommés", formatNumber(litresTotal(rows), " L"))}
-    </div>
-
-    <h2 class="section-title">Évolution mensuelle</h2>
-    <div class="chart-card">
-      <h3>Ce que rapporte chaque mois</h3>
-      <p class="hint">Mois classés dans l'ordre de la saison sportive, de septembre à juillet. Barres empilées : la part nette conservée et la part partie en carburant. La ligne montre le nombre de missions.</p>
-      <div class="chart-box tall"><canvas id="chartMois"></canvas></div>
-      ${insightMois(rows)}
+      ${kpi("Distance d'équilibre", `<span id="anEquilibre">—</span>`, "au-delà, le trajet coûte plus qu'il ne rapporte en moyenne")}
+      ${kpi("CO₂ émis", formatNumber(litresTotal(rows) * 2.28, " kg"), `${formatNumber(litresTotal(rows), " L")} de carburant`)}
     </div>
 
     <div class="chart-grid two">
@@ -9076,25 +9056,16 @@ function renderAnalyse() {
         ${insightFormat(five, three)}
       </div>
       <div class="chart-card">
-        <h3>Net réel par niveau</h3>
-        <p class="hint">Où se concentre réellement le gain.</p>
-        <div class="chart-box small"><canvas id="chartNiveau"></canvas></div>
-      </div>
-    </div>
-
-    <h2 class="section-title">Public arbitré</h2>
-    <div class="chart-grid two">
-      <div class="chart-card">
         <h3>Masculin / Féminin / Mixte</h3>
-        <p class="hint">Répartition des missions selon le genre de la compétition.</p>
+        <p class="hint">Part de chaque public dans le revenu net. Entre parenthèses, le nombre de missions.</p>
         <div class="chart-box small"><canvas id="chartGenre"></canvas></div>
         ${insightGenre(rows)}
       </div>
-      <div class="chart-card">
-        <h3>Par catégorie d'âge</h3>
-        <p class="hint">Des U11 aux séniors : où se situe le gros de ton activité.</p>
-        <div class="chart-box small"><canvas id="chartCategorie"></canvas></div>
-      </div>
+    </div>
+    <div class="chart-card">
+      <h3>Par catégorie d'âge</h3>
+      <p class="hint">Net réel, des U11 aux séniors.</p>
+      <div class="chart-box small"><canvas id="chartCategorie"></canvas></div>
     </div>
 
     <h2 class="section-title">Rentabilité du déplacement</h2>
@@ -9112,32 +9083,24 @@ function renderAnalyse() {
       ${insightTranches(rows)}
     </div>
 
-    <h2 class="section-title">Où va l'argent</h2>
+    <h2 class="section-title">Où ça rapporte</h2>
     ${renderClassementRentabilite(rows)}
 
-    <div class="chart-card">
-      <h3>Suivi des encaissements</h3>
-      <p class="hint">Montants perçus et restant dus, mois par mois.</p>
-      <div class="chart-box"><canvas id="chartPaiements"></canvas></div>
-      ${insightPaiements(rows)}
-    </div>
+    <div id="analyseAvancee">${empty("Chargement…")}</div>
 
     <div class="stat-note">
       Temps estimé : ${AN.VITESSE_MOY_KMH} km/h de moyenne sur la route,
       ${AN.DUREE_5X5_H} h sur place en 5×5, ${AN.DUREE_3X3_H} h en 3×3.
-      Le coût carburant ne comprend ni l'usure, ni l'entretien, ni l'assurance.
+      Sauf « Net tout compris », les montants nets déduisent le carburant et les frais du match, pas l'entretien.
     </div>
   `;
 
   // Les graphiques se construisent après l'injection du HTML
-  buildChartMois(rows);
   buildChartFormat(five, three);
-  buildChartNiveau(rows);
   buildChartGenre(rows);
   buildChartCategorie(rows);
   buildChartNuage(rows);
   buildChartTranches(rows);
-  buildChartPaiements(rows);
 
   chargerStatsAvancees(AN.saison);
 }
@@ -9172,7 +9135,7 @@ function injecterStatsAvancees(stats) {
   const el = document.getElementById("analyseAvancee");
   if (!el) return;
   el.innerHTML = renderStatsAvancees(stats);
-  el.querySelectorAll("[data-goto-analyse]").forEach(b => b.addEventListener("click", () => setActiveTab(b.dataset.gotoAnalyse)));   // b70
+  const eq = document.getElementById("anEquilibre"), km = (stats.cout_complet || {}).km_equilibre; if (eq && km) eq.textContent = formatNumber(km, " km");
   buildChartJourSemaine(stats);
 }
 
@@ -9400,9 +9363,7 @@ function renderEstimation() {
     <div class="kpi-grid">
       <div class="kpi hero"><label>Net estimé fin de saison</label><strong>${F(e.netC)}</strong>
         <span class="sub">fourchette ${F(e.netB)} à ${F(e.netH)} · large exprès : le résultat réel y tombe 8 fois sur 10</span></div>
-      <div class="kpi"><label>Montants à toucher d'ici la fin</label><strong>${F(e.aToucherFin)}</strong><span class="sub">dont ${F(e.resteConnu)} déjà dus · jusqu'à ${F(e.aToucherHaut)}</span></div>
-      <div class="kpi"><label>Déjà encaissé cette saison</label><strong>${F(e.recuSaison)}</strong></div>
-      <div class="kpi"><label>Km prévus (saison)</label><strong>${N(e.totC.km)}</strong><span class="sub">${N(e.rA.km + e.rC.km)} restants</span></div>
+      <div class="kpi"><label>Montants à toucher d'ici la fin</label><strong>${F(e.aToucherFin)}</strong><span class="sub">dont ${F(e.resteConnu)} pour des matchs joués ou désignés · jusqu'à ${F(e.aToucherHaut)}</span></div>
       <div class="kpi"><label>Carburant + entretien prévus</label><strong>−${F(e.totC.carb + e.totC.ent)}</strong><span class="sub">carburant ${F(e.totC.carb)} · entretien ${F(e.totC.ent)}</span></div>
       <div class="kpi"><label>Matchs attendus</label><strong>${e.totC.n}</strong><span class="sub">${e.rF.n} faits · ${e.rA.n} désignés · ${e.rC.n} à prévoir${e.prevN ? " · saison N-1 : " + e.prevN : ""}</span></div>
     </div>
@@ -9468,23 +9429,11 @@ function hotelInfoHtml_() {   // b156 — version courte
 /* b84 — un écart négatif = payé AVANT la date prévue : on l'écrit en clair au lieu de « -8 j ». */
 function ecartJours_(j) { j = Number(j); if (!isFinite(j)) return "—"; if (j === 0) return "à la date prévue"; return j < 0 ? Math.abs(j) + " j d'avance" : j + " j de retard"; }
 function renderStatsAvancees(stats) {
-  const cc = stats.cout_complet || {};
-  const emp = stats.empreinte || {};
   const dp = stats.delais_paiement || {};
   const reg = stats.regularite || {};
   const fid = stats.fidelite_geographique || {};
-  const proj = stats.projection_saison || null;
 
   return `
-    <h2 class="section-title">Coût réel complet</h2>
-    <div class="kpi-grid">
-      ${kpi("Net réel (carburant seul)", formatMoney(stats.totaux ? stats.totaux.net_reel : 0))}
-      ${kpi("Usure & entretien estimés", "−" + formatMoney(cc.cout_usure_total), cc.cout_usure_par_km + " €/km")}
-      ${kpi("Net réel tout compris", formatMoney(cc.net_reel_tout_compris), "carburant + usure déduits")}
-      ${kpi("Distance d'équilibre", cc.km_equilibre ? formatNumber(cc.km_equilibre, " km") : "—", "au-delà, le trajet mange plus qu'il ne rapporte en moyenne")}
-    </div>
-    ${proj ? renderProjection(proj) : ""}
-
     <h2 class="section-title">Délais de paiement réels</h2>
     ${dp.par_type && dp.par_type.length ? `
       <div class="kpi-grid">
@@ -9502,13 +9451,6 @@ function renderStatsAvancees(stats) {
       </table></div></div>
       ${dp.note ? `<div class="insight warn">${escapeHtml(dp.note)}</div>` : ""}
     ` : `<div class="insight">Pas encore assez de paiements avec date de réception fiable pour calculer un délai. Ça s'affinera au fil des validations de paiement.</div>`}
-
-    <h2 class="section-title">Empreinte carbone</h2>
-    <div class="kpi-grid">
-      ${kpi("CO₂ émis", formatNumber(emp.co2_kg, " kg"))}
-      ${kpi("Carburant consommé", formatNumber(emp.litres_consommes, " L"))}
-      ${kpi("Équivalent pleins (50 L)", formatNumber(emp.equivalent_pleins_50l, ""))}
-    </div>
 
     <h2 class="section-title">Régularité</h2>
     ${reg.mois_analyses >= 2 ? `
@@ -9530,49 +9472,10 @@ function renderStatsAvancees(stats) {
         ${kpi("Salles distinctes (5×5)", fid.salles_distinctes)}
         ${kpi("Villes distinctes", fid.villes_distinctes)}
         ${kpi("Indice de concentration", fid.indice_concentration + " / 100", "bas = très dispersé, haut = toujours les mêmes salles")}
-        ${kpi("Salle principale", fid.salle_principale || "—", fid.part_salle_principale ? fid.part_salle_principale + " % des missions" : "")}
       </div>
     ` : `<div class="insight">Pas de match 5×5 sur cette saison.</div>`}
   `;
 }
-
-function renderProjection(proj) {
-  // b70 — une seule estimation de fin de saison dans toute l'app : celle de la page Estimation (même calcul, même chiffre).
-  try {
-    const e = calculerEstimation_();
-    if (e && e.verrou) return `
-    <div class="analysis-hero est-hero-verrou" style="margin-top:14px;padding:18px 20px">
-      <div class="eyebrow">Estimation fin de saison ${e.Y}/${e.Y + 1}</div>
-      <div class="big" style="font-size:22px">${ICONE_CADENAS_} Verrouillée</div>
-      <div class="breakdown">
-        <span>${e.verrou.nb < e.verrou.min ? `<b>${e.verrou.nb}</b> match${e.verrou.nb > 1 ? "s" : ""} sur <b>${e.verrou.min}</b> nécessaires` : "Encore trop peu de recul : un mois complet est nécessaire"}</span>
-        <span><button type="button" class="action-link" data-goto-analyse="estimation">Voir pourquoi →</button></span>
-      </div>
-    </div>`;
-    if (e && e.netC !== undefined) return `
-    <div class="analysis-hero" style="margin-top:14px;padding:18px 20px">
-      <div class="eyebrow">Estimation fin de saison ${e.Y}/${e.Y + 1}</div>
-      <div class="big" style="font-size:32px">${formatMoney(e.netC)}</div>
-      <div class="breakdown">
-        <span><b>${formatMoney(e.recuSaison)}</b> déjà encaissés</span>
-        <span><b>${formatMoney(e.aToucherFin)}</b> encore à toucher</span>
-        <span><button type="button" class="action-link" data-goto-analyse="estimation">Voir le détail →</button></span>
-      </div>
-    </div>`;
-  } catch (err) { /* repli : projection serveur */ }
-  return `
-    <div class="analysis-hero" style="margin-top:14px;padding:18px 20px">
-      <div class="eyebrow">Projection fin de saison ${escapeHtml(proj.saison)} · ${proj.pourcentage_saison_ecoule.toFixed(0)} % écoulés</div>
-      <div class="big" style="font-size:32px">${formatMoney(proj.net_reel_projete_fin_saison)}</div>
-      <div class="breakdown">
-        <span><b>${formatMoney(proj.net_reel_actuel)}</b> déjà net</span>
-        <span><b>${proj.missions_actuelles}</b> missions faites</span>
-        <span>~<b>${proj.missions_projetees_fin_saison}</b> missions projetées</span>
-      </div>
-    </div>
-  `;
-}
-
 
 function buildChartJourSemaine(stats) {
   const c = ctx("chartJourSemaine"); if (!c || typeof Chart === "undefined") return;
@@ -9587,22 +9490,15 @@ function buildChartJourSemaine(stats) {
 
   AN.charts.jourSemaine = new Chart(c, {
     data: {
-      labels: tries.map(j => j.label),
-      datasets: [
-        { type: "bar", label: "Missions", data: tries.map(j => j.count), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, yAxisID: "y" },
-        { type: "line", label: "Net réel", data: tries.map(j => j.net_reel), borderColor: AN.COLORS.gold, backgroundColor: AN.COLORS.gold, borderWidth: 2.5, tension: 0.3, pointRadius: 3, yAxisID: "y1" }
-      ]
+      labels: tries.map(j => [j.label, formatMoneyC(Math.round(j.net_reel))]),   // b307 : un seul axe, le net est écrit sous le jour (la courbe passait derrière les barres)
+      datasets: [{ type: "bar", label: "Missions", data: tries.map(j => j.count), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, maxBarThickness: 90 }]
     },
     options: {
       ...chartBase,
-      scales: {
-        x: chartBase.scales.x,
-        y: { ...chartBase.scales.y, precision: 0 },
-        y1: { position: "right", grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.gold } }
-      },
+      scales: { x: chartBase.scales.x, y: { ...chartBase.scales.y, beginAtZero: true, ticks: { ...chartBase.scales.y.ticks, precision: 0 } } },
       plugins: {
-        ...chartBase.plugins,
-        tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => i.dataset.label === "Missions" ? `${i.parsed.y} mission(s)` : money(i.parsed.y) } }
+        legend: { display: false },
+        tooltip: { ...chartBase.plugins.tooltip, callbacks: { title: (l) => tries[l[0].dataIndex].label, label: (i) => `${i.parsed.y} mission(s) · ${money(tries[i.dataIndex].net_reel)} nets` } }
       }
     }
   });
@@ -9718,31 +9614,6 @@ function resoudreSaison_(courante, rows) {
   return dispo[0] || "Toutes les saisons";
 }
 
-function renderAnalyseHero(brut, carburant, net, partGardee, nb, kmTotal, heuresTotal) {
-  const garde = Math.max(0, Math.min(100, partGardee)), partCarburant = 100 - garde;   // carburant plus cher que l'indemnité : barre pleine, jamais négative
-  return `
-    <div class="analysis-hero">
-      <div class="eyebrow">Ce que l'arbitrage rapporte vraiment · ${escapeHtml(AN.saison)}</div>
-      <div class="big">${formatMoney(net)}</div>
-      <div class="breakdown">
-        <span><b>${formatMoney(brut)}</b> d'indemnités acquises</span>
-        <span>−<b>${formatMoney(carburant)}</b> de carburant</span>
-        <span><b>${nb}</b> mission(s)</span>
-        <span><b>${formatNumber(kmTotal, " km")}</b> parcourus</span>
-        <span><b>${formatHeures(heuresTotal)}</b> mobilisées</span>
-      </div>
-      ${brut > 0 ? `<div class="margin-bar">
-        <div class="kept" style="width:${garde.toFixed(1)}%"></div>
-        <div class="burned" style="width:${partCarburant.toFixed(1)}%"></div>
-      </div>
-      <div class="margin-legend">
-        <span><i style="background:var(--gold)"></i>${garde.toFixed(1)} % conservés</span>
-        <span><i style="background:var(--red)"></i>${partCarburant.toFixed(1)} % au carburant</span>
-      </div>` : ""}
-    </div>
-  `;
-}
-
 function kpi(label, value, sub) {
   return `<div class="kpi"><label>${escapeHtml(label)}</label><strong>${value}</strong>${sub ? `<span class="sub">${escapeHtml(sub)}</span>` : ""}</div>`;
 }
@@ -9770,42 +9641,6 @@ const ORDRE_MOIS_SAISON = [9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8];
 function rangMoisSaison(moisIndex1a12) {
   const i = ORDRE_MOIS_SAISON.indexOf(moisIndex1a12);
   return i === -1 ? 99 : i;
-}
-
-/* Regroupe par mois. Trie dans l'ordre de la saison sportive
-   (sept, oct, nov, déc, janv, févr, mars, avr, mai, juin, juil),
-   et non par montant ni par année civile. */
-function groupMonths(rows, seasonFilter) {
-  const map = new Map();
-
-  rows.forEach(r => {
-    if (!r._date) return;
-    if (seasonFilter && seasonFilter !== "Toutes les saisons" && r._season !== seasonFilter) return;
-
-    const annee = r._date.getFullYear();
-    const mois = r._date.getMonth() + 1;
-    const key = annee + "-" + String(mois).padStart(2, "0");
-
-    if (!map.has(key)) {
-      map.set(key, {
-        key, annee, mois,
-        saison: r._season || "",
-        net: 0, carburant: 0, brut: 0, count: 0, recu: 0, du: 0, km: 0, heures: 0
-      });
-    }
-
-    const m = map.get(key);
-    m.net += r._net; m.carburant += r._carburant; m.brut += r._brut;
-    m.km += (r._kmEff != null ? r._kmEff : r._km); m.heures += r._heuresTotal; m.count++;
-    m.recu += r._encaisse || 0; m.du += r._reste || 0;   // b283 — paiements partiels compris
-  });
-
-  return [...map.values()].sort((a, b) => {
-    // D'abord par saison (ordre chronologique des saisons)
-    if (a.saison !== b.saison) return String(a.saison).localeCompare(String(b.saison));
-    // Puis dans l'ordre des mois de la saison sportive
-    return rangMoisSaison(a.mois) - rangMoisSaison(b.mois);
-  });
 }
 
 /* Liste des saisons réellement présentes dans les données affichées */
@@ -9849,62 +9684,19 @@ const chartBase = {
   responsive: true,
   maintainAspectRatio: false,
   interaction: { mode: "index", intersect: false },
-  plugins: {
+  // lus à chaque dessin : les couleurs suivent le thème
+  get plugins() { return {
     legend: { labels: { font: { size: 11.5, family: "Inter, sans-serif" }, color: AN.COLORS.muted, boxWidth: 12, padding: 12 } },
     tooltip: {
       backgroundColor: "#0A1F44", padding: 10, cornerRadius: 8,
       titleFont: { size: 12.5 }, bodyFont: { size: 12.5, family: "Inter, sans-serif" }
     }
-  },
-  scales: {
-    x: { grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } },
-    y: { grid: { color: grilleGraph_() }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } }
-  }
+  }; },
+  get scales() { return {
+    x: { grid: { display: false }, ticks: { font: { size: 12 }, color: AN.COLORS.muted } },
+    y: { grid: { color: grilleGraph_() }, ticks: { font: { size: 12 }, color: AN.COLORS.muted } }
+  }; }
 };
-
-function buildChartMois(rows) {
-  const c = ctx("chartMois"); if (!c || typeof Chart === "undefined") return;
-  const months = groupMonths(rows, AN.saison);
-
-  if (!months.length) {
-    AN.charts.mois = new Chart(c, {
-      type: "bar",
-      data: { labels: [], datasets: [] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-    });
-    return;
-  }
-
-  AN.charts.mois = new Chart(c, {
-    data: {
-      labels: months.map(m => labelMois(m.key)),
-      datasets: [
-        { type: "bar", label: "Net conservé", data: months.map(m => round2(m.net)), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, stack: "s", yAxisID: "y" },
-        { type: "bar", label: "Carburant", data: months.map(m => round2(m.carburant)), backgroundColor: AN.COLORS.red, borderRadius: 5, stack: "s", yAxisID: "y" },
-        { type: "line", label: "Missions", data: months.map(m => m.count), borderColor: AN.COLORS.gold, backgroundColor: AN.COLORS.gold, borderWidth: 2.5, tension: 0.3, pointRadius: 3, yAxisID: "y1" }
-      ]
-    },
-    options: {
-      ...chartBase,
-      scales: {
-        x: { ...chartBase.scales.x, stacked: true },
-        y: { ...chartBase.scales.y, stacked: true, title: { display: true, text: "€", font: { size: 11 }, color: AN.COLORS.muted } },
-        y1: { position: "right", grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.gold, precision: 0 }, title: { display: true, text: "missions", font: { size: 11 }, color: AN.COLORS.gold } }
-      },
-      plugins: {
-        ...chartBase.plugins,
-        tooltip: {
-          ...chartBase.plugins.tooltip,
-          callbacks: {
-            label: (i) => i.dataset.label === "Missions"
-              ? `${i.parsed.y} mission(s)`
-              : `${i.dataset.label} : ${money(i.parsed.y)}`
-          }
-        }
-      }
-    }
-  });
-}
 
 function buildChartFormat(five, three) {
   const c = ctx("chartFormat"); if (!c || typeof Chart === "undefined") return;
@@ -9922,37 +9714,6 @@ function buildChartFormat(five, three) {
       plugins: {
         legend: { position: "bottom", labels: { font: { size: 12 }, color: AN.COLORS.muted, boxWidth: 12, padding: 12 } },
         tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => `${i.label} : ${money(i.parsed)}` } }
-      }
-    }
-  });
-}
-
-function buildChartNiveau(rows) {
-  const c = ctx("chartNiveau"); if (!c || typeof Chart === "undefined") return;
-  const g = groupBySimple(rows, r => get(r, "Niveau administratif") || "Non renseigné")
-    .sort((a, b) => b.net - a.net);
-
-  AN.charts.niveau = new Chart(c, {
-    type: "bar",
-    data: {
-      labels: g.map(x => x.label),
-      datasets: [{
-        label: "Net réel",
-        data: g.map(x => round2(x.net)),
-        backgroundColor: g.map(x => x.label === "3x3" ? AN.COLORS.red : x.label === "Régional" ? AN.COLORS.navy : AN.COLORS.navyMid),
-        borderRadius: 5
-      }]
-    },
-    options: {
-      ...chartBase,
-      indexAxis: "y",
-      plugins: {
-        legend: { display: false },
-        tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => `${money(i.parsed.x)} — ${g[i.dataIndex].count} mission(s)` } }
-      },
-      scales: {
-        x: { grid: { color: grilleGraph_() }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } },
-        y: { grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.muted } }
       }
     }
   });
@@ -10018,7 +9779,7 @@ function buildChartCategorie(rows) {
       datasets: [{
         label: "Net réel",
         data: g.map(x => round2(x.net)),
-        backgroundColor: g.map(x => x.label === "Séniors" ? AN.COLORS.navy : AN.COLORS.navyMid),
+        backgroundColor: AN.COLORS.navyMid,
         borderRadius: 5
       }]
     },
@@ -10095,52 +9856,21 @@ function buildChartTranches(rows) {
 
   AN.charts.tranches = new Chart(c, {
     data: {
-      labels: g.map(x => x.label),
-      datasets: [
-        { type: "bar", label: "Net par heure", data: g.map(x => x.heures > 0 ? round2(x.net / x.heures) : 0), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, yAxisID: "y" },
-        { type: "line", label: "Missions", data: g.map(x => x.count), borderColor: AN.COLORS.gold, backgroundColor: AN.COLORS.gold, borderWidth: 2.5, tension: 0.3, pointRadius: 3, yAxisID: "y1" }
-      ]
+      labels: g.map(x => [x.label, x.count + (x.count > 1 ? " missions" : " mission")]),   // b307 : plus de second axe, la courbe passait derrière les barres
+      datasets: [{ type: "bar", label: "Net par heure", data: g.map(x => x.heures > 0 ? round2(x.net / x.heures) : 0), backgroundColor: AN.COLORS.navyMid, borderRadius: 5, maxBarThickness: 90 }]
     },
     options: {
       ...chartBase,
       scales: {
         x: chartBase.scales.x,
-        y: { ...chartBase.scales.y, title: { display: true, text: "€ / heure", font: { size: 11 }, color: AN.COLORS.muted } },
-        y1: { position: "right", grid: { display: false }, ticks: { font: { size: 11 }, color: AN.COLORS.gold, precision: 0 } }
+        y: { ...chartBase.scales.y, title: { display: true, text: "€ / heure", font: { size: 12 }, color: AN.COLORS.muted } }
       },
       plugins: {
-        ...chartBase.plugins,
+        legend: { display: false },
         tooltip: {
           ...chartBase.plugins.tooltip,
-          callbacks: { label: (i) => i.dataset.label === "Missions" ? `${i.parsed.y} mission(s)` : `${money(i.parsed.y)} / heure` }
+          callbacks: { title: (l) => g[l[0].dataIndex].label, label: (i) => `${money(i.parsed.y)} / heure · ${g[i.dataIndex].count} mission(s)` }
         }
-      }
-    }
-  });
-}
-
-function buildChartPaiements(rows) {
-  const c = ctx("chartPaiements"); if (!c || typeof Chart === "undefined") return;
-  const months = groupMonths(rows);
-
-  AN.charts.paiements = new Chart(c, {
-    type: "bar",
-    data: {
-      labels: months.map(m => labelMois(m.key)),
-      datasets: [
-        { label: "Perçu", data: months.map(m => round2(m.recu)), backgroundColor: AN.COLORS.green, borderRadius: 5, stack: "p" },
-        { label: "En attente", data: months.map(m => round2(m.du)), backgroundColor: AN.COLORS.gold, borderRadius: 5, stack: "p" }
-      ]
-    },
-    options: {
-      ...chartBase,
-      scales: {
-        x: { ...chartBase.scales.x, stacked: true },
-        y: { ...chartBase.scales.y, stacked: true }
-      },
-      plugins: {
-        ...chartBase.plugins,
-        tooltip: { ...chartBase.plugins.tooltip, callbacks: { label: (i) => `${i.dataset.label} : ${money(i.parsed.y)}` } }
       }
     }
   });
@@ -10212,17 +9942,6 @@ document.addEventListener("click", e => {
 
 /* ---------------- Lectures écrites sous les graphiques ---------------- */
 
-function insightMois(rows) {
-  const months = groupMonths(rows);
-  if (months.length < 2) return "";
-  const best = months.reduce((a, b) => b.net > a.net ? b : a);
-  const worst = months.reduce((a, b) => b.net < a.net ? b : a);
-  return `<div class="insight">
-    Mois le plus rentable : <b>${labelMois(best.key)}</b> avec ${formatMoney(best.net)} nets sur ${best.count} mission(s).
-    Le plus faible : <b>${labelMois(worst.key)}</b> à ${formatMoney(worst.net)}.
-  </div>`;
-}
-
 function insightFormat(five, three) {
   if (!five.length || !three.length) return "";
   const hFive = five.reduce((t, r) => t + r._heuresTotal, 0);
@@ -10285,24 +10004,6 @@ function insightTranches(rows) {
   return `<div class="insight good">
     Les missions <b>${escapeHtml(best.label)}</b> sont les plus rentables : ${money(best.eurH)}/h.
     Les <b>${escapeHtml(worst.label)}</b> tombent à ${money(worst.eurH)}/h.
-  </div>`;
-}
-
-function insightPaiements(rows) {
-  const nonPayes = rows.filter(r => (r._reste || 0) > 0);
-  if (!nonPayes.length) return `<div class="insight good">Tout est encaissé pour cette saison.</div>`;
-
-  const retard = nonPayes.filter(paiementEnRetard);   // même règle que la page Argent
-  const montantRetard = retard.reduce((t, r) => t + r._reste, 0);
-  const montantTotal = nonPayes.reduce((t, r) => t + r._reste, 0);
-
-  if (!retard.length) {
-    return `<div class="insight">${formatMoney(montantTotal)} restent à percevoir sur ${nonPayes.length} mission(s), aucune échéance dépassée.</div>`;
-  }
-
-  return `<div class="insight warn">
-    <b>${retard.length} paiement(s) en retard</b> pour ${formatMoney(montantRetard)} :
-    la date prévue est passée sans réception enregistrée. Total restant dû : ${formatMoney(montantTotal)}.
   </div>`;
 }
 
@@ -11001,9 +10702,9 @@ function attachDropZones_(root) {
     ["dragenter", "dragover"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add("is-over"); }));
     ["dragleave", "drop"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove("is-over"); }));
     z.addEventListener("drop", e => {
-      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      const l = [...((e.dataTransfer && e.dataTransfer.files) || [])], f = l[0];
       if (!f || !inp) return;
-      try { const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; } catch (err) { inp._fichier = f; }
+      try { const dt = new DataTransfer(); (inp.multiple ? l : [f]).forEach(x => dt.items.add(x)); inp.files = dt.files; } catch (err) { inp._fichier = f; }
       inp.dispatchEvent(new Event("change"));
     });
   });

@@ -2351,6 +2351,8 @@ const ONBOARD = {
   etape: 0, data: { nom_ffbb: "", prenom: "", niveau: "", adresse: "", code_postal: "", ville: "", vnom: "", carb: "e10", conso: "6,0", cv: "5", zcd: "", zligue: "", zcf: false }, sug: null, reception: "",
   TOUTES: [0, 1, 2, 3, 4, 5, 6],   // b77 : 0 identité · 1 adresse · 2 véhicule · 3 zones de paiement · 4 convocations · 5 historique · 6 notifications
   COURTES: [4, 6],   // b279 : tout le reste a été rempli sur le site, on ne le redemande pas
+  AVEC_VEHICULE: [2, 4, 6],   // b307 : le site ne demande plus le véhicule ; posé ici tant que c'est encore la voiture par défaut du moteur
+  sansVehicule() { const v = (typeof Profil !== "undefined" && Profil.config && Profil.config.vehicules) || []; return !v.length || (v.length === 1 && v[0].nom === "Voiture" && v[0].depuis === "01/01/2000"); },
   etapes: [0, 1, 2, 3, 4, 5, 6], profil: null,
   COMITES: RT_TERRITOIRES_.flatMap(([, , cds]) => cds.map(([n, d]) => ["CD" + n, n + " – " + d])),
   LIGUES: Object.entries(RT_NOM_LIGUE_),
@@ -2374,7 +2376,7 @@ const ONBOARD = {
   },
   ouvrir(court) {
     if (document.getElementById("rtOnb")) return;
-    this.etapes = court ? this.COURTES : this.TOUTES; this.etape = 0; this.profil = null;
+    this.etapes = !court ? this.TOUTES : this.sansVehicule() ? this.AVEC_VEHICULE : this.COURTES; this.etape = 0; this.profil = null;
     const d = document.createElement("div"); d.id = "rtOnb"; d.className = "rt-consent"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
     d.innerHTML = '<div class="rt-consent-box rt-onb"><div class="rt-onb-prog" id="rtOnbProg"></div><div id="rtOnbBody"></div><p class="rt-consent-msg" id="rtOnbMsg"></p><div class="rt-consent-actions"><button type="button" class="rt-btn-ghost" id="rtOnbPrev">Retour</button><button type="button" class="rt-btn" id="rtOnbNext">Suivant</button></div></div>';
     document.body.appendChild(d);
@@ -2402,7 +2404,7 @@ const ONBOARD = {
     this.rendre();
   },
   rendre() {
-    const D = this.data, e = this.etape, L = this.etapes, court = L === this.COURTES, b = document.getElementById("rtOnbBody"); if (!b) return;
+    const D = this.data, e = this.etape, L = this.etapes, court = L !== this.TOUTES, b = document.getElementById("rtOnbBody"); if (!b) return;
     document.getElementById("rtOnbProg").innerHTML = L.map(i => '<span class="' + (i <= e ? "on" : "") + '"></span>').join("");
     document.getElementById("rtOnbMsg").textContent = "";
     document.getElementById("rtOnbPrev").style.visibility = e === L[0] ? "hidden" : "visible";
@@ -2501,7 +2503,15 @@ const ONBOARD = {
     if (err) { msg.textContent = err; return; }
     if (this.etape < this.etapes[this.etapes.length - 1]) return this.aller(this.etape + 1);
     const bt = document.getElementById("rtOnbNext"); bt.disabled = true; msg.textContent = "Enregistrement…";
-    if (this.etapes === this.COURTES) {
+    if (this.etapes !== this.TOUTES) {
+      if (this.etapes === this.AVEC_VEHICULE) {
+        const D = this.data;
+        try {
+          const rv = await jsonp("settings.vehicule.set", { index: 0, nom: D.vnom || "Ma voiture", carburant: D.carb, conso: String(D.conso).replace(",", "."), cv: D.cv });
+          if (!rv || rv.success === false) throw new Error((rv && rv.error) || "Véhicule non enregistré");
+          if (rv.vehicules && Profil.config) Profil.config.vehicules = rv.vehicules;
+        } catch (e) { bt.disabled = false; this.aller(2); document.getElementById("rtOnbMsg").textContent = "Véhicule non enregistré : " + e.message; return; }
+      }
       try { await this.validerFiche(); } catch (e) { if (this.profil && this.profil.officiel === "otm") { bt.disabled = false; msg.textContent = "Enregistrement impossible. Vérifie ta connexion, puis réessaie."; return; } /* la fenêtre « Mets ta fiche à jour » prendra le relais, comme avant */ }
       document.getElementById("rtOnb").remove(); setTimeout(() => { try { TOUR.ouvrir(); } catch (e) {} }, 400);
       return;

@@ -14,6 +14,7 @@ const parcours = (etapes) => { ONBOARD.etapes = etapes; ONBOARD.etape = 0; ONBOA
 assert.deepStrictEqual(parcours(ONBOARD.COURTES), [4, 6], "court : convocations puis notifications");
 ONBOARD.aller(5); assert.strictEqual(ONBOARD.etape, 4, "court : retour en arrière");
 ONBOARD.aller(3); assert.strictEqual(ONBOARD.etape, 4, "court : jamais avant les convocations");
+assert.deepStrictEqual(parcours(ONBOARD.AVEC_VEHICULE), [2, 4, 6], "court : le véhicule d'abord s'il manque"); assert.strictEqual(ONBOARD.sansVehicule(), true);
 assert.deepStrictEqual(parcours(ONBOARD.TOUTES), [0, 1, 2, 3, 4, 5, 6], "complet : les sept étapes, comme avant");
 ONBOARD.aller(1); assert.strictEqual(ONBOARD.etape, 1, "complet : retour direct à une étape en erreur");
 

@@ -30,16 +30,20 @@
     const quoi = o.type === "mois" ? pl(o.valeur, "mois gratuit", "mois gratuits") + " si tu prends un abonnement au mois" : (o.type === "pourcent" ? o.valeur + " % de réduction" : eur(o.valeur) + " de réduction") + (o.periode !== "saison" && o.duree_mois > 1 ? " pendant " + o.duree_mois + " mois" : "") + (o.formule ? " sur la formule " + NOMF[o.formule] : " sur ton abonnement") + (o.periode === "saison" ? " à la saison" : "");
     return salut + "je t'offre " + quoi + " à Referee Tracker." + ((o.pour || []).length ? " La réduction se met toute seule au moment de payer." : " Ton code : " + o.code + ", à taper au moment de payer.") + fin;
   }
-  const codeAuto = () => "MERCI-" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (x) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[x % 31]).join("");
-  A.offres = { cout, message, remise, etat, proposer };
+  const codeAuto = () => "MERCI-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[x % 31]).join("");
+  A.offres = { cout, message, remise, etat, proposer, envoyer };
+
+  // ---------- Choisir des arbitres (nouvelle offre, envoi d'un code) ----------
+  const groupesDe = (P, abos) => [["", "Personne"], ["tous", "Tout le monde"]].concat(abos.size ? [["testeurs", "Les testeurs (formule à décider)"], ["essai", "Ceux en essai"]] : []).concat([...new Set(P.map((a) => ((a.profil || {}).zones || {}).cd).filter(Boolean))].sort().map((c) => ["cd:" + c, "Comité " + c]));
+  const dansGroupe = (g, a, abos) => g === "tous" || (g.startsWith("cd:") ? (((a.profil || {}).zones || {}).cd === g.slice(3)) : (abos.get(a.id) || {}).etat === (g === "testeurs" ? "a_decider" : g === "essai" ? "essai" : "-"));
+  const choixGens = (P, coche, groupes, cache) => '<fieldset class="of-l of-qui" id="ofG"' + (cache ? " hidden" : "") + '><legend class="sr-only">Arbitres choisis</legend><label class="f">Cocher un groupe<select id="ofGr">' + groupes.map(([k, l]) => '<option value="' + esc(k) + '">' + esc(l) + '</option>').join("") + '</select></label><div class="case-l">' + P.map((a) => '<label><input type="checkbox" value="' + esc(a.id) + '"' + (coche.has(a.id) ? " checked" : "") + "><span>" + esc(nom(a)) + (a.email && a.email !== nom(a) ? ' <small class="mut">' + esc(a.email) + "</small>" : "") + "</span></label>").join("") + "</div></fieldset>";
 
   // ---------- Le formulaire (page Offres et fiche d'un arbitre) ----------
   const TYPES = { pourcent: ["Un pourcentage", "La réduction se fait au paiement, sur la page Stripe."], montant: ["Un montant en euros", "La réduction se fait au paiement, sur la page Stripe."], mois: ["Des mois gratuits", "Le premier prélèvement est repoussé. Seulement pour un abonnement au mois."], formule: ["Une formule offerte", "Elle s'ouvre tout de suite, sans carte ni paiement."] };
   async function proposer(qui, base) {
     let G, L; try { [G, L] = await Promise.all([grille(), qui ? [] : gens()]); } catch (e) { return toast(e.message, "err"); }
     const o = base || {}, P = L.filter((a) => !a.banni && !a.admin).sort((a, b) => nom(a).localeCompare(nom(b))), abos = new Map((((cache.abos || {}).liste) || []).map((x) => [x.user_id, x])), coche = new Set(o.pour || []);
-    const groupes = [["", "Personne"], ["tous", "Tout le monde"]].concat(abos.size ? [["testeurs", "Les testeurs (formule à décider)"], ["essai", "Ceux en essai"]] : []).concat([...new Set(P.map((a) => ((a.profil || {}).zones || {}).cd).filter(Boolean))].sort().map((c) => ["cd:" + c, "Comité " + c]));
-    const dans = (g, a) => g === "tous" || (g.startsWith("cd:") ? (((a.profil || {}).zones || {}).cd === g.slice(3)) : (abos.get(a.id) || {}).etat === (g === "testeurs" ? "a_decider" : g === "essai" ? "essai" : "-"));
+    const groupes = groupesDe(P, abos);
     dialogue(base ? "Modifier l'offre " + o.code : qui ? "Une offre pour " + qui.nom : "Nouvelle offre", '<div class="of-f">' +
       '<label class="f of-l">Ce que tu offres<select id="ofT"' + (base ? " disabled" : "") + ">" + Object.entries(TYPES).map(([k, v]) => '<option value="' + k + '"' + (k === o.type ? " selected" : "") + ">" + v[0] + "</option>").join("") + '</select></label><p class="mut of-l" id="ofDit"></p>' +
       '<label class="f" data-p="pourcent">Réduction en %<input id="ofPc" type="number" min="1" max="90" value="' + (o.type === "pourcent" ? o.valeur : 20) + '"></label><label class="f" data-p="montant">Réduction en euros<input id="ofEu" inputmode="decimal" value="' + (o.type === "montant" ? (o.valeur / 100).toFixed(2).replace(".", ",") : "1,00") + '"></label><label class="f" data-p="mois">Nombre de mois gratuits<input id="ofMo" type="number" min="1" max="12" value="' + (o.type === "mois" ? o.valeur : 1) + '"></label>' +
@@ -48,7 +52,7 @@
       '<label class="f" data-p="pourcent montant" data-mois>Combien de mois réduits<input id="ofDu" type="number" min="1" max="12" value="' + (o.duree_mois || 1) + '"></label>' +
       '<label class="f" data-p="pourcent montant mois">À partir du (facultatif)<input type="date" id="ofDe" value="' + esc(o.debut || "") + '"></label><label class="f"><span id="ofFiT">Jusqu\'au</span><input type="date" id="ofFi" value="' + esc(o.fin || "") + '"></label>' +
       (qui ? "" : '<label class="f of-l">Pour qui<select id="ofQ"><option value="code" data-code>Tous ceux qui ont le code</option><option value="choix"' + (coche.size ? " selected" : "") + ">Des arbitres que tu choisis</option></select></label>" +
-        '<fieldset class="of-l of-qui" id="ofG" hidden><legend class="sr-only">Arbitres choisis</legend><label class="f">Cocher un groupe<select id="ofGr">' + groupes.map(([k, l]) => '<option value="' + esc(k) + '">' + esc(l) + '</option>').join("") + '</select></label><div class="case-l">' + P.map((a) => '<label><input type="checkbox" value="' + esc(a.id) + '"' + (coche.has(a.id) ? " checked" : "") + "><span>" + esc(nom(a)) + (a.email && a.email !== nom(a) ? ' <small class="mut">' + esc(a.email) + "</small>" : "") + "</span></label>").join("") + "</div></fieldset>") +
+        choixGens(P, coche, groupes, true)) +
       '<label class="f" data-p="pourcent montant mois">Code<input id="ofC" maxlength="24" autocapitalize="characters" value="' + esc(o.code || codeAuto()) + '"' + (base ? " disabled" : "") + '></label><label class="f" data-p="pourcent montant mois"' + (qui ? " data-non" : "") + '>Nombre de places (facultatif)<input id="ofM" type="number" min="1" value="' + (o.max_usages || "") + '"></label>' +
       '<p class="of-l of-cout" id="ofCo" role="status"></p><p class="err of-l" id="ofE" role="alert"></p></div><div class="dlg-actions"><button type="button" class="btn" id="ofX">Annuler</button><button type="button" class="btn pri" id="ofOk"></button></div>', (b) => {
       const z = (i) => b.querySelector("#" + i), ids = () => (qui ? [qui.user_id] : z("ofQ").value === "code" ? [] : [...b.querySelectorAll("#ofG .case-l input:checked")].map((x) => x.value));
@@ -65,7 +69,7 @@
         const x = lire(), d = defaut(x), n = x.pour.length ? Math.min(x.pour.length, x.max_usages || Infinity) : x.max_usages, c = d ? 0 : cout(x, G); z("ofE").textContent = "";
         z("ofCo").textContent = d || "Coût : " + eur(c) + " au plus par personne" + (n > 1 ? ", " + eur(c * n) + " au plus pour " + n + " personnes" : n ? "" : ", sans limite de places") + ". C'est de l'argent que tu ne touches pas, pas une dépense."; z("ofOk").textContent = t === "formule" ? "Offrir maintenant" : base ? "Enregistrer" : "Créer l'offre"; };
       const form = b.querySelector(".of-f");   // sur le formulaire, pas sur la fenêtre : elle sert à d'autres
-      form.addEventListener("input", montrer); form.addEventListener("change", (e) => { if (e.target.id === "ofGr") b.querySelectorAll("#ofG .case-l input").forEach((i) => { const a = P.find((x) => x.id === i.value); i.checked = dans(e.target.value, a); }); montrer(); }); montrer();
+      form.addEventListener("input", montrer); form.addEventListener("change", (e) => { if (e.target.id === "ofGr") b.querySelectorAll("#ofG .case-l input").forEach((i) => { const a = P.find((x) => x.id === i.value); i.checked = dansGroupe(e.target.value, a, abos); }); montrer(); }); montrer();
       z("ofX").onclick = fermerDlg;
       z("ofOk").onclick = async () => { const x = lire(), d = defaut(x), bt = z("ofOk"); if (d) { z("ofE").textContent = d; return; } bt.disabled = true;
         try {
@@ -76,10 +80,38 @@
         } catch (e) { bt.disabled = false; z("ofE").textContent = plusTard(e) ? "Les offres ne sont pas encore installées sur le serveur : rien n'a été créé. « Une formule offerte » marche déjà." : e.message; } };
     });
   }
-  // Après la création : le message prêt à envoyer. Rien ne part tout seul.
+  // Après la création : rien ne part tout seul. Une formule offerte ne se tape pas : message à copier. Un code s'envoie par mail d'ici.
   function envoi(o, qui) {
-    dialogue(o.type === "formule" ? "Formule offerte" : "Offre " + o.code + " créée", '<p class="mut">Rien n\'est parti. Un message à relire et à envoyer toi-même :</p><label class="f">Message<textarea id="oeT" rows="5" maxlength="600">' + esc(message(o, qui && qui.prenom)) + '</textarea></label><p class="mut">Une offre est une publicité : envoie-la seulement à ceux qui ont accepté les offres.</p><div class="dlg-actions"><button type="button" class="btn" id="oeX">Fermer</button><button type="button" class="btn pri" id="oeC">Copier le message</button></div>', (b) => {
+    if (o.type !== "formule") return envoyer({ source: "abonnement", code: o.code, titre: "Envoyer l'offre " + o.code, sujet: "Une offre pour toi", texte: message(o, "{prenom}"), pour: o.pour || [] });
+    dialogue("Formule offerte", '<p class="mut">Rien n\'est parti. Un message à relire et à envoyer toi-même :</p><label class="f">Message<textarea id="oeT" rows="5" maxlength="600">' + esc(message(o, qui && qui.prenom)) + '</textarea></label><div class="dlg-actions"><button type="button" class="btn" id="oeX">Fermer</button><button type="button" class="btn pri" id="oeC">Copier le message</button></div>', (b) => {
       b.querySelector("#oeX").onclick = fermerDlg; b.querySelector("#oeC").onclick = () => navigator.clipboard.writeText(b.querySelector("#oeT").value).then(() => toast("Copié", "ok"), (e) => toast(e.message, "err")); });
+  }
+  const RAISONS = { refus: ["n'a pas accepté les offres", "n'ont pas accepté les offres"], deja: ["a déjà reçu ce code", "ont déjà reçu ce code"], plein: ["a déjà reçu deux offres ce mois-ci", "ont déjà reçu deux offres ce mois-ci"], suspendu: ["a un compte suspendu", "ont un compte suspendu"] };
+  /** Envoyer un code par mail. x : { source, code, titre, sujet, texte, pour } ; « pour » vide = on choisit ici. Le serveur compte, écarte et refuse ; l'écran ne fait que le dire. */
+  async function envoyer(x) {
+    const fixe = x.pour.length > 0; let L = [];
+    if (!fixe) try { L = await gens(); } catch (e) { return toast(e.message, "err"); }
+    const P = L.filter((a) => !a.banni && !a.admin).sort((a, b) => nom(a).localeCompare(nom(b))), abos = new Map((((cache.abos || {}).liste) || []).map((y) => [y.user_id, y]));
+    dialogue(x.titre, '<div class="of-f">' + (fixe ? "" : choixGens(P, new Set(), groupesDe(P, abos))) +
+      '<label class="f of-l">Objet du mail<input id="oeS" maxlength="120" value="' + esc(x.sujet) + '"></label><label class="f of-l">Message<textarea id="oeT" rows="6" maxlength="1500">' + esc(x.texte) + '</textarea></label>' +
+      '<p class="mut of-l">{prenom} devient le prénom de chacun' + (x.lot ? " et {code} son code à lui" : "") + '. Le lien pour ne plus recevoir d\'offres est ajouté en bas du mail.</p><p class="of-l of-cout" id="oeN" role="status"></p></div>' +
+      '<div class="dlg-actions"><button type="button" class="btn" id="oeX">Plus tard</button><button type="button" class="btn" id="oeE">M\'envoyer un essai</button><button type="button" class="btn pri" id="oeO" disabled>Envoyer</button></div>', (b) => {
+      const z = (i) => b.querySelector("#" + i), corps = () => ({ source: x.source, code: x.code, sujet: z("oeS").value, texte: z("oeT").value, a: fixe ? x.pour : [...b.querySelectorAll("#ofG .case-l input:checked")].map((i) => i.value) });
+      let n = 0, tour = 0, attente;
+      const compter = async () => { const t = ++tour, c = corps(); n = 0; z("oeO").disabled = true; delete z("oeO").dataset.sur; z("oeO").textContent = "Envoyer"; if (!c.a.length) { z("oeN").textContent = "Coche au moins une personne."; return; }
+        try { const r = await A.admin("codes.envoyer", Object.assign({ compter: true }, c)); if (t !== tour || !z("oeN")) return; n = r.total;
+          z("oeN").textContent = [n ? pl(n, "mail") + " : " + r.noms.join(", ") + (n > r.noms.length ? "…" : "") + "." : "Personne ne peut recevoir ce mail.", ...Object.entries(r.ecartes).filter((y) => y[1]).map(([k, v]) => v + " " + RAISONS[k][v > 1 ? 1 : 0] + "."), r.codes_libres != null && r.codes_libres <= n ? "Il reste " + pl(r.codes_libres, "code") + " dans ce lot." : ""].filter(Boolean).join(" ");
+          z("oeO").disabled = !n; z("oeO").textContent = n ? "Envoyer " + pl(n, "mail") : "Envoyer"; }
+        catch (e) { if (t === tour && z("oeN")) z("oeN").textContent = plusTard(e) ? "L'envoi n'est pas encore installé sur le serveur. Tu peux copier le message." : e.message; } };
+      b.querySelector(".of-f").addEventListener("input", (e) => { if (e.target.id === "oeS") return; if (e.target.id !== "ofGr") { clearTimeout(attente); attente = setTimeout(compter, 400); } });
+      if (!fixe) z("ofGr").onchange = (e) => { b.querySelectorAll("#ofG .case-l input").forEach((i) => { i.checked = dansGroupe(e.target.value, P.find((y) => y.id === i.value), abos); }); compter(); };
+      z("oeX").onclick = fermerDlg;
+      z("oeE").onclick = async (e) => { e.target.disabled = true; try { const r = await A.admin("codes.envoyer", Object.assign({ test: true }, corps())); toast(r.ok ? "Essai envoyé à ton adresse" : "L'essai n'est pas parti", r.ok ? "ok" : "err"); } catch (er) { toast(er.message, "err"); } e.target.disabled = false; };
+      z("oeO").onclick = async () => { const o = z("oeO"); if (!o.dataset.sur) { o.dataset.sur = "1"; o.textContent = "Confirmer, envoyer " + pl(n, "mail"); return; }   // deux clics : un mail envoyé ne se rattrape pas
+        const c = Object.assign({ attendu: n }, corps()); o.disabled = true;
+        try { const r = await A.admin("codes.envoyer", c); toast(pl(r.envoyes, "mail envoyé", "mails envoyés") + (r.echecs.length ? ". Pas parti pour " + r.echecs.join(", ") + " : relance l'envoi, les autres ne le recevront pas deux fois" : "") + (r.reste ? ". Il en reste " + r.reste + " : relance l'envoi" : ""), r.echecs.length ? "err" : "ok"); if (r.echecs.length || r.reste) compter(); else fermerDlg(); } catch (e) { toast(e.message, "err"); compter(); } };
+      compter();
+    });
   }
 
   // ---------- La page ----------
@@ -99,7 +131,7 @@
     $("ofN").onclick = () => proposer(null);
     A.tableau($("ofL"), [{ t: "Offre", k: "code", r: (o) => "<strong>" + esc(remise(o)) + '</strong><br><span class="mut">' + esc(o.code) + "</span>" }, { t: "Pour", cl: "col-moyen", r: (o) => (o.pour.length ? pl(o.pour.length, "arbitre choisi", "arbitres choisis") : "Tous, avec le code") + '<br><span class="mut">' + esc(surQuoi(o)) + "</span>" },
       { t: "Dates", k: (o) => o.fin || "9", cl: "col-moyen", r: (o) => (o.debut || o.fin ? [o.debut && "du " + jour(o.debut), o.fin && "au " + jour(o.fin)].filter(Boolean).join(" ") : "Sans date") }, { t: "Utilisée", k: (o) => o.utilises.length, cl: "num right", r: (o) => VZ.n(o.utilises.length) + (o.max_usages ? " sur " + VZ.n(o.max_usages) : o.pour.length ? " sur " + VZ.n(o.pour.length) : "") },
-      { t: "Coût réel", k: "cout", cl: "num right", r: (o) => eur(o.cout) + '<br><span class="mut">' + eur(cout(o, G)) + " au plus par personne</span>" }, { t: "État", k: (o) => etat(o, auj)[0], r: (o) => badge(...etat(o, auj)) }, { t: "", cl: "actions", r: (o) => '<button type="button" class="btn sm" data-act="message">Message</button> <button type="button" class="btn sm" data-act="modifier">Modifier</button> <button type="button" class="btn sm" data-act="bascule">' + (o.actif ? "Arrêter" : "Relancer") + "</button>" }],
+      { t: "Coût réel", k: "cout", cl: "num right", r: (o) => eur(o.cout) + '<br><span class="mut">' + eur(cout(o, G)) + " au plus par personne</span>" }, { t: "État", k: (o) => etat(o, auj)[0], r: (o) => badge(...etat(o, auj)) }, { t: "", cl: "actions", r: (o) => '<button type="button" class="btn sm" data-act="message">Envoyer</button> <button type="button" class="btn sm" data-act="modifier">Modifier</button> <button type="button" class="btn sm" data-act="bascule">' + (o.actif ? "Arrêter" : "Relancer") + "</button>" }],
     O, { titre: "Tes offres", resume: pret ? pl(O.length, "offre") : "pas encore installé", ouvert: true, chercher: O.length > 8 ? "Trouver une offre" : "", cases: O.length > 8 ? [{ t: "État", v: (o) => etat(o, auj)[0] }] : [], texte: (o) => [o.code, o.note, o.formule].join(" "), vide: pret ? "Aucune offre pour l'instant. « Nouvelle offre » pour créer la première." : "Les offres s'afficheront ici.", action: async (act, o) => {
       if (act === "message") return envoi(o); if (act === "modifier") return proposer(null, o);
       if (o.actif && !(await confirmer("Arrêter l'offre " + esc(o.code), "Plus personne ne pourra l'utiliser. Ceux qui en profitent déjà la gardent.", "Arrêter"))) return;

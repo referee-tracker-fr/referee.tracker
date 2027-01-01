@@ -251,6 +251,7 @@
       case "offres.liste": return ok({ installe: true, data: OFFRES });
       case "offres.bilan": return ok({ remises_boutique: 1240, remises_abonnements: 1799, mois_offerts: 4194, parrainage: 499, vente_ouverte_le: null });
       case "offres.enregistrer": { if (b.nouveau && o) return { ok: false, error: "Ce code existe déjà", _status: 409 }; const { action, nouveau, ...n } = b; if (o) Object.assign(o, n); else OFFRES.unshift(Object.assign({ utilises: [], cout: 0, cree_le: iso(now) }, n)); return ok({ code: b.code }); }
+      case "codes.envoyer": { const ids = b.a || [], n = Math.max(0, ids.length - 1); return ok(b.compter ? { total: n, noms: ids.slice(1).map((i) => (ARB.find((a) => a.id === i) || {}).email || "?").map((m) => m.split(".")[0]), ecartes: { refus: ids.length ? 1 : 0, deja: 0, plein: 0, suspendu: 0 } } : b.test ? { test: true } : { envoyes: n, echecs: [], reste: 0 }); }
       case "offres.activer": o.actif = b.actif; return ok();
       case "parrainage.liste": return ok({ installe: true, actif: P.get("parrainage") === "actif", mails: false, points: false, data: PARR, soldes: { [ARB[0].id]: { gagnes: 520, solde: 420 }, [ARB[1].id]: { gagnes: 60, solde: 60 } }, recompenses: [], geles });
       case "parrainage.geler": { const i = geles.findIndex((g) => g.user_id === b.user_id); if (i >= 0) geles.splice(i, 1); if (b.gele) geles.push({ user_id: b.user_id, motif: b.motif, le: iso(now) }); return ok({ arretes: 0 }); }

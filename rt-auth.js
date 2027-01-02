@@ -2742,7 +2742,7 @@ const FIDELITE = {
     try { if (navigator.share) { await navigator.share({ text: texte }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     try { await navigator.clipboard.writeText(texte); toast("Message copié : colle-le dans WhatsApp ou un SMS."); } catch (e) { toast("Copie impossible sur cet appareil", true); }
   },
-  ETATS: { inscrit: "essai en cours", paye: "a payé, validation en cours", valide: "validé" },
+  ETATS: { inscrit: "inscrit", paye: "a payé, validation en cours", valide: "validé" },   // plus d'essai à l'inscription (02/01/2027) : un filleul inscrit est en Découverte
   ETATS_STORE: { inscrit: "inscrit", paye: "inscrit", valide: "validé" },
   MOTIFS: { paiement_recu: "Paiement marqué reçu", fiche: "Fiche d'observation", qcm: "Série de QCM", historique: "Historique complet", renouvellement: "Renouvellement", ambassadeur: "Ambassadeur de la saison", parrainage: "Parrainage", depense: "Récompense utilisée", expiration: "Points expirés", ajustement: "Ajustement" },
   CATALOGUE: [["mois", "1 mois offert de ta formule", 800, "2 par saison au plus"], ["collector", "Objet collector ajouté à ta prochaine commande", 300, ""], ["livraison", "Livraison en point relais offerte", 400, "sur ta prochaine commande"], ["bon10", "Bon de 10 € dès 40 € d'achat", 1000, "un par commande"]],
@@ -2799,9 +2799,11 @@ const TOUR = {
   etape: 0,
   obligatoire() { try { return localStorage.getItem("rt_premiere_connexion") === "1"; } catch (e) { return false; } },
   etapes() {
-    const tel = window.innerWidth < 768;
+    const tel = window.innerWidth < 768, dec = !!(window.rtDecouverte && window.rtDecouverte.actif);
     return [
       { cible: null, titre: "Bienvenue dans " + rtMarque_().nom, texte: "Une minute pour voir l'essentiel. Tout ce que tu vois est calculé à partir de tes convocations : tu n'as rien à saisir." },
+      // Plus d'essai à l'inscription (02/01/2027) : un compte neuf arrive en Découverte, la visite le dit avant de montrer des pages fermées.
+      ...(dec ? [{ cible: null, titre: "Tu es en Découverte", texte: "C'est la formule gratuite, sans limite de durée. Les pages qui portent le nom d'une formule s'ouvrent avec elle." + (document.documentElement.classList.contains("rt-store") ? "" : " Tu peux changer quand tu veux, dans Mon profil.") }] : []),
       { cible: '.tab[data-tab="accueil"]', titre: "Accueil", texte: "Ton prochain match en grand (RDV, salle, collègue, itinéraire), les matchs du week-end et les chiffres de la saison." },
       { cible: '.tab[data-tab="matchs"]', titre: "Matchs", texte: "Chaque convocation lue automatiquement : touche une carte pour le détail, Waze, le collègue, le code e-Marque, le classement des équipes." },
       { cible: '.tab[data-tab="paiements"]', titre: tel ? "Argent" : "Paiements", texte: "Ce qu'on te doit, par qui et pour quand. Quand l'argent arrive, marque-le reçu : les retards se calculent tout seuls." },

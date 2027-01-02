@@ -238,7 +238,7 @@
   // Une page = une adresse (#moteurs, #paiements…), un titre ici, une <section id="sec-…"> dans admin.html et un rendu (rendus.x).
   const SECTIONS = { accueil: "Accueil", satisfaction: "Satisfaction des arbitres", carte: "Carte de France", couts: "Coût réel de chaque pièce", services: "Abonnements et services", dons: "Dons", caventes: "Analyses des ventes", offres: "Offres et réductions", parrainage: "Parrainage", usage: "Temps d'écran", seo: "Référencement", site: "Site vitrine", messages: "Envoyer un message", envois: "Historique et résultats", config: "Paramètres", tickets: "Tickets", moteurs: "Moteurs", journal: "Journal d'audit",
     arbitres: "Arbitres", fiches: "Fiches par zone", inscriptions: "Nouveaux comptes et blocages", agenda: "Matchs à venir", paiements: "Paiements", qualite: "Qualité des données", tech: "Performances & erreurs", cockpit: "Indicateurs", analyses: "Analyses", assistant: "Assistant IA", synthese: "Synthèse et rapports", suivi: "Arbitres à relancer", docs: "Documents", bord: "Tableau de bord comparé", finance: "Banque et trésorerie", apps: "Applications", rapports: "Rapports de la semaine et du mois",
-    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Demandes et retours des clients", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", budget: "Budget", compta: "Déclarations", cloture: "Clôture du mois", connexions: "Réglages compta" };
+    boutique: "Commandes de la boutique", atelier: "À faire (atelier)", bqsav: "Demandes et retours des clients", catalogue: "Catalogue", bqstock: "Stock", bqpromos: "Codes promo", bqreduc: "Réductions", sitefreq: "Fréquentation du site", bqreglages: "Réglages de la boutique", ca: "Tableau de bord", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", budget: "Budget", compta: "Déclarations", cloture: "Clôture du mois", connexions: "Réglages compta" };
   // b203 — MENU PAR MODULES : une entrée du menu = un module ; ses pages se déplient dessous. Les adresses ne changent pas : le module se déduit de la page.
   const MODULES = [
     // b289 (revue de Clément du 26/12, INBOX/RETOURS-ADMIN-2026-12-26) — moins d'entrées, plus d'air : { g } = titre discret d'un groupe, « caches » = pages
@@ -249,7 +249,7 @@
     { id: "tickets", ic: "tickets", nom: "Tickets", pages: ["tickets"] },
     { g: "Boutique" },
     { id: "ventes", ic: "commandes", nom: "Commandes", pages: ["boutique", "colis"], caches: ["atelier", "of", "bons", "station", "materiel", "bqexped"] },
-    { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "articles", "bqpromos"], caches: ["bqstock", "mouvements", "couts"] },
+    { id: "catalogue", ic: "stock", nom: "Produits et stock", pages: ["catalogue", "articles", "bqpromos", "bqreduc"], caches: ["bqstock", "mouvements", "couts"] },
     { id: "clients", ic: "clients", nom: "Clients", pages: ["bqsav", "clients"], caches: ["retours"] },
     { id: "achats", ic: "expedition", nom: "Fournisseurs", pages: ["bqfourn"] },
     { g: "Logiciels" },
@@ -259,7 +259,7 @@
     { g: "Argent" },
     { id: "compta", ic: "finance", nom: "Comptabilité", pages: ["ca", "caventes", "recettes", "charges", "factures", "finance", "compta", "dons", "docs"], caches: ["services", "budget", "cloture", "grandlivre"] },
     { g: "Communication" },
-    { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo"] },
+    { id: "site", ic: "site", nom: "Site web", pages: ["site", "sitetxt", "seo", "sitefreq"] },
     { id: "comm", ic: "planning", nom: "Réseaux et pubs", pages: ["comm", "compubs"], caches: ["compub"] },
     { id: "emailing", ic: "mails", nom: "E-mails et app", pages: ["messages", "commails", "envois"] },
     { id: "clubs", ic: "clubs", nom: "Clubs, comités, ligues", pages: ["comclubs"] },
@@ -299,6 +299,8 @@
   const AIDE = {
     factures: "Les factures de tes clients (numérotées par Stripe) et les avoirs. Tes factures d'achat se déposent dans Comptabilité › Charges.",
     bqpromos: "Codes de réduction de la boutique (vêtements, sifflets). Pour un abonnement, va dans Offres et réductions.",
+    bqreduc: "Un pourcentage de remise sur toute la boutique ou sur des articles, entre deux dates. Rien à taper pour le client : le prix baisse tout seul.",
+    sitefreq: "Combien de pages du site sont vues, d'où viennent les visiteurs, et jusqu'où ils vont avant de s'abonner ou d'acheter.",
     offres: "Tes réductions sur les abonnements, pour une personne, un groupe ou tous. Les codes de la boutique restent dans Boutique.",
     parrainage: "Un arbitre invite un collègue, et gagne un mois offert quand son filleul paie.",
     colis: "Une commande arrive ici quand toutes ses pièces sont floquées. Avec Boxtal branché, « Expédier » crée et imprime l'étiquette.",
@@ -338,7 +340,7 @@
     comclubs: "Tes contacts, avec la source de chaque adresse. Choisis une liste, prépare le mail, envoie-le depuis ta boîte.",
   };
   // Nom court de chaque page dans les onglets de son module.
-  const ONGLETS = { satisfaction: "Satisfaction", carte: "Carte de France", couts: "Coût réel", factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "Automatiques", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Étiquettes retour", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal des actions", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture et exports", finance: "Banque et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes et retours", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", usage: "Temps d'écran",
+  const ONGLETS = { satisfaction: "Satisfaction", carte: "Carte de France", couts: "Coût réel", factures: "Factures clients", compubs: "Pubs", pret: "Ouverture de la vente", fiches: "Fiches par zone", compub: "À valider", commails: "Automatiques", recettes: "Journaux", grandlivre: "Grand livre", charges: "Charges", comm: "Planning", mails: "Mails automatiques", retours: "Étiquettes retour", clients: "Clients", materiel: "Régler la douchette", colis: "Colis", of: "Flocage des pièces", articles: "Stock", mouvements: "Mouvements", station: "Scanner", bons: "Bons passés", bqfourn: "Fiches fournisseurs", bqexped: "Envoyer à la main (secours)", abos: "Abonnements", apps: "Vue d'ensemble", config: "Réglages", auto: "Automatismes", journal: "Journal des actions", site: "Pages du site", sitetxt: "Modifier une page", seo: "Référencement", assistant: "Poser une question", synthese: "Synthèse du jour", rapports: "Rapports", ca: "Tableau de bord", compta: "Déclarations", cloture: "Clôture et exports", finance: "Banque et trésorerie", bord: "Chiffres clés", docs: "Documents", suivi: "À relancer", boutique: "Commandes", atelier: "Commandes à fabriquer", bqsav: "Demandes et retours", catalogue: "Produits", bqstock: "Quantité en stock", bqpromos: "Codes promo", bqreduc: "Réductions", sitefreq: "Fréquentation", bqreglages: "Boutique", accueil: "Aujourd'hui", cockpit: "Indicateurs", analyses: "Analyses", arbitres: "Arbitres et OTM", inscriptions: "Nouveaux comptes et blocages", qualite: "Qualité des données", usage: "Temps d'écran",
     agenda: "Matchs à venir", paiements: "Paiements", messages: "Envoyer", envois: "Historique", tickets: "Tickets", sante: "Santé", moteurs: "Moteurs", tech: "Performances & erreurs", services: "Abonnements et services", dons: "Dons", caventes: "Analyses", offres: "Offres et réductions", parrainage: "Parrainage",
     rcaccueil: "Vue d'ensemble", rcusage: "Utilisation", rcarbitres: "Utilisateurs", rccodes: "Codes et thèmes", rcnomen: "Nomenclature", rctech: "Versions et erreurs", otm: "Vue d'ensemble", otmoff: "Officiels de table", budget: "Budget", connexions: "Réglages compta" };
   const liensPages = (mod, sec) => mod.pages.map((p) => '<a href="#' + esc(p) + '" data-page="' + esc(p) + '"' + (p === sec ? ' class="active" aria-current="page"' : "") + "><span>" + esc(ONGLETS[p] || SECTIONS[p]) + '</span><b class="nav-count"></b></a>').join("");
@@ -1444,7 +1446,7 @@
     // --- réglages de base (pub.boutique : actif, livraison, vendeur, dons) → action boutique.config.set
     {
       const G0 = { seuil: 5900, relais: [449, 0], domicile: [749, 399] };   // grille de départ (doc LIVRAISON du 29/11)
-      const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {}, vac = cfg.vacances || {};
+      const g = cfg.livraison && Number.isInteger(cfg.livraison.seuil) ? cfg.livraison : null, gg = g || G0, dons = cfg.dons || {}, vac = cfg.vacances || {}, leg = cfg.legal || {};
       const e2 = (c) => ((Number(c) || 0) / 100).toFixed(2).replace(".", ",");
       const champE = (id, v, lib) => '<span class="eu"><input id="' + id + '" inputmode="decimal" value="' + e2(v) + '" aria-label="' + lib + '"><i>€</i></span>';
       const partie = (t, sous, h) => '<fieldset class="rgb"><legend>' + t + "</legend>" + (sous ? '<p class="mut">' + sous + "</p>" : "") + h + "</fieldset>";
@@ -1454,11 +1456,12 @@
           "<tr><th>Point relais</th><td>" + champE("bqCfgR0", gg.relais[0], "Point relais, sous le seuil") + "</td><td>" + champE("bqCfgR1", gg.relais[1], "Point relais, dès le seuil") + "</td></tr>" +
           "<tr><th>À domicile</th><td>" + champE("bqCfgD0", gg.domicile[0], "Domicile, sous le seuil") + "</td><td>" + champE("bqCfgD1", gg.domicile[1], "Domicile, dès le seuil") + "</td></tr></tbody></table>") +
         partie("Vendeur", "Affiché dans les mentions légales et sur les bons de livraison.", '<input id="bqCfgVend" maxlength="200" aria-label="Vendeur" placeholder="Prénom Nom EI, adresse complète, SIRET" value="' + esc(cfg.vendeur || "") + '">') +
+        partie("Sur chaque fiche produit", "Le nom, l'adresse postale et le mail du vendeur, et l'identifiant Refashion (tri des textiles) : la loi les demande sur chaque fiche. Vide = rien ne s'affiche.", '<div class="rgb-g"><label>Nom du vendeur<input id="bqCfgLf" maxlength="120" value="' + esc(leg.fabricant || "") + '"></label><label>Adresse postale<input id="bqCfgLa" maxlength="200" value="' + esc(leg.adresse || "") + '"></label><label>Mail de contact<input id="bqCfgLm" type="email" maxlength="120" value="' + esc(leg.mail || "") + '"></label><label>Identifiant Refashion<input id="bqCfgLr" maxlength="40" placeholder="FR123456_11ABCD" value="' + esc(leg.refashion || "") + '"></label></div>') +
         partie("Dons", "1 € par pièce rose ou bleue. La loi demande de nommer l'organisme qui le reçoit.", '<div class="rgb-g"><label>Pièces roses<input id="bqCfgRose" maxlength="120" value="' + esc(dons.rose || "") + '"></label><label>Pièces bleues<input id="bqCfgBleu" maxlength="120" value="' + esc(dons.bleu || "") + '"></label></div>') +
         partie("Commande minimum", "Montant d'articles à partir duquel on peut payer. 0 = pas de minimum.", champE("bqCfgMin", cfg.minimum || 0, "Commande minimum")) +
         partie("Message en haut de la boutique", "Une phrase courte. Vide = rien ne s'affiche.", '<input id="bqCfgMsg" maxlength="160" aria-label="Message en haut de la boutique" placeholder="Ex. : commandes passées avant le 10 livrées avant Noël" value="' + esc(cfg.message || "") + '">') +
         partie("Vacances", "Entre ces deux dates, le site met les commandes en pause. Vide = pas de pause.", '<div class="rgb-g"><label>Du<input type="date" id="bqCfgVdu" value="' + esc(vac.du || "") + '"></label><label>Au (compris)<input type="date" id="bqCfgVau" value="' + esc(vac.au || "") + '"></label><label>Message aux clients<input id="bqCfgVmsg" maxlength="200" placeholder="Facultatif" value="' + esc(vac.message || "") + '"></label></div>') +
-        partie("Réglé ailleurs", "", '<div class="row"><a class="btn sm" href="#config/admin.atelier">Délais et alertes de stock</a><a class="btn sm" href="#auto">Mails aux clients</a><a class="btn sm" href="#pret">Ouvrir ou flouter les pages</a><a class="btn sm" href="#bqpromos">Codes promo</a></div>') +
+        partie("Réglé ailleurs", "", '<div class="row"><a class="btn sm" href="#config/admin.atelier">Délais et alertes de stock</a><a class="btn sm" href="#auto">Mails aux clients</a><a class="btn sm" href="#pret">Ouvrir ou flouter les pages</a><a class="btn sm" href="#bqpromos">Codes promo</a><a class="btn sm" href="#bqreduc">Réductions</a></div>') +
         '<div class="row"><button class="btn pri" id="bqCfgOk">Enregistrer les réglages</button></div>';
       const cents = (id) => { const s = el.querySelector("#" + id).value.trim().replace(",", "."); if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null; return Math.round(parseFloat(s) * 100); };
       if (cfg.actif !== true && OUTILS.pret) OUTILS.pret.garder(el.querySelector("#bqCfgActif"), "boutique");   // b283 : la case d'ouverture est grisée tant que « Prêt à vendre » dit non
@@ -1472,12 +1475,16 @@
         const minimum = cents("bqCfgMin"), du = el.querySelector("#bqCfgVdu").value, au = el.querySelector("#bqCfgVau").value;
         if (minimum == null || minimum > 20000) return toast("Commande minimum : entre 0 et 200 €", "err");
         if (!du !== !au || au < du) return toast("Vacances : il faut deux dates, la fin après le début", "err");
+        const champL = (id) => el.querySelector("#" + id).value.trim(), legal = { fabricant: champL("bqCfgLf"), adresse: champL("bqCfgLa"), mail: champL("bqCfgLm"), refashion: champL("bqCfgLr") };
+        if (legal.mail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(legal.mail)) return toast("Mail de contact du vendeur : adresse mal écrite", "err");
+        if (legal.refashion && !/^[A-Z0-9_-]{6,40}$/i.test(legal.refashion)) return toast("Identifiant Refashion : lettres, chiffres et tirets seulement", "err");
+        const aLegal = cfg.legal != null || Object.values(legal).some(Boolean);   // champ récent : envoyé seulement quand il sert
         if (actif && vendeur.length < 10) return toast("Pour ouvrir, remplis d'abord le vendeur (Prénom Nom EI, adresse)", "err");
         if (actif && cfg.actif !== true && !(await confirmer("Ouvrir la boutique", "Les clients pourront <strong>payer pour de vrai</strong> dès maintenant. Vérifie que Stripe est en mode réel et que les fiches sont prêtes.", "Ouvrir"))) return;
         if (!actif && cfg.actif === true && !(await confirmer("Fermer la boutique", "Plus aucun achat possible. Les commandes déjà payées continuent normalement.", "Fermer", true))) return;
         bt.disabled = true;
         try {
-          await admin("boutique.config.set", { actif, livraison: L, vendeur, dons: { rose: el.querySelector("#bqCfgRose").value.trim(), bleu: el.querySelector("#bqCfgBleu").value.trim() }, minimum, message: el.querySelector("#bqCfgMsg").value.trim(), vacances: du ? { du, au, message: el.querySelector("#bqCfgVmsg").value.trim() } : null });
+          await admin("boutique.config.set", { actif, livraison: L, vendeur, dons: { rose: el.querySelector("#bqCfgRose").value.trim(), bleu: el.querySelector("#bqCfgBleu").value.trim() }, minimum, message: el.querySelector("#bqCfgMsg").value.trim(), vacances: du ? { du, au, message: el.querySelector("#bqCfgVmsg").value.trim() } : null, legal: aLegal ? legal : undefined });
           toast("Réglages enregistrés ✓ (le site les prend au prochain chargement)", "ok"); relire(true);
         } catch (e) { toast(e.message, "err"); bt.disabled = false; }
       };
@@ -1539,6 +1546,7 @@
       const commun = { type: t, valeur, debut: cp.debut.value || null, fin: cp.fin.value || null, min_panier: min, note: cp.note.value.trim() }, deja = promos.find((x) => x.code === code);
       if (!Number.isInteger(valeur) || valeur < 1 || (t === "pourcent" && valeur > 100)) return toast("Remise : 1 à 100 %, ou un montant en euros", "err");
       if (Number.isNaN(min)) return toast("Achat minimum mal écrit : ex. 40", "err");
+      { const r = !enLot() && OUTILS.bqReduc ? OUTILS.bqReduc.refusPromo(t, valeur, cp.max.value) : ""; if (r) return toast(r, "err"); }   // 02/01/2027 : même règle que le serveur
       if (commun.debut && commun.fin && commun.fin < commun.debut) return toast("La fin est avant le début", "err");
       if (!(enLot() ? /^[A-Z0-9]{2,14}$/ : /^[A-Z0-9-]{3,24}$/).test(code)) return toast(enLot() ? "Début des codes : 2 à 14 lettres ou chiffres" : "Code : 3 à 24 lettres, chiffres ou tirets", "err");
       if (enLot() && !(nb >= 1 && nb <= 200)) return toast("Nombre de codes : 1 à 200", "err");
@@ -2988,7 +2996,7 @@
 
   // b170 — rapports DMARC : qui envoie des mails au nom de referee-tracker.fr, et sont-ils authentifiés ?
   // b215 — noms affichés des formules : ceux de la liste officielle (ETUDES-2026-12-12/liste-officielle-packs.json, D14 corrigée : « Élite »). Les codes restent ceux de la base.
-  const PACKS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", option_clips: "Option REF CLIPS", clips: "REF CLIPS seul", fondateur: "Fondateur" };
+  const PACKS = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", option_clips: "Option REF CLIPS", clips: "REF CLIPS seul", fondateur: "Fondateur", otm_table: "Table", otm_table_pro: "Table Pro" };   // 02/01/2027 : + OTM Tracker
   /* b176 — Abonnements : vente ouverte ou non, nombre de Fondateurs, état de chaque arbitre (même règle que l'app). null = base pas encore créée. */
   const aboCarteHtml = (D, seul) => {   // seul : la ligne d'un seul arbitre, dans sa fiche
     const ETAT = { complet: ["Accès complet", "blue"], elite: [PACKS.elite, "green"], pro: ["Pro", "green"], essentiel: ["Essentiel", "green"], decouverte: ["Découverte", "blue"], lecture_seule: ["Lecture seule", "orange"] };

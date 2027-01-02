@@ -24,6 +24,10 @@ assert.deepStrictEqual([["", 0, 0], ["x", 0, 0], ["x", 5, 0], ["x", 0, 1], ["x",
 assert.strictEqual(X.etatAffichage("x", "2026-12-26", "2026-12-26", "2026-12-26"), "ligne", "le dernier jour est compris");
 assert.deepStrictEqual(["/boutique/", "//pirate.fr", "/\\pirate.fr", "https://www.referee-tracker.fr/otm/", "https://referee-tracker.fr.pirate.fr/", "javascript:alert(1)"].map(X.lienSite), [true, false, false, true, false, false]);
 
+// Bandeau du site : pages choisies (aucune ou toutes = toutes les pages ; un mot inconnu est ignoré).
+assert.deepStrictEqual([undefined, [], ["tarifs", "boutique"], ["boutique", "inconnue"], ["accueil", "application", "otm", "clips", "tarifs", "boutique", "guides", "autres"]].map(X.pagesTxt), ["toutes les pages", "toutes les pages", "Tarifs, Boutique", "Boutique", "toutes les pages"]);
+assert.ok(typeof X.changer === "function" && typeof X.reglage === "function", "la page Réductions s'en sert pour poser le bandeau");
+
 // Barème et échéancier.
 assert.deepStrictEqual([X.saisonDe("2026-07-29"), X.saisonDe("2026-07-30"), X.saisonDe("2027-01-05")], ["2025/2026", "2026/2027", "2026/2027"]);
 let D = X.lireBareme({ zone: "CD 67", montants: [{ groupe: "designe", categorie: "U13", montant: 20.5 }, { groupe: "designe", categorie: "U15", montant: 9000 }, { groupe: "autre", categorie: "U17", montant: 3 }, { groupe: "designe", categorie: "U13", montant: 21 }], periodes: [{ debut: "2027-02-30", fin: "2027-03-01", paiement: "2027-03-10" }] });

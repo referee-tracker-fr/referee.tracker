@@ -14,6 +14,8 @@ const auj = "2027-01-20", e = (o) => A.offres.etat(Object.assign({ actif: true, 
 assert.deepStrictEqual([e({}), e({ actif: false }), e({ debut: "2027-01-21" }), e({ fin: "2027-01-19" }), e({ fin: auj }), e({ max_usages: 1, utilises: ["x"] })], ["En cours", "Arrêtée", "À venir", "Terminée", "En cours", "Plafond atteint"]);
 let m = A.offres.message({ type: "pourcent", valeur: 20, duree_mois: 1, code: "MERCI-1", pour: [] }, "Lou"); assert.ok(/^Salut Lou, /.test(m) && /MERCI-1/.test(m), m);
 m = A.offres.message({ type: "mois", valeur: 2, duree_mois: 1, code: "MERCI-1", pour: ["x"], fin: "2027-06-30" }, "Lou"); assert.ok(!/MERCI-1/.test(m) && /2 mois gratuits/.test(m) && /30\/06\/2027/.test(m), "offre personnelle : pas de code à taper");
+// « Afficher sur le site » : jamais pour une offre réservée ou une formule offerte ; pas envoyé tant que personne ne l'a coché (serveur d'avant).
+assert.deepStrictEqual([["pourcent", 0, true, undefined], ["pourcent", 2, true, undefined], ["formule", 0, true, undefined], ["pourcent", 0, false, undefined], ["pourcent", 0, false, true], ["pourcent", 3, true, true]].map((x) => A.offres.surSite(...x)), [true, undefined, undefined, undefined, false, false]);
 // Bascule : même fin d'essai que rt_fin_essai dans la base (jour d'ouverture + 15, jusqu'à minuit).
 assert.strictEqual(A.bascule.finEssai("2027-01-15"), "2027-01-30"); assert.ok(/30\/01\/2027/.test(A.bascule.message("essai", "Lou", "2027-01-15")) && /Découverte/.test(A.bascule.message("essai", "Lou", "")));
 // Parrains : les validés d'abord.

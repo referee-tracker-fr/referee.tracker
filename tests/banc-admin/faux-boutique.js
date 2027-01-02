@@ -59,7 +59,7 @@
       if (a === "boutique.promo.supprimer") { PRO.splice(PRO.findIndex((x) => x.code === b.code), 1); return ok(); }
       if (a === "boutique.promo.lot") { const codes = Array.from({ length: b.nombre }, (_, i) => b.prefixe + "-BANC" + String(i).padStart(2, "0")); codes.forEach((code) => PRO.unshift({ code, type: b.type, valeur: b.valeur, usages: 0, max_usages: 1, actif: true, lot: b.prefixe + "-banc", min_panier: b.min_panier, note: b.note })); return ok({ codes, lot: b.prefixe + "-banc" }); }
       if (a === "boutique.promo.lot.actif") { PRO.forEach((x) => { if (x.lot === b.lot) x.actif = b.actif; }); return ok(); }
-      if (a === "boutique.config.set") { Object.assign(CFG, { actif: b.actif, livraison: b.livraison, vendeur: b.vendeur, dons: b.dons, minimum: b.minimum, message: b.message, vacances: b.vacances }); return ok(); }
+      if (a === "boutique.config.set") { Object.assign(CFG, { actif: b.actif, livraison: b.livraison, vendeur: b.vendeur, dons: b.dons, minimum: b.minimum, message: b.message, vacances: b.vacances }, b.legal ? { legal: b.legal } : null); return ok(); }
       if (a === "boutique.auto.set") { CFG.auto = b.auto; return ok(); }
       return ko("Action inconnue du banc : " + a);
     },

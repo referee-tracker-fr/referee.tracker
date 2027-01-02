@@ -55,14 +55,15 @@
   // b229 — un match OTM à venir (code e-Marque, correspondant du club) : dossier OTM, « Mon sac », « Je ne peux pas venir ».
   match({ date_match: "2026-12-27", heure_rdv: "20:00", niveau_administratif: "Départemental", code_competition: "DM2", libelle_competition: "DM2 (Poule A)", recevant: "ILLKIRCH BC", visiteur_evenement: "FURDENHEIM BC", recevant_court: "Illkirch", visiteur_court: "Furdenheim", salle: "Gymnase", ville: "Illkirch-Graffenstaden", km_a_r_stats: 16, indemnite_totale: 18, indemnise_par: "LE CLUB RECEVANT", paiement_type: "Club recevant", regime: "cd67", mon_role: "OTM – Marqueur", code_e_marque: "BANC7Q2X", correspondant_recevant_nom_tel: "M. EXEMPLE 03 88 00 00 00", otm_chronometreur: "LAMBERT Noé", collegue_nom: "WEBER Léa", collegue_role: "Arbitre n°1" });
   if (/[?&]sans_hotel\b/.test(location.search)) for (let i = M.length - 1; i >= 0; i--) if (M[i].km_a_r_stats >= 400) M.splice(i, 1);
-  /* b239 — formule Découverte : /banc.html?formule=decouverte (&otm=1 : OTM seul ; &abonne=1 : fin d'abonnement au lieu de fin d'essai).
-     Même règle que la base (rt_decouverte.sql) : un match réduit ne part pas vers l'app, seulement sa date. */
+  /* b239 — formule Découverte : /banc.html?formule=decouverte (&otm=1 : OTM seul ; &abonne=1 : fin d'abonnement au lieu de fin d'essai ; &neuf=1 : compte neuf, sans essai).
+     Même règle que la base (rt_decouverte.sql) : un match réduit ne part pas vers l'app, seulement sa date.
+     Gamme OTM Tracker : ?formule=otm_table ou otm_table_pro (&otm=1 : OTM seul, sinon arbitre et OTM). */
   const DEC = /[?&]formule=decouverte\b/.test(location.search), OTM = /[?&]otm=1\b/.test(location.search), FIN = "2026-10-15T10:00:00Z";
   const jourDans = n => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   if (DEC) {
     [[3, "5x5"], [10, "5x5"], [16, "3x3"], [17, "5x5"]].forEach(([n, format], i) => match({ date_match: jourDans(n), format, code_competition: "RM2", libelle_competition: "RM2 (Poule C)", recevant: format === "3x3" ? "" : "SECRET " + i, visiteur_evenement: format === "3x3" ? "SECRET 3x3" : "REININGUE BC", salle: "Salle polyvalente", ville: "Morschwiller", km_a_r_stats: 40, indemnite_totale: 60, statut: i === 3 ? "Annulé" : "Actif" }));
-    try { if (OTM) localStorage.setItem("rt_officiel", "otm"); else localStorage.removeItem("rt_officiel"); } catch (e) {}
   }
+  if (DEC || /[?&]formule=otm_/.test(location.search)) try { if (OTM) localStorage.setItem("rt_officiel", "otm"); else localStorage.removeItem("rt_officiel"); } catch (e) {}
   function ouverts() {
     const auj = jourDans(0), pro = M.filter(r => r.format === "5x5" && r.statut === "Actif" && r.date_match >= auj).map(r => r.date_match).sort()[0];
     return new Set(M.filter(r => r.source === "MANUEL" || r.date_match < FIN.slice(0, 10) || (r.format === "5x5" && (r.date_match === pro || (r.date_match.slice(0, 7) === auj.slice(0, 7) && r.date_match <= auj)))).map(r => r.uid));
@@ -107,9 +108,9 @@
     const u = new URL(url), table = u.pathname.replace("/rest/v1/", ""), m = (opts && opts.method || "GET").toUpperCase(), q = u.searchParams;
     if (table.indexOf("rpc/") === 0) {
       { let corps = null; try { corps = JSON.parse((opts && opts.body) || "null"); } catch (e) {} window.__banc.rpc.push({ nom: table.slice(4), corps }); }   // b205 : appels de fonctions de la base, pour les tests
-      const F = (/[?&]formule=(essentiel|pro|elite|lecture_seule)\b/.exec(location.search) || [])[1];
-      if (F && table === "rpc/rt_mon_acces") return rep({ pack: F, formule: F === "lecture_seule" ? null : F, etat: "actif", paiement_actif: true, decouverte_ouverte: true, payee_jusqu_au: "2027-09-01T00:00:00Z", periode: "saison" });
-      if (DEC && table === "rpc/rt_mon_acces") return rep({ pack: "decouverte", etat: /[?&]abonne=1/.test(location.search) ? "resilie" : "essai", paiement_actif: true, decouverte_ouverte: true, decouverte_depuis: FIN });
+      const F = (/[?&]formule=(essentiel|pro|elite|lecture_seule|otm_table_pro|otm_table)\b/.exec(location.search) || [])[1];
+      if (F && table === "rpc/rt_mon_acces") return rep({ pack: F, formule: F === "lecture_seule" ? null : F, gamme: /^otm_/.test(F) ? "otm" : "arbitre", etat: "actif", paiement_actif: true, decouverte_ouverte: true, payee_jusqu_au: "2027-09-01T00:00:00Z", periode: "saison" });
+      if (DEC && table === "rpc/rt_mon_acces") return rep(/[?&]neuf=1/.test(location.search) ? { pack: "decouverte", paiement_actif: true, decouverte_ouverte: true } : { pack: "decouverte", etat: /[?&]abonne=1/.test(location.search) ? "resilie" : "essai", paiement_actif: true, decouverte_ouverte: true, decouverte_depuis: FIN });
       if (DEC && table === "rpc/rt_decouverte") { const o = ouverts(); return rep({ reduits: M.filter(r => !o.has(r.uid)).map(r => ({ date: r.date_match, format: r.format, annule: r.statut !== "Actif" })), essai: M.filter(r => r.date_match < FIN.slice(0, 10)).map(r => r.uid) }); }
       if (table === "rpc/rt_fiche_maj") { T.profils[0].fiche_maj_le = new Date().toISOString(); return rep({ ok: true, niveau: T.profils[0].niveau, cf: true }); }
       if (table === "rpc/rt_import_etat") return rep({ ok: true, fichiers: 0 });

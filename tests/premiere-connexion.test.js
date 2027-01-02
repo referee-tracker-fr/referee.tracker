@@ -18,6 +18,14 @@ assert.deepStrictEqual(parcours(ONBOARD.AVEC_VEHICULE), [2, 4, 6], "court : le v
 assert.deepStrictEqual(parcours(ONBOARD.TOUTES), [0, 1, 2, 3, 4, 5, 6], "complet : les sept étapes, comme avant");
 ONBOARD.aller(1); assert.strictEqual(ONBOARD.etape, 1, "complet : retour direct à une étape en erreur");
 
+// Compte neuf en Découverte (02/01/2027, plus d'essai à l'inscription) : la visite guidée le dit, une fois, juste après l'accueil.
+{ const doc = { documentElement: { classList: { contains: () => false } } }, win = { innerWidth: 1280 };
+  const TOUR = new Function("window", "document", "rtMarque_", objet("TOUR"))(win, doc, () => ({ nom: "OTM Tracker" })), n = TOUR.etapes().length;
+  assert.ok(!TOUR.etapes().some(e => /Découverte/.test(e.titre)), "formule payante ou vente fermée : visite inchangée");
+  win.rtDecouverte = { actif: true }; const L = TOUR.etapes();
+  assert.strictEqual(L.length, n + 1); assert.strictEqual(L[1].titre, "Tu es en Découverte"); assert.ok(/gratuite, sans limite de durée\..*dans Mon profil\.$/.test(L[1].texte), L[1].texte);
+  doc.documentElement.classList.contains = c => c === "rt-store"; assert.ok(!/Mon profil/.test(TOUR.etapes()[1].texte), "app des stores : aucune invitation à changer de formule"); }
+
 (async () => {
   const base = { telephone: "0612345678", nom_ffbb: "MARTIN JULIE", email_ffbb: "julie@exemple.fr", zones: { cd: "CD67", ligue: "LRGEB", cf: true } };
   ONBOARD.profil = Object.assign({ officiel: "arbitre", niveau: "Région 2 (REG-2) – JPR Bleu" }, base);

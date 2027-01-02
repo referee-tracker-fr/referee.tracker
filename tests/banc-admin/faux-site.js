@@ -1,6 +1,8 @@
 /* Banc de l'admin (b289), EN AJOUT après faux-listes.js : « Modifier une page » (site.page.…) et « Référencement » (seo.google au format 2, seo.bing, pubs du planning).
    Tout est INVENTÉ et gardé en mémoire. ?jeton=non : pas relié au site, page en lecture ; ?site=change : la page change en ligne juste avant ta première publication ;
-   ?site=ancien : serveur pas encore mis à jour. ?seo=non | erreur | inconnue (comme avant), ?seo=vieux : relevé d'avant ce lot, ?seo=sansia ; ?bing=oui. */
+   ?site=ancien : serveur pas encore mis à jour. ?seo=non | erreur | inconnue (comme avant), ?seo=vieux : relevé d'avant ce lot, ?seo=sansia ; ?bing=oui.
+   02/01/2027 : fréquentation du site (site.frequentation ; ?freq=non : pas installée, ?freq=vide : aucune visite, ?freq=ancien : serveur pas à jour) et réductions de la boutique
+   (boutique.reductions.… ; ?reduc=non : pas installées, ?reduc=ancien : serveur pas à jour). */
 (function () {
   "use strict";
   const suivant = window.fetch, Q = new URLSearchParams(location.search), J = 864e5, now = Date.now(), jour = (n) => new Date(now - n * J).toISOString().slice(0, 10);
@@ -44,8 +46,32 @@
   }
   const bing = () => (Q.get("bing") === "oui" ? ok({ configure: true, donnees: { jours: Array.from({ length: 90 }, (_, i) => ({ jour: jour(92 - i), clics: i % 4, impressions: 10 + (i % 9) })), requetes: [{ k: "arbitre basket logiciel", clics: 9, impressions: 80, position: 4.2 }] } }) : ok({ configure: false, donnees: null }));
   const PUBS = [{ id: "fx1", date: jour(12), canal: "pub_meta", titre: "Campagne inventée A", budget: 50, depense: 42.5, impressions: 8200, clics: 130, resultats: 6 }, { id: "fx2", date: jour(4), canal: "pub_google", titre: "Campagne inventée B", budget: 30 }, { id: "fx3", date: jour(60), canal: "pub_google", titre: "Campagne inventée C", budget: 30, depense: 28, impressions: 2100, clics: 40, resultats: 1 }];
+  // ---------- fréquentation du site : chiffres INVENTÉS ----------
+  function frequentation(b) {
+    const F = Q.get("freq"), P = { installe: F !== "non", du: b.du, au: b.au }; if (F === "ancien") return ko("Action inconnue"); if (F === "non") return ok(P);
+    if (F === "vide") return ok(Object.assign(P, { depuis_le: null, total: 0, jours: [], pages: [], sources: [], appareils: {}, langues: {}, entonnoir: { tarifs: 0, panier: 0, inscription: 0 }, abonnements: null, boutique: null }));
+    const jours = []; for (let d = b.du, i = 0; d <= b.au && i < 400; d = new Date(Date.parse(d + "T12:00:00Z") + J).toISOString().slice(0, 10), i++) jours.push({ jour: d, vues: 40 + (i * 37) % 90 });
+    const total = jours.reduce((t, x) => t + x.vues, 0), part = (L, k) => L.map(([n, p]) => ({ [k]: n, vues: Math.round(total * p) }));
+    return ok(Object.assign(P, { depuis_le: jour(400), total, jours, pages: part([["/", 0.3], ["/tarifs.html", 0.16], ["/boutique/", 0.14], ["/application/", 0.1], ["/otm/", 0.08], ["/clips/", 0.07], ["/guides/arbitre-basket-indemnites-kilometriques-bareme-de-la-saison.html", 0.06], ["/en/", 0.04], ["/panier.html", 0.03], ["/inscription.html", 0.02]], "chemin"),
+      sources: part([["direct", 0.4], ["google.com", 0.25], ["google.fr", 0.1], ["instagram.com", 0.1], ["bing.com", 0.05], ["l.facebook.com", 0.04], ["un-site-de-basket-au-nom-tres-long.exemple.test", 0.03]], "source"),
+      appareils: { telephone: Math.round(total * 0.66), ordinateur: Math.round(total * 0.3), tablette: Math.round(total * 0.04) }, langues: { fr: Math.round(total * 0.93), en: Math.round(total * 0.07) },
+      entonnoir: { tarifs: Math.round(total * 0.16), panier: Math.round(total * 0.03), inscription: Math.round(total * 0.02) }, abonnements: { inscriptions: 7 }, boutique: { visite: 640, vue: 1210, ajout: 96, panier: 58, retrait: 9, paiement: 31, commandes: 22 } }));
+  }
+  // ---------- réductions de la boutique : gardées en mémoire, mêmes refus que le serveur pour l'essentiel ----------
+  const h = (n) => new Date(now + n * 36e5).toISOString();
+  let RED = [{ id: "00000000-0000-4000-8000-0000000000a1", nom: "Soldes d'hiver inventés", pct: 20, debut: h(-48), fin: h(240), articles: [], cree_le: h(-60) }, { id: "00000000-0000-4000-8000-0000000000a2", nom: "Rentrée inventée", pct: 15, debut: h(2000), fin: h(2300), articles: ["hoodie-arch"], cree_le: h(-10) },
+    { id: "00000000-0000-4000-8000-0000000000a3", nom: "Black Friday inventé", pct: 30, debut: h(-900), fin: h(-800), articles: [], cree_le: h(-950) }];
+  function reductions(b) {
+    const R = Q.get("reduc"), a = b.action.slice(20), x = RED.find((r) => r.id === b.id), t = new Date().toISOString(); if (R === "ancien") return ko("Action inconnue");
+    if (a === "liste") return ok({ installe: R !== "non", data: R === "non" ? [] : RED.slice().sort((p, q) => (p.debut < q.debut ? 1 : -1)) });
+    if (a === "creer") { if (!(b.pct >= 5 && b.pct <= 70) || !b.fin) return ko("Pourcentage : un nombre entier de 5 à 70"); const n = { id: "00000000-0000-4000-8000-" + String(Date.now()).slice(-12), nom: b.nom, pct: b.pct, debut: b.debut || t, fin: b.fin, articles: b.articles || [], cree_le: t }; RED.push(n); return ok({ id: n.id, debut: n.debut, fin: n.fin }); }
+    if (a === "arreter") { if (!x || x.debut > t || x.fin <= t) return ko("Cette réduction n'est pas en cours : rien à arrêter", 409); x.fin = t; return ok(); }
+    if (a === "supprimer") { if (!x || x.debut <= t) return ko("Cette réduction a déjà commencé : arrête-la au lieu de la supprimer", 409); RED = RED.filter((r) => r !== x); return ok(); }
+    return ko("Action inconnue");
+  }
   window.fetch = async function (url, init) {
     const u = String(url && url.url ? url.url : url); let b = null; if (/\/functions\/v1\/admin$/.test(u)) try { b = JSON.parse(init.body); } catch (e) { b = null; }
+    if (b && b.action === "site.frequentation") return frequentation(b); if (b && /^boutique\.reductions\./.test(b.action)) return reductions(b);
     if (b && /^site\.page\./.test(b.action)) return site(b); if (b && b.action === "seo.google") return google(b); if (b && b.action === "seo.bing") return bing();
     const r = await suivant(url, init); if (!b || b.action !== "config.get" || vide) return r;
     const j = await r.json(); if (!(j.data || []).some((x) => x.cle === "admin.communication")) j.data = (j.data || []).concat([{ cle: "admin.communication", valeur: { liste: PUBS, clubs: Q.get("clubs") === "non" ? [] : window.__banc.clubs || [] } }]); return ok(j);

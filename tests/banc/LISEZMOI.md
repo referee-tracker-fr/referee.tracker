@@ -34,6 +34,8 @@ Sur /banc.html, charger tests/banc/audit-responsive.js puis rtAuditDims("nom") :
 ## Formule Découverte (b239)
 - http://localhost:8792/banc.html?formule=decouverte : l'app vue par une personne en gratuit. `&otm=1` : OTM seul. `&abonne=1` : fin d'un abonnement.
   `?formule=essentiel` (ou `pro`, `elite`, `lecture_seule`) : les autres formules.
+  `&neuf=1` : compte neuf, en Découverte dès l'inscription (aucun écran « Ton essai est terminé »).
+  `?formule=otm_table` (ou `otm_table_pro`) : gamme OTM Tracker ; les matchs d'arbitre restent listés, leur détail est fermé. `&otm=1` : OTM seul.
   Le faux serveur n'envoie que la date des matchs réduits ; leur club s'appelle « SECRET » : ce mot ne doit apparaître nulle part dans l'app.
 
 ## Moteur lent, moteur muet, pannes (b205)

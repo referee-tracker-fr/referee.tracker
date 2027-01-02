@@ -3,8 +3,11 @@
    La base décide ce qui part vers l'app (rt_decouverte et règle de lecture sur « matchs ») : ici, seulement l'affichage. */
 (function () {
   "use strict";
-  const NOM = { essentiel: "Essentiel", pro: "Pro", elite: "Élite" };
-  const DANS = { essentiel: "Inclus dans Essentiel, Pro et Élite.", pro: "Inclus dans Pro et Élite.", elite: "Inclus dans Élite." };
+  // Gamme OTM Tracker (02/01/2027) : un OTM seul lit « Table » et « Table Pro » ; pas d'Élite à la table.
+  const otm = () => { try { return officielUtilisateur_() === "otm"; } catch (e) { return false; } };
+  const NOM = (f) => (otm() && { essentiel: "Table", pro: "Table Pro" }[f]) || { essentiel: "Essentiel", pro: "Pro", elite: "Élite" }[f];
+  const DANS = (f) => (otm() ? { essentiel: "Inclus dans Table et Table Pro.", pro: "Inclus dans Table Pro.", elite: "Inclus dans la formule Élite de Referee Tracker." }
+    : { essentiel: "Inclus dans Essentiel, Pro et Élite.", pro: "Inclus dans Pro et Élite.", elite: "Inclus dans Élite." })[f];
   const L = (t, s, v, c) => `<div class="dec-ex-l"><span>${t}<small>${s}</small></span>${v ? `<strong class="${c || ""}">${v}</strong>` : ""}</div>`;
   const barres = [["Sept.", 45], ["Oct.", 70], ["Nov.", 58], ["Déc.", 100]].map(([m, h]) => `<div><i style="height:${h}%"></i><span>${m}</span></div>`).join("");
   // Page fermée : [nom, formule, accroche, phrase, exemple inventé]
@@ -20,19 +23,19 @@
     rapports: ["Rapports", "pro", "Ton rapport déjà pré-rempli", "L'app remplit le formulaire avec ta convocation. Tu relis et tu envoies.", L("Date, équipes, salle", "Repris de la convocation", "Rempli", "ok") + L("Ta description", "Mise en forme pour toi", "À relire", "att")],
     progression: ["Progression", "elite", "Vois où tu progresses", "Tes observations, tes notes et tes axes de travail.", L("Observation du 17 oct.", "Point fort : communication", "14,2 / 20") + L("Observation du 7 nov.", "À travailler : placement", "15,1 / 20")]
   };
-  // Petite fenêtre d'une ligne réduite : [titre, phrase, formule]
+  // Petite fenêtre d'une ligne réduite : [titre, phrase, début de la ligne de formule]
   const INFO = {
-    match: ["Match à venir", "Le détail s'ouvre ici quand c'est ton prochain match. D'ici là, ta convocation fait foi.", "Tous tes matchs en entier : inclus dans Essentiel, Pro et Élite."],
-    passe: ["Matchs plus anciens", "Ils sont bien enregistrés. Rien n'est effacé.", DANS.essentiel],
-    troisx3: ["Tournois 3x3", "Ils sont bien enregistrés. Garde ta convocation pour les détails.", DANS.essentiel],
-    ajout: ["Match sans convocation", "Pour noter à la main un match de club, un tournoi ou un amical.", DANS.essentiel]
+    match: ["Match à venir", "Le détail s'ouvre ici quand c'est ton prochain match. D'ici là, ta convocation fait foi.", "Tous tes matchs en entier : "],
+    passe: ["Matchs plus anciens", "Ils sont bien enregistrés. Rien n'est effacé.", ""],
+    troisx3: ["Tournois 3x3", "Ils sont bien enregistrés. Garde ta convocation pour les détails.", ""],
+    ajout: ["Match sans convocation", "Pour noter à la main un match de club, un tournoi ou un amical.", ""]
   };
   // reduits : { date, format, annule } ; essai : identifiants des matchs reçus avant Découverte (affichés en entier).
   let actif = false, D = { reduits: [], essai: [] }, essai = new Set();
 
   const eur = (n) => (Number(n) || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const jour = (d, o) => d.toLocaleDateString("fr-FR", o);
-  const pastille = (f) => `<span class="dec-pill dec-pill--${f}">${NOM[f]}</span>`;
+  const pastille = (f) => `<span class="dec-pill dec-pill--${f}">${NOM(f)}</span>`;
   const jourLocal = (s) => { const [a, m, j] = String(s).split("-").map(Number); return new Date(a, m - 1, j); };
   const minuit = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 
@@ -63,11 +66,11 @@
       <div class="dec-tot"><div><strong>${n}</strong><span>match${n > 1 ? "s" : ""} joué${n > 1 ? "s" : ""}</span></div><div><strong>${eur(l.reduce((t, r) => t + (r._amount || 0), 0))}</strong><span>indemnités</span></div><div><strong>${Math.round(l.reduce((t, r) => t + (r._kmEff || 0), 0))}</strong><span>km</span></div></div>
       ${(court ? l.slice(0, estTel_() ? 0 : 2) : l).map((r) => `<div class="dec-l"><span>${escapeHtml(rencontreLabel(r) || "Match")}<small>${jour(r._date, { weekday: "short", day: "numeric", month: "long" })}</small></span><strong>${eur(r._amount)}</strong></div>`).join("")}${court ? "" : '<p class="dec-note">Hors tournois 3x3.</p>'}</section>`;
   }
-  const fiche = (x) => `<section class="dec-fiche"><div class="dec-fiche-h"><h3>${x[2]}</h3><p>${x[3]}</p></div><div class="dec-ex"><span class="dec-ex-e">Exemple</span>${x[4]}</div><p class="dec-note">${DANS[x[1]]}</p></section>`;
+  const fiche = (x) => `<section class="dec-fiche"><div class="dec-fiche-h"><h3>${x[2]}</h3><p>${x[3]}</p></div><div class="dec-ex"><span class="dec-ex-e">Exemple</span>${x[4]}</div><p class="dec-note">${DANS(x[1])}</p></section>`;
   const titre = (t, f) => `<h2 class="section-title page-title dec-titre">${t}${f ? pastille(f) : ""}</h2>`;
   /* Contenu d'une page fermée (posé par rtAbonnement.verrou). */
   function page(id) {
-    if (id === "troisx3") return titre("3×3", "essentiel") + (ensuite("3x3") || `<section class="dec-suite"><h3>Aucun tournoi à venir</h3><p class="dec-note">${DANS.essentiel}</p></section>`) + anciens("3x3");
+    if (id === "troisx3") return titre("3×3", "essentiel") + (ensuite("3x3") || `<section class="dec-suite"><h3>Aucun tournoi à venir</h3><p class="dec-note">${DANS("essentiel")}</p></section>`) + anciens("3x3");
     const x = PAGES[id]; if (!x) return "";
     if (id === "paiements") return titre(estTel_() ? "Argent" : "Paiements") + recap(false) + `<h3 class="dec-sous">${x[0]}${pastille(x[1])}</h3>` + fiche(x);
     return titre(x[0], x[1]) + fiche(x);
@@ -89,7 +92,7 @@
     v.addEventListener("click", (e) => { if (e.target.closest("button") || (e.target === v && classe === "dec-voile")) ferme(); });
     document.addEventListener("keydown", touche, true); document.body.appendChild(v); v.querySelector("button").focus();
   }
-  function info(k) { const i = INFO[k]; if (i) feuille("dec-voile", i[0], `<h2>${i[0]}</h2><p>${i[1]}</p><p class="dec-note">${i[2]}</p><button type="button">OK</button>`); }
+  function info(k) { const i = INFO[k], d = DANS("essentiel"); if (i) feuille("dec-voile", i[0], `<h2>${i[0]}</h2><p>${i[1]}</p><p class="dec-note">${i[2] ? i[2] + d.charAt(0).toLowerCase() + d.slice(1) : d}</p><button type="button">OK</button>`); }
   // shortcut: « une seule fois » est retenu sur l'appareil ; à ranger dans le profil si des arbitres la revoient en changeant de téléphone.
   function finEssai(depuis, essaiFini, sub, store) {
     const cle = "rt_dec_vu_" + sub + "_" + String(depuis || "").slice(0, 10);
@@ -97,7 +100,7 @@
     if (document.querySelector(".dec-fin")) return;
     const t = essaiFini ? "Ton essai est terminé" : "Ton abonnement est terminé";
     feuille("dec-fin", t, `<h1>${t}</h1><p>Tu es maintenant en Découverte. C'est gratuit, sans limite de durée${essaiFini ? ", et rien n'a été prélevé" : ""}.</p>
-      <p><strong>Ce que tu gardes</strong></p><ul><li>Tes matchs 5x5 s'ajoutent tout seuls</li>${typeof officielUtilisateur_ === "function" && officielUtilisateur_() === "otm" ? "<li>Tu peux ajouter toi-même un match de club, sans convocation</li>" : ""}<li>Ton prochain match en entier, et la date des suivants</li><li>Le récap du mois</li><li>Mon espace : ta licence, tes contacts et tes procédures</li><li>Les matchs reçus pendant ton ${essaiFini ? "essai" : "abonnement"}</li></ul>
+      <p><strong>Ce que tu gardes</strong></p><ul><li>Tes matchs 5x5 s'ajoutent tout seuls</li>${otm() ? "<li>Tu peux ajouter toi-même un match de club, sans convocation</li>" : ""}<li>Ton prochain match en entier, et la date des suivants</li><li>Le récap du mois</li><li>Mon espace : ta licence, tes contacts et tes procédures</li><li>Les matchs reçus pendant ton ${essaiFini ? "essai" : "abonnement"}</li></ul>
       <p>Les autres fonctions portent le nom de leur formule. Rien n'est effacé.</p><button type="button">Continuer</button>${store ? "" : '<p class="dec-note">Tu peux changer quand tu veux, dans Mon profil.</p>'}`,
       () => { try { localStorage.setItem(cle, "1"); } catch (e) {} });
   }

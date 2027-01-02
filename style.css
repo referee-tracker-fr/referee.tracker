@@ -6456,6 +6456,15 @@ body:has(#tabMorePanel:not([hidden])) #rtVoile { z-index: 95; }
 .brief-pied { display: flex; justify-content: center; padding-top: 4px; }
 .brief-pied .small-btn { min-height: 44px; }
 .rt-verrou--fonction { margin: 8px 0; }
+/* Gamme OTM Tracker (02/01/2027) — lien vers les formules de l'autre gamme, et encadré d'un match d'arbitre fermé (carte, accueil) */
+p.rt-autre-gamme { margin: 0; font-size: 13px; }
+p.rt-autre-gamme a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.rt-verrou p.rt-autre-gamme { margin: 12px 0 0; }
+.hg-carte .rt-verrou, .acc-hero .rt-verrou { max-width: none; margin: 0; padding: 16px; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.hg-carte .rt-verrou p, .acc-hero .rt-verrou p { margin-bottom: 12px; }
+.acc-hero .rt-verrou p { color: inherit; }   /* le bandeau du prochain match est bleu nuit dans les deux thèmes */
+.acc-hero .rt-verrou .rt-btn { background: var(--gold); border-color: var(--gold); color: #17244a; }   /* comme le bouton Waze du bandeau */
+.tab > .dec-pill { width: min-content; white-space: normal; text-align: center; line-height: 1.2; }   /* « Table Pro » sur deux lignes : sur une seule, il recouvrait « Équipement » */
 
 /* b200 — parrainage et points (Mon profil) et invitation du collègue (brief) */
 .fid-bloc { padding: 12px 0; border-bottom: 1px solid var(--line); }

@@ -8,6 +8,13 @@ const C0 = { stripe_pct: 1.5, stripe_fixe: 0.25, emballage_cout: 0.4, marge_pack
 window.RT_ADMIN_PAGES.forEach((f) => f(A));
 const { recettesBoutique, recettesLivre, parMois, cotisations, echeance } = A.compta, de = (T, m) => T[m - 1];
 
+// Tarifs : les deux formules OTM sont dans la grille ; restées au prix du code et jamais réglées, elles ne partent pas vers un serveur qui ne les connaît pas encore.
+{ const { PRIX_CODE, NOMS_F, grilleAEnvoyer } = A.tarifs, T = JSON.parse(JSON.stringify(PRIX_CODE));
+  assert.deepStrictEqual([PRIX_CODE.otm_table, PRIX_CODE.otm_table_pro], [{ mois: 199, saison: 1599 }, { mois: 349, saison: 2799 }]); assert.ok(Object.keys(PRIX_CODE).every((k) => NOMS_F[k]), "chaque formule a un nom");
+  assert.deepStrictEqual(Object.keys(grilleAEnvoyer(T, null)), ["essentiel", "pro", "elite", "clips", "option_clips", "fondateur"]);
+  T.otm_table.mois = 249; assert.ok("otm_table" in grilleAEnvoyer(T, null) && !("otm_table_pro" in grilleAEnvoyer(T, null)), "un prix OTM changé part");
+  assert.ok("otm_table_pro" in grilleAEnvoyer(T, { otm_table_pro: { mois: 349, saison: 2799 } }), "déjà réglée une fois : elle reste dans la grille"); }
+
 // Boutique seule : vente, remboursement partiel daté, remboursement total, changement d'année à minuit (heure de Paris).
 const C = [{ cree_le: "2027-03-31T22:30:00Z", total: 5000, statut: "payee", cout_envoi: 400 }, { cree_le: "2027-02-10T10:00:00Z", total: 3000, statut: "remboursee_partiel", rembourse: 1000, remboursements: [{ le: "2027-04-02T10:00:00Z", montant: 1000 }] },
   { cree_le: "2027-01-05T10:00:00Z", total: 2000, statut: "remboursee", rembourse: 2000, remboursements: [] }, { cree_le: "2026-12-31T23:30:00Z", total: 700, statut: "payee" }];

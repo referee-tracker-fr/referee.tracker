@@ -67,7 +67,7 @@ async function largeur(cas) {
       await p.evaluate(() => { document.querySelector('#drawer [data-tab="abo"]').click(); }); await p.waitForSelector("#drawer [data-abo-modif]"); await p.evaluate(() => { document.querySelector("#drawer [data-abo-modif]").click(); document.querySelector("#drawer .abo-modif").scrollIntoView(); });
       await choisir("arbitres", "#drawer .abo-modif [name=quoi]"); await p.evaluate(() => document.getElementById("drawerClose")?.click());
     }
-    for (const [g, bouton, sel] of [["offres", "#ofN", "#ofT"], ["fiches", "#fzZone", "#nzT"]]) if (!SEULES.length || SEULES.includes(g)) {
+    for (const [g, bouton, sel] of [["offres", "#ofN", "#ofT"], ["fiches", "#fzZone", "#nzT"], ["bqreduc", "#rdNv", "#rdQ"]]) if (!SEULES.length || SEULES.includes(g)) {
       await p.evaluate(g => { location.hash = "#" + g; }, g); await p.waitForSelector(bouton, { state: "visible", timeout: 8000 }); await p.evaluate(b => document.querySelector(b).click(), bouton); await p.waitForSelector(sel); await choisir(g, sel); await p.evaluate(() => document.querySelector("dialog[open]")?.close()); }
   }
   await c.close();

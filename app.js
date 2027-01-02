@@ -354,8 +354,9 @@ function appliquerFonctions_() {
   // b191 — OTM seul (sans arbitrage) : QCM arbitre et Progression (filière arbitre) masqués en attendant leur version OTM.
   const otmSeul = officielUtilisateur_() === "otm";
   const progOk = fonctionActive_("evaluations") && !otmSeul;
-  const prog = document.querySelectorAll('[data-tab="progression"]'); prog.forEach(b => { b.hidden = !progOk; });
-  document.querySelectorAll('[data-tab="qcm"]').forEach(b => { b.hidden = otmSeul; });
+  // « hidden » seul ne suffisait pas (.tab est en flex) et le menu « Plus » du téléphone gardait les deux pages : un OTM seul y lisait « QCM · Table Pro ».
+  const masquer = (t, oui) => document.querySelectorAll(`[data-tab="${t}"], .tab-more-item[data-goto="${t}"]`).forEach(b => { b.hidden = oui; b.classList.toggle("tab-masque", oui); });
+  masquer("progression", !progOk); masquer("qcm", otmSeul);
   const actif = document.querySelector('.tab.active[data-tab]');
   if (actif && ((actif.dataset.tab === "progression" && !progOk) || (actif.dataset.tab === "qcm" && otmSeul))) setActiveTab("accueil");
   // b191 — la marque suit le profil, seulement une fois connecté et le profil connu (avant : l'adresse du site décide).
@@ -1817,11 +1818,13 @@ function officielDevine_(rows) {
   return nOtm === actifs.length ? "otm" : "les-deux";
 }
 function officielUtilisateur_() { return officielChoisi_() || officielDevine_(state.allRows); }
-/* Droit aux outils OTM (filtre Rôle, puis guide e-Marque, QCM table, rapport de table…).
-   Règle de Clément (09/12/2026) : un arbitre qui est aussi OTM a la partie OTM GRATUITE, incluse dans son
-   abonnement Referee Tracker (aucun supplément). Un OTM seul (pas arbitre) paie un abonnement OTM Tracker
-   aux mêmes tarifs. Les packs n'existent pas encore dans l'app : tout le monde y a droit pour l'instant. À brancher ici. */
+/* Droit aux outils OTM (filtre Rôle, code e-Marque et « Mon sac » du dossier, case de table des rapports).
+   Règle de Clément (09/12/2026) : un arbitre qui est aussi OTM a la partie OTM incluse dans sa formule Referee Tracker, sans supplément.
+   Décision du 02/01/2027 : un OTM seul prend la gamme OTM Tracker (« Table », « Table Pro »), à ses propres prix, pour ses matchs à la table.
+   Les outils OTM sont donc ouverts dans toutes les formules ; ce qui se ferme, c'est le match d'arbitre d'une gamme OTM (horsGamme_). */
 function droitOutilsOtm_() { return true; }
+/* Gamme OTM achetée (rt_mon_acces : gamme = "otm") : un match d'arbitre reste listé et compté dans les totaux, son détail est fermé. */
+function horsGamme_(r) { return !!(r && window.rtAbonnement && window.rtAbonnement.horsGamme(r._role)); }
 /* b157 — retour de Yassine : « ajouter un match, c'est galère ». Bouton visible sur les listes de matchs qui explique
    les deux cas : nouvelle convocation (transfert du mail FFBB) et anciens matchs (import des PDF). */
 const BTN_AJOUT_MATCH_ = ` <button type="button" class="rt-plus-rond" data-ajout-match aria-label="Ajouter un match" title="Ajouter un match"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg></button>`;   // b160 — même forme que le « i »
@@ -2011,7 +2014,7 @@ function prochainMatch_(actifs) {
    Timing (RDV, départ conseillé, trajet), salle, collègue, classement et forme des équipes, 3 points de règle tirés de la
    banque vérifiée selon le niveau de l'arbitre. Tout est calculé dans l'app, sans IA. */
 function briefDispo_(r) {
-  if (!r || r._format !== "5x5" || !r._date) return false;
+  if (!r || r._format !== "5x5" || !r._date || horsGamme_(r)) return false;
   const auj = new Date(); auj.setHours(0, 0, 0, 0);
   const j = Math.round((new Date(r._date.getFullYear(), r._date.getMonth(), r._date.getDate()) - auj) / 86400000);
   const debut = startDT_(r);
@@ -2093,7 +2096,7 @@ function briefHtml_(r) {
   const trajetC = (ligne("Rendez-vous", rdv) + ligne("Trajet estimé", kmAller ? Math.round(kmAller) + " km · " + trajet + " min" : "") + ligne("Départ conseillé", depart)) || nd("Trajet non calculé : adresse de la salle ou heure manquante.");
   const b5 = bloc(5, "Le trajet", trajetC);
   if (!complet)   // D9 : Essentiel et Pro voient les équipes, le classement, le trajet et l'heure de départ
-    return tete + otmHaut + b1 + bloc(2, "Le trajet", trajetC) + `<p class="dos-invit">Historique avec ces clubs, table, salle, enjeu et points de vigilance : dans le dossier complet de la formule Élite.</p>` + dossierPied_(r);
+    return tete + otmHaut + b1 + bloc(2, "Le trajet", trajetC) + `<p class="dos-invit">Historique avec ces clubs, table, salle, enjeu et points de vigilance : dans le dossier complet de la formule ${window.rtAbonnement.nomFormule("elite")}.</p>` + dossierPied_(r);
   // 2. Historique
   const h = dossierHistorique_(r), noms = [rec, vis];
   const b2 = bloc(2, "Ton historique", h.club.map((x, i) => noms[i] ? ligne(noms[i], x.n ? x.n + " match" + (x.n > 1 ? "s" : "") + " · dernier le " + x.der._date.toLocaleDateString("fr-FR") : "premier match avec ce club") : "").join("")
@@ -2210,6 +2213,7 @@ document.addEventListener("click", e => {
 });
 function ouvrirBrief_(uid) {
   const r = (state.allRows || []).find(x => get(x, "UID") === uid); if (!r) return;
+  if (horsGamme_(r)) return ouvrirMatch(uid);   // gamme OTM : le rappel d'un match d'arbitre mène à sa carte fermée
   const vieux = document.getElementById("rtBrief"); if (vieux) vieux.remove();
   const ov = document.createElement("div"); ov.id = "rtBrief"; ov.className = "rt-brief-ov";
   ov.innerHTML = `<div class="rt-brief" role="dialog" aria-modal="true" aria-labelledby="rtBriefT"><header class="rt-brief-h"><strong id="rtBriefT">Dossier de match</strong><button type="button" class="rt-brief-x" aria-label="Fermer">×</button></header><div class="rt-brief-c">${briefHtml_(r)}</div></div>`;
@@ -2255,7 +2259,7 @@ function renderAccueil() {
 
   // Matchs du week-end (5x5 + 3x3), triés par date/heure.
   const weRows = actifs.filter(r => r._date && r._date >= start && r._date <= end).sort(sortByDateAsc);
-  const prochain = prochainMatch_(actifs);
+  const prochain = prochainMatch_(actifs.filter(r => !horsGamme_(r))) || prochainMatch_(actifs);   // gamme OTM : le prochain match à la table d'abord
 
   // Compteurs WE (prévisionnel). Carburant : source unique realFuelCostClient.
   const nb = weRows.length;
@@ -2278,6 +2282,7 @@ function renderAccueil() {
     const jourCourt = r._date ? r._date.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "") : "";
     const heure = fmtHeure(heureDe_(r));
     const niv = niveauCarte(r);
+    if (horsGamme_(r)) return `<div class="acc-hero acc-hero--v2 ${niv.classe}"><div class="acc-hero-top"><span class="acc-hero-tag">Prochain match</span><span class="acc-hero-when"><strong>${escapeHtml(jourCourt)}</strong>${heure ? ` · ${escapeHtml(heure)}` : ""}</span></div>${window.rtAbonnement.verrouMatch()}</div>`;
     const role = cleanText(get(r, "Mon rôle"));
     const salle = cleanText(get(r, "Salle"));
     const ville = cleanText(get(r, "Ville"));
@@ -2379,6 +2384,11 @@ function renderAccueil() {
     const rdv = cleanText(get(r, "Heure RDV") || get(r, "RDV"));
     const salle = cleanText(get(r, "Salle")), ville = cleanText(get(r, "Ville"));
     const km = r._kmEff || r._km || 0;
+    if (horsGamme_(r)) return `<button type="button" class="we-m ${niv.classe} ${cls} acc-vers-match" data-uid="${escapeHtml(uid)}">
+      <span class="we-h"><strong>${escapeHtml(fmtHeure(heureDe_(r)) || "—")}</strong></span>
+      <span class="we-body"><span class="we-eq">${escapeHtml(rec || "—")}</span>${vis ? `<span class="we-eq we-eq--vis">${r._format === "3x3" ? "" : "vs "}${escapeHtml(vis)}</span>` : ""}<span class="we-meta">${badge("Arbitre", "gray")}<span>Non compris dans OTM Tracker</span></span></span>
+      <span class="we-side"><span class="we-etat">${etat}</span></span>
+    </button>`;
     return `<button type="button" class="we-m ${niv.classe} ${cls}${isExaminateur_(r) ? " is-exam" : ""} acc-vers-match" data-uid="${escapeHtml(uid)}">
       <span class="we-h"><strong>${escapeHtml(fmtHeure(heureDe_(r)) || "—")}</strong>${rdv ? `<small>RDV ${escapeHtml(fmtHeure(rdv) || rdv)}</small>` : ""}</span>
       <span class="we-body">
@@ -2469,7 +2479,7 @@ function convSuivre_(rows) {
 }
 function convHtml_(row, vues) {
   const e = (vues || convLire_())[get(row, "UID")];
-  if (!e || !e.c || rtDecouverte.reduite(get(row, "UID"))) return "";
+  if (!e || !e.c || rtDecouverte.reduite(get(row, "UID")) || horsGamme_(row)) return "";
   return `<div class="conv-chg" role="status"><strong>La convocation a changé</strong>
     <ul>${CONV_CHAMPS_.filter(([k]) => e.c[k]).map(([k, l]) => `<li>${l} : <s>${escapeHtml(e.c[k])}</s> <b>${escapeHtml(e.v[k])}</b></li>`).join("")}</ul>
     <button type="button" class="small-btn secondary" data-conv-vu="${escapeHtml(get(row, "UID"))}">J'ai vu</button></div>`;
@@ -2964,10 +2974,22 @@ function renderMatchCard(row) {
     ? [get(row, "Ville")].filter(Boolean).join(" · ")
     : [get(row, "Visiteur / événement"), get(row, "Ville")].filter(Boolean).join(" · ");
   const etatPaie = isBenevole ? ["Bénévole", "gray"] : isPaid ? ["Payé", "green"] : paiement === "Annulé" ? ["Annulé", "gray"] : [paiement, paiement === "À recevoir" ? "gold" : "orange"];
+  const quand = `<div class="mrow-date">${row._date ? `<span class="mrow-cal"><b>${escapeHtml(jourCourt)}</b><strong>${row._date.getDate()}</strong><i>${escapeHtml(row._date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""))}</i></span>` : `<strong>${escapeHtml(date)}</strong>`}${time ? `<span class="mrow-h">${escapeHtml(time)}</span>` : ""}</div>`;
+  // Gamme OTM : un match d'arbitre garde sa ligne (date, rencontre) ; montant, outils et détail sont remplacés par l'encadré commun.
+  if (horsGamme_(row)) return `
+    <article class="match-card match-card--niveau mrow-card hg-carte ${niv.classe}${row._isPast ? " is-past" : ""}${state.cartesOuvertes.has(uid) ? " open" : ""}" data-uid="${uid}">
+      <div class="card-head mrow" role="button" tabindex="0" aria-expanded="${state.cartesOuvertes.has(uid) ? "true" : "false"}">
+        ${quand}
+        <div class="mrow-main"><h3 class="card-title">${escapeHtml(title || "Mission")}</h3><p class="card-sub">${escapeHtml(sous || get(row, "Libellé compétition") || "")}</p><div class="badges">${badge("Arbitre", "gray")}</div></div>
+        <div class="mrow-side">${badge("Non compris", "gray")}</div>
+        <span class="mrow-chev" aria-hidden="true"></span>
+      </div>
+      <div class="card-body">${window.rtAbonnement.verrouMatch()}</div>
+    </article>`;
   return `
     <article class="match-card match-card--niveau mrow-card ${niv.classe}${reglement ? " match-card--reglement" : ""}${examCF ? " is-exam" : ""}${row._isPast ? " is-past" : ""}${rtDecouverte.reduite(get(row, "UID")) ? " dec-carte" : ""}${state.cartesOuvertes.has(uid) ? " open" : ""}" data-uid="${uid}">
       <div class="card-head mrow" role="button" tabindex="0" aria-expanded="${state.cartesOuvertes.has(uid) ? "true" : "false"}">
-        <div class="mrow-date">${row._date ? `<span class="mrow-cal"><b>${escapeHtml(jourCourt)}</b><strong>${row._date.getDate()}</strong><i>${escapeHtml(row._date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""))}</i></span>` : `<strong>${escapeHtml(date)}</strong>`}${time ? `<span class="mrow-h">${escapeHtml(time)}</span>` : ""}</div>
+        ${quand}
         <div class="mrow-main">
           <h3 class="card-title">${escapeHtml(title || "Mission")}</h3>
           <p class="card-sub">${escapeHtml(sous || get(row, "Libellé compétition") || "")}</p>
@@ -3984,7 +4006,7 @@ function echeancesTel_(note) {
     ${R.slice(0, ECH_RETARDS_).map(x => `<div><p><b>${x.nom}, ${formatMoney(x.v)}</b><small>${attendu(x)}${x.cle === "club" && x.M[0]._date ? ", match du " + echJour_(x.M[0]._date) : ""}</small></p>${recu(x, "Reçu")}</div>`).join("")}
     ${R.length > ECH_RETARDS_ ? `<p class="card-sub">Et ${R.length - ECH_RETARDS_} de plus, dans les menus ci-dessous.</p>` : ""}</section>` : "";
   const virement = x => `<li${x.ret ? ' class="is-ret"' : ""}><details data-panel="ech-${x.k}-${x.t}"${PASSES_OUVERTS["ech-" + x.k + "-" + x.t] ? " open" : ""}><summary><span><b>${x.ret ? "En retard" : quand(x)}</b><small>${x.ret ? attendu(x) + "<br>" : ""}${escapeHtml(periode(x))}</small></span><strong>${formatMoney(x.v)}</strong></summary>
-    <ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${formatMoney(r._reste)}</b></button></li>`).join("")}</ul></details>${x.ret || x.t <= m.auj ? recu(x, "J'ai reçu les " + formatMoney(x.v)) : ""}</li>`;
+    <ul class="ech-ms">${x.M.map(r => `<li><button type="button" class="acc-vers-match" data-uid="${escapeHtml(String(get(r, "UID") || ""))}"><span>${escapeHtml(r._date ? echJour_(r._date) : "Sans date")} · ${escapeHtml(rbEquipes_(r))}</span><b>${horsGamme_(r) ? "" : formatMoney(r._reste)}</b></button></li>`).join("")}</ul></details>${x.ret || x.t <= m.auj ? recu(x, "J'ai reçu les " + formatMoney(x.v)) : ""}</li>`;
   const menu = p => {
     const ret = p.l.filter(x => x.ret), id = "ech-" + p.cle;
     const sous = ret.length ? `<small class="is-ret">${formatMoney(ret.reduce((s, x) => s + x.v, 0))} en retard</small>` : `<small>${p.l.length > 1 ? p.l.length + " virements" : p.l.length ? quand(p.l[0]) : "Sans date prévue"}</small>`;
@@ -11758,7 +11780,7 @@ function attachPersoListeners_(root) {
     s.querySelectorAll("[data-i]").forEach(b => b.addEventListener("click", () => { fermerSheet(); actions[+b.dataset.i].click(); }));
     s.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(b.dataset.copy); setStatus("Copié", "ok"); } catch (e) { setStatus("Copie impossible", "error"); } fermerSheet(); }));
   }
-  document.addEventListener("touchstart", e => { if (!estTel_()) return; const card = e.target.closest(".match-card"); if (!card || e.target.closest("a, button, input, select, textarea, form")) return; lp = setTimeout(() => { lp = null; if (navigator.vibrate) navigator.vibrate(12); ouvrirSheet(card); }, 550); }, { passive: true });
+  document.addEventListener("touchstart", e => { if (!estTel_()) return; const card = e.target.closest(".match-card:not(.hg-carte)"); if (!card || e.target.closest("a, button, input, select, textarea, form")) return; lp = setTimeout(() => { lp = null; if (navigator.vibrate) navigator.vibrate(12); ouvrirSheet(card); }, 550); }, { passive: true });
   ["touchend", "touchmove", "touchcancel"].forEach(t => document.addEventListener(t, () => { if (lp) { clearTimeout(lp); lp = null; } }, { passive: true }));
 
   /* Liens de notification :

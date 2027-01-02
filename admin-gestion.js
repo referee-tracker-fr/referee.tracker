@@ -53,10 +53,14 @@
 
   // ---------- b236 : tarifs des formules (config_globale « pub.tarifs », centimes), suivis par la fonction paiement ----------
   // Grille du code = celle de SUPABASE/paiement/paiement/logique.ts (PRIX) : sert de valeur de départ et de repli.
-  const PRIX_CODE = { essentiel: { mois: 249, saison: 1999 }, pro: { mois: 499, saison: 3999 }, elite: { mois: 699, saison: 5599 }, clips: { mois: 399, saison: 3199 }, option_clips: { mois: 249, saison: 1999 }, fondateur: { unique: 3499 } };
-  const NOMS_F = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", clips: "REF CLIPS seul", option_clips: "Option REF CLIPS (avec Essentiel ou Pro)", fondateur: "Fondateur (une fois)" };
+  // 02/01/2027 : OTM Tracker a ses deux formules (Table, Table Pro), à côté de celles des arbitres.
+  const PRIX_CODE = { essentiel: { mois: 249, saison: 1999 }, pro: { mois: 499, saison: 3999 }, elite: { mois: 699, saison: 5599 }, otm_table: { mois: 199, saison: 1599 }, otm_table_pro: { mois: 349, saison: 2799 }, clips: { mois: 399, saison: 3199 }, option_clips: { mois: 249, saison: 1999 }, fondateur: { unique: 3499 } };
+  const NOMS_F = { essentiel: "Essentiel", pro: "Pro", elite: "Élite", otm_table: "Table (OTM Tracker)", otm_table_pro: "Table Pro (OTM Tracker)", clips: "REF CLIPS seul", option_clips: "Option REF CLIPS (avec Essentiel ou Pro)", fondateur: "Fondateur (une fois)" };
   const virgule = (c) => (c / 100).toFixed(2).replace(".", ",");
-  if (A.reglages) A.reglages.ajouter({ id: "tarifs", rub: "compta", ic: "€", coul: "#B45309", titre: "Tarifs des formules", desc: "Prix au mois et à la saison, Fondateur : suivis par le paiement", mots: "prix tarif formule abonnement essentiel pro élite fondateur clips",
+  /** Grille à envoyer : une formule OTM restée au prix du code et jamais réglée n'est pas envoyée (un serveur pas encore mis à jour refuserait toute la grille). */
+  const grilleAEnvoyer = (T, regle) => Object.fromEntries(Object.entries(T).filter(([k, g]) => !/^otm_/.test(k) || (regle || {})[k] || JSON.stringify(g) !== JSON.stringify(PRIX_CODE[k])));
+  A.tarifs = { PRIX_CODE, NOMS_F, grilleAEnvoyer };   // lu par tests/gestion.test.js
+  if (A.reglages) A.reglages.ajouter({ id: "tarifs", rub: "compta", ic: "€", coul: "#B45309", titre: "Tarifs des formules", desc: "Prix au mois et à la saison, Fondateur : suivis par le paiement", mots: "prix tarif formule abonnement essentiel pro élite fondateur clips otm table",
     rendre: async (box) => {
       const c = A.cache.config || (A.cache.config = await A.admin("config.get")), regle = ((c.data || []).find((r) => r.cle === "pub.tarifs") || {}).valeur || null;
       const G = Object.fromEntries(Object.keys(PRIX_CODE).map((k) => [k, Object.assign({}, PRIX_CODE[k], (regle || {})[k] || {})]));
@@ -78,8 +82,8 @@
         const diff = Object.keys(T).flatMap((k) => Object.keys(T[k]).filter((p) => T[k][p] !== G[k][p]).map((p) => NOMS_F[k] + " " + (p === "unique" ? "" : p === "mois" ? "au mois" : "à la saison") + " : " + virgule(G[k][p]) + " € → <b>" + virgule(T[k][p]) + " €</b>"));
         if (!diff.length) return toast("Aucun prix n'a changé", "");
         if (!(await A.confirmer(quoi, "<ul class=\"an-l\"><li>" + diff.join("</li><li>") + "</li></ul>Les nouvelles ventes suivent ces prix dans la minute. Abonnés au mois en cours : prix inchangé. Pense au site et aux CGV.", "Enregistrer", true))) return;
-        try { await A.admin("config.set", { cle: "pub.tarifs", valeur: T }); A.cache.config = null; toast("Grille enregistrée (tracée dans le journal)", "ok"); await A.rendus.config(false); }
-        catch (e) { toast(/Clé de configuration inconnue/.test(e.message) ? "Le serveur ne connaît pas encore les tarifs réglables : la fonction « admin » doit être mise à jour." : e.message, "err"); } };
+        try { await A.admin("config.set", { cle: "pub.tarifs", valeur: grilleAEnvoyer(T, regle) }); A.cache.config = null; toast("Grille enregistrée (tracée dans le journal)", "ok"); await A.rendus.config(false); }
+        catch (e) { toast(/Clé de configuration inconnue/.test(e.message) ? "Le serveur ne connaît pas encore les tarifs réglables : la fonction « admin » doit être mise à jour." : /formule inconnue : otm/.test(e.message) ? "Le serveur ne connaît pas encore les formules OTM : les fonctions « admin » et « paiement » doivent être mises à jour. Rien n'a changé." : e.message, "err"); } };
       box.querySelector("#taOk").onclick = () => { const { T, err } = lire(); if (err) return toast(err, "err"); enregistrer(T, "Changer les tarifs"); };
       box.querySelector("#taCode").onclick = () => enregistrer(JSON.parse(JSON.stringify(PRIX_CODE)), "Revenir aux prix du code");
     } });

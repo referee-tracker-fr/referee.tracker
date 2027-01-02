@@ -65,7 +65,11 @@ assert.strictEqual(officielChoisi_(), "", "pas de choix");
 memo.rt_officiel = "otm"; assert.strictEqual(officielChoisi_(), "otm", "choix gardé sur l'appareil");
 Profil.config.profil.officiel = "les-deux"; assert.strictEqual(officielChoisi_(), "les-deux", "le profil passe avant l'appareil");
 Profil.config.profil.officiel = "pirate"; memo.rt_officiel = "n'importe quoi"; assert.strictEqual(officielChoisi_(), "", "valeur inconnue refusée");
-assert.strictEqual(droitOutilsOtm_(), true, "pas encore de packs : outils OTM ouverts");
+assert.strictEqual(droitOutilsOtm_(), true, "outils OTM ouverts dans toutes les formules");
+// 5 bis. Gamme OTM Tracker (02/01/2027) : la formule dit si un match est fermé ; sans elle, rien ne l'est.
+global.window = {}; assert.strictEqual(horsGamme_(A), false, "module des formules absent : rien de fermé");
+global.window = { rtAbonnement: { horsGamme: role => role !== "otm" } };
+assert.deepStrictEqual([horsGamme_(A), horsGamme_(O), horsGamme_(null)], [true, false, false], "gamme OTM : le match d'arbitre est fermé, le match à la table reste ouvert");
 
 // 6. Pages OTM Tracker de l'admin (admin-applis.js) : abonnements sans double compte, valeurs les plus fréquentes.
 { global.window = { RT_ADMIN_PAGES: [] }; (0, eval)(require("fs").readFileSync(require("path").join(__dirname, "..", "admin-applis.js"), "utf8"));
